@@ -3,6 +3,7 @@ name = "airlock-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 orthic-common.workspace = true

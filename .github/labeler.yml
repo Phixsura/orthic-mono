@@ -1,0 +1,66 @@
+# PR Labeler configuration
+# https://github.com/actions/labeler
+
+# Products
+airlock:
+  - changed-files:
+      - any-glob-to-any-file:
+          - crates/airlock-*/**
+          - crates/airlock-*
+
+nexus:
+  - changed-files:
+      - any-glob-to-any-file:
+          - crates/nexus-*/**
+          - crates/nexus-*
+
+helix:
+  - changed-files:
+      - any-glob-to-any-file:
+          - crates/helix-*/**
+          - crates/helix-*
+
+# Languages
+rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.rs"
+          - Cargo.toml
+          - Cargo.lock
+
+python:
+  - changed-files:
+      - any-glob-to-any-file:
+          - python/**
+
+frontend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - apps/dashboard/**
+
+# Areas
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+          - docs/**
+
+config:
+  - changed-files:
+      - any-glob-to-any-file:
+          - crates/orthic-config/**
+          - "*.toml"
+          - "*.yaml"
+          - "*.yml"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - tests/**
+          - "**/*_test.rs"
+          - "**/tests/**"
