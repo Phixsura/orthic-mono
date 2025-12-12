@@ -52,7 +52,7 @@ impl CompatibleAdapter {
     fn build_request(&self, body: Vec<u8>) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
         let mut builder = hyper::Request::builder()
             .method("POST")
-            .uri(&self.endpoint())
+            .uri(self.endpoint())
             .header("content-type", "application/json");
 
         if let Some(ref key) = self.cfg.api_key {
@@ -73,10 +73,7 @@ impl CompatibleAdapter {
         Duration::from_millis(delay.min(RETRY_CAP_MS))
     }
 
-    async fn do_request(
-        &self,
-        body: Vec<u8>,
-    ) -> Result<(StatusCode, Bytes), ProviderError> {
+    async fn do_request(&self, body: Vec<u8>) -> Result<(StatusCode, Bytes), ProviderError> {
         let request = self.build_request(body)?;
         let timeout_duration = Duration::from_millis(self.cfg.timeout_ms);
 
@@ -225,11 +222,10 @@ impl Provider for CompatibleAdapter {
             )));
         }
 
-        let stream = resp.into_body().into_data_stream().map(|result| {
-            result
-                .map(|frame| frame)
-                .map_err(|e| ProviderError::Request(e.to_string()))
-        });
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .map(|result| result.map_err(|e| ProviderError::Request(e.to_string())));
 
         Ok(Box::pin(stream))
     }
