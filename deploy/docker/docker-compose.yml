@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  airlock:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.airlock
+    ports:
+      - "8080:8080"
+    environment:
+      - AIRLOCK__ENV=development
+      - RUST_LOG=info
+
+  # nexus:
+  #   build:
+  #     context: ../..
+  #     dockerfile: deploy/docker/Dockerfile.nexus
+  #   ports:
+  #     - "8081:8081"

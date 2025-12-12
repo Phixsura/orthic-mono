@@ -1,0 +1,48 @@
+//! Provider trait definitions.
+
+use crate::{ChatRequest, ChatResponse, ProviderError};
+use bytes::Bytes;
+use std::pin::Pin;
+
+pub type StreamItem = Result<Bytes, ProviderError>;
+pub type ChatStream = Pin<Box<dyn futures::Stream<Item = StreamItem> + Send>>;
+
+/// LLM provider interface.
+#[async_trait::async_trait]
+pub trait Provider: Send + Sync {
+    /// Provider name identifier.
+    fn name(&self) -> &str;
+
+    /// Non-streaming chat completion.
+    async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError>;
+
+    /// Streaming chat completion.
+    async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError>;
+
+    /// Check if provider is available.
+    fn is_available(&self) -> bool {
+        true
+    }
+}
+
+/// Provider configuration.
+#[derive(Debug, Clone)]
+pub struct ProviderConfig {
+    pub name: String,
+    pub base_url: String,
+    pub api_key: Option<String>,
+    pub timeout_ms: u64,
+    pub max_retries: u32,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            base_url: String::new(),
+            api_key: None,
+            timeout_ms: 30000,
+            max_retries: 3,
+        }
+    }
+}

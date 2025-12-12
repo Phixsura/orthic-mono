@@ -1,0 +1,115 @@
+# Airlock Configuration Example
+# Copy to airlock.toml and modify as needed
+
+[server]
+host = "0.0.0.0"
+port = 8080
+
+# =============================================================================
+# Providers
+# =============================================================================
+
+[providers.openai]
+base_url = "https://api.openai.com/v1"
+api_key = "${OPENAI_API_KEY}"
+timeout_ms = 30000
+max_retries = 3
+
+[providers.anthropic]
+base_url = "https://api.anthropic.com/v1"
+api_key = "${ANTHROPIC_API_KEY}"
+timeout_ms = 30000
+
+[providers.deepseek]
+base_url = "https://api.deepseek.com/v1"
+api_key = "${DEEPSEEK_API_KEY}"
+
+[providers.zhipu]
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+api_key = "${ZHIPU_API_KEY}"
+
+[providers.moonshot]
+base_url = "https://api.moonshot.cn/v1"
+api_key = "${MOONSHOT_API_KEY}"
+
+[providers.qwen]
+base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+api_key = "${QWEN_API_KEY}"
+
+[providers.ollama]
+base_url = "http://localhost:11434/v1"
+# No API key needed for local Ollama
+
+# =============================================================================
+# Routing
+# =============================================================================
+
+[routing]
+default_provider = "openai"
+
+# Model to provider mapping
+[routing.models]
+"gpt-4" = "openai"
+"gpt-4-turbo" = "openai"
+"gpt-3.5-turbo" = "openai"
+"claude-3-opus" = "anthropic"
+"claude-3-sonnet" = "anthropic"
+"deepseek-chat" = "deepseek"
+"glm-4" = "zhipu"
+"moonshot-v1" = "moonshot"
+"qwen-turbo" = "qwen"
+
+# =============================================================================
+# Rate Limiting
+# =============================================================================
+
+[ratelimit]
+enabled = true
+requests_per_second = 100
+burst = 200
+
+# Per-tenant limits (optional)
+# [ratelimit.tenants.tenant_xxx]
+# requests_per_second = 50
+
+# =============================================================================
+# Quota
+# =============================================================================
+
+[quota]
+enabled = true
+
+# Per-tenant quotas (optional)
+# [quota.tenants.tenant_xxx]
+# requests_per_day = 10000
+# tokens_per_day = 1000000
+
+# =============================================================================
+# Content Filter
+# =============================================================================
+
+[filter]
+pii_enabled = true
+pii_mask = true
+injection_detection = true
+injection_block = true
+
+# Custom sensitive words
+# sensitive_words = ["word1", "word2"]
+
+# =============================================================================
+# Observability
+# =============================================================================
+
+[logging]
+level = "info"
+format = "json"  # or "pretty"
+
+[metrics]
+enabled = true
+port = 9090
+
+[audit]
+enabled = true
+# output = "file"  # or "stdout"
+# path = "/var/log/airlock/audit.log"

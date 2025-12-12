@@ -1,0 +1,23 @@
+[package]
+name = "airlock-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orthic-common.workspace = true
+orthic-config.workspace = true
+orthic-telemetry.workspace = true
+airlock-providers.workspace = true
+
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures.workspace = true
