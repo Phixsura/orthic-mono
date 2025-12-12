@@ -11,8 +11,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Load config (use default if file doesn't exist)
     let config: orthic_config::Config =
-        orthic_config::load("config/airlock.toml", "AIRLOCK")
-            .unwrap_or_default();
+        orthic_config::load("config/airlock.toml", "AIRLOCK").unwrap_or_default();
     tracing::info!(env = %config.env, "config loaded");
 
     // Create provider registry

@@ -42,6 +42,12 @@ impl ProxyService {
         // TODO: parse request, route to provider, return response
         let _ = body;
 
+        // Log provider count for debugging
+        tracing::debug!(
+            provider_count = self.providers.list().len(),
+            "processing chat request"
+        );
+
         Ok(Response::builder()
             .status(200)
             .header("content-type", "application/json")

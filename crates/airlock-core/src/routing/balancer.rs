@@ -32,9 +32,7 @@ impl LoadBalancer {
         }
 
         match self.strategy {
-            Strategy::RoundRobin => {
-                self.counter.fetch_add(1, Ordering::Relaxed) % endpoints
-            }
+            Strategy::RoundRobin => self.counter.fetch_add(1, Ordering::Relaxed) % endpoints,
             Strategy::Random => {
                 // Simple pseudo-random using counter
                 let n = self.counter.fetch_add(1, Ordering::Relaxed);
