@@ -1,0 +1,32 @@
+# Codecov configuration
+# https://docs.codecov.com/docs/codecovyml-reference
+
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%  # Allow 1% coverage drop
+    patch:
+      default:
+        target: 80%  # New code should have 80% coverage
+
+comment:
+  layout: "header, diff, flags, components"
+  behavior: default
+  require_changes: true
+
+flag_management:
+  individual_flags:
+    - name: rust
+      paths:
+        - crates/
+      carryforward: true
+    - name: python
+      paths:
+        - python/
+      carryforward: true
+    - name: frontend
+      paths:
+        - apps/dashboard/
+      carryforward: true
