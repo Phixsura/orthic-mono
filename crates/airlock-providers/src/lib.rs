@@ -1,6 +1,6 @@
 //! LLM provider abstraction with three modes:
-//! - Native: OpenAI, Anthropic (original SDK APIs)
-//! - Compatible: DeepSeek, Zhipu, Moonshot, Qwen, Ollama, TGI, vLLM (OpenAI-compatible)
+//! - Compatible: OpenAI, DeepSeek, Zhipu, Moonshot, Qwen, Ollama, TGI, vLLM (OpenAI-compatible)
+//! - Native: Anthropic (provider-specific APIs)
 //! - Proxy: Passthrough, Transform (forwarding)
 
 mod error;
@@ -19,5 +19,5 @@ pub use types::{ChatRequest, ChatResponse, Choice, Message, Role, Usage};
 
 // Re-export providers
 pub use compatible::{CompatibleAdapter, DeepSeek, Moonshot, Ollama, Qwen, Tgi, Vllm, Zhipu};
-pub use native::{Anthropic, OpenAI};
+pub use native::Anthropic;
 pub use proxy::{Passthrough, Transform};
