@@ -1,0 +1,24 @@
+[package]
+name = "airlock-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "airlock"
+path = "src/main.rs"
+
+[dependencies]
+orthic-common.workspace = true
+orthic-config.workspace = true
+orthic-telemetry.workspace = true
+airlock-core.workspace = true
+airlock-providers.workspace = true
+
+tokio.workspace = true
+tracing.workspace = true
+aho-corasick.workspace = true
+regex.workspace = true
