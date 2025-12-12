@@ -18,6 +18,6 @@ pub use traits::{ChatStream, Provider, ProviderConfig, StreamItem};
 pub use types::{ChatRequest, ChatResponse, Choice, Message, Role, Usage};
 
 // Re-export providers
-pub use native::{Anthropic, OpenAI};
 pub use compatible::{CompatibleAdapter, DeepSeek, Moonshot, Ollama, Qwen, Tgi, Vllm, Zhipu};
+pub use native::{Anthropic, OpenAI};
 pub use proxy::{Passthrough, Transform};

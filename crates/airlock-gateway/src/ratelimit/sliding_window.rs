@@ -27,17 +27,15 @@ impl SlidingWindow {
 
 impl RateLimiter for SlidingWindow {
     fn check(&self, key: &str) -> RateLimitResult {
-        let mut windows = self.windows.lock().unwrap();
+        let windows = self.windows.lock().unwrap();
         let now = Instant::now();
 
         if let Some(window) = windows.get(key) {
             let elapsed = now.duration_since(window.start);
-            if elapsed < Duration::from_secs(1) {
-                if window.count >= self.config.requests_per_second {
-                    return RateLimitResult::Limited {
-                        retry_after: Duration::from_secs(1) - elapsed,
-                    };
-                }
+            if elapsed < Duration::from_secs(1) && window.count >= self.config.requests_per_second {
+                return RateLimitResult::Limited {
+                    retry_after: Duration::from_secs(1) - elapsed,
+                };
             }
         }
 

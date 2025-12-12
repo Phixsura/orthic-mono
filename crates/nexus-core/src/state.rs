@@ -20,6 +20,11 @@ impl AppState {
             inner: Arc::new(Inner {}),
         }
     }
+
+    /// Get the number of strong references to this state.
+    pub fn ref_count(&self) -> usize {
+        Arc::strong_count(&self.inner)
+    }
 }
 
 impl Default for AppState {

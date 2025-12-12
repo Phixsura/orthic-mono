@@ -1,7 +1,7 @@
 //! Workflow execution runtime.
 
-mod engine;
 mod context;
+mod engine;
 
-pub use engine::Engine;
 pub use context::ExecutionContext;
+pub use engine::{Engine, ExecutionStatus};
