@@ -1,9 +1,9 @@
 //! Proxy service.
 
 use super::handler::{self, BoxBody};
-use airlock_providers::ProviderRegistry;
+use airlock_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use bytes::Bytes;
-use http::{header::HeaderValue, Method, Request, Response};
+use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
 use orthic_common::LogId;
 use orthic_telemetry::{debug_, info_span_, warn_};
@@ -68,25 +68,42 @@ impl ProxyService {
             Ok(b) => b.to_bytes(),
             Err(e) => {
                 warn_!(error = %e, "failed to read request body");
-                return Ok(handler::error(
-                    http::StatusCode::BAD_REQUEST,
-                    "invalid request body",
-                ));
+                return Ok(handler::error(StatusCode::BAD_REQUEST, "invalid request body"));
             }
         };
 
-        // TODO: parse request, route to provider, return response
-        let _ = body;
+        let chat_req: ChatRequest = match serde_json::from_slice(&body) {
+            Ok(r) => r,
+            Err(e) => {
+                warn_!(error = %e, "invalid request body");
+                return Ok(handler::error(StatusCode::BAD_REQUEST, &e.to_string()));
+            }
+        };
 
-        debug_!(
-            provider_count = self.providers.list().len(),
-            "processing chat request"
-        );
+        debug_!(model = %chat_req.model, stream = chat_req.stream, "chat request");
 
-        Ok(Response::builder()
-            .status(200)
-            .header("content-type", "application/json")
-            .body(Full::new(Bytes::from(r#"{"status":"not implemented"}"#)))
-            .unwrap())
+        match self.providers.chat(&chat_req).await {
+            Ok(resp) => {
+                let body = serde_json::to_vec(&resp).unwrap_or_default();
+                Ok(Response::builder()
+                    .status(200)
+                    .header("content-type", "application/json")
+                    .body(Full::new(Bytes::from(body)))
+                    .unwrap())
+            }
+            Err(e) => {
+                let (status, msg) = match &e {
+                    ProviderError::Auth(s) => (StatusCode::UNAUTHORIZED, s.as_str()),
+                    ProviderError::RateLimited => {
+                        (StatusCode::TOO_MANY_REQUESTS, "rate limited")
+                    }
+                    ProviderError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
+                    ProviderError::Unavailable(s) => (StatusCode::SERVICE_UNAVAILABLE, s.as_str()),
+                    ProviderError::Request(s) => (StatusCode::BAD_GATEWAY, s.as_str()),
+                };
+                warn_!(error = %e, "provider error");
+                Ok(handler::error(status, msg))
+            }
+        }
     }
 }
