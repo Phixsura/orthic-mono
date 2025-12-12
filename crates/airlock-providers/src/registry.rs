@@ -38,7 +38,14 @@ impl ProviderRegistry {
 
     /// Get default provider.
     pub fn default_provider(&self) -> Option<Arc<dyn Provider>> {
-        self.default.as_ref().and_then(|n| self.providers.get(n).cloned())
+        self.default
+            .as_ref()
+            .and_then(|n| self.providers.get(n).cloned())
+    }
+
+    /// List all registered provider names.
+    pub fn list(&self) -> Vec<&str> {
+        self.providers.keys().map(|s| s.as_str()).collect()
     }
 
     /// Route request to appropriate provider.

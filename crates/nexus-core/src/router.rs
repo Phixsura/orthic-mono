@@ -1,10 +1,7 @@
 //! HTTP router configuration.
 
 use crate::state::AppState;
-use axum::{
-    routing::get,
-    Json, Router,
-};
+use axum::{routing::get, Json, Router};
 use serde_json::{json, Value};
 
 pub fn create_router(state: AppState) -> Router {

@@ -44,11 +44,11 @@ impl InjectionDetector {
         Self {
             system_leak_patterns: AhoCorasick::builder()
                 .ascii_case_insensitive(true)
-                .build(&system_patterns)
+                .build(system_patterns)
                 .unwrap(),
             role_switch_patterns: AhoCorasick::builder()
                 .ascii_case_insensitive(true)
-                .build(&role_patterns)
+                .build(role_patterns)
                 .unwrap(),
         }
     }

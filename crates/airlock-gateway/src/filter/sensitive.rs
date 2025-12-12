@@ -18,9 +18,7 @@ impl SensitiveWordFilter {
     }
 
     pub fn contains(&self, text: &str) -> bool {
-        self.matcher
-            .as_ref()
-            .is_some_and(|m| m.is_match(text))
+        self.matcher.as_ref().is_some_and(|m| m.is_match(text))
     }
 
     pub fn find_all(&self, text: &str) -> Vec<String> {

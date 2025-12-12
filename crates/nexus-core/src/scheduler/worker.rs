@@ -34,6 +34,7 @@ impl Worker {
     pub async fn start(&self) {
         tracing::info!(
             concurrency = self.config.concurrency,
+            queue_len = self.queue.len(),
             "starting worker"
         );
 

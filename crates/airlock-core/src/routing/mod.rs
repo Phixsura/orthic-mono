@@ -5,5 +5,5 @@ mod failover;
 mod router;
 
 pub use balancer::{LoadBalancer, Strategy};
-pub use failover::FailoverPolicy;
+pub use failover::{CircuitBreaker, CircuitState, FailoverPolicy};
 pub use router::Router;

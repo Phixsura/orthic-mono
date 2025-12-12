@@ -21,7 +21,8 @@ impl Pipeline {
         Self { stages: Vec::new() }
     }
 
-    pub fn add<S: Stage + 'static>(mut self, stage: S) -> Self {
+    /// Add a stage to the pipeline (builder pattern).
+    pub fn with_stage<S: Stage + 'static>(mut self, stage: S) -> Self {
         self.stages.push(Box::new(stage));
         self
     }
