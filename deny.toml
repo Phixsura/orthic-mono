@@ -17,22 +17,8 @@ allow = [
     "Unicode-3.0",
 ]
 confidence-threshold = 0.8
-
-# Our workspace crates use BSL-1.1, skip license check for them
-exceptions = [
-    { name = "airlock-core", allow = ["BSL-1.1"] },
-    { name = "airlock-gateway", allow = ["BSL-1.1"] },
-    { name = "airlock-providers", allow = ["BSL-1.1"] },
-    { name = "nexus-core", allow = ["BSL-1.1"] },
-    { name = "nexus-adapters", allow = ["BSL-1.1"] },
-    { name = "nexus-platform", allow = ["BSL-1.1"] },
-    { name = "helix-core", allow = ["BSL-1.1"] },
-    { name = "helix-tools", allow = ["BSL-1.1"] },
-    { name = "helix-python", allow = ["BSL-1.1"] },
-    { name = "orthic-common", allow = ["BSL-1.1"] },
-    { name = "orthic-config", allow = ["BSL-1.1"] },
-    { name = "orthic-telemetry", allow = ["BSL-1.1"] },
-]
+# Skip license check for our own workspace crates (BSL-1.1)
+private = { ignore = true }
 
 [bans]
 multiple-versions = "warn"
