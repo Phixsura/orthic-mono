@@ -10,6 +10,7 @@ updates:
     labels:
       - "dependencies"
       - "rust"
+    rebase-strategy: "auto"
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
@@ -21,6 +22,7 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+    rebase-strategy: "auto"
 
   # Python SDK
   - package-ecosystem: "pip"
@@ -32,6 +34,7 @@ updates:
     labels:
       - "dependencies"
       - "python"
+    rebase-strategy: "auto"
 
   # Dashboard (npm)
   - package-ecosystem: "npm"
@@ -43,3 +46,4 @@ updates:
     labels:
       - "dependencies"
       - "frontend"
+    rebase-strategy: "auto"
