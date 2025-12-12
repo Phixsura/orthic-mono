@@ -3,6 +3,7 @@ name = "orthic-config"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 figment.workspace = true
