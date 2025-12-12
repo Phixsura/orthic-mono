@@ -56,6 +56,7 @@ dependencies = [
  "orthic-config",
  "orthic-telemetry",
  "regex",
+ "rustls",
  "tokio",
  "tracing",
 ]
