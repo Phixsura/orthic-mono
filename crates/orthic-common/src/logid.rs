@@ -34,12 +34,12 @@ impl LogId {
         // Millis part (3 digits, 0-999)
         let millis_part = format!("{:03}", millis % 1000);
 
-        // Random hex (3 chars)
-        let random_part = format!("{:03X}", rand_u16() & 0xFFF);
+        // Counter hex (3 chars, ensures uniqueness within same millisecond)
+        let counter_part = format!("{:03X}", rand_u12());
 
         Self(format!(
             "{}{}{}{}",
-            timestamp, ip_part, millis_part, random_part
+            timestamp, ip_part, millis_part, counter_part
         ))
     }
 
@@ -137,37 +137,15 @@ fn get_local_ip() -> Option<Ipv4Addr> {
     None
 }
 
-/// Random u16 using thread-local counter and time.
-fn rand_u16() -> u16 {
-    use std::cell::Cell;
-    use std::sync::atomic::{AtomicU32, Ordering};
+/// Generate unique 12-bit value using atomic counter.
+fn rand_u12() -> u16 {
+    use std::sync::atomic::{AtomicU16, Ordering};
 
-    // Global counter for uniqueness across threads
-    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    // Global counter wraps at 4096 (0xFFF), provides uniqueness within same millisecond
+    static COUNTER: AtomicU16 = AtomicU16::new(0);
 
-    // Thread-local state for faster access
-    thread_local! {
-        static LOCAL_STATE: Cell<u32> = const { Cell::new(0) };
-    }
-
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("time went backwards");
-
-    let nanos = now.subsec_nanos();
-    let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
-
-    // Mix multiple sources: nanos, global counter, thread-local state
-    LOCAL_STATE.with(|state| {
-        let local = state.get().wrapping_add(1);
-        state.set(local);
-
-        let hash = nanos
-            .wrapping_mul(2654435761)
-            .wrapping_add(counter.wrapping_mul(1664525))
-            .wrapping_add(local.wrapping_mul(22695477));
-        (hash >> 16) as u16
-    })
+    // fetch_add wraps naturally for u16, mask to 12 bits
+    COUNTER.fetch_add(1, Ordering::Relaxed) & 0xFFF
 }
 
 #[cfg(test)]
