@@ -11,7 +11,6 @@ pub use router::create_router;
 pub use state::AppState;
 
 use axum::Router;
-use orthic_telemetry::info_;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
@@ -28,7 +27,7 @@ impl NexusServer {
 
     pub async fn run(self) -> std::io::Result<()> {
         let listener = TcpListener::bind(self.addr).await?;
-        info_!(addr = %self.addr, "server started");
+        tracing::info!("nexus listening on {}", self.addr);
         axum::serve(listener, self.router).await
     }
 }

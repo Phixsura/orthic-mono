@@ -1,7 +1,6 @@
 //! Task worker.
 
 use super::TaskQueue;
-use orthic_telemetry::info_;
 use std::sync::Arc;
 
 /// Worker configuration.
@@ -33,7 +32,7 @@ impl Worker {
 
     /// Start the worker.
     pub async fn start(&self) {
-        info_!(
+        tracing::info!(
             concurrency = self.config.concurrency,
             queue_len = self.queue.len(),
             "starting worker"
