@@ -1,5 +1,7 @@
 //! Docker container runner.
 
+use orthic_telemetry::debug_;
+
 /// Docker runner configuration.
 #[derive(Debug, Clone)]
 pub struct DockerConfig {
@@ -32,7 +34,7 @@ impl DockerRunner {
     /// Run code in a container.
     pub async fn run(&self, _code: &str) -> Result<String, String> {
         // TODO: implement Docker execution using self.config
-        tracing::debug!(
+        debug_!(
             image = %self.config.image,
             timeout = self.config.timeout_seconds,
             "running code in container"

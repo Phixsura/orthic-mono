@@ -69,6 +69,119 @@ refactor(common): eliminate special case for empty context
 - [ ] Benchmarks show no regression (for hot paths)
 - [ ] Commit history is clean and logical
 
+## Logging Guidelines
+
+We use `tracing` for structured logging. Every log must be traceable and locatable.
+
+### Trace ID
+
+Every incoming request gets a unique `trace_id` that propagates through the entire call chain. Set it once at the request entry point, and it automatically propagates via `tracing::Span`:
+
+```rust
+// At request entry point (e.g., middleware or handler)
+let trace_id = Uuid::new_v4().to_string();
+let span = tracing::info_span!("request", trace_id = %trace_id);
+async move {
+    // All logs within this async block automatically inherit trace_id
+    process_request(req).await
+}.instrument(span).await
+```
+
+**Return trace_id in response header** for client-side debugging:
+
+```rust
+response.headers_mut().insert(
+    "X-Trace-Id",
+    HeaderValue::from_str(&trace_id).unwrap(),
+);
+```
+
+### Location Identifier
+
+Use `#[tracing::instrument]` for automatic function name injection:
+
+```rust
+#[tracing::instrument(skip(self, req), fields(where_ = "ProxyService::chat"))]
+async fn chat(&self, req: Request) -> Response {
+    // trace_id is inherited from parent span
+    // where_ is automatically included in all logs
+    tracing::debug!(model = %chat_req.model, "processing request");
+}
+```
+
+For manual logging, declare location as a const:
+
+```rust
+const WHERE: &str = "StructName::function_name";
+
+tracing::warn!(where_ = WHERE, error = %e, "failed to connect");
+```
+
+### Log Format
+
+Always include `where_` in structured fields. `trace_id` propagates automatically from the request span:
+
+```rust
+// Good - where_ explicit, trace_id inherited from span
+tracing::warn!(where_ = WHERE, error = %e, "failed to connect");
+
+// Good - using #[instrument] macro
+#[tracing::instrument(fields(where_ = "Handler::process"))]
+async fn process(&self) { ... }
+
+// Bad - missing location
+tracing::warn!("failed to connect: {}", e);
+```
+
+### Log Levels
+
+| Level | Use Case |
+|-------|----------|
+| `error!` | Unrecoverable failures, requires attention |
+| `warn!` | Recoverable failures, retries, degraded service |
+| `info!` | Important state changes, startup/shutdown |
+| `debug!` | Request details, internal state for debugging |
+| `trace!` | Very verbose, hot path details |
+
+### Complete Example
+
+```rust
+use tracing::Instrument;
+
+impl ProxyService {
+    /// Entry point - creates trace_id span
+    pub async fn handle(&self, req: Request) -> Response {
+        let trace_id = Uuid::new_v4().to_string();
+        let span = tracing::info_span!("request", trace_id = %trace_id);
+
+        let mut response = self.chat(req)
+            .instrument(span)
+            .await;
+
+        // Return trace_id to client for debugging
+        response.headers_mut().insert(
+            "X-Trace-Id",
+            HeaderValue::from_str(&trace_id).unwrap(),
+        );
+        response
+    }
+
+    #[tracing::instrument(skip(self, req), fields(where_ = "ProxyService::chat"))]
+    async fn chat(&self, req: Request) -> Response {
+        let body = match req.collect().await {
+            Ok(b) => b.to_bytes(),
+            Err(e) => {
+                // trace_id and where_ automatically included
+                tracing::warn!(error = %e, "failed to read request body");
+                return error_response();
+            }
+        };
+
+        tracing::debug!(model = %chat_req.model, "processing chat request");
+        // ...
+    }
+}
+
 ## Code Review Questions
 
 1. What problem does this solve? (one sentence)

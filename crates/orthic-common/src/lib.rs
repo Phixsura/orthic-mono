@@ -2,9 +2,11 @@
 
 mod error;
 mod id;
+mod logid;
 
 pub use error::{Error, Result};
 pub use id::Id;
+pub use logid::LogId;
 
 /// Request context passed through the pipeline.
 #[derive(Debug, Clone)]
