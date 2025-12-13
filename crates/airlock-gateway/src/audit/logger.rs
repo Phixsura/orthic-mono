@@ -1,6 +1,7 @@
 //! Audit logger.
 
 use super::AuditEvent;
+use orthic_telemetry::info_;
 use std::sync::mpsc::{self, Sender};
 
 /// Audit logger.
@@ -16,7 +17,7 @@ impl AuditLogger {
         std::thread::spawn(move || {
             for event in receiver {
                 // TODO: write to storage (file, database, etc.)
-                tracing::info!(
+                info_!(
                     event_type = ?event.event_type,
                     request_id = %event.request_id,
                     tenant_id = ?event.tenant_id,

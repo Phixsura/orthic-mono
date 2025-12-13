@@ -2,6 +2,7 @@
 
 use super::ExecutionContext;
 use crate::workflow::WorkflowDef;
+use orthic_telemetry::info_;
 
 /// Execution status.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,7 +30,7 @@ impl Engine {
         workflow: &WorkflowDef,
         ctx: &mut ExecutionContext,
     ) -> Result<(), String> {
-        tracing::info!(
+        info_!(
             workflow_id = %workflow.id,
             run_id = %ctx.run_id,
             "starting workflow execution"
@@ -39,7 +40,7 @@ impl Engine {
         // TODO: execute nodes in order
         // TODO: handle conditions and branches
 
-        tracing::info!(
+        info_!(
             workflow_id = %workflow.id,
             run_id = %ctx.run_id,
             "workflow execution completed"
