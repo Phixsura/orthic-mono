@@ -21,5 +21,6 @@ airlock-providers.workspace = true
 
 tokio.workspace = true
 tracing.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 aho-corasick.workspace = true
 regex.workspace = true

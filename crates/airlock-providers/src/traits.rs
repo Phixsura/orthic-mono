@@ -5,7 +5,7 @@ use bytes::Bytes;
 use std::pin::Pin;
 
 pub type StreamItem = Result<Bytes, ProviderError>;
-pub type ChatStream = Pin<Box<dyn futures::Stream<Item = StreamItem> + Send>>;
+pub type ChatStream = Pin<Box<dyn futures::Stream<Item = StreamItem> + Send + Sync>>;
 
 /// LLM provider interface.
 #[async_trait::async_trait]
