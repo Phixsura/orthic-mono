@@ -3,6 +3,7 @@
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
+use orthic_telemetry::{error_, info_};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -28,7 +29,7 @@ impl Server {
 
     pub async fn run(self) -> std::io::Result<()> {
         let listener = TcpListener::bind(self.addr).await?;
-        tracing::info!("airlock listening on {}", self.addr);
+        info_!(addr = %self.addr, "server started");
 
         loop {
             let (stream, _) = listener.accept().await?;
@@ -42,7 +43,7 @@ impl Server {
                 });
 
                 if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
-                    tracing::error!("connection error: {}", e);
+                    error_!(error = %e, "connection error");
                 }
             });
         }
