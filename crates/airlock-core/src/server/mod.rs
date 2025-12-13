@@ -11,7 +11,7 @@ use tokio::net::TcpListener;
 mod handler;
 mod service;
 
-pub use handler::{error, health, not_found, BoxBody};
+pub use handler::{empty, error, full, health, not_found, stream, BoxBody};
 pub use service::ProxyService;
 
 pub struct Server {
