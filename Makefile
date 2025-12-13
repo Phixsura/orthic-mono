@@ -66,6 +66,14 @@ lint-fix:
 ## Run all checks (format, lint, test)
 ci: fmt-check lint test
 
+## Run full CI checks locally (mirrors GitHub Actions)
+ci-full: fmt-check lint check test doc
+	@echo "✓ All CI checks passed!"
+
+## Run pre-push checks (fast subset)
+pre-push: fmt-check lint check
+	@echo "✓ Pre-push checks passed!"
+
 # =============================================================================
 # Run
 # =============================================================================
