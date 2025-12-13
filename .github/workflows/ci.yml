@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      lockfile: ${{ steps.filter.outputs.lockfile }}
       python: ${{ steps.filter.outputs.python }}
       frontend: ${{ steps.filter.outputs.frontend }}
     steps:
@@ -35,6 +36,8 @@ jobs:
             rust:
               - 'crates/**'
               - 'Cargo.toml'
+              - 'Cargo.lock'
+            lockfile:
               - 'Cargo.lock'
             python:
               - 'python/**'
@@ -103,13 +106,16 @@ jobs:
   audit:
     name: Security Audit
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    # Only run when Cargo.lock changes (dependency updates)
+    if: needs.changes.outputs.lockfile == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: rustsec/audit-check@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          tool: cargo-audit
+      - run: cargo audit
 
   doc:
     name: Documentation
