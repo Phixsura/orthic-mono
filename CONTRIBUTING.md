@@ -69,6 +69,96 @@ refactor(common): eliminate special case for empty context
 - [ ] Benchmarks show no regression (for hot paths)
 - [ ] Commit history is clean and logical
 
+## Logging Guidelines
+
+We use `tracing` for structured logging with `orthic_telemetry` macros. Every log is automatically traceable and locatable.
+
+### Logging Macros
+
+Use `orthic_telemetry` macros instead of `tracing` directly. They auto-inject `where_` field with source location:
+
+```rust
+use orthic_telemetry::{info_, debug_, warn_, error_, info_span_};
+
+// Logs automatically include where_="crates/my-crate/src/file.rs:10"
+info_!(user_id = 123, "processing request");
+warn_!(error = %e, "connection failed");
+debug_!(model = %model, "chat request");
+```
+
+### Trace ID and LogId
+
+Every request gets a unique `trace_id` (UUID) and `logid` that propagate through the call chain:
+
+```rust
+use orthic_telemetry::info_span_;
+use orthic_common::LogId;
+use tracing::Instrument;
+
+let trace_id = Uuid::new_v4().to_string();
+let logid = LogId::new();  // Format: yyyyMMddHHmmss + IP(12) + millis(3) + hex(3)
+let span = info_span_!("request", trace_id = %trace_id, logid = %logid);
+
+async {
+    // All logs within this span inherit trace_id and logid
+    info_!("processing");
+}.instrument(span).await;
+```
+
+**Return in response headers** for client debugging:
+
+```rust
+response.headers_mut().insert("X-Trace-Id", HeaderValue::from_str(&trace_id)?);
+response.headers_mut().insert("X-Log-Id", HeaderValue::from_str(logid.as_str())?);
+```
+
+### Log Levels
+
+| Level | Macro | Use Case |
+|-------|-------|----------|
+| ERROR | `error_!` | Unrecoverable failures, requires attention |
+| WARN | `warn_!` | Recoverable failures, retries, degraded service |
+| INFO | `info_!` | Important state changes, startup/shutdown |
+| DEBUG | `debug_!` | Request details, internal state for debugging |
+| TRACE | `trace_!` | Very verbose, hot path details |
+
+### Complete Example
+
+```rust
+use orthic_telemetry::{info_, debug_, warn_, info_span_};
+use orthic_common::LogId;
+use tracing::Instrument;
+
+impl ProxyService {
+    pub async fn handle(&self, req: Request) -> Response {
+        let trace_id = Uuid::new_v4().to_string();
+        let logid = LogId::new();
+        let span = info_span_!("request", trace_id = %trace_id, logid = %logid);
+
+        let mut response = self.chat(req)
+            .instrument(span)
+            .await;
+
+        response.headers_mut().insert("X-Trace-Id", HeaderValue::from_str(&trace_id)?);
+        response.headers_mut().insert("X-Log-Id", HeaderValue::from_str(logid.as_str())?);
+        response
+    }
+
+    async fn chat(&self, req: Request) -> Response {
+        let body = match req.collect().await {
+            Ok(b) => b.to_bytes(),
+            Err(e) => {
+                // where_, trace_id, logid all included automatically
+                warn_!(error = %e, "failed to read request body");
+                return error_response();
+            }
+        };
+
+        debug_!(model = %model, "processing chat request");
+        // ...
+    }
+}
+
 ## Code Review Questions
 
 1. What problem does this solve? (one sentence)
