@@ -1,6 +1,7 @@
-//! Proxy service.
+//! Proxy service with hook support.
 
 use super::handler::{self, BoxBody};
+use crate::hooks::{HookContext, HookError, Hooks, NoopHooks, ProxyError, Usage};
 use airlock_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use bytes::Bytes;
 use futures::StreamExt;
@@ -10,31 +11,52 @@ use hyper::body::Frame;
 use orthic_common::LogId;
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::sync::Arc;
 use tracing::Instrument;
-use uuid::Uuid;
 
-pub struct ProxyService {
+/// Proxy service with configurable hooks.
+///
+/// Generic over `H: Hooks` to allow custom request processing logic.
+/// Use `ProxyService::new()` for the default no-op hooks implementation.
+pub struct ProxyService<H: Hooks = NoopHooks> {
     providers: Arc<ProviderRegistry>,
+    hooks: Arc<H>,
+    _marker: PhantomData<H>,
 }
 
-impl ProxyService {
+impl ProxyService<NoopHooks> {
+    /// Create a new proxy service with default no-op hooks.
+    ///
+    /// This maintains backward compatibility with existing code.
     pub fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers: Arc::new(providers),
+            hooks: Arc::new(NoopHooks),
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<H: Hooks> ProxyService<H> {
+    /// Create a new proxy service with custom hooks.
+    pub fn with_hooks(providers: ProviderRegistry, hooks: H) -> Self {
+        Self {
+            providers: Arc::new(providers),
+            hooks: Arc::new(hooks),
+            _marker: PhantomData,
         }
     }
 
-    /// Entry point for HTTP requests. Creates trace_id/logid span that propagates
+    /// Entry point for HTTP requests. Creates logid span that propagates
     /// to all downstream calls (provider requests, spawned tasks, etc.).
     pub async fn handle(
         &self,
         req: Request<hyper::body::Incoming>,
     ) -> Result<Response<BoxBody>, Infallible> {
-        // Generate identifiers for this request chain
-        let trace_id = Uuid::new_v4().to_string();
+        // Generate logid for this request chain
         let logid = LogId::new();
-        let span = info_span_!("request", trace_id = %trace_id, logid = %logid);
+        let span = info_span_!("request", logid = %logid);
 
         let path = req.uri().path().to_string();
         let method = req.method().clone();
@@ -45,17 +67,14 @@ impl ProxyService {
         let mut response = async {
             match (method.clone(), path.as_str()) {
                 (Method::GET, "/health") => handler::health(),
-                (Method::POST, "/v1/chat/completions") => self.chat(req).await,
+                (Method::POST, "/v1/chat/completions") => self.chat(req, &logid).await,
                 _ => handler::not_found(),
             }
         }
         .instrument(span)
         .await;
 
-        // Add trace headers to response for client debugging
-        if let Ok(v) = HeaderValue::from_str(&trace_id) {
-            response.headers_mut().insert("X-Trace-Id", v);
-        }
+        // Add logid header for request tracing
         if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
             response.headers_mut().insert("X-Log-Id", v);
         }
@@ -63,7 +82,15 @@ impl ProxyService {
         Ok(response)
     }
 
-    async fn chat(&self, req: Request<hyper::body::Incoming>) -> Response<BoxBody> {
+    async fn chat(&self, req: Request<hyper::body::Incoming>, logid: &LogId) -> Response<BoxBody> {
+        // Extract API key from Authorization header before consuming body
+        let api_key = req
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .map(|s| s.to_string());
+
         let body = match req.collect().await {
             Ok(b) => b.to_bytes(),
             Err(e) => {
@@ -72,7 +99,7 @@ impl ProxyService {
             }
         };
 
-        let chat_req: ChatRequest = match serde_json::from_slice(&body) {
+        let mut chat_req: ChatRequest = match serde_json::from_slice(&body) {
             Ok(r) => r,
             Err(e) => {
                 warn_!(error = %e, "invalid request body");
@@ -80,18 +107,70 @@ impl ProxyService {
             }
         };
 
+        // Create hook context
+        let mut ctx = HookContext::new(
+            logid.as_str().to_string(),
+            chat_req.model.clone(),
+            chat_req.stream,
+        );
+
+        // Add API key to extensions for hooks to access
+        if let Some(key) = api_key {
+            ctx.extensions.insert("api_key", key);
+        }
+
         debug_!(model = %chat_req.model, stream = chat_req.stream, "chat request");
 
+        // Hook: on_request (authentication, validation)
+        if let Err(e) = self.hooks.on_request(&mut ctx).await {
+            warn_!(error = %e, "on_request hook rejected");
+            return Self::hook_error_response(&e);
+        }
+
+        // Hook: before_forward (request modification)
+        if let Err(e) = self.hooks.before_forward(&mut ctx, &mut chat_req).await {
+            warn_!(error = %e, "before_forward hook rejected");
+            return Self::hook_error_response(&e);
+        }
+
         if chat_req.stream {
-            self.chat_stream(chat_req).await
+            self.chat_stream(chat_req, ctx).await
         } else {
-            self.chat_non_stream(chat_req).await
+            self.chat_non_stream(chat_req, ctx).await
         }
     }
 
-    async fn chat_non_stream(&self, chat_req: ChatRequest) -> Response<BoxBody> {
-        match self.providers.chat(&chat_req).await {
+    async fn chat_non_stream(
+        &self,
+        chat_req: ChatRequest,
+        mut ctx: HookContext,
+    ) -> Response<BoxBody> {
+        // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
+        let result = if let Some(hook_result) = self.hooks.forward_chat(&ctx, &chat_req).await {
+            hook_result
+        } else {
+            // Fall back to ProviderRegistry
+            self.providers.chat(&chat_req).await
+        };
+
+        match result {
             Ok(resp) => {
+                // Extract usage for hooks
+                let usage = resp
+                    .usage
+                    .as_ref()
+                    .map(|u| Usage {
+                        input_tokens: u.prompt_tokens as i32,
+                        output_tokens: u.completion_tokens as i32,
+                    })
+                    .unwrap_or_default();
+
+                // Hook: after_response (billing, logging)
+                if let Err(e) = self.hooks.after_response(&mut ctx, &usage).await {
+                    warn_!(error = %e, "after_response hook failed");
+                    // Don't fail the response, just log
+                }
+
                 let body = serde_json::to_vec(&resp).unwrap_or_default();
                 Response::builder()
                     .status(200)
@@ -99,26 +178,69 @@ impl ProxyService {
                     .body(handler::full(body))
                     .unwrap()
             }
-            Err(e) => Self::error_response(&e),
+            Err(e) => {
+                let proxy_error = ProxyError::Provider(e.to_string());
+                self.hooks.on_error(&ctx, &proxy_error).await;
+                Self::provider_error_response(&e)
+            }
         }
     }
 
-    async fn chat_stream(&self, chat_req: ChatRequest) -> Response<BoxBody> {
-        match self.providers.chat_stream(&chat_req).await {
+    async fn chat_stream(&self, chat_req: ChatRequest, ctx: HookContext) -> Response<BoxBody> {
+        // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
+        let result =
+            if let Some(hook_result) = self.hooks.forward_chat_stream(&ctx, &chat_req).await {
+                hook_result
+            } else {
+                // Fall back to ProviderRegistry
+                self.providers.chat_stream(&chat_req).await
+            };
+
+        match result {
             Ok(upstream) => {
-                // Transform provider stream to infallible stream
-                // Errors are logged but converted to empty frames to keep connection alive
-                let stream = upstream.map(|result| {
+                let hooks = self.hooks.clone();
+                let tracker = super::stream::StreamTracker::new();
+                let tracker_for_stream = tracker.clone();
+
+                // Transform provider stream to infallible stream with usage tracking
+                let stream = upstream.map(move |result| {
                     let frame: Result<Frame<Bytes>, Infallible> = match result {
-                        Ok(bytes) => Ok(Frame::data(bytes)),
+                        Ok(bytes) => {
+                            // Track usage from SSE data
+                            tracker_for_stream.process_chunk(&bytes);
+                            Ok(Frame::data(bytes))
+                        }
                         Err(e) => {
                             warn_!(error = %e, "stream error");
-                            // Send error as SSE data
                             let err_data = format!("data: {{\"error\":\"{}\"}}\n\n", e);
                             Ok(Frame::data(Bytes::from(err_data)))
                         }
                     };
                     frame
+                });
+
+                // Spawn task to call after_response when stream completes
+                let hooks_for_completion = hooks.clone();
+                let mut ctx_for_completion = ctx.clone();
+                let tracker_for_completion = tracker;
+                tokio::spawn(async move {
+                    // Wait briefly for stream to complete
+                    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+
+                    // Get actual usage from tracker
+                    let usage = tracker_for_completion.get_usage();
+                    debug_!(
+                        input_tokens = usage.input_tokens,
+                        output_tokens = usage.output_tokens,
+                        "stream completed with usage"
+                    );
+
+                    if let Err(e) = hooks_for_completion
+                        .after_response(&mut ctx_for_completion, &usage)
+                        .await
+                    {
+                        warn_!(error = %e, "stream after_response hook failed");
+                    }
                 });
 
                 Response::builder()
@@ -129,11 +251,27 @@ impl ProxyService {
                     .body(handler::stream(stream))
                     .unwrap()
             }
-            Err(e) => Self::error_response(&e),
+            Err(e) => {
+                let proxy_error = ProxyError::Provider(e.to_string());
+                self.hooks.on_error(&ctx, &proxy_error).await;
+                Self::provider_error_response(&e)
+            }
         }
     }
 
-    fn error_response(e: &ProviderError) -> Response<BoxBody> {
+    fn hook_error_response(e: &HookError) -> Response<BoxBody> {
+        let status = StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        Response::builder()
+            .status(status)
+            .header("content-type", "application/json")
+            .body(handler::full(format!(
+                r#"{{"error":{{"code":"{}","message":"{}"}}}}"#,
+                e.code, e.message
+            )))
+            .unwrap()
+    }
+
+    fn provider_error_response(e: &ProviderError) -> Response<BoxBody> {
         let (status, msg) = match e {
             ProviderError::Auth(s) => (StatusCode::UNAUTHORIZED, s.as_str()),
             ProviderError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate limited"),
