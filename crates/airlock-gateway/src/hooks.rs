@@ -8,6 +8,7 @@
 //!
 //! This bridges `airlock_core::ProxyService` with enterprise functionality.
 
+use crate::context_store::ContextStore;
 use crate::forwarder::DynamicForwarder;
 use crate::pipeline::{PipelineContext, PipelineError, PipelineProcessor};
 use crate::quota::QuotaChecker;
@@ -17,8 +18,6 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_storage::{BillingStore, Store};
 use orthic_telemetry::{debug_, info_, warn_};
-use parking_lot::RwLock;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Keys for storing enterprise context in HookContext extensions.
@@ -33,20 +32,24 @@ mod ext_keys {
 /// Enterprise hooks for airlock-core ProxyService.
 ///
 /// Provides authentication, quota, billing, and audit capabilities.
+/// Uses a high-performance context store with TTL-based cleanup.
 pub struct EnterpriseHooks {
     processor: PipelineProcessor,
     forwarder: Arc<DynamicForwarder>,
-    /// Active request contexts, keyed by request_id
-    contexts: Arc<RwLock<HashMap<String, PipelineContext>>>,
+    /// Active request contexts with TTL-based expiration.
+    contexts: Arc<ContextStore>,
 }
 
 impl EnterpriseHooks {
     /// Create new enterprise hooks.
     pub fn new(store: Store, quota: QuotaChecker, billing: BillingStore) -> Self {
+        let contexts = Arc::new(ContextStore::new());
+        contexts.start_cleanup_task();
+
         Self {
             processor: PipelineProcessor::new(store, quota, billing),
             forwarder: Arc::new(DynamicForwarder::new()),
-            contexts: Arc::new(RwLock::new(HashMap::new())),
+            contexts,
         }
     }
 
@@ -55,19 +58,24 @@ impl EnterpriseHooks {
         self.forwarder.clone()
     }
 
+    /// Get context store metrics for monitoring.
+    pub fn context_metrics(&self) -> crate::context_store::ContextStoreMetrics {
+        self.contexts.metrics()
+    }
+
     /// Get PipelineContext for a request.
     fn get_context(&self, request_id: &str) -> Option<PipelineContext> {
-        self.contexts.read().get(request_id).cloned()
+        self.contexts.get(request_id)
     }
 
     /// Store PipelineContext for a request.
     fn store_context(&self, request_id: &str, ctx: PipelineContext) {
-        self.contexts.write().insert(request_id.to_string(), ctx);
+        self.contexts.insert(request_id, ctx);
     }
 
     /// Remove PipelineContext for a request.
     fn remove_context(&self, request_id: &str) -> Option<PipelineContext> {
-        self.contexts.write().remove(request_id)
+        self.contexts.remove(request_id)
     }
 
     /// Convert PipelineError to HookError.
