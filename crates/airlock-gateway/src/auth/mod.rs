@@ -3,5 +3,5 @@
 mod apikey;
 mod rbac;
 
-pub use apikey::ApiKeyAuth;
+pub use apikey::{ApiKeyAuth, AuthContext, AuthError};
 pub use rbac::{Permission, Rbac, Role};

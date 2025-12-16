@@ -1,5 +1,6 @@
 //! HTTP server using hyper.
 
+use crate::hooks::{Hooks, NoopHooks};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
@@ -10,17 +11,36 @@ use tokio::net::TcpListener;
 
 mod handler;
 mod service;
+pub mod stream;
 
-pub use handler::{empty, error, full, health, not_found, stream, BoxBody};
+pub use handler::{empty, error, full, health, not_found, stream as stream_body, BoxBody};
 pub use service::ProxyService;
+pub use stream::StreamTracker;
 
-pub struct Server {
+/// HTTP server for ProxyService.
+///
+/// Generic over `H: Hooks` to support custom hooks.
+/// Use `Server::new()` for the default no-op hooks.
+pub struct Server<H: Hooks = NoopHooks> {
     addr: SocketAddr,
-    service: Arc<ProxyService>,
+    service: Arc<ProxyService<H>>,
 }
 
-impl Server {
-    pub fn new(addr: SocketAddr, service: ProxyService) -> Self {
+impl Server<NoopHooks> {
+    /// Create a new server with default no-op hooks.
+    ///
+    /// This maintains backward compatibility with existing code.
+    pub fn new(addr: SocketAddr, service: ProxyService<NoopHooks>) -> Self {
+        Self {
+            addr,
+            service: Arc::new(service),
+        }
+    }
+}
+
+impl<H: Hooks> Server<H> {
+    /// Create a new server with custom hooks.
+    pub fn with_hooks(addr: SocketAddr, service: ProxyService<H>) -> Self {
         Self {
             addr,
             service: Arc::new(service),

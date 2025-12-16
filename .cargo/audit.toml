@@ -1,0 +1,9 @@
+# cargo-audit configuration
+# https://rustsec.org/advisories/
+
+[advisories]
+# RUSTSEC-2023-0071: rsa crate timing sidechannel vulnerability (Marvin Attack)
+# This comes from sqlx-mysql as a transitive dependency.
+# We only use PostgreSQL, not MySQL, so this doesn't affect us.
+# No fix is available upstream yet.
+ignore = ["RUSTSEC-2023-0071"]

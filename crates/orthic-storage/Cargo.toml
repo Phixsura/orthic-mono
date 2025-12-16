@@ -1,0 +1,31 @@
+[package]
+name = "orthic-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+orthic-common.workspace = true
+orthic-telemetry.workspace = true
+
+tokio.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "json", "chrono"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# ID generation
+nanoid = "0.4"
+
+# Hashing
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
