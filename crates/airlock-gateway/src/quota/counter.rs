@@ -1,0 +1,344 @@
+//! Redis-based quota counter with atomic operations.
+//!
+//! Key structure:
+//! - `quota:rpm:{entity_type}:{entity_id}:{minute}` - Requests per minute
+//! - `quota:tpm:{entity_type}:{entity_id}:{minute}` - Tokens per minute
+//! - `quota:rpd:{entity_type}:{entity_id}:{day}` - Requests per day
+//! - `quota:tpd:{entity_type}:{entity_id}:{day}` - Tokens per day
+//! - `quota:tpm_monthly:{entity_type}:{entity_id}:{month}` - Tokens per month
+
+use chrono::Utc;
+use redis::aio::ConnectionManager;
+use redis::{AsyncCommands, Script};
+use thiserror::Error;
+
+/// Lua script for atomic check-then-increment.
+/// This prevents rejected requests from being counted against the quota.
+/// Returns: [new_value, was_allowed (1 or 0)]
+const CHECK_AND_INCREMENT_SCRIPT: &str = r#"
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+local limit = tonumber(ARGV[1])
+local increment = tonumber(ARGV[2])
+local expire = tonumber(ARGV[3])
+
+if current >= limit then
+    return {current, 0}
+end
+
+local new_val = redis.call('INCRBY', KEYS[1], increment)
+if expire > 0 and new_val == increment then
+    redis.call('EXPIRE', KEYS[1], expire)
+end
+
+return {new_val, 1}
+"#;
+
+/// Quota counter errors.
+#[derive(Error, Debug)]
+pub enum QuotaError {
+    #[error("redis error: {0}")]
+    Redis(#[from] redis::RedisError),
+
+    #[error("quota exceeded: {quota_type} limit {limit}, current {current}")]
+    Exceeded {
+        quota_type: String,
+        limit: i64,
+        current: i64,
+    },
+}
+
+/// Entity type for quota tracking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntityType {
+    ApiKey,
+    Endpoint,
+}
+
+impl EntityType {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::ApiKey => "key",
+            Self::Endpoint => "ep",
+        }
+    }
+}
+
+/// Quota check result.
+#[derive(Debug, Clone)]
+pub struct QuotaCheckResult {
+    pub allowed: bool,
+    pub rpm_current: Option<i64>,
+    pub rpm_limit: Option<i64>,
+    pub tpm_current: Option<i64>,
+    pub tpm_limit: Option<i64>,
+    pub rpd_current: Option<i64>,
+    pub rpd_limit: Option<i64>,
+    pub tpd_current: Option<i64>,
+    pub tpd_limit: Option<i64>,
+}
+
+/// Quota limits for an entity.
+#[derive(Debug, Clone, Default)]
+pub struct QuotaLimits {
+    pub rpm: Option<i32>,
+    pub tpm: Option<i32>,
+    pub rpd: Option<i32>,
+    pub tpd: Option<i64>,
+    pub tpm_monthly: Option<i64>,
+}
+
+/// Redis-based quota counter.
+#[derive(Clone)]
+pub struct QuotaCounter {
+    redis: ConnectionManager,
+}
+
+impl QuotaCounter {
+    /// Create a new quota counter with an existing connection.
+    pub fn new(redis: ConnectionManager) -> Self {
+        Self { redis }
+    }
+
+    /// Connect to Redis and create a quota counter.
+    pub async fn connect(redis_url: &str) -> Result<Self, redis::RedisError> {
+        let conn = create_redis_connection(redis_url).await?;
+        Ok(Self::new(conn))
+    }
+
+    /// Check if request is allowed (RPM check only, before processing).
+    /// Uses atomic check-then-increment to prevent rejected requests from
+    /// being counted against the quota.
+    /// Returns current RPM count after increment (only if allowed).
+    pub async fn check_request(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+        rpm_limit: Option<i32>,
+    ) -> Result<i64, QuotaError> {
+        let limit = match rpm_limit {
+            Some(l) => l as i64,
+            None => return Ok(0), // No limit set
+        };
+
+        let now = Utc::now();
+        let minute_key = format!(
+            "quota:rpm:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d%H%M")
+        );
+
+        let mut conn = self.redis.clone();
+
+        // Use Lua script for atomic check-then-increment
+        // This prevents rejected requests from being counted against quota
+        let script = Script::new(CHECK_AND_INCREMENT_SCRIPT);
+        let result: (i64, i64) = script
+            .key(&minute_key)
+            .arg(limit) // ARGV[1]: limit
+            .arg(1) // ARGV[2]: increment amount
+            .arg(120) // ARGV[3]: expire time (2 minutes)
+            .invoke_async(&mut conn)
+            .await?;
+
+        let (current, allowed) = result;
+
+        if allowed == 0 {
+            return Err(QuotaError::Exceeded {
+                quota_type: "rpm".to_string(),
+                limit,
+                current,
+            });
+        }
+
+        Ok(current)
+    }
+
+    /// Record tokens after response is complete.
+    /// Checks TPM, RPD, TPD, and monthly limits.
+    pub async fn record_tokens(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+        tokens: i32,
+        limits: &QuotaLimits,
+    ) -> Result<(), QuotaError> {
+        let now = Utc::now();
+        let mut conn = self.redis.clone();
+
+        // TPM check
+        if let Some(tpm_limit) = limits.tpm {
+            let minute_key = format!(
+                "quota:tpm:{}:{}:{}",
+                entity_type.as_str(),
+                entity_id,
+                now.format("%Y%m%d%H%M")
+            );
+
+            let current: i64 = conn.incr(&minute_key, tokens as i64).await?;
+            if current == tokens as i64 {
+                let _: () = conn.expire(&minute_key, 120).await?;
+            }
+
+            if current > tpm_limit as i64 {
+                return Err(QuotaError::Exceeded {
+                    quota_type: "tpm".to_string(),
+                    limit: tpm_limit as i64,
+                    current,
+                });
+            }
+        }
+
+        // RPD check
+        if let Some(rpd_limit) = limits.rpd {
+            let day_key = format!(
+                "quota:rpd:{}:{}:{}",
+                entity_type.as_str(),
+                entity_id,
+                now.format("%Y%m%d")
+            );
+
+            let current: i64 = conn.incr(&day_key, 1).await?;
+            if current == 1 {
+                // Expire at end of day + 1 hour buffer
+                let _: () = conn.expire(&day_key, 90000).await?;
+            }
+
+            if current > rpd_limit as i64 {
+                return Err(QuotaError::Exceeded {
+                    quota_type: "rpd".to_string(),
+                    limit: rpd_limit as i64,
+                    current,
+                });
+            }
+        }
+
+        // TPD check
+        if let Some(tpd_limit) = limits.tpd {
+            let day_key = format!(
+                "quota:tpd:{}:{}:{}",
+                entity_type.as_str(),
+                entity_id,
+                now.format("%Y%m%d")
+            );
+
+            let current: i64 = conn.incr(&day_key, tokens as i64).await?;
+            if current == tokens as i64 {
+                let _: () = conn.expire(&day_key, 90000).await?;
+            }
+
+            if current > tpd_limit {
+                return Err(QuotaError::Exceeded {
+                    quota_type: "tpd".to_string(),
+                    limit: tpd_limit,
+                    current,
+                });
+            }
+        }
+
+        // Monthly TPM check
+        if let Some(monthly_limit) = limits.tpm_monthly {
+            let month_key = format!(
+                "quota:tpm_monthly:{}:{}:{}",
+                entity_type.as_str(),
+                entity_id,
+                now.format("%Y%m")
+            );
+
+            let current: i64 = conn.incr(&month_key, tokens as i64).await?;
+            if current == tokens as i64 {
+                // Expire after 35 days
+                let _: () = conn.expire(&month_key, 3024000).await?;
+            }
+
+            if current > monthly_limit {
+                return Err(QuotaError::Exceeded {
+                    quota_type: "tpm_monthly".to_string(),
+                    limit: monthly_limit,
+                    current,
+                });
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Get current usage for an entity.
+    pub async fn get_usage(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<QuotaCheckResult, QuotaError> {
+        let now = Utc::now();
+        let mut conn = self.redis.clone();
+
+        let rpm_key = format!(
+            "quota:rpm:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d%H%M")
+        );
+        let tpm_key = format!(
+            "quota:tpm:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d%H%M")
+        );
+        let rpd_key = format!(
+            "quota:rpd:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d")
+        );
+        let tpd_key = format!(
+            "quota:tpd:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d")
+        );
+
+        let rpm_current: Option<i64> = conn.get(&rpm_key).await.ok();
+        let tpm_current: Option<i64> = conn.get(&tpm_key).await.ok();
+        let rpd_current: Option<i64> = conn.get(&rpd_key).await.ok();
+        let tpd_current: Option<i64> = conn.get(&tpd_key).await.ok();
+
+        Ok(QuotaCheckResult {
+            allowed: true,
+            rpm_current,
+            rpm_limit: None,
+            tpm_current,
+            tpm_limit: None,
+            rpd_current,
+            rpd_limit: None,
+            tpd_current,
+            tpd_limit: None,
+        })
+    }
+
+    /// Decrement RPM counter (for rollback on error).
+    pub async fn rollback_request(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<(), QuotaError> {
+        let now = Utc::now();
+        let minute_key = format!(
+            "quota:rpm:{}:{}:{}",
+            entity_type.as_str(),
+            entity_id,
+            now.format("%Y%m%d%H%M")
+        );
+
+        let mut conn = self.redis.clone();
+        let _: () = conn.decr(&minute_key, 1).await?;
+        Ok(())
+    }
+}
+
+/// Create Redis connection manager.
+pub async fn create_redis_connection(
+    redis_url: &str,
+) -> Result<ConnectionManager, redis::RedisError> {
+    let client = redis::Client::open(redis_url)?;
+    ConnectionManager::new(client).await
+}

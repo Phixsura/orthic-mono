@@ -1,0 +1,33 @@
+//! Orthic Storage Layer.
+//!
+//! Provides PostgreSQL-backed storage for Airlock API gateway.
+//!
+//! # Architecture
+//!
+//! ```text
+//! Provider (model source)
+//!     ↓
+//! Endpoint (model entry point with quota)
+//!     ↓
+//! API Key (access credential)
+//! ```
+
+mod audit;
+mod billing;
+mod error;
+mod id;
+mod models;
+mod organization;
+mod pool;
+mod store;
+mod webhook;
+
+pub use audit::*;
+pub use billing::*;
+pub use error::StorageError;
+pub use id::{gen_id, hash_key, IdPrefix};
+pub use models::*;
+pub use organization::*;
+pub use pool::{create_pool, health_check, DbPool};
+pub use store::Store;
+pub use webhook::*;
