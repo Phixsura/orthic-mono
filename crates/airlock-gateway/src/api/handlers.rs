@@ -1,0 +1,785 @@
+//! Management API handlers.
+
+use super::types::*;
+use bytes::Bytes;
+use chrono::{Duration, Utc};
+use http::{Method, Request, Response, StatusCode};
+use http_body_util::{BodyExt, Full};
+use orthic_storage::{
+    ApiKey, BillingStore, Endpoint, NewApiKey, NewEndpoint, NewProvider, Provider, Store,
+};
+use orthic_telemetry::{debug_, warn_};
+use std::collections::HashMap;
+
+type BoxBody = http_body_util::combinators::BoxBody<Bytes, std::convert::Infallible>;
+
+/// Management API handler.
+#[derive(Clone)]
+pub struct ManagementApi {
+    store: Store,
+    billing: BillingStore,
+}
+
+impl ManagementApi {
+    pub fn new(store: Store, billing: BillingStore) -> Self {
+        Self { store, billing }
+    }
+
+    /// Route a management API request.
+    /// Returns None if path doesn't match /api/v1/*.
+    pub async fn route(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        owner_id: &str,
+    ) -> Option<Response<BoxBody>> {
+        let path = req.uri().path().to_string();
+        let method = req.method().clone();
+        let query = req.uri().query().map(|s| s.to_string());
+
+        // Only handle /api/v1/* routes
+        if !path.starts_with("/api/v1/") {
+            return None;
+        }
+
+        // Parse path segments
+        let segments: Vec<&str> = path
+            .strip_prefix("/api/v1/")
+            .unwrap()
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        debug_!(method = %method, path = %path, segments = ?segments, "management api request");
+
+        let result = match (method, segments.as_slice()) {
+            // Providers
+            (Method::GET, ["providers"]) => self.list_providers(owner_id).await,
+            (Method::POST, ["providers"]) => self.create_provider(req, owner_id).await,
+            (Method::GET, ["providers", id]) => self.get_provider(id, owner_id).await,
+            (Method::PUT, ["providers", id]) => {
+                let id = id.to_string();
+                self.update_provider(req, &id, owner_id).await
+            }
+            (Method::DELETE, ["providers", id]) => self.delete_provider(id, owner_id).await,
+
+            // Endpoints
+            (Method::GET, ["endpoints"]) => self.list_endpoints(owner_id).await,
+            (Method::POST, ["endpoints"]) => self.create_endpoint(req, owner_id).await,
+            (Method::GET, ["endpoints", id]) => self.get_endpoint(id, owner_id).await,
+            (Method::PUT, ["endpoints", id]) => {
+                let id = id.to_string();
+                self.update_endpoint(req, &id, owner_id).await
+            }
+            (Method::DELETE, ["endpoints", id]) => self.delete_endpoint(id, owner_id).await,
+
+            // API Keys
+            (Method::GET, ["keys"]) => self.list_api_keys(owner_id).await,
+            (Method::POST, ["keys"]) => self.create_api_key(req, owner_id).await,
+            (Method::GET, ["keys", id]) => self.get_api_key(id, owner_id).await,
+            (Method::PUT, ["keys", id]) => {
+                let id = id.to_string();
+                self.update_api_key(req, &id, owner_id).await
+            }
+            (Method::DELETE, ["keys", id]) => self.delete_api_key(id, owner_id).await,
+
+            // Usage & Credits
+            (Method::GET, ["usage"]) => self.get_usage(query.as_deref(), owner_id).await,
+            (Method::GET, ["credits"]) => self.get_credits(owner_id).await,
+
+            _ => Err((StatusCode::NOT_FOUND, ApiError::not_found("route"))),
+        };
+
+        Some(match result {
+            Ok(resp) => resp,
+            Err((status, error)) => json_response(status, &error),
+        })
+    }
+
+    // ========================================================
+    // Provider handlers
+    // ========================================================
+
+    async fn list_providers(&self, owner_id: &str) -> ApiResult {
+        let providers = self
+            .store
+            .list_providers(Some(owner_id))
+            .await
+            .map_err(storage_error)?;
+
+        let response = ListProvidersResponse {
+            providers: providers.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn create_provider(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        owner_id: &str,
+    ) -> ApiResult {
+        let body = read_body(req).await?;
+        let input: CreateProviderRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Determine base_url based on provider_type
+        let base_url = input
+            .base_url
+            .unwrap_or_else(|| default_base_url(&input.provider_type).to_string());
+
+        let new_provider = NewProvider {
+            name: input.name,
+            provider_type: input.provider_type,
+            mode: input.mode,
+            base_url,
+            api_key: Some(input.api_key),
+            source: "byok".to_string(),
+            owner_id: Some(owner_id.to_string()),
+            owner_type: "user".to_string(),
+            metadata: None,
+        };
+
+        let provider = self
+            .store
+            .create_provider(new_provider)
+            .await
+            .map_err(storage_error)?;
+
+        Ok(json_response(
+            StatusCode::CREATED,
+            &ProviderResponse::from(provider),
+        ))
+    }
+
+    async fn get_provider(&self, id: &str, owner_id: &str) -> ApiResult {
+        let provider = self.store.get_provider(id).await.map_err(storage_error)?;
+
+        // Verify ownership for BYOK providers
+        if provider.source == "byok" && provider.owner_id.as_deref() != Some(owner_id) {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot access another user's provider"),
+            ));
+        }
+
+        Ok(json_response(
+            StatusCode::OK,
+            &ProviderResponse::from(provider),
+        ))
+    }
+
+    async fn update_provider(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        id: &str,
+        owner_id: &str,
+    ) -> ApiResult {
+        // Verify ownership for BYOK providers
+        let existing = self.store.get_provider(id).await.map_err(storage_error)?;
+        if existing.source == "byok" {
+            if existing.owner_id.as_deref() != Some(owner_id) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    ApiError::forbidden("Cannot modify another user's provider"),
+                ));
+            }
+        } else {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot modify platform provider"),
+            ));
+        }
+
+        let body = read_body(req).await?;
+        let input: UpdateProviderRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        let provider = self
+            .store
+            .update_provider(
+                id,
+                input.name.as_deref(),
+                input.api_key.as_deref(),
+                input.enabled,
+            )
+            .await
+            .map_err(storage_error)?;
+
+        Ok(json_response(
+            StatusCode::OK,
+            &ProviderResponse::from(provider),
+        ))
+    }
+
+    async fn delete_provider(&self, id: &str, owner_id: &str) -> ApiResult {
+        // Verify ownership
+        let existing = self.store.get_provider(id).await.map_err(storage_error)?;
+        if existing.source == "byok" {
+            if existing.owner_id.as_deref() != Some(owner_id) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    ApiError::forbidden("Cannot delete another user's provider"),
+                ));
+            }
+        } else {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot delete platform provider"),
+            ));
+        }
+
+        self.store
+            .delete_provider(id)
+            .await
+            .map_err(storage_error)?;
+
+        Ok(no_content_response())
+    }
+
+    // ========================================================
+    // Endpoint handlers
+    // ========================================================
+
+    async fn list_endpoints(&self, owner_id: &str) -> ApiResult {
+        let endpoints = self
+            .store
+            .list_endpoints(owner_id)
+            .await
+            .map_err(storage_error)?;
+
+        let response = ListEndpointsResponse {
+            endpoints: endpoints.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn create_endpoint(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        owner_id: &str,
+    ) -> ApiResult {
+        let body = read_body(req).await?;
+        let input: CreateEndpointRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Validate rate limits
+        validate_rate_limits(
+            input.rpm_limit,
+            input.tpm_limit,
+            input.rpd_limit,
+            input.tpd_limit,
+        )?;
+
+        // Verify provider exists
+        self.store
+            .get_provider(&input.provider_id)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    ApiError::bad_request("Provider not found"),
+                )
+            })?;
+
+        let new_endpoint = NewEndpoint {
+            name: input.name,
+            model: input.model,
+            provider_id: input.provider_id,
+            owner_id: owner_id.to_string(),
+            owner_type: "user".to_string(),
+            rpm_limit: input.rpm_limit,
+            tpm_limit: input.tpm_limit,
+            rpd_limit: input.rpd_limit,
+            tpd_limit: input.tpd_limit,
+            tpm_limit_monthly: input.tpm_limit_monthly,
+            fallback_endpoint_id: input.fallback_endpoint_id,
+            metadata: None,
+        };
+
+        let endpoint = self
+            .store
+            .create_endpoint(new_endpoint)
+            .await
+            .map_err(storage_error)?;
+
+        Ok(json_response(
+            StatusCode::CREATED,
+            &EndpointResponse::from(endpoint),
+        ))
+    }
+
+    async fn get_endpoint(&self, id: &str, owner_id: &str) -> ApiResult {
+        let endpoint = self.store.get_endpoint(id).await.map_err(storage_error)?;
+
+        // Verify ownership
+        if endpoint.owner_id != owner_id {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot access another user's endpoint"),
+            ));
+        }
+
+        Ok(json_response(
+            StatusCode::OK,
+            &EndpointResponse::from(endpoint),
+        ))
+    }
+
+    async fn update_endpoint(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        id: &str,
+        owner_id: &str,
+    ) -> ApiResult {
+        // Verify ownership
+        let existing = self.store.get_endpoint(id).await.map_err(storage_error)?;
+        if existing.owner_id != owner_id {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot modify another user's endpoint"),
+            ));
+        }
+
+        let body = read_body(req).await?;
+        let input: UpdateEndpointRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        let endpoint = self
+            .store
+            .update_endpoint(id, input.rpm_limit, input.tpm_limit, input.enabled)
+            .await
+            .map_err(storage_error)?;
+
+        Ok(json_response(
+            StatusCode::OK,
+            &EndpointResponse::from(endpoint),
+        ))
+    }
+
+    async fn delete_endpoint(&self, id: &str, owner_id: &str) -> ApiResult {
+        // Verify ownership
+        let existing = self.store.get_endpoint(id).await.map_err(storage_error)?;
+        if existing.owner_id != owner_id {
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("Cannot delete another user's endpoint"),
+            ));
+        }
+
+        self.store
+            .delete_endpoint(id)
+            .await
+            .map_err(storage_error)?;
+
+        Ok(no_content_response())
+    }
+
+    // ========================================================
+    // API Key handlers
+    // ========================================================
+
+    async fn list_api_keys(&self, owner_id: &str) -> ApiResult {
+        let keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
+
+        let response = ListApiKeysResponse {
+            keys: keys.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn create_api_key(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        owner_id: &str,
+    ) -> ApiResult {
+        let body = read_body(req).await?;
+        let input: CreateApiKeyRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Validate rate limits
+        validate_rate_limits(
+            input.rpm_limit,
+            input.tpm_limit,
+            input.rpd_limit,
+            input.tpd_limit,
+        )?;
+
+        let new_key = NewApiKey {
+            name: input.name.clone(),
+            owner_id: owner_id.to_string(),
+            owner_type: input.owner_type,
+            allowed_endpoint_ids: input.allowed_endpoint_ids.clone(),
+            rpm_limit: input.rpm_limit,
+            tpm_limit: input.tpm_limit,
+            rpd_limit: input.rpd_limit,
+            tpd_limit: input.tpd_limit,
+            expires_at: input.expires_at,
+            metadata: None,
+        };
+
+        let key_with_secret = self
+            .store
+            .create_api_key(new_key)
+            .await
+            .map_err(storage_error)?;
+
+        // Return the secret only once
+        let response = CreateApiKeyResponse {
+            id: key_with_secret.key.id.clone(),
+            key: key_with_secret.secret,
+            key_prefix: key_with_secret.key.key_prefix.clone(),
+            name: input.name,
+            owner_id: owner_id.to_string(),
+            allowed_endpoint_ids: input.allowed_endpoint_ids,
+            created_at: key_with_secret.key.created_at,
+        };
+
+        Ok(json_response(StatusCode::CREATED, &response))
+    }
+
+    async fn get_api_key(&self, id: &str, owner_id: &str) -> ApiResult {
+        let keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
+        let key = keys
+            .into_iter()
+            .find(|k| k.id == id)
+            .ok_or_else(|| (StatusCode::NOT_FOUND, ApiError::not_found("API key")))?;
+
+        Ok(json_response(StatusCode::OK, &ApiKeyResponse::from(key)))
+    }
+
+    async fn update_api_key(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        id: &str,
+        owner_id: &str,
+    ) -> ApiResult {
+        // Verify ownership by listing user's keys
+        let keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
+        if !keys.iter().any(|k| k.id == id) {
+            return Err((StatusCode::NOT_FOUND, ApiError::not_found("API key")));
+        }
+
+        let body = read_body(req).await?;
+        let input: UpdateApiKeyRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        let key = self
+            .store
+            .update_api_key(
+                id,
+                input.name.as_deref(),
+                input.allowed_endpoint_ids,
+                input.rpm_limit,
+                input.tpm_limit,
+                input.enabled,
+            )
+            .await
+            .map_err(storage_error)?;
+
+        Ok(json_response(StatusCode::OK, &ApiKeyResponse::from(key)))
+    }
+
+    async fn delete_api_key(&self, id: &str, owner_id: &str) -> ApiResult {
+        // Verify ownership
+        let keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
+        if !keys.iter().any(|k| k.id == id) {
+            return Err((StatusCode::NOT_FOUND, ApiError::not_found("API key")));
+        }
+
+        self.store.delete_api_key(id).await.map_err(storage_error)?;
+
+        Ok(no_content_response())
+    }
+
+    // ========================================================
+    // Usage & Credits handlers
+    // ========================================================
+
+    async fn get_usage(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        // Parse query params
+        let query = query.unwrap_or("");
+        let params = parse_query(query);
+
+        let end = params
+            .get("end")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or_else(Utc::now);
+
+        let start = params
+            .get("start")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or_else(|| end - Duration::days(30));
+
+        let group_by = params.get("group_by").map(|s| s.as_str());
+
+        // Get summary
+        let summary = self
+            .billing
+            .get_usage_summary(owner_id, start, end)
+            .await
+            .map_err(storage_error)?;
+
+        // Get by endpoint if requested
+        let by_endpoint = if group_by == Some("endpoint") {
+            let usage = self
+                .billing
+                .get_usage_by_endpoint(owner_id, start, end)
+                .await
+                .map_err(storage_error)?;
+            Some(
+                usage
+                    .into_iter()
+                    .map(|u| EndpointUsageResponse {
+                        endpoint_id: u.endpoint_id,
+                        model: u.model,
+                        request_count: u.request_count,
+                        input_tokens: u.input_tokens,
+                        output_tokens: u.output_tokens,
+                        total_cost: u.total_cost,
+                    })
+                    .collect(),
+            )
+        } else {
+            None
+        };
+
+        let response = UsageResponse {
+            summary: UsageSummaryResponse {
+                total_requests: summary.request_count,
+                total_input_tokens: summary.total_input_tokens,
+                total_output_tokens: summary.total_output_tokens,
+                total_cost: summary.total_cost,
+                total_service_fee: summary.total_service_fee,
+            },
+            by_endpoint,
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn get_credits(&self, owner_id: &str) -> ApiResult {
+        let account = self
+            .billing
+            .get_or_create_account(owner_id)
+            .await
+            .map_err(storage_error)?;
+
+        let response = CreditsResponse {
+            balance: account.balance,
+            currency: account.currency,
+            credit_limit: account.credit_limit,
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+}
+
+// ============================================================
+// Helper types and functions
+// ============================================================
+
+type ApiResult = Result<Response<BoxBody>, (StatusCode, ApiError)>;
+
+fn json_response<T: serde::Serialize>(status: StatusCode, data: &T) -> Response<BoxBody> {
+    let body = serde_json::to_vec(data).unwrap_or_default();
+    Response::builder()
+        .status(status)
+        .header("content-type", "application/json")
+        .body(full(body))
+        .unwrap_or_else(|_| {
+            Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(full(Bytes::from_static(b"internal server error")))
+                .expect("static response")
+        })
+}
+
+fn full(data: impl Into<Bytes>) -> BoxBody {
+    use http_body_util::BodyExt;
+    Full::new(data.into()).map_err(|_| unreachable!()).boxed()
+}
+
+fn empty_body() -> BoxBody {
+    full(Bytes::new())
+}
+
+fn no_content_response() -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .body(empty_body())
+        .unwrap_or_else(|_| {
+            Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(empty_body())
+                .expect("static response")
+        })
+}
+
+async fn read_body(req: Request<hyper::body::Incoming>) -> Result<Bytes, (StatusCode, ApiError)> {
+    req.collect().await.map(|b| b.to_bytes()).map_err(|e| {
+        warn_!(error = %e, "failed to read request body");
+        (
+            StatusCode::BAD_REQUEST,
+            ApiError::bad_request("Invalid request body"),
+        )
+    })
+}
+
+fn storage_error(e: orthic_storage::StorageError) -> (StatusCode, ApiError) {
+    match &e {
+        orthic_storage::StorageError::NotFound(msg) => {
+            (StatusCode::NOT_FOUND, ApiError::not_found(msg))
+        }
+        orthic_storage::StorageError::Invalid(msg) => {
+            (StatusCode::BAD_REQUEST, ApiError::bad_request(msg))
+        }
+        _ => {
+            warn_!(error = %e, "storage error");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ApiError::internal(&e.to_string()),
+            )
+        }
+    }
+}
+
+fn bad_request(msg: &str) -> (StatusCode, ApiError) {
+    (StatusCode::BAD_REQUEST, ApiError::bad_request(msg))
+}
+
+/// Validate rate limit values.
+/// Rejects negative values and unreasonable zero values where they don't make sense.
+fn validate_rate_limits(
+    rpm_limit: Option<i32>,
+    tpm_limit: Option<i32>,
+    rpd_limit: Option<i32>,
+    tpd_limit: Option<i64>,
+) -> Result<(), (StatusCode, ApiError)> {
+    if let Some(rpm) = rpm_limit {
+        if rpm < 0 {
+            return Err(bad_request("rpm_limit must be non-negative"));
+        }
+    }
+    if let Some(tpm) = tpm_limit {
+        if tpm < 0 {
+            return Err(bad_request("tpm_limit must be non-negative"));
+        }
+    }
+    if let Some(rpd) = rpd_limit {
+        if rpd < 0 {
+            return Err(bad_request("rpd_limit must be non-negative"));
+        }
+    }
+    if let Some(tpd) = tpd_limit {
+        if tpd < 0 {
+            return Err(bad_request("tpd_limit must be non-negative"));
+        }
+    }
+    Ok(())
+}
+
+fn default_base_url(provider_type: &str) -> &'static str {
+    match provider_type {
+        "openai" => "https://api.openai.com/v1",
+        "anthropic" => "https://api.anthropic.com",
+        "azure" => "https://YOUR_RESOURCE.openai.azure.com",
+        _ => "https://api.openai.com/v1",
+    }
+}
+
+fn parse_query(query: &str) -> HashMap<String, String> {
+    query
+        .split('&')
+        .filter_map(|pair| {
+            let mut parts = pair.splitn(2, '=');
+            match (parts.next(), parts.next()) {
+                (Some(k), Some(v)) => Some((k.to_string(), v.to_string())),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+// ============================================================
+// Conversions
+// ============================================================
+
+impl From<Provider> for ProviderResponse {
+    fn from(p: Provider) -> Self {
+        Self {
+            id: p.id,
+            name: p.name,
+            provider_type: p.provider_type,
+            mode: p.mode,
+            base_url: p.base_url,
+            source: p.source,
+            owner_id: p.owner_id,
+            enabled: p.enabled,
+            created_at: p.created_at,
+            updated_at: p.updated_at,
+        }
+    }
+}
+
+impl From<Endpoint> for EndpointResponse {
+    fn from(e: Endpoint) -> Self {
+        Self {
+            id: e.id,
+            name: e.name,
+            model: e.model,
+            provider_id: e.provider_id,
+            owner_id: e.owner_id,
+            rpm_limit: e.rpm_limit,
+            tpm_limit: e.tpm_limit,
+            rpd_limit: e.rpd_limit,
+            tpd_limit: e.tpd_limit,
+            tpm_limit_monthly: e.tpm_limit_monthly,
+            fallback_endpoint_id: e.fallback_endpoint_id,
+            enabled: e.enabled,
+            created_at: e.created_at,
+            updated_at: e.updated_at,
+        }
+    }
+}
+
+impl From<ApiKey> for ApiKeyResponse {
+    fn from(k: ApiKey) -> Self {
+        Self {
+            id: k.id,
+            key_prefix: k.key_prefix,
+            name: k.name,
+            owner_id: k.owner_id,
+            owner_type: k.owner_type,
+            allowed_endpoint_ids: k.allowed_endpoint_ids,
+            rpm_limit: k.rpm_limit,
+            tpm_limit: k.tpm_limit,
+            rpd_limit: k.rpd_limit,
+            tpd_limit: k.tpd_limit,
+            enabled: k.enabled,
+            expires_at: k.expires_at,
+            last_used_at: k.last_used_at,
+            created_at: k.created_at,
+            updated_at: k.updated_at,
+        }
+    }
+}

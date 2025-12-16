@@ -9,6 +9,15 @@ pub struct RateLimitConfig {
     pub burst: u32,
 }
 
+impl Default for RateLimitConfig {
+    fn default() -> Self {
+        Self {
+            requests_per_second: 100,
+            burst: 200,
+        }
+    }
+}
+
 /// Rate limit result.
 #[derive(Debug)]
 pub enum RateLimitResult {

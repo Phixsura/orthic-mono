@@ -4,7 +4,9 @@
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
-ignore = []
+# RUSTSEC-2023-0071: rsa crate timing sidechannel - comes from sqlx-mysql transitive dep
+# We only use postgres, not mysql. No fix available upstream yet.
+ignore = ["RUSTSEC-2023-0071"]
 
 [licenses]
 allow = [
