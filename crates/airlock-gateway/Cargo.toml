@@ -22,6 +22,7 @@ airlock-core.workspace = true
 airlock-providers.workspace = true
 
 tokio.workspace = true
+dashmap.workspace = true
 tracing.workspace = true
 redis.workspace = true
 async-trait.workspace = true

@@ -26,6 +26,7 @@
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod context_store;
 pub mod filter;
 pub mod forwarder;
 pub mod gateway;
