@@ -1,9 +1,37 @@
 //! Airlock LLM Gateway binary.
+//!
+//! Configuration sources (set AIRLOCK_CONFIG_SOURCE):
+//! - "env" (default): Load from environment variables, uses simple ProxyService
+//! - "database": Load from PostgreSQL with full auth/quota/billing pipeline via GatewayService
+
+mod providers;
 
 use airlock_core::{ProxyService, Server};
-use airlock_providers::{CompatibleAdapter, ProviderConfig, ProviderRegistry};
-use orthic_telemetry::info_;
+use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
+use orthic_storage::{BillingStore, Store};
+use orthic_telemetry::{error_, info_};
 use std::net::SocketAddr;
+
+/// Configuration source for providers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum ConfigSource {
+    #[default]
+    Env,
+    Database,
+}
+
+impl ConfigSource {
+    fn from_env() -> Self {
+        match std::env::var("AIRLOCK_CONFIG_SOURCE")
+            .unwrap_or_default()
+            .to_lowercase()
+            .as_str()
+        {
+            "database" | "db" | "postgres" | "pg" => Self::Database,
+            _ => Self::Env,
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -18,32 +46,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         orthic_config::load("config/airlock.toml", "AIRLOCK").unwrap_or_default();
     info_!(env = %config.env, "config loaded");
 
-    let mut providers = ProviderRegistry::new();
+    let config_source = ConfigSource::from_env();
+    info_!(source = ?config_source, "config source");
 
-    // Register OpenAI provider from environment
-    if let Ok(api_key) = std::env::var("OPENAI_API_KEY") {
-        let cfg = ProviderConfig {
-            name: "openai".to_string(),
-            base_url: std::env::var("OPENAI_BASE_URL")
-                .unwrap_or_else(|_| "https://api.openai.com/v1".to_string()),
-            api_key: Some(api_key),
-            timeout_ms: 60000,
-            max_retries: 3,
-        };
-        providers.register(CompatibleAdapter::new(cfg));
-        providers.set_default("openai");
-        info_!("openai provider registered");
-    } else {
-        info_!("OPENAI_API_KEY not set, no providers available");
+    let addr: SocketAddr = std::env::var("AIRLOCK_ADDR")
+        .unwrap_or_else(|_| "0.0.0.0:8080".to_string())
+        .parse()?;
+
+    match config_source {
+        ConfigSource::Env => {
+            // Simple mode: just provider registry, no auth/quota/billing
+            let registry = providers::build_registry();
+            let service = ProxyService::new(registry);
+            let server = Server::new(addr, service);
+
+            info_!(addr = %addr, "airlock starting (simple mode)");
+            server.run().await?;
+        }
+        ConfigSource::Database => {
+            // Enterprise mode: full auth/quota/billing pipeline
+            // Uses DynamicForwarder - no static ProviderRegistry needed
+            let database_url = std::env::var("DATABASE_URL")
+                .expect("DATABASE_URL required when AIRLOCK_CONFIG_SOURCE=database");
+
+            let pool = orthic_storage::create_pool(Some(&database_url))
+                .await
+                .map_err(|e| {
+                    error_!(error = %e, "failed to connect to database");
+                    e
+                })?;
+            info_!("database pool created");
+
+            // Initialize store and services
+            let store = Store::new(pool.clone());
+            let billing = BillingStore::new(pool.clone());
+
+            // Initialize Redis for quota (required for enterprise mode)
+            let redis_url =
+                std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".to_string());
+            let quota = QuotaChecker::connect(&redis_url).await.map_err(|e| {
+                error_!(error = %e, "failed to connect to Redis");
+                e
+            })?;
+            info_!("redis connected");
+
+            // GatewayService composes:
+            // - ProxyService<EnterpriseHooks> for chat completions
+            // - ManagementApi for admin endpoints
+            // Provider info is loaded from database at request time via DynamicForwarder
+            let service = GatewayService::new(store, quota, billing);
+            let server = GatewayServer::new(addr, service);
+
+            info_!(addr = %addr, "airlock starting (enterprise mode)");
+            server.run().await?;
+        }
     }
-
-    let service = ProxyService::new(providers);
-
-    let addr: SocketAddr = "0.0.0.0:8080".parse()?;
-    let server = Server::new(addr, service);
-
-    info_!(addr = %addr, "airlock starting");
-    server.run().await?;
 
     Ok(())
 }

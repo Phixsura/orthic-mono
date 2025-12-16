@@ -8,6 +8,7 @@ use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::TokioExecutor;
+use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -77,7 +78,7 @@ impl CompatibleAdapter {
         let request = self.build_request(body)?;
         let timeout_duration = Duration::from_millis(self.cfg.timeout_ms);
 
-        tracing::debug!(uri = %self.endpoint(), timeout_ms = self.cfg.timeout_ms, "sending request");
+        debug_!(uri = %self.endpoint(), timeout_ms = self.cfg.timeout_ms, "sending request");
 
         let resp = timeout(timeout_duration, self.client.request(request))
             .await
@@ -137,14 +138,14 @@ impl Provider for CompatibleAdapter {
         for attempt in 0..=self.cfg.max_retries {
             if attempt > 0 {
                 let delay = Self::retry_delay(attempt - 1);
-                tracing::debug!(attempt, delay_ms = delay.as_millis(), "retrying request");
+                debug_!(attempt, delay_ms = delay.as_millis(), "retrying request");
                 tokio::time::sleep(delay).await;
             }
 
             match self.do_request(body.clone()).await {
                 Ok((status, resp_body)) => {
                     if Self::is_retryable(status) && attempt < self.cfg.max_retries {
-                        tracing::warn!(status = %status, attempt, "retryable error");
+                        warn_!(status = %status, attempt, "retryable error");
                         last_err = ProviderError::Request(format!(
                             "status {}: {}",
                             status,
@@ -155,14 +156,14 @@ impl Provider for CompatibleAdapter {
                     return Self::parse_response(status, resp_body);
                 }
                 Err(ProviderError::Timeout) if attempt < self.cfg.max_retries => {
-                    tracing::warn!(attempt, "request timeout, retrying");
+                    warn_!(attempt, "request timeout, retrying");
                     last_err = ProviderError::Timeout;
                     continue;
                 }
                 Err(e) => {
                     // Connection errors are retryable
                     if matches!(&e, ProviderError::Request(_)) && attempt < self.cfg.max_retries {
-                        tracing::warn!(attempt, error = %e, "connection error, retrying");
+                        warn_!(attempt, error = %e, "connection error, retrying");
                         last_err = e;
                         continue;
                     }
@@ -185,7 +186,7 @@ impl Provider for CompatibleAdapter {
         // Only timeout on connection, not on streaming reads
         let connect_timeout = Duration::from_secs(30);
 
-        tracing::debug!(uri = %self.endpoint(), "sending stream request");
+        debug_!(uri = %self.endpoint(), "sending stream request");
 
         let resp = timeout(connect_timeout, self.client.request(request))
             .await
