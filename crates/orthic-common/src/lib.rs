@@ -1,9 +1,12 @@
 //! Orthic common types and traits.
 
+mod biz_error;
 mod error;
 mod id;
 mod logid;
 
+pub use biz_error::{BizError, ErrorCode, IntoBizError};
+pub use orthic_telemetry::FromBizError;
 pub use error::{Error, Result};
 pub use id::Id;
 pub use logid::LogId;

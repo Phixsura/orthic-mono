@@ -1501,7 +1501,9 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "http",
+ "orthic-telemetry",
  "serde",
+ "serde_json",
  "thiserror",
  "uuid",
 ]
@@ -1548,8 +1550,18 @@ name = "orthic-telemetry"
 version = "0.1.0"
 dependencies = [
  "metrics",
+ "orthic-telemetry-macros",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "orthic-telemetry-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
