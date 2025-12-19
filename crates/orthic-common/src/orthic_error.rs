@@ -1,8 +1,8 @@
-//! Unified business error handling.
+//! Unified error handling for Orthic.
 //!
-//! This module provides a structured error system for the gateway:
+//! This module provides a structured error system:
 //! - `ErrorCode`: Typed error codes with HTTP status mapping
-//! - `BizError`: Business error with code, message, and optional source
+//! - `OrthicError`: Unified error type for all business and infrastructure errors
 //!
 //! Error code format: `MMM_EEEE` (7 digits)
 //! - MMM (3 digits): Module identifier
@@ -43,6 +43,11 @@ impl fmt::Display for ErrorCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
     }
+}
+
+/// Trait for converting error types to OrthicError.
+pub trait IntoOrthicError {
+    fn into_orthic_error(self) -> OrthicError;
 }
 
 // ============================================================================
@@ -138,11 +143,12 @@ impl ErrorCode {
     pub const POOL: ErrorCode = ErrorCode(8880012, StatusCode::SERVICE_UNAVAILABLE);
 }
 
-/// Business error with structured code, message, and optional source.
+/// Unified error type for all Orthic services.
 ///
-/// This is the unified error type returned by API handlers.
+/// This is the single error type used across the entire Orthic platform.
+/// All business logic and infrastructure errors should use this type.
 #[derive(Debug)]
-pub struct BizError {
+pub struct OrthicError {
     /// Structured error code.
     pub code: ErrorCode,
     /// Human-readable error message.
@@ -151,8 +157,8 @@ pub struct BizError {
     source: Option<Box<dyn StdError + Send + Sync + 'static>>,
 }
 
-impl BizError {
-    /// Create a new business error.
+impl OrthicError {
+    /// Create a new error.
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -189,13 +195,66 @@ impl BizError {
             },
         };
         serde_json::to_string(&response).unwrap_or_else(|_| {
-            format!(r#"{{"error":{{"code":{},"message":"{}"}}}}"#, self.error_code(), self.message)
+            format!(
+                r#"{{"error":{{"code":{},"message":"{}"}}}}"#,
+                self.error_code(),
+                self.message
+            )
         })
     }
 
     /// Convert to JSON bytes for HTTP response body.
     pub fn to_json_bytes(&self) -> bytes::Bytes {
         bytes::Bytes::from(self.to_json())
+    }
+
+    // ========================================================================
+    // Convenience constructors for common errors
+    // ========================================================================
+
+    /// Create an unauthorized error.
+    pub fn unauthorized(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::UNAUTHORIZED, message)
+    }
+
+    /// Create a forbidden error.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::FORBIDDEN, message)
+    }
+
+    /// Create a not found error.
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::NOT_FOUND, message)
+    }
+
+    /// Create an invalid parameter error.
+    pub fn invalid_param(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INVALID_PARAM, message)
+    }
+
+    /// Create a rate limited error.
+    pub fn rate_limited(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::RATE_LIMITED, message)
+    }
+
+    /// Create an internal error.
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INTERNAL, message)
+    }
+
+    /// Create a database error.
+    pub fn database(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::DATABASE, message)
+    }
+
+    /// Create a cache error.
+    pub fn cache(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CACHE, message)
+    }
+
+    /// Create a provider error.
+    pub fn provider_error(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::PROVIDER_ERROR, message)
     }
 }
 
@@ -212,29 +271,17 @@ struct ErrorDetail<'a> {
     message: &'a str,
 }
 
-impl fmt::Display for BizError {
+impl fmt::Display for OrthicError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "[{}] {}", self.code, self.message)
     }
 }
 
-impl StdError for BizError {
+impl StdError for OrthicError {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
-        self.source.as_ref().map(|e| e.as_ref() as &(dyn StdError + 'static))
-    }
-}
-
-/// Trait for types that can be converted to BizError.
-///
-/// This is implemented by the `FromBizError` derive macro.
-pub trait IntoBizError {
-    /// Convert to a BizError.
-    fn into_biz_error(self) -> BizError;
-}
-
-impl<T: IntoBizError> From<T> for BizError {
-    fn from(e: T) -> Self {
-        e.into_biz_error()
+        self.source
+            .as_ref()
+            .map(|e| e.as_ref() as &(dyn StdError + 'static))
     }
 }
 
@@ -249,39 +296,57 @@ mod tests {
     }
 
     #[test]
-    fn test_biz_error_creation() {
-        let err = BizError::new(ErrorCode::UNAUTHORIZED, "Invalid API key");
+    fn test_orthic_error_creation() {
+        let err = OrthicError::new(ErrorCode::UNAUTHORIZED, "Invalid API key");
         assert_eq!(err.error_code(), 1010001);
         assert_eq!(err.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(err.message, "Invalid API key");
     }
 
     #[test]
-    fn test_biz_error_with_source() {
+    fn test_orthic_error_with_source() {
         let source = std::io::Error::new(std::io::ErrorKind::NotFound, "file not found");
-        let err = BizError::new(ErrorCode::NOT_FOUND, "Resource not found").with_source(source);
+        let err = OrthicError::new(ErrorCode::NOT_FOUND, "Resource not found").with_source(source);
         assert!(err.source().is_some());
     }
 
     #[test]
     fn test_error_code_segments() {
         // Airlock general (100_xxxx)
-        assert!(ErrorCode::INVALID_PARAM.code() >= 1000000 && ErrorCode::INVALID_PARAM.code() < 1010000);
+        assert!(
+            ErrorCode::INVALID_PARAM.code() >= 1000000 && ErrorCode::INVALID_PARAM.code() < 1010000
+        );
         // Airlock auth (101_xxxx)
-        assert!(ErrorCode::UNAUTHORIZED.code() >= 1010000 && ErrorCode::UNAUTHORIZED.code() < 1020000);
+        assert!(
+            ErrorCode::UNAUTHORIZED.code() >= 1010000 && ErrorCode::UNAUTHORIZED.code() < 1020000
+        );
         // Airlock compliance (102_xxxx)
-        assert!(ErrorCode::CONTENT_BLOCKED.code() >= 1020000 && ErrorCode::CONTENT_BLOCKED.code() < 1030000);
+        assert!(
+            ErrorCode::CONTENT_BLOCKED.code() >= 1020000
+                && ErrorCode::CONTENT_BLOCKED.code() < 1030000
+        );
         // Airlock billing (103_xxxx)
-        assert!(ErrorCode::RATE_LIMITED.code() >= 1030000 && ErrorCode::RATE_LIMITED.code() < 1040000);
+        assert!(
+            ErrorCode::RATE_LIMITED.code() >= 1030000 && ErrorCode::RATE_LIMITED.code() < 1040000
+        );
         // System (888_xxxx)
         assert!(ErrorCode::DATABASE.code() >= 8880000 && ErrorCode::DATABASE.code() < 8890000);
     }
 
     #[test]
-    fn test_biz_error_to_json() {
-        let err = BizError::new(ErrorCode::UNAUTHORIZED, "Invalid API key");
+    fn test_orthic_error_to_json() {
+        let err = OrthicError::new(ErrorCode::UNAUTHORIZED, "Invalid API key");
         let json = err.to_json();
         assert!(json.contains(r#""code":1010001"#));
         assert!(json.contains(r#""message":"Invalid API key""#));
+    }
+
+    #[test]
+    fn test_convenience_constructors() {
+        assert_eq!(OrthicError::unauthorized("test").code, ErrorCode::UNAUTHORIZED);
+        assert_eq!(OrthicError::forbidden("test").code, ErrorCode::FORBIDDEN);
+        assert_eq!(OrthicError::not_found("test").code, ErrorCode::NOT_FOUND);
+        assert_eq!(OrthicError::rate_limited("test").code, ErrorCode::RATE_LIMITED);
+        assert_eq!(OrthicError::internal("test").code, ErrorCode::INTERNAL);
     }
 }

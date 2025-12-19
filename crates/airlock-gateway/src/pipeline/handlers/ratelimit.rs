@@ -1,6 +1,6 @@
 //! Rate limiting handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::ratelimit::{RateLimitResult, RateLimiter};
 use async_trait::async_trait;
 use orthic_telemetry::{debug_, warn_};
@@ -55,7 +55,7 @@ impl<L: RateLimiter + 'static> Handler<PipelineContext> for RateLimitHandler<L> 
         "ratelimit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         let key = match (self.key_fn)(ctx) {
             Some(k) => k,
             None => {
@@ -95,13 +95,10 @@ impl<L: RateLimiter + 'static> Handler<PipelineContext> for RateLimitHandler<L> 
                 // Store retry-after in context for response headers
                 ctx.insert("rate_limit_retry_after", retry_after.as_secs());
 
-                Err(StepError::rate_limited(
-                    "ratelimit",
-                    format!(
-                        "Rate limit exceeded. Retry after {} seconds.",
-                        retry_after.as_secs()
-                    ),
-                ))
+                Err(OrthicError::rate_limited(format!(
+                    "Rate limit exceeded. Retry after {} seconds.",
+                    retry_after.as_secs()
+                )))
             }
         }
     }

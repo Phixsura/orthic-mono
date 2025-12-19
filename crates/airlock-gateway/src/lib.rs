@@ -37,7 +37,7 @@ pub mod quota;
 pub mod ratelimit;
 
 pub use api::ManagementApi;
-pub use error::{AppError, DomainError, InfraError};
+pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService};
 pub use hooks::{EnterpriseHooks, EnterpriseHooksBuilder};

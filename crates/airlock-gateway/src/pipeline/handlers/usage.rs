@@ -1,6 +1,6 @@
 //! Usage recording handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use orthic_storage::{NewUsageRecord, Store};
 use orthic_telemetry::{debug_, warn_};
@@ -22,11 +22,11 @@ impl Handler<PipelineContext> for UsageHandler {
         "usage"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
             .auth
             .as_ref()
-            .ok_or_else(|| StepError::internal("usage", "auth context not set"))?;
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let record = NewUsageRecord {
             api_key_id: auth.api_key.id.clone(),
@@ -103,7 +103,7 @@ impl Handler<PipelineContext> for UsageErrorHandler {
         "usage_error"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         // This handler is only called on error paths
         // The error info should be in context extensions
         let error_code = ctx

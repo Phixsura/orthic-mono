@@ -1,6 +1,7 @@
 //! Step containing one or more handlers.
 
-use crate::{BoxHandler, Execution, StepError};
+use crate::{BoxHandler, Execution};
+use orthic_common::OrthicError;
 use tracing::debug;
 
 /// A step in a pipeline phase containing handlers.
@@ -54,7 +55,7 @@ impl<Ctx: Send> Step<Ctx> {
     }
 
     /// Execute all handlers in this step.
-    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<OrthicError>> {
         debug!(step = self.name, "executing step");
 
         match self.execution {
@@ -68,7 +69,7 @@ impl<Ctx: Send> Step<Ctx> {
         }
     }
 
-    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<OrthicError>> {
         for handler in &self.handlers {
             debug!(
                 step = self.name,
@@ -99,7 +100,7 @@ impl<Ctx: Send> Step<Ctx> {
     }
 
     /// Notify all handlers of error.
-    pub async fn notify_error(&self, ctx: &Ctx, error: &StepError) {
+    pub async fn notify_error(&self, ctx: &Ctx, error: &OrthicError) {
         for handler in &self.handlers {
             handler.on_error(ctx, error).await;
         }

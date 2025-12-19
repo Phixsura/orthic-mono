@@ -1,15 +1,15 @@
 //! Orthic common types and traits.
 
-mod biz_error;
-mod error;
+mod orthic_error;
 mod id;
 mod logid;
 
-pub use biz_error::{BizError, ErrorCode, IntoBizError};
-pub use orthic_telemetry::FromBizError;
-pub use error::{Error, Result};
+pub use orthic_error::{ErrorCode, IntoOrthicError, OrthicError};
 pub use id::Id;
 pub use logid::LogId;
+
+/// Result type using OrthicError.
+pub type Result<T> = std::result::Result<T, OrthicError>;
 
 /// Request context passed through the pipeline.
 #[derive(Debug, Clone)]

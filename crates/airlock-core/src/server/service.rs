@@ -1,7 +1,8 @@
 //! Proxy service with hook support.
 
 use super::handler::{self, BoxBody};
-use crate::hooks::{HookContext, HookError, Hooks, NoopHooks, ProxyError, Usage};
+use crate::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
+use orthic_common::OrthicError;
 use airlock_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use bytes::Bytes;
 use futures::StreamExt;
@@ -259,15 +260,11 @@ impl<H: Hooks> ProxyService<H> {
         }
     }
 
-    fn hook_error_response(e: &HookError) -> Response<BoxBody> {
-        let status = StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    fn hook_error_response(e: &OrthicError) -> Response<BoxBody> {
         Response::builder()
-            .status(status)
+            .status(e.status())
             .header("content-type", "application/json")
-            .body(handler::full(format!(
-                r#"{{"error":{{"code":{},"message":"{}"}}}}"#,
-                e.code, e.message
-            )))
+            .body(handler::full(e.to_json()))
             .unwrap()
     }
 
