@@ -1,6 +1,7 @@
 //! Phase containing one or more steps.
 
-use crate::{Execution, Step, StepError};
+use crate::{Execution, Step};
+use orthic_common::OrthicError;
 use tracing::debug;
 
 /// A phase in the pipeline containing steps.
@@ -50,7 +51,7 @@ impl<Ctx: Send> Phase<Ctx> {
     }
 
     /// Execute all steps in this phase.
-    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<OrthicError>> {
         debug!(phase = self.name, "executing phase");
 
         match self.execution {
@@ -62,7 +63,7 @@ impl<Ctx: Send> Phase<Ctx> {
         }
     }
 
-    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<OrthicError>> {
         for step in &self.steps {
             debug!(phase = self.name, step = step.name(), "executing step");
             step.execute(ctx).await?;
@@ -78,7 +79,7 @@ impl<Ctx: Send> Phase<Ctx> {
     }
 
     /// Notify all steps of error.
-    pub async fn notify_error(&self, ctx: &Ctx, error: &StepError) {
+    pub async fn notify_error(&self, ctx: &Ctx, error: &OrthicError) {
         for step in &self.steps {
             step.notify_error(ctx, error).await;
         }

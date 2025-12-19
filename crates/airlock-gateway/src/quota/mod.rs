@@ -23,5 +23,5 @@ mod counter;
 mod recorder;
 
 pub use checker::QuotaChecker;
-pub use counter::{create_redis_connection, EntityType, QuotaCounter, QuotaError, QuotaLimits};
+pub use counter::{create_redis_connection, EntityType, QuotaCounter, QuotaLimits};
 pub use recorder::UsageRecorder;

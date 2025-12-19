@@ -10,12 +10,13 @@
 
 use crate::context_store::ContextStore;
 use crate::forwarder::DynamicForwarder;
-use crate::pipeline::{PipelineContext, PipelineError, PipelineProcessor};
+use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
-use airlock_core::{HookContext, HookError, Hooks, ProxyError, Usage};
+use airlock_core::{HookContext, Hooks, ProxyError, Usage};
 use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
+use orthic_common::OrthicError;
 use orthic_storage::{BillingStore, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
@@ -78,10 +79,6 @@ impl EnterpriseHooks {
         self.contexts.remove(request_id)
     }
 
-    /// Convert PipelineError to HookError.
-    fn pipeline_error_to_hook_error(e: &PipelineError) -> HookError {
-        HookError::with_code(e.error_code(), e.to_string(), e.status_code())
-    }
 }
 
 #[async_trait]
@@ -90,12 +87,12 @@ impl Hooks for EnterpriseHooks {
     ///
     /// Creates initial pipeline context with API key.
     /// Actual authentication happens in before_forward via unified DAG pipeline.
-    async fn on_request(&self, ctx: &mut HookContext) -> Result<(), HookError> {
+    async fn on_request(&self, ctx: &mut HookContext) -> Result<(), OrthicError> {
         // Extract API key from extensions (must be set by caller)
         let api_key = ctx
             .extensions
             .get(ext_keys::API_KEY)
-            .ok_or_else(|| HookError::unauthorized("API key not provided"))?
+            .ok_or_else(|| OrthicError::unauthorized("API key not provided"))?
             .to_string();
 
         debug_!(
@@ -127,10 +124,10 @@ impl Hooks for EnterpriseHooks {
         &self,
         ctx: &mut HookContext,
         request: &mut ChatRequest,
-    ) -> Result<(), HookError> {
+    ) -> Result<(), OrthicError> {
         let mut pipeline_ctx = self
             .get_context(&ctx.request_id)
-            .ok_or_else(|| HookError::internal("request context not found"))?;
+            .ok_or_else(|| OrthicError::internal("request context not found"))?;
 
         // Set the request in context for AuthHandler to extract endpoint_id
         pipeline_ctx.request = Some(request.clone());
@@ -142,10 +139,7 @@ impl Hooks for EnterpriseHooks {
         );
 
         // Execute unified DAG pipeline (auth + filter + quota + credit)
-        self.processor
-            .run(&mut pipeline_ctx)
-            .await
-            .map_err(|e| Self::pipeline_error_to_hook_error(&e))?;
+        self.processor.run(&mut pipeline_ctx).await?;
 
         // Store additional context in HookContext extensions
         if let Some(auth) = &pipeline_ctx.auth {
@@ -183,7 +177,7 @@ impl Hooks for EnterpriseHooks {
     /// Called for each chunk in a streaming response.
     ///
     /// Refreshes context TTL to support long-running requests (e.g., deep research).
-    async fn on_stream_chunk(&self, ctx: &HookContext, _chunk: &Bytes) -> Result<(), HookError> {
+    async fn on_stream_chunk(&self, ctx: &HookContext, _chunk: &Bytes) -> Result<(), OrthicError> {
         // Refresh TTL for long-running streaming requests
         self.contexts.touch(&ctx.request_id);
         Ok(())
@@ -192,7 +186,7 @@ impl Hooks for EnterpriseHooks {
     /// Called after the response completes successfully.
     ///
     /// Records usage and processes billing.
-    async fn after_response(&self, ctx: &mut HookContext, usage: &Usage) -> Result<(), HookError> {
+    async fn after_response(&self, ctx: &mut HookContext, usage: &Usage) -> Result<(), OrthicError> {
         let mut pipeline_ctx = match self.remove_context(&ctx.request_id) {
             Some(c) => c,
             None => {
@@ -245,7 +239,7 @@ impl Hooks for EnterpriseHooks {
         if let Some(mut pipeline_ctx) = self.remove_context(&ctx.request_id) {
             // Derive error code as string for logging
             let error_code = match error {
-                ProxyError::Hook(e) => e.code.to_string(),
+                ProxyError::Hook(e) => e.error_code().to_string(),
                 ProxyError::Provider(_) => "8880004".to_string(), // ErrorCode::PROVIDER_ERROR
                 ProxyError::Internal(_) => "8880001".to_string(), // ErrorCode::INTERNAL
             };

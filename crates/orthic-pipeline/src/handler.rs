@@ -1,7 +1,7 @@
 //! Handler trait for pipeline processing units.
 
-use crate::StepError;
 use async_trait::async_trait;
+use orthic_common::OrthicError;
 
 /// A boxed handler for a specific context type.
 pub type BoxHandler<Ctx> = Box<dyn Handler<Ctx>>;
@@ -26,8 +26,8 @@ where
 
     /// Execute the handler logic.
     ///
-    /// Returns `Ok(())` on success, or `Err(StepError)` on failure.
-    async fn handle(&self, ctx: &mut Ctx) -> Result<(), StepError>;
+    /// Returns `Ok(())` on success, or `Err(OrthicError)` on failure.
+    async fn handle(&self, ctx: &mut Ctx) -> Result<(), OrthicError>;
 
     /// Called when the overall request succeeds.
     ///
@@ -37,7 +37,7 @@ where
     /// Called when the overall request fails.
     ///
     /// Use this for rollback, cleanup, or error-specific logic.
-    async fn on_error(&self, _ctx: &Ctx, _error: &StepError) {}
+    async fn on_error(&self, _ctx: &Ctx, _error: &OrthicError) {}
 
     /// Whether this handler is required.
     ///

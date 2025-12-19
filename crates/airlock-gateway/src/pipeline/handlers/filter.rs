@@ -1,7 +1,7 @@
 //! Content filtering handler.
 
 use crate::filter::{InjectionDetector, PiiFilter, SensitiveWordFilter};
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
@@ -101,7 +101,7 @@ impl Handler<PipelineContext> for FilterHandler {
         "filter"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         let content = match Self::extract_content(ctx) {
             Some(c) if !c.is_empty() => c,
             _ => return Ok(()), // No content to filter
@@ -130,8 +130,7 @@ impl Handler<PipelineContext> for FilterHandler {
                 match self.config.injection_mode {
                     FilterMode::Block => {
                         ctx.insert("filter_blocked", "injection".to_string());
-                        return Err(StepError::forbidden(
-                            "filter",
+                        return Err(OrthicError::forbidden(
                             "Request blocked: potential injection detected",
                         ));
                     }
@@ -154,8 +153,7 @@ impl Handler<PipelineContext> for FilterHandler {
             match self.config.sensitive_mode {
                 FilterMode::Block => {
                     ctx.insert("filter_blocked", "sensitive".to_string());
-                    return Err(StepError::forbidden(
-                        "filter",
+                    return Err(OrthicError::forbidden(
                         "Request blocked: sensitive content detected",
                     ));
                 }
@@ -183,10 +181,7 @@ impl Handler<PipelineContext> for FilterHandler {
                 match self.config.pii_mode {
                     FilterMode::Block => {
                         ctx.insert("filter_blocked", "pii".to_string());
-                        return Err(StepError::forbidden(
-                            "filter",
-                            "Request blocked: PII detected",
-                        ));
+                        return Err(OrthicError::forbidden("Request blocked: PII detected"));
                     }
                     FilterMode::Mask => {
                         // Note: Actual masking would require modifying the request

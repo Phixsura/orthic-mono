@@ -1,7 +1,8 @@
 //! Credit checking handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
+use orthic_common::ErrorCode;
 use orthic_storage::BillingStore;
 use orthic_telemetry::debug_;
 
@@ -22,7 +23,7 @@ impl Handler<PipelineContext> for CreditHandler {
         "credit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         // Skip for BYOK mode
         if ctx.is_byok {
             debug_!(
@@ -35,7 +36,7 @@ impl Handler<PipelineContext> for CreditHandler {
         let auth = ctx
             .auth
             .as_ref()
-            .ok_or_else(|| StepError::internal("credit", "auth context not set"))?;
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let owner_id = &auth.api_key.owner_id;
 
@@ -50,7 +51,7 @@ impl Handler<PipelineContext> for CreditHandler {
             .billing
             .get_pricing(&auth.provider.provider_type, &auth.endpoint.model)
             .await
-            .map_err(|e| StepError::internal("credit", format!("Failed to get pricing: {}", e)))?;
+            .map_err(|e| OrthicError::internal(format!("Failed to get pricing: {}", e)))?;
 
         // Use estimated tokens
         let estimated_input = if ctx.estimated_input_tokens > 0 {
@@ -73,13 +74,11 @@ impl Handler<PipelineContext> for CreditHandler {
             .billing
             .check_balance(owner_id, estimated_cost)
             .await
-            .map_err(|e| StepError::internal("credit", format!("Balance check failed: {}", e)))?;
+            .map_err(|e| OrthicError::internal(format!("Balance check failed: {}", e)))?;
 
         if !has_credits {
-            return Err(StepError::new(
-                "credit",
-                402,
-                "insufficient_credits",
+            return Err(OrthicError::new(
+                ErrorCode::INSUFFICIENT_CREDITS,
                 "Insufficient credits",
             ));
         }

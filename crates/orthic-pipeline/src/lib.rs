@@ -16,7 +16,8 @@
 //! # Example
 //!
 //! ```ignore
-//! use orthic_pipeline::{Pipeline, Phase, Step, Handler, StepError};
+//! use orthic_pipeline::{Pipeline, Phase, Step, Handler};
+//! use orthic_common::OrthicError;
 //!
 //! // Define your context type
 //! struct MyContext {
@@ -30,7 +31,7 @@
 //! #[async_trait]
 //! impl Handler<MyContext> for MyHandler {
 //!     fn name(&self) -> &'static str { "my_handler" }
-//!     async fn handle(&self, ctx: &mut MyContext) -> Result<(), StepError> {
+//!     async fn handle(&self, ctx: &mut MyContext) -> Result<(), OrthicError> {
 //!         ctx.data.insert("key".into(), "value".into());
 //!         Ok(())
 //!     }
@@ -51,7 +52,7 @@ mod phase;
 mod pipeline;
 mod step;
 
-pub use error::{PipelineError, StepError};
+pub use error::PipelineError;
 pub use execution::Execution;
 pub use handler::{BoxHandler, Handler};
 pub use phase::Phase;
