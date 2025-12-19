@@ -10,12 +10,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-/// Default TTL for contexts: 30 minutes.
-/// Long enough for deep research scenarios while still cleaning up orphans.
-const DEFAULT_TTL: Duration = Duration::from_secs(1800);
+/// Default TTL for contexts: 5 minutes.
+/// Streaming requests auto-refresh via touch(), so this only affects orphans.
+const DEFAULT_TTL: Duration = Duration::from_secs(300);
 
-/// Cleanup interval: 60 seconds.
-const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
+/// Cleanup interval: 30 seconds.
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Entry with TTL tracking based on last access time.
 struct Entry {
@@ -53,9 +53,9 @@ impl Entry {
 /// # Deep Research Support
 ///
 /// For long-running requests like deep research:
-/// - Call `touch()` periodically to refresh TTL
-/// - Or use `get_and_touch()` which auto-refreshes on access
-/// - Default TTL is 30 minutes, configurable via `with_ttl()`
+/// - Streaming chunks auto-refresh TTL via `on_stream_chunk`
+/// - Request body is cleared after pipeline to minimize memory
+/// - Default TTL is 5 minutes, but active streams never expire
 pub struct ContextStore {
     entries: Arc<DashMap<String, Entry>>,
     ttl: Duration,
