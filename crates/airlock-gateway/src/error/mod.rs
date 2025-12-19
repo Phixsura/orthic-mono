@@ -24,6 +24,7 @@ pub use domain::DomainError;
 pub use infra::InfraError;
 
 use airlock_core::HookError;
+use orthic_common::{BizError, ErrorCode, IntoBizError};
 use orthic_pipeline::StepError;
 use thiserror::Error;
 
@@ -60,19 +61,32 @@ impl AppError {
         }
     }
 
-    /// Machine-readable error code for API responses.
-    pub fn error_code(&self) -> &str {
+    /// Numeric error code for API responses.
+    pub fn error_code(&self) -> i32 {
         match self {
-            Self::Domain(e) => e.error_code(),
-            Self::Infra(e) => e.error_code(),
-            Self::Pipeline(e) => &e.code,
-            Self::Internal(_) => "internal_error",
+            Self::Domain(e) => e.clone().into_biz_error().error_code(),
+            Self::Infra(e) => e.biz_error_code(),
+            Self::Pipeline(_) => ErrorCode::PIPELINE.code(),
+            Self::Internal(_) => ErrorCode::INTERNAL.code(),
+        }
+    }
+
+    /// Convert to BizError.
+    pub fn into_biz_error(self) -> BizError {
+        match self {
+            Self::Domain(e) => e.into_biz_error(),
+            Self::Infra(e) => e.into_biz_error(),
+            Self::Pipeline(e) => BizError::new(ErrorCode::PIPELINE, e.to_string()),
+            Self::Internal(msg) => BizError::new(ErrorCode::INTERNAL, msg),
         }
     }
 
     /// Convert to HookError for use in hooks.
     pub fn into_hook_error(self) -> HookError {
-        HookError::new(self.error_code(), self.to_string(), self.status_code())
+        let biz = self.into_biz_error();
+        let code = biz.error_code();
+        let status = biz.status().as_u16();
+        HookError::with_code(code, biz.message, status)
     }
 }
 

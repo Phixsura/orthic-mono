@@ -265,7 +265,7 @@ impl<H: Hooks> ProxyService<H> {
             .status(status)
             .header("content-type", "application/json")
             .body(handler::full(format!(
-                r#"{{"error":{{"code":"{}","message":"{}"}}}}"#,
+                r#"{{"error":{{"code":{},"message":"{}"}}}}"#,
                 e.code, e.message
             )))
             .unwrap()

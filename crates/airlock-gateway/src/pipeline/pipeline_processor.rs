@@ -503,14 +503,15 @@ impl PipelineError {
         }
     }
 
-    /// Convert to error code for headers/logging.
-    pub fn error_code(&self) -> &str {
+    /// Convert to numeric error code.
+    pub fn error_code(&self) -> i32 {
+        use orthic_common::ErrorCode;
         match self {
-            Self::Auth(e) => e.error_code(),
-            Self::Quota(_) => "rate_limit_exceeded",
-            Self::InsufficientCredits => "insufficient_credits",
-            Self::Step(e) => &e.code,
-            Self::Internal(_) => "internal_error",
+            Self::Auth(e) => e.numeric_error_code(),
+            Self::Quota(_) => ErrorCode::RATE_LIMITED.code(),
+            Self::InsufficientCredits => ErrorCode::INSUFFICIENT_CREDITS.code(),
+            Self::Step(_) => ErrorCode::PIPELINE.code(),
+            Self::Internal(_) => ErrorCode::INTERNAL.code(),
         }
     }
 }

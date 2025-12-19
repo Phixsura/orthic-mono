@@ -80,7 +80,7 @@ impl EnterpriseHooks {
 
     /// Convert PipelineError to HookError.
     fn pipeline_error_to_hook_error(e: &PipelineError) -> HookError {
-        HookError::new(e.error_code(), e.to_string(), e.status_code())
+        HookError::with_code(e.error_code(), e.to_string(), e.status_code())
     }
 }
 
@@ -243,15 +243,15 @@ impl Hooks for EnterpriseHooks {
         );
 
         if let Some(mut pipeline_ctx) = self.remove_context(&ctx.request_id) {
-            // Derive error code
+            // Derive error code as string for logging
             let error_code = match error {
-                ProxyError::Hook(e) => e.code.as_str(),
-                ProxyError::Provider(_) => "provider_error",
-                ProxyError::Internal(_) => "internal_error",
+                ProxyError::Hook(e) => e.code.to_string(),
+                ProxyError::Provider(_) => "8880004".to_string(), // ErrorCode::PROVIDER_ERROR
+                ProxyError::Internal(_) => "8880001".to_string(), // ErrorCode::INTERNAL
             };
 
             // Handle error: rollback quota and record failure
-            self.processor.on_error(&mut pipeline_ctx, error_code).await;
+            self.processor.on_error(&mut pipeline_ctx, &error_code).await;
         }
 
         warn_!(
