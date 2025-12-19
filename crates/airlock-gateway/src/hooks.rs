@@ -178,13 +178,11 @@ impl Hooks for EnterpriseHooks {
     }
 
     /// Called for each chunk in a streaming response.
+    ///
+    /// Refreshes context TTL to support long-running requests (e.g., deep research).
     async fn on_stream_chunk(&self, ctx: &HookContext, _chunk: &Bytes) -> Result<(), HookError> {
-        debug_!(
-            request_id = %ctx.request_id,
-            "enterprise on_stream_chunk"
-        );
-        // For streaming, we track usage at the end
-        // Could implement content filtering here
+        // Refresh TTL for long-running streaming requests
+        self.contexts.touch(&ctx.request_id);
         Ok(())
     }
 
