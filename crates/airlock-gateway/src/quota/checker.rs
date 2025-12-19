@@ -2,8 +2,9 @@
 //!
 //! Both API Key and Endpoint quotas must pass (additive check).
 
-use super::counter::{EntityType, QuotaCounter, QuotaError, QuotaLimits};
+use super::counter::{EntityType, QuotaCounter, QuotaLimits};
 use crate::auth::AuthContext;
+use orthic_common::OrthicError;
 use orthic_telemetry::{debug_, warn_};
 
 /// Quota checker that validates both API Key and Endpoint limits.
@@ -19,14 +20,14 @@ impl QuotaChecker {
     }
 
     /// Connect to Redis and create a quota checker.
-    pub async fn connect(redis_url: &str) -> Result<Self, redis::RedisError> {
+    pub async fn connect(redis_url: &str) -> Result<Self, OrthicError> {
         let counter = QuotaCounter::connect(redis_url).await?;
         Ok(Self::new(counter))
     }
 
     /// Check if a request is allowed based on RPM limits.
     /// Both API Key RPM and Endpoint RPM must pass.
-    pub async fn check_request(&self, ctx: &AuthContext) -> Result<(), QuotaError> {
+    pub async fn check_request(&self, ctx: &AuthContext) -> Result<(), OrthicError> {
         // Check API Key RPM
         if let Some(rpm_limit) = ctx.api_key.rpm_limit {
             let current = self
@@ -65,7 +66,7 @@ impl QuotaChecker {
         ctx: &AuthContext,
         input_tokens: i32,
         output_tokens: i32,
-    ) -> Result<(), QuotaError> {
+    ) -> Result<(), OrthicError> {
         let total_tokens = input_tokens + output_tokens;
 
         // Record API Key token usage

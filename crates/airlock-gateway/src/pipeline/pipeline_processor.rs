@@ -3,15 +3,15 @@
 //! Fully DAG-based request processing architecture with filter, audit, and rate limiting support.
 
 use crate::audit::AuditLogger;
-use crate::auth::{ApiKeyAuth, AuthContext, AuthError};
-use crate::quota::{QuotaChecker, QuotaError, UsageRecorder};
+use crate::auth::{ApiKeyAuth, AuthContext};
+use crate::quota::{QuotaChecker, UsageRecorder};
 use crate::ratelimit::{RateLimitConfig, SlidingWindow};
+use orthic_common::{ErrorCode, OrthicError};
 use orthic_storage::{BillingStore, NewUsageRecord, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
-use thiserror::Error;
 
-use super::dag::{Phase, Pipeline, PipelineContext, Step, StepError};
+use super::dag::{Phase, Pipeline, PipelineContext, Step};
 use super::handlers::{
     AuditHandler, AuthHandler, BillingHandler, CreditHandler, FilterConfig, FilterHandler,
     QuotaHandler, QuotaRollbackHandler, RateLimitHandler, TokenizerHandler, UsageErrorHandler,
@@ -221,42 +221,22 @@ impl PipelineProcessor {
         Pipeline::builder().post_response(phase).build()
     }
 
-    /// Map DAG step error to PipelineError.
-    fn to_err(step_error: &StepError) -> PipelineError {
-        match step_error.code.as_str() {
-            "unauthorized" => PipelineError::Auth(AuthError::InvalidKey),
-            "forbidden" => PipelineError::Auth(AuthError::EndpointNotAllowed),
-            "not_found" => PipelineError::Auth(AuthError::EndpointNotFound),
-            "unavailable" => PipelineError::Auth(AuthError::ProviderNotFound),
-            "rate_limit_exceeded" | "quota_exceeded" => Self::quota_err(),
-            "insufficient_credits" => PipelineError::InsufficientCredits,
-            _ => PipelineError::Step(step_error.clone()),
-        }
-    }
-
-    /// Create quota exceeded error.
-    fn quota_err() -> PipelineError {
-        PipelineError::Quota(QuotaError::Exceeded {
-            quota_type: "rpm".to_string(),
-            limit: 0,
-            current: 0,
-        })
-    }
-
     /// Execute both pre_request and pre_forward phases.
-    async fn exec(&self, ctx: &mut PipelineContext, auth: bool) -> Result<(), PipelineError> {
+    async fn exec(&self, ctx: &mut PipelineContext, auth: bool) -> Result<(), OrthicError> {
         let pipe = self.pipeline(auth);
 
         // Phase 1: pre_request (identity & validation)
-        pipe.execute_pre_request(ctx)
-            .await
-            .map_err(|e| Self::to_err(e.first_error()))?;
+        pipe.execute_pre_request(ctx).await.map_err(|e| {
+            let err = e.first_error();
+            OrthicError::new(err.code, err.message.clone())
+        })?;
         debug_!(request_id = %ctx.request_id, "pre_request completed");
 
         // Phase 2: pre_forward (resource reservation)
-        pipe.execute_pre_forward(ctx)
-            .await
-            .map_err(|e| Self::to_err(e.first_error()))?;
+        pipe.execute_pre_forward(ctx).await.map_err(|e| {
+            let err = e.first_error();
+            OrthicError::new(err.code, err.message.clone())
+        })?;
         debug_!(request_id = %ctx.request_id, "pre_forward completed");
 
         Ok(())
@@ -265,18 +245,20 @@ impl PipelineProcessor {
     /// Execute pre-request with fallback support.
     ///
     /// Uses the unified DAG pipeline with automatic fallback on quota errors.
-    pub async fn run(&self, ctx: &mut PipelineContext) -> Result<(), PipelineError> {
+    pub async fn run(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         match self.exec(ctx, true).await {
             Ok(()) => Ok(()),
-            Err(PipelineError::Quota(_)) => {
-                self.fallback(ctx).await.unwrap_or(Err(Self::quota_err()))
+            Err(e) if e.code == ErrorCode::RATE_LIMITED => {
+                self.fallback(ctx)
+                    .await
+                    .unwrap_or(Err(OrthicError::new(ErrorCode::RATE_LIMITED, "quota exceeded")))
             }
             Err(e) => Err(e),
         }
     }
 
     /// Try fallback endpoint on quota exceeded.
-    async fn fallback(&self, ctx: &mut PipelineContext) -> Option<Result<(), PipelineError>> {
+    async fn fallback(&self, ctx: &mut PipelineContext) -> Option<Result<(), OrthicError>> {
         let auth = ctx.auth.as_ref()?;
         let fallback_id = auth.endpoint.fallback_endpoint_id.as_ref()?;
 
@@ -295,7 +277,10 @@ impl PipelineProcessor {
             Ok(ep) => ep,
             Err(e) => {
                 warn_!(error = %e, "fallback endpoint not found");
-                return Some(Err(Self::quota_err()));
+                return Some(Err(OrthicError::new(
+                    ErrorCode::RATE_LIMITED,
+                    "quota exceeded",
+                )));
             }
         };
 
@@ -307,7 +292,10 @@ impl PipelineProcessor {
                 fallback_id = %fallback_id,
                 "fallback endpoint owner mismatch - security violation"
             );
-            return Some(Err(Self::quota_err()));
+            return Some(Err(OrthicError::new(
+                ErrorCode::RATE_LIMITED,
+                "quota exceeded",
+            )));
         }
 
         // Get provider for fallback
@@ -320,7 +308,10 @@ impl PipelineProcessor {
             Ok(p) => p,
             Err(e) => {
                 warn_!(error = %e, "fallback provider not found");
-                return Some(Err(Self::quota_err()));
+                return Some(Err(OrthicError::new(
+                    ErrorCode::RATE_LIMITED,
+                    "quota exceeded",
+                )));
             }
         };
 
@@ -348,15 +339,14 @@ impl PipelineProcessor {
         ctx: &mut PipelineContext,
         input_tokens: i32,
         output_tokens: i32,
-    ) -> Result<(), PipelineError> {
+    ) -> Result<(), OrthicError> {
         ctx.set_tokens(input_tokens, output_tokens);
 
         // Record token quotas (TPM, RPD, TPD, monthly)
         if let Some(auth) = &ctx.auth {
             self.quota
                 .record_usage(auth, input_tokens, output_tokens)
-                .await
-                .map_err(PipelineError::Quota)?;
+                .await?;
         }
 
         Ok(())
@@ -367,7 +357,7 @@ impl PipelineProcessor {
         &self,
         ctx: &mut PipelineContext,
         status: &str,
-    ) -> Result<(), PipelineError> {
+    ) -> Result<(), OrthicError> {
         let pipeline = self.build_post_response_pipeline();
 
         // Run post-response pipeline
@@ -473,45 +463,5 @@ impl PipelineProcessor {
     /// Get the audit logger if enabled.
     pub fn audit_logger(&self) -> Option<&Arc<AuditLogger>> {
         self.audit_logger.as_ref()
-    }
-}
-
-/// Pipeline processor errors.
-#[derive(Debug, Error)]
-pub enum PipelineError {
-    #[error("auth error: {0}")]
-    Auth(#[from] AuthError),
-    #[error("quota error: {0}")]
-    Quota(#[from] QuotaError),
-    #[error("insufficient credits")]
-    InsufficientCredits,
-    #[error("step error: {0}")]
-    Step(#[from] StepError),
-    #[error("internal error: {0}")]
-    Internal(String),
-}
-
-impl PipelineError {
-    /// Convert to HTTP status code.
-    pub fn status_code(&self) -> u16 {
-        match self {
-            Self::Auth(e) => e.status_code(),
-            Self::Quota(_) => 429,
-            Self::InsufficientCredits => 402,
-            Self::Step(e) => e.status,
-            Self::Internal(_) => 500,
-        }
-    }
-
-    /// Convert to numeric error code.
-    pub fn error_code(&self) -> i32 {
-        use orthic_common::ErrorCode;
-        match self {
-            Self::Auth(e) => e.numeric_error_code(),
-            Self::Quota(_) => ErrorCode::RATE_LIMITED.code(),
-            Self::InsufficientCredits => ErrorCode::INSUFFICIENT_CREDITS.code(),
-            Self::Step(_) => ErrorCode::PIPELINE.code(),
-            Self::Internal(_) => ErrorCode::INTERNAL.code(),
-        }
     }
 }

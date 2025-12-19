@@ -1,8 +1,9 @@
 //! Quota checking handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
-use crate::quota::{QuotaChecker, QuotaError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
+use crate::quota::QuotaChecker;
 use async_trait::async_trait;
+use orthic_common::ErrorCode;
 use orthic_telemetry::debug_;
 
 /// Handler for quota checking (RPM before request).
@@ -22,11 +23,11 @@ impl Handler<PipelineContext> for QuotaHandler {
         "quota"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
             .auth
             .as_ref()
-            .ok_or_else(|| StepError::internal("quota", "auth context not set"))?;
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         debug_!(
             request_id = %ctx.request_id,
@@ -34,16 +35,12 @@ impl Handler<PipelineContext> for QuotaHandler {
             "checking quota"
         );
 
-        self.quota.check_request(auth).await.map_err(|e| match e {
-            QuotaError::Exceeded {
-                quota_type,
-                limit,
-                current,
-            } => StepError::rate_limited(
-                "quota",
-                format!("{} limit exceeded: {}/{} used", quota_type, current, limit),
-            ),
-            QuotaError::Redis(e) => StepError::internal("quota", format!("Redis error: {}", e)),
+        self.quota.check_request(auth).await.map_err(|e| {
+            if e.code == ErrorCode::RATE_LIMITED || e.code == ErrorCode::QUOTA_EXCEEDED {
+                OrthicError::rate_limited(e.message.clone())
+            } else {
+                OrthicError::internal(e.message.clone())
+            }
         })?;
 
         debug_!(
@@ -55,7 +52,7 @@ impl Handler<PipelineContext> for QuotaHandler {
         Ok(())
     }
 
-    async fn on_error(&self, ctx: &PipelineContext, _error: &StepError) {
+    async fn on_error(&self, ctx: &PipelineContext, _error: &OrthicError) {
         // Rollback quota on any error
         if let Some(auth) = &ctx.auth {
             self.quota.rollback_request(auth).await;
@@ -82,7 +79,7 @@ impl Handler<PipelineContext> for QuotaRollbackHandler {
         "quota_rollback"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         if let Some(auth) = &ctx.auth {
             self.quota.rollback_request(auth).await;
         }

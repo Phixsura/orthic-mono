@@ -1,7 +1,7 @@
 //! Audit logging handler.
 
 use crate::audit::{AuditEvent, AuditLogger, EventType};
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use orthic_telemetry::debug_;
 use std::sync::Arc;
@@ -54,7 +54,7 @@ impl Handler<PipelineContext> for AuditHandler {
         "audit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
         let mut event = AuditEvent::new(self.event_type, ctx.request_id.clone());
 
         // Populate from auth context if available

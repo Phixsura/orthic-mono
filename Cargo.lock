@@ -1522,7 +1522,7 @@ name = "orthic-pipeline"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "thiserror",
+ "orthic-common",
  "tracing",
 ]
 
@@ -1550,18 +1550,8 @@ name = "orthic-telemetry"
 version = "0.1.0"
 dependencies = [
  "metrics",
- "orthic-telemetry-macros",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "orthic-telemetry-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
 ]
 
 [[package]]

@@ -4,7 +4,6 @@
 //! - Logging initialization with `init()` and `init_json()`
 //! - Logging macros with automatic `where_` field: `trace_!`, `debug_!`, `info_!`, `warn_!`, `error_!`
 //! - Span macros with automatic `where_` field: `info_span_!`, `debug_span_!`, etc.
-//! - `FromBizError` derive macro for unified error handling
 //!
 //! # Example
 //!
@@ -19,8 +18,6 @@
 //! ```
 
 mod macros;
-
-pub use orthic_telemetry_macros::FromBizError;
 
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 

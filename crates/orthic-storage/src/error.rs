@@ -1,5 +1,6 @@
 //! Storage error types.
 
+use orthic_common::{ErrorCode, OrthicError};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -21,6 +22,20 @@ pub enum StorageError {
 
     #[error("config error: {0}")]
     Config(String),
+}
+
+impl From<StorageError> for OrthicError {
+    fn from(e: StorageError) -> Self {
+        let (code, msg) = match &e {
+            StorageError::Database(_) => (ErrorCode::DATABASE, e.to_string()),
+            StorageError::NotFound(s) => (ErrorCode::NOT_FOUND, s.clone()),
+            StorageError::Invalid(s) => (ErrorCode::INVALID_PARAM, s.clone()),
+            StorageError::Serialization(_) => (ErrorCode::SERIALIZATION, e.to_string()),
+            StorageError::Pool(s) => (ErrorCode::POOL, s.clone()),
+            StorageError::Config(s) => (ErrorCode::CONFIG, s.clone()),
+        };
+        OrthicError::new(code, msg)
+    }
 }
 
 impl StorageError {

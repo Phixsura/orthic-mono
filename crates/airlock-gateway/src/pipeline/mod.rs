@@ -36,8 +36,8 @@ mod tokenizer;
 
 // Re-export DAG framework
 pub use dag::{
-    BoxHandler, Execution, Handler, HandlerResult, Phase, Pipeline, PipelineBuilder,
-    PipelineContext, Step, StepError,
+    BoxHandler, Execution, Handler, HandlerResult, OrthicError, Phase, Pipeline, PipelineBuilder,
+    PipelineContext, Step,
 };
 
 // Re-export handlers
@@ -48,7 +48,7 @@ pub use handlers::{
 };
 
 // Re-export main processor
-pub use pipeline_processor::{PipelineConfig, PipelineError, PipelineProcessor};
+pub use pipeline_processor::{PipelineConfig, PipelineProcessor};
 
 // Legacy exports (for backward compatibility)
 pub use context::{RequestContext, RequestMetadata};

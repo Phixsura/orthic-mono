@@ -1,97 +1,50 @@
 //! Pipeline error types.
+//!
+//! Uses OrthicError as the unified error type for all pipeline operations.
 
-use std::fmt;
-use thiserror::Error;
-
-/// Error from a pipeline step.
-#[derive(Debug, Clone)]
-pub struct StepError {
-    /// Name of the step that failed.
-    pub step: String,
-    /// HTTP status code to return.
-    pub status: u16,
-    /// Error code for API response.
-    pub code: String,
-    /// Human-readable message.
-    pub message: String,
-}
-
-impl StepError {
-    /// Create a new step error.
-    pub fn new(
-        step: impl Into<String>,
-        status: u16,
-        code: impl Into<String>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            step: step.into(),
-            status,
-            code: code.into(),
-            message: message.into(),
-        }
-    }
-
-    /// Create a 400 Bad Request error.
-    pub fn bad_request(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 400, "bad_request", message)
-    }
-
-    /// Create a 401 Unauthorized error.
-    pub fn unauthorized(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 401, "unauthorized", message)
-    }
-
-    /// Create a 403 Forbidden error.
-    pub fn forbidden(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 403, "forbidden", message)
-    }
-
-    /// Create a 404 Not Found error.
-    pub fn not_found(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 404, "not_found", message)
-    }
-
-    /// Create a 429 Rate Limited error.
-    pub fn rate_limited(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 429, "rate_limited", message)
-    }
-
-    /// Create a 500 Internal Server Error.
-    pub fn internal(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 500, "internal_error", message)
-    }
-
-    /// Create a 503 Service Unavailable error.
-    pub fn unavailable(step: impl Into<String>, message: impl Into<String>) -> Self {
-        Self::new(step, 503, "service_unavailable", message)
-    }
-}
-
-impl fmt::Display for StepError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "[{}] {}: {}", self.step, self.code, self.message)
-    }
-}
-
-impl std::error::Error for StepError {}
+use orthic_common::OrthicError;
 
 /// Pipeline-level error.
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum PipelineError {
-    #[error("step error: {0}")]
-    Step(#[from] StepError),
-
-    #[error("phase error: multiple failures")]
-    Phase(Vec<StepError>),
+    /// A step failed.
+    Step(OrthicError),
+    /// Multiple steps failed (in parallel execution).
+    Phase(Vec<OrthicError>),
 }
 
+impl std::fmt::Display for PipelineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PipelineError::Step(e) => write!(f, "step error: {}", e),
+            PipelineError::Phase(errors) => {
+                write!(f, "phase errors: ")?;
+                for (i, e) in errors.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", e)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+impl std::error::Error for PipelineError {}
+
 impl PipelineError {
-    /// Get the first step error.
-    pub fn first_error(&self) -> &StepError {
+    /// Get the first error.
+    pub fn first_error(&self) -> &OrthicError {
         match self {
             PipelineError::Step(e) => e,
             PipelineError::Phase(errors) => &errors[0],
         }
+    }
+}
+
+impl From<OrthicError> for PipelineError {
+    fn from(e: OrthicError) -> Self {
+        PipelineError::Step(e)
     }
 }

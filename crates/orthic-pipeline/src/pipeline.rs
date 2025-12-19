@@ -1,46 +1,9 @@
 //! The main Pipeline structure.
 
-use crate::{Phase, StepError};
+use crate::error::PipelineError;
+use crate::Phase;
+use orthic_common::OrthicError;
 use tracing::{debug, warn};
-
-/// Pipeline-level error type.
-#[derive(Debug)]
-pub enum PipelineError {
-    /// A step failed.
-    Step(StepError),
-    /// Multiple steps failed (in parallel execution).
-    Phase(Vec<StepError>),
-}
-
-impl std::fmt::Display for PipelineError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            PipelineError::Step(e) => write!(f, "step error: {}", e),
-            PipelineError::Phase(errors) => {
-                write!(f, "phase errors: ")?;
-                for (i, e) in errors.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-                    write!(f, "{}", e)?;
-                }
-                Ok(())
-            }
-        }
-    }
-}
-
-impl std::error::Error for PipelineError {}
-
-impl PipelineError {
-    /// Get the first step error.
-    pub fn first_error(&self) -> &StepError {
-        match self {
-            PipelineError::Step(e) => e,
-            PipelineError::Phase(errors) => &errors[0],
-        }
-    }
-}
 
 /// The main pipeline that orchestrates phases and steps.
 ///
@@ -138,7 +101,7 @@ impl<Ctx: Send> Pipeline<Ctx> {
     }
 
     /// Notify all phases of error and perform rollback.
-    pub async fn notify_error(&self, ctx: &Ctx, error: &StepError) {
+    pub async fn notify_error(&self, ctx: &Ctx, error: &OrthicError) {
         for phase in &self.pre_request {
             phase.notify_error(ctx, error).await;
         }
