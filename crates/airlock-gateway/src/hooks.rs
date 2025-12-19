@@ -165,6 +165,9 @@ impl Hooks for EnterpriseHooks {
         let actual_model = self.processor.model(&pipeline_ctx).to_string();
         request.model = actual_model;
 
+        // Clear request from context to free memory (only needed for filtering)
+        pipeline_ctx.clear_request();
+
         // Update stored context (may have changed due to fallback)
         self.store_context(&ctx.request_id, pipeline_ctx);
 
