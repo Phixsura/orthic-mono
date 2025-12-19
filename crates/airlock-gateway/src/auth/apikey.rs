@@ -146,4 +146,16 @@ impl AuthError {
             Self::Internal(_) => "internal_error",
         }
     }
+
+    /// Numeric error code.
+    pub fn numeric_error_code(&self) -> i32 {
+        use orthic_common::ErrorCode;
+        match self {
+            Self::InvalidKey => ErrorCode::UNAUTHORIZED.code(),
+            Self::EndpointNotAllowed => ErrorCode::FORBIDDEN.code(),
+            Self::EndpointNotFound => ErrorCode::ENDPOINT_NOT_FOUND.code(),
+            Self::ProviderNotFound => ErrorCode::PROVIDER_NOT_FOUND.code(),
+            Self::Internal(_) => ErrorCode::INTERNAL.code(),
+        }
+    }
 }

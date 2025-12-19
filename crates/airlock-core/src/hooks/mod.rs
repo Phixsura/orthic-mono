@@ -77,8 +77,8 @@ pub struct Usage {
 /// Hook error type.
 #[derive(Debug, Clone)]
 pub struct HookError {
-    /// Error code for API response.
-    pub code: String,
+    /// Numeric error code for API response.
+    pub code: i32,
     /// Human-readable error message.
     pub message: String,
     /// HTTP status code.
@@ -86,9 +86,20 @@ pub struct HookError {
 }
 
 impl HookError {
-    pub fn new(code: impl Into<String>, message: impl Into<String>, status: u16) -> Self {
+    #[deprecated(note = "Use HookError::with_code instead")]
+    pub fn new(_code: impl Into<String>, message: impl Into<String>, status: u16) -> Self {
+        // Legacy constructor - ignores string code, use with_code for numeric codes
         Self {
-            code: code.into(),
+            code: 0,
+            message: message.into(),
+            status,
+        }
+    }
+
+    /// Create a new hook error with numeric code.
+    pub fn with_code(code: i32, message: impl Into<String>, status: u16) -> Self {
+        Self {
+            code,
             message: message.into(),
             status,
         }
@@ -96,27 +107,27 @@ impl HookError {
 
     /// Unauthorized error (401).
     pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new("unauthorized", message, 401)
+        Self::with_code(1010001, message, 401) // ErrorCode::UNAUTHORIZED
     }
 
     /// Forbidden error (403).
     pub fn forbidden(message: impl Into<String>) -> Self {
-        Self::new("forbidden", message, 403)
+        Self::with_code(1010002, message, 403) // ErrorCode::FORBIDDEN
     }
 
     /// Rate limited error (429).
     pub fn rate_limited(message: impl Into<String>) -> Self {
-        Self::new("rate_limited", message, 429)
+        Self::with_code(1030001, message, 429) // ErrorCode::RATE_LIMITED
     }
 
     /// Bad request error (400).
     pub fn bad_request(message: impl Into<String>) -> Self {
-        Self::new("bad_request", message, 400)
+        Self::with_code(1000001, message, 400) // ErrorCode::INVALID_PARAM
     }
 
     /// Internal error (500).
     pub fn internal(message: impl Into<String>) -> Self {
-        Self::new("internal_error", message, 500)
+        Self::with_code(8880001, message, 500) // ErrorCode::INTERNAL
     }
 }
 
@@ -293,13 +304,15 @@ mod tests {
     fn test_hook_error_constructors() {
         let err = HookError::unauthorized("invalid token");
         assert_eq!(err.status, 401);
-        assert_eq!(err.code, "unauthorized");
+        assert_eq!(err.code, 1010001);
 
         let err = HookError::rate_limited("too many requests");
         assert_eq!(err.status, 429);
+        assert_eq!(err.code, 1030001);
 
         let err = HookError::forbidden("access denied");
         assert_eq!(err.status, 403);
+        assert_eq!(err.code, 1010002);
     }
 
     #[test]
