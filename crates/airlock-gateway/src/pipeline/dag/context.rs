@@ -133,4 +133,10 @@ impl PipelineContext {
         self.original_endpoint_id = Some(original_endpoint_id.to_string());
         self.set_auth(new_auth);
     }
+
+    /// Clear request to free memory after pipeline execution.
+    /// The request is only needed during filtering; afterward it can be released.
+    pub fn clear_request(&mut self) {
+        self.request = None;
+    }
 }
