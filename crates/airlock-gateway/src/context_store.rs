@@ -1,6 +1,7 @@
 //! TTL-based context store for request processing.
 //!
 //! Uses DashMap for high-concurrency access and automatic TTL-based cleanup.
+//! Supports long-running requests (e.g., deep research) via touch-based TTL refresh.
 
 use crate::pipeline::PipelineContext;
 use dashmap::DashMap;
@@ -9,22 +10,52 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-/// Default TTL for contexts: 5 minutes.
-const DEFAULT_TTL: Duration = Duration::from_secs(300);
+/// Default TTL for contexts: 30 minutes.
+/// Long enough for deep research scenarios while still cleaning up orphans.
+const DEFAULT_TTL: Duration = Duration::from_secs(1800);
 
-/// Cleanup interval: 30 seconds.
-const CLEANUP_INTERVAL: Duration = Duration::from_secs(30);
+/// Cleanup interval: 60 seconds.
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 
-/// Entry with TTL tracking.
+/// Entry with TTL tracking based on last access time.
 struct Entry {
     ctx: PipelineContext,
-    created_at: Instant,
+    /// Last time this entry was accessed (get/insert/touch).
+    /// TTL is calculated from this timestamp, not creation time.
+    last_accessed: Instant,
+}
+
+impl Entry {
+    fn new(ctx: PipelineContext) -> Self {
+        Self {
+            ctx,
+            last_accessed: Instant::now(),
+        }
+    }
+
+    fn touch(&mut self) {
+        self.last_accessed = Instant::now();
+    }
+
+    fn is_expired(&self, ttl: Duration) -> bool {
+        self.last_accessed.elapsed() > ttl
+    }
 }
 
 /// High-performance context store with TTL-based expiration.
 ///
-/// Uses DashMap internally for lock-free concurrent access.
-/// Spawns a background task to clean up expired entries.
+/// Key features:
+/// - Uses DashMap for lock-free concurrent access
+/// - TTL based on last access time (not creation time)
+/// - Automatic background cleanup of expired entries
+/// - Touch mechanism for long-running requests
+///
+/// # Deep Research Support
+///
+/// For long-running requests like deep research:
+/// - Call `touch()` periodically to refresh TTL
+/// - Or use `get_and_touch()` which auto-refreshes on access
+/// - Default TTL is 30 minutes, configurable via `with_ttl()`
 pub struct ContextStore {
     entries: Arc<DashMap<String, Entry>>,
     ttl: Duration,
@@ -33,10 +64,11 @@ pub struct ContextStore {
     inserts: AtomicU64,
     removes: AtomicU64,
     expired: AtomicU64,
+    touches: AtomicU64,
 }
 
 impl ContextStore {
-    /// Create a new context store with default TTL.
+    /// Create a new context store with default TTL (30 minutes).
     pub fn new() -> Self {
         Self::with_ttl(DEFAULT_TTL)
     }
@@ -50,6 +82,7 @@ impl ContextStore {
             inserts: AtomicU64::new(0),
             removes: AtomicU64::new(0),
             expired: AtomicU64::new(0),
+            touches: AtomicU64::new(0),
         }
     }
 
@@ -66,11 +99,10 @@ impl ContextStore {
             loop {
                 tokio::select! {
                     _ = tokio::time::sleep(CLEANUP_INTERVAL) => {
-                        let now = Instant::now();
                         let mut expired_count = 0u64;
 
                         entries.retain(|_, entry| {
-                            let alive = now.duration_since(entry.created_at) < ttl;
+                            let alive = !entry.is_expired(ttl);
                             if !alive {
                                 expired_count += 1;
                             }
@@ -91,21 +123,38 @@ impl ContextStore {
         });
     }
 
-    /// Store a context.
+    /// Store a context (resets TTL if key exists).
     pub fn insert(&self, request_id: impl Into<String>, ctx: PipelineContext) {
-        self.entries.insert(
-            request_id.into(),
-            Entry {
-                ctx,
-                created_at: Instant::now(),
-            },
-        );
+        self.entries.insert(request_id.into(), Entry::new(ctx));
         self.inserts.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Get a context (cloned).
+    /// Get a context (cloned, does NOT refresh TTL).
+    /// Use `get_and_touch()` for long-running requests.
     pub fn get(&self, request_id: &str) -> Option<PipelineContext> {
         self.entries.get(request_id).map(|e| e.ctx.clone())
+    }
+
+    /// Get a context and refresh its TTL.
+    /// Use this for long-running requests like deep research.
+    pub fn get_and_touch(&self, request_id: &str) -> Option<PipelineContext> {
+        self.entries.get_mut(request_id).map(|mut e| {
+            e.touch();
+            self.touches.fetch_add(1, Ordering::Relaxed);
+            e.ctx.clone()
+        })
+    }
+
+    /// Refresh TTL for a context without retrieving it.
+    /// Returns true if the context exists.
+    pub fn touch(&self, request_id: &str) -> bool {
+        if let Some(mut entry) = self.entries.get_mut(request_id) {
+            entry.touch();
+            self.touches.fetch_add(1, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
     }
 
     /// Remove and return a context.
@@ -134,7 +183,13 @@ impl ContextStore {
             inserts: self.inserts.load(Ordering::Relaxed),
             removes: self.removes.load(Ordering::Relaxed),
             expired: self.expired.load(Ordering::Relaxed),
+            touches: self.touches.load(Ordering::Relaxed),
         }
+    }
+
+    /// Get the configured TTL.
+    pub fn ttl(&self) -> Duration {
+        self.ttl
     }
 
     /// Shutdown the cleanup task.
@@ -166,6 +221,8 @@ pub struct ContextStoreMetrics {
     pub removes: u64,
     /// Total contexts expired (TTL cleanup).
     pub expired: u64,
+    /// Total touch/refresh operations.
+    pub touches: u64,
 }
 
 #[cfg(test)]
@@ -205,6 +262,30 @@ mod tests {
         assert_eq!(metrics.removes, 1);
     }
 
+    #[test]
+    fn test_touch() {
+        let store = ContextStore::new();
+        store.insert("req-1", PipelineContext::new("req-1"));
+
+        assert!(store.touch("req-1"));
+        assert!(!store.touch("nonexistent"));
+
+        let metrics = store.metrics();
+        assert_eq!(metrics.touches, 1);
+    }
+
+    #[test]
+    fn test_get_and_touch() {
+        let store = ContextStore::new();
+        store.insert("req-1", PipelineContext::new("req-1"));
+
+        let ctx = store.get_and_touch("req-1");
+        assert!(ctx.is_some());
+
+        let metrics = store.metrics();
+        assert_eq!(metrics.touches, 1);
+    }
+
     #[tokio::test]
     async fn test_ttl_expiration() {
         let store = ContextStore::with_ttl(Duration::from_millis(50));
@@ -213,13 +294,29 @@ mod tests {
         store.insert("req-1", PipelineContext::new("req-1"));
         assert_eq!(store.len(), 1);
 
-        // Wait for expiration + cleanup
+        // Wait for expiration + cleanup interval
         tokio::time::sleep(Duration::from_millis(100)).await;
-
-        // Trigger cleanup manually by waiting for next interval
         tokio::time::sleep(CLEANUP_INTERVAL + Duration::from_millis(100)).await;
 
         assert_eq!(store.len(), 0);
         assert!(store.metrics().expired >= 1);
+    }
+
+    #[tokio::test]
+    async fn test_touch_prevents_expiration() {
+        let store = ContextStore::with_ttl(Duration::from_millis(100));
+        store.start_cleanup_task();
+
+        store.insert("req-1", PipelineContext::new("req-1"));
+
+        // Touch before expiration
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        store.touch("req-1");
+
+        // Wait past original TTL but not past refreshed TTL
+        tokio::time::sleep(Duration::from_millis(60)).await;
+
+        // Should still exist because we touched it
+        assert!(store.get("req-1").is_some());
     }
 }
