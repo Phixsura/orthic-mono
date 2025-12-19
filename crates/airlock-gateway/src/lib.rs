@@ -27,6 +27,7 @@ pub mod api;
 pub mod audit;
 pub mod auth;
 pub mod context_store;
+pub mod error;
 pub mod filter;
 pub mod forwarder;
 pub mod gateway;
@@ -36,6 +37,7 @@ pub mod quota;
 pub mod ratelimit;
 
 pub use api::ManagementApi;
+pub use error::{AppError, DomainError, InfraError};
 pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService};
 pub use hooks::{EnterpriseHooks, EnterpriseHooksBuilder};
