@@ -225,14 +225,21 @@ impl<H: Hooks> ProxyService<H> {
                 let mut ctx_for_completion = ctx.clone();
                 let tracker_for_completion = tracker;
                 tokio::spawn(async move {
-                    // Wait briefly for stream to complete
-                    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+                    // Wait for stream to complete (30s timeout for long responses like deep research)
+                    let completed = tracker_for_completion
+                        .wait_for_completion(std::time::Duration::from_secs(30))
+                        .await;
+
+                    if !completed {
+                        warn_!("stream completion timeout, using partial usage");
+                    }
 
                     // Get actual usage from tracker
                     let usage = tracker_for_completion.get_usage();
                     debug_!(
                         input_tokens = usage.input_tokens,
                         output_tokens = usage.output_tokens,
+                        completed = completed,
                         "stream completed with usage"
                     );
 
