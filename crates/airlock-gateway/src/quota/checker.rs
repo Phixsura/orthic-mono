@@ -153,6 +153,44 @@ impl QuotaChecker {
         }
     }
 
+    /// Check if retry is allowed based on current quota usage.
+    /// Returns true if both API Key and Endpoint RPM limits allow retry.
+    pub async fn retry_allowed(&self, ctx: &AuthContext) -> bool {
+        // Check API Key RPM headroom
+        let api_key_ok = self
+            .counter
+            .retry_allowed(EntityType::ApiKey, &ctx.api_key.id, ctx.api_key.rpm_limit)
+            .await;
+
+        if !api_key_ok {
+            debug_!(
+                api_key_id = %ctx.api_key.id,
+                "retry blocked: api key rpm limit reached"
+            );
+            return false;
+        }
+
+        // Check Endpoint RPM headroom
+        let endpoint_ok = self
+            .counter
+            .retry_allowed(
+                EntityType::Endpoint,
+                &ctx.endpoint.id,
+                ctx.endpoint.rpm_limit,
+            )
+            .await;
+
+        if !endpoint_ok {
+            debug_!(
+                endpoint_id = %ctx.endpoint.id,
+                "retry blocked: endpoint rpm limit reached"
+            );
+            return false;
+        }
+
+        true
+    }
+
     /// Get underlying counter reference.
     pub fn counter(&self) -> &QuotaCounter {
         &self.counter

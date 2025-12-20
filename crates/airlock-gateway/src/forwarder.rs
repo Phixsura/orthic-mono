@@ -30,9 +30,32 @@ type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 const DEFAULT_TIMEOUT_MS: u64 = 60000;
-const RETRY_BASE_MS: u64 = 1000;
-const RETRY_CAP_MS: u64 = 30000;
-const MAX_RETRIES: u32 = 3;
+
+/// Retry configuration for hooks layer.
+#[derive(Debug, Clone)]
+pub struct RetryConfig {
+    pub max_retries: u32,
+    pub base_delay_ms: u64,
+    pub max_delay_ms: u64,
+}
+
+impl Default for RetryConfig {
+    fn default() -> Self {
+        Self {
+            max_retries: 3,
+            base_delay_ms: 1000,
+            max_delay_ms: 30000,
+        }
+    }
+}
+
+impl RetryConfig {
+    /// Calculate retry delay with exponential backoff.
+    pub fn delay(&self, attempt: u32) -> std::time::Duration {
+        let delay = self.base_delay_ms * 2u64.pow(attempt);
+        std::time::Duration::from_millis(delay.min(self.max_delay_ms))
+    }
+}
 
 /// Dynamic forwarder that creates requests on-the-fly based on provider config.
 #[derive(Clone)]
@@ -57,12 +80,14 @@ impl DynamicForwarder {
         }
     }
 
-    /// Forward a chat request using provider info from the database.
+    /// Forward a chat request (single attempt, no retry).
+    ///
+    /// Use this with hooks-layer retry logic for full control.
     ///
     /// # Arguments
     /// * `provider` - Provider info from database (via RequestContext)
     /// * `req` - The chat request (with model already set to actual model name)
-    pub async fn chat(
+    pub async fn chat_once(
         &self,
         provider: &Provider,
         req: &ChatRequest,
@@ -73,45 +98,21 @@ impl DynamicForwarder {
         );
         let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let mut last_err = ProviderError::Unavailable("no attempts made".into());
+        let (status, resp_body) = self.do_request(&endpoint, provider, body).await?;
+        Self::parse_response(status, resp_body)
+    }
 
-        for attempt in 0..=MAX_RETRIES {
-            if attempt > 0 {
-                let delay = Self::retry_delay(attempt - 1);
-                debug_!(attempt, delay_ms = delay.as_millis(), "retrying request");
-                tokio::time::sleep(delay).await;
-            }
+    /// Check if an error is retryable.
+    pub fn is_retryable_error(error: &ProviderError) -> bool {
+        matches!(
+            error,
+            ProviderError::Timeout | ProviderError::Unavailable(_)
+        )
+    }
 
-            match self.do_request(&endpoint, provider, body.clone()).await {
-                Ok((status, resp_body)) => {
-                    if Self::is_retryable(status) && attempt < MAX_RETRIES {
-                        warn_!(status = %status, attempt, "retryable error");
-                        last_err = ProviderError::Request(format!(
-                            "status {}: {}",
-                            status,
-                            String::from_utf8_lossy(&resp_body)
-                        ));
-                        continue;
-                    }
-                    return Self::parse_response(status, resp_body);
-                }
-                Err(ProviderError::Timeout) if attempt < MAX_RETRIES => {
-                    warn_!(attempt, "request timeout, retrying");
-                    last_err = ProviderError::Timeout;
-                    continue;
-                }
-                Err(e) => {
-                    if matches!(&e, ProviderError::Request(_)) && attempt < MAX_RETRIES {
-                        warn_!(attempt, error = %e, "connection error, retrying");
-                        last_err = e;
-                        continue;
-                    }
-                    return Err(e);
-                }
-            }
-        }
-
-        Err(last_err)
+    /// Check if a status code is retryable.
+    pub fn is_retryable_status(status: http::StatusCode) -> bool {
+        status.is_server_error()
     }
 
     /// Forward a streaming chat request.
@@ -295,15 +296,6 @@ impl DynamicForwarder {
         Ok((status, body))
     }
 
-    fn is_retryable(status: StatusCode) -> bool {
-        status.is_server_error()
-    }
-
-    fn retry_delay(attempt: u32) -> Duration {
-        let delay = RETRY_BASE_MS * 2u64.pow(attempt);
-        Duration::from_millis(delay.min(RETRY_CAP_MS))
-    }
-
     fn parse_response(status: StatusCode, body: Bytes) -> Result<ChatResponse, ProviderError> {
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
@@ -344,10 +336,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_retry_delay() {
-        assert_eq!(DynamicForwarder::retry_delay(0).as_millis(), 1000);
-        assert_eq!(DynamicForwarder::retry_delay(1).as_millis(), 2000);
-        assert_eq!(DynamicForwarder::retry_delay(2).as_millis(), 4000);
-        assert_eq!(DynamicForwarder::retry_delay(10).as_millis(), 30000); // capped
+    fn test_retry_config_delay() {
+        let config = RetryConfig::default();
+        assert_eq!(config.delay(0).as_millis(), 1000);
+        assert_eq!(config.delay(1).as_millis(), 2000);
+        assert_eq!(config.delay(2).as_millis(), 4000);
+        assert_eq!(config.delay(10).as_millis(), 30000); // capped
+    }
+
+    #[test]
+    fn test_is_retryable() {
+        use airlock_providers::ProviderError;
+
+        assert!(DynamicForwarder::is_retryable_error(&ProviderError::Timeout));
+        assert!(DynamicForwarder::is_retryable_error(&ProviderError::Unavailable(
+            "test".into()
+        )));
+        assert!(!DynamicForwarder::is_retryable_error(
+            &ProviderError::RateLimited
+        ));
+        assert!(!DynamicForwarder::is_retryable_error(&ProviderError::Auth(
+            "test".into()
+        )));
     }
 }
