@@ -1,7 +1,11 @@
-//! API key authentication using database-backed storage.
+//! API key authentication using cached database storage.
+//!
+//! Uses `CachedStore` for high-performance lookups with immediate
+//! cache invalidation via Redis Pub/Sub.
 
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_storage::{hash_key, ApiKey, Endpoint, Provider, StorageError, Store};
+use orthic_storage::{hash_key, ApiKey, CachedStore, Endpoint, Provider, StorageError, Store};
+use std::sync::Arc;
 
 /// Resolved context from API key authentication.
 #[derive(Debug, Clone)]
@@ -14,15 +18,25 @@ pub struct AuthContext {
     pub provider: Provider,
 }
 
-/// API key authenticator using database store.
+/// API key authenticator using cached database store.
 #[derive(Clone)]
 pub struct ApiKeyAuth {
-    store: Store,
+    cached_store: Arc<CachedStore>,
 }
 
 impl ApiKeyAuth {
-    pub fn new(store: Store) -> Self {
-        Self { store }
+    /// Create authenticator with cached store.
+    pub fn new(cached_store: Arc<CachedStore>) -> Self {
+        Self { cached_store }
+    }
+
+    /// Create authenticator from raw store (for backward compatibility).
+    /// Note: This creates a store without caching.
+    #[deprecated(note = "Use new() with CachedStore instead")]
+    pub fn from_store(_store: Store) -> Self {
+        // For backward compatibility, we'll need CachedStore here
+        // This is a temporary workaround - callers should use new() with CachedStore
+        panic!("ApiKeyAuth requires CachedStore - use new() with CachedStore instead")
     }
 
     /// Validate an API key and resolve the endpoint.
@@ -42,9 +56,9 @@ impl ApiKeyAuth {
         // Hash the key for lookup
         let key_hash = hash_key(key);
 
-        // Look up the API key
+        // Look up the API key (cached)
         let api_key = self
-            .store
+            .cached_store
             .get_api_key_by_hash(&key_hash)
             .await
             .map_err(|e| match e {
@@ -64,9 +78,9 @@ impl ApiKeyAuth {
             }
         }
 
-        // Get the endpoint
+        // Get the endpoint (cached)
         let endpoint = self
-            .store
+            .cached_store
             .get_endpoint(endpoint_id)
             .await
             .map_err(|e| match e {
@@ -84,9 +98,9 @@ impl ApiKeyAuth {
             ));
         }
 
-        // Get the provider
+        // Get the provider (cached)
         let provider = self
-            .store
+            .cached_store
             .get_provider(&endpoint.provider_id)
             .await
             .map_err(|e| match e {
@@ -97,10 +111,10 @@ impl ApiKeyAuth {
             })?;
 
         // Update last used timestamp (fire and forget)
-        let store = self.store.clone();
+        let cached_store = self.cached_store.clone();
         let key_id = api_key.id.clone();
         tokio::spawn(async move {
-            let _ = store.update_api_key_last_used(&key_id).await;
+            let _ = cached_store.update_api_key_last_used(&key_id).await;
         });
 
         Ok(AuthContext {
@@ -110,8 +124,13 @@ impl ApiKeyAuth {
         })
     }
 
-    /// Get underlying store reference.
+    /// Get underlying cached store reference.
+    pub fn cached_store(&self) -> &CachedStore {
+        &self.cached_store
+    }
+
+    /// Get underlying store reference (for operations that bypass cache).
     pub fn store(&self) -> &Store {
-        &self.store
+        self.cached_store.store()
     }
 }

@@ -61,7 +61,7 @@ impl Handler<PipelineContext> for BillingHandler {
             let (service_fee, should_charge) = self
                 .calculate_byok_fee(&owner_id, total_cost)
                 .await
-                .map_err(|e| OrthicError::internal(e))?;
+                .map_err(OrthicError::internal)?;
 
             if should_charge && service_fee > 0 {
                 self.billing

@@ -17,7 +17,7 @@ use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
-use orthic_storage::{BillingStore, Store};
+use orthic_storage::{BillingStore, CachedStore};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -35,12 +35,12 @@ pub struct GatewayService {
 
 impl GatewayService {
     /// Create a new gateway service with all enterprise dependencies.
-    pub fn new(store: Store, quota: QuotaChecker, billing: BillingStore) -> Self {
-        // Create enterprise hooks with all dependencies
-        let hooks = EnterpriseHooks::new(store.clone(), quota, billing.clone());
+    pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
+        // Create enterprise hooks with cached store for high-performance lookups
+        let hooks = EnterpriseHooks::new(cached_store.clone(), quota, billing.clone());
 
-        // Create management API
-        let management_api = ManagementApi::new(store, billing);
+        // Create management API with underlying store (for direct database access)
+        let management_api = ManagementApi::new(cached_store.store().clone(), billing);
 
         // Create empty provider registry (hooks handle forwarding dynamically)
         let empty_registry = ProviderRegistry::new();

@@ -1,13 +1,14 @@
 //! DAG-based pipeline processor.
 //!
 //! Fully DAG-based request processing architecture with filter, audit, and rate limiting support.
+//! Uses CachedStore for high-performance configuration lookups with immediate invalidation.
 
 use crate::audit::AuditLogger;
 use crate::auth::{ApiKeyAuth, AuthContext};
 use crate::quota::{QuotaChecker, UsageRecorder};
 use crate::ratelimit::{RateLimitConfig, SlidingWindow};
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_storage::{BillingStore, NewUsageRecord, Store};
+use orthic_storage::{BillingStore, CachedStore, NewUsageRecord};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
 
@@ -53,9 +54,10 @@ impl Default for PipelineConfig {
 /// DAG-based pipeline processor.
 ///
 /// Orchestrates request processing through a configurable DAG pipeline.
+/// Uses CachedStore for high-performance configuration lookups.
 #[derive(Clone)]
 pub struct PipelineProcessor {
-    store: Store,
+    cached_store: Arc<CachedStore>,
     billing: BillingStore,
     quota: QuotaChecker,
     auth: ApiKeyAuth,
@@ -67,13 +69,13 @@ pub struct PipelineProcessor {
 
 impl PipelineProcessor {
     /// Create a new pipeline processor with default config.
-    pub fn new(store: Store, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_config(store, quota, billing, PipelineConfig::default())
+    pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
+        Self::with_config(cached_store, quota, billing, PipelineConfig::default())
     }
 
     /// Create a new pipeline processor with custom config.
     pub fn with_config(
-        store: Store,
+        cached_store: Arc<CachedStore>,
         quota: QuotaChecker,
         billing: BillingStore,
         config: PipelineConfig,
@@ -92,10 +94,12 @@ impl PipelineProcessor {
             None
         };
 
+        let store = cached_store.store().clone();
+
         Self {
-            auth: ApiKeyAuth::new(store.clone()),
-            recorder: UsageRecorder::new(store.clone()),
-            store,
+            auth: ApiKeyAuth::new(cached_store.clone()),
+            recorder: UsageRecorder::new(store),
+            cached_store,
             billing,
             quota,
             config,
@@ -172,17 +176,18 @@ impl PipelineProcessor {
 
     /// Build the post-response pipeline (billing + usage + audit).
     fn build_post_response_pipeline(&self) -> Pipeline<PipelineContext> {
+        let store = self.cached_store.store().clone();
         let mut phase = Phase::sequential("post_response")
             // Billing step
             .with_step(
                 Step::new("billing").with_handler(Box::new(BillingHandler::new(
-                    self.store.clone(),
+                    store.clone(),
                     self.billing.clone(),
                 ))),
             )
             // Usage recording step
             .with_step(
-                Step::new("usage").with_handler(Box::new(UsageHandler::new(self.store.clone()))),
+                Step::new("usage").with_handler(Box::new(UsageHandler::new(store.clone()))),
             );
 
         // Audit: log response
@@ -198,6 +203,7 @@ impl PipelineProcessor {
 
     /// Build the error pipeline (quota rollback + error usage + audit).
     fn build_error_pipeline(&self) -> Pipeline<PipelineContext> {
+        let store = self.cached_store.store().clone();
         let mut phase = Phase::sequential("error_handling")
             // Quota rollback
             .with_step(
@@ -207,7 +213,7 @@ impl PipelineProcessor {
             // Error usage recording
             .with_step(
                 Step::new("usage_error")
-                    .with_handler(Box::new(UsageErrorHandler::new(self.store.clone()))),
+                    .with_handler(Box::new(UsageErrorHandler::new(store.clone()))),
             );
 
         // Audit: log error
@@ -397,7 +403,7 @@ impl PipelineProcessor {
                 is_byok: ctx.is_byok,
             };
 
-            match self.store.record_usage(record).await {
+            match self.cached_store.store().record_usage(record).await {
                 Ok(id) => debug_!(usage_id = id, "usage recorded"),
                 Err(e) => warn_!(error = %e, "failed to record usage"),
             }
