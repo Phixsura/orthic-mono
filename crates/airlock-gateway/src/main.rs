@@ -8,7 +8,8 @@ mod providers;
 
 use airlock_core::{ProxyService, Server};
 use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
-use orthic_storage::{BillingStore, Store};
+use orthic_storage::{BillingStore, CachedStore, Store};
+use std::sync::Arc;
 use orthic_telemetry::{error_, info_};
 use std::net::SocketAddr;
 
@@ -90,11 +91,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
             info_!("redis connected");
 
+            // Create cached store with Redis Pub/Sub invalidation
+            let cached_store = Arc::new(CachedStore::new(store, &redis_url).await.map_err(|e| {
+                error_!(error = %e, "failed to create cached store");
+                e
+            })?);
+
+            // Start cache invalidation subscriber (listens for config changes)
+            cached_store.start_invalidation_subscriber(&redis_url);
+            info_!("cache invalidation subscriber started");
+
             // GatewayService composes:
             // - ProxyService<EnterpriseHooks> for chat completions
             // - ManagementApi for admin endpoints
-            // Provider info is loaded from database at request time via DynamicForwarder
-            let service = GatewayService::new(store, quota, billing);
+            // Provider info is cached with immediate invalidation via Redis Pub/Sub
+            let service = GatewayService::new(cached_store, quota, billing);
             let server = GatewayServer::new(addr, service);
 
             info_!(addr = %addr, "airlock starting (enterprise mode)");
