@@ -3,6 +3,7 @@
 mod orthic_error;
 mod id;
 mod logid;
+pub mod redis_keys;
 
 pub use orthic_error::{ErrorCode, IntoOrthicError, OrthicError};
 pub use id::Id;

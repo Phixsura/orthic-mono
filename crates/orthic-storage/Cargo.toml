@@ -27,5 +27,14 @@ nanoid = "0.4"
 sha2 = "0.10"
 hex = "0.4"
 
+# Caching
+moka = { version = "0.12", features = ["future"] }
+
+# Redis for cache invalidation
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+
+# Async utilities
+futures.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
