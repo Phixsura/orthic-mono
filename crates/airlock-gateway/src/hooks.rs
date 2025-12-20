@@ -7,9 +7,11 @@
 //! - Billing and usage recording
 //!
 //! This bridges `airlock_core::ProxyService` with enterprise functionality.
+//! Uses CachedStore for high-performance configuration lookups with
+//! immediate cache invalidation via Redis Pub/Sub.
 
 use crate::context_store::ContextStore;
-use crate::forwarder::DynamicForwarder;
+use crate::forwarder::{DynamicForwarder, RetryConfig};
 use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
 use airlock_core::{HookContext, Hooks, ProxyError, Usage};
@@ -17,7 +19,7 @@ use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
-use orthic_storage::{BillingStore, Store};
+use orthic_storage::{BillingStore, CachedStore, Provider};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
 
@@ -34,22 +36,42 @@ mod ext_keys {
 ///
 /// Provides authentication, quota, billing, and audit capabilities.
 /// Uses a high-performance context store with TTL-based cleanup.
+/// Configuration lookups are cached with immediate invalidation via Redis Pub/Sub.
+///
+/// Retry logic is handled at the hooks layer, giving full visibility
+/// into each retry attempt and enabling quota checks before retrying.
 pub struct EnterpriseHooks {
     processor: PipelineProcessor,
     forwarder: Arc<DynamicForwarder>,
+    /// Quota checker for retry decisions.
+    quota: QuotaChecker,
+    /// Retry configuration.
+    retry_config: RetryConfig,
     /// Active request contexts with TTL-based expiration.
     contexts: Arc<ContextStore>,
 }
 
 impl EnterpriseHooks {
-    /// Create new enterprise hooks.
-    pub fn new(store: Store, quota: QuotaChecker, billing: BillingStore) -> Self {
+    /// Create new enterprise hooks with cached store.
+    pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
+        Self::with_retry_config(cached_store, quota, billing, RetryConfig::default())
+    }
+
+    /// Create new enterprise hooks with custom retry configuration.
+    pub fn with_retry_config(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        retry_config: RetryConfig,
+    ) -> Self {
         let contexts = Arc::new(ContextStore::new());
         contexts.start_cleanup_task();
 
         Self {
-            processor: PipelineProcessor::new(store, quota, billing),
+            processor: PipelineProcessor::new(cached_store, quota.clone(), billing),
             forwarder: Arc::new(DynamicForwarder::new()),
+            quota,
+            retry_config,
             contexts,
         }
     }
@@ -79,6 +101,167 @@ impl EnterpriseHooks {
         self.contexts.remove(request_id)
     }
 
+    /// Forward a chat request with retry logic.
+    ///
+    /// Retries are controlled at the hooks layer, allowing:
+    /// - Quota checks before each retry
+    /// - Full visibility into retry attempts
+    /// - Configurable retry behavior per endpoint
+    async fn forward_with_retry(
+        &self,
+        request_id: &str,
+        provider: &Provider,
+        request: &ChatRequest,
+        pipeline_ctx: &PipelineContext,
+    ) -> Result<ChatResponse, ProviderError> {
+        let mut last_error = None;
+
+        for attempt in 0..=self.retry_config.max_retries {
+            // Before retry (skip for first attempt)
+            if attempt > 0 {
+                if !self.should_retry(pipeline_ctx, &last_error, attempt).await {
+                    break;
+                }
+                let delay = self.retry_config.delay(attempt - 1);
+                debug_!(
+                    request_id = %request_id,
+                    attempt = attempt,
+                    delay_ms = delay.as_millis() as u64,
+                    "retrying after delay"
+                );
+                tokio::time::sleep(delay).await;
+            }
+
+            match self.forwarder.chat_once(provider, request).await {
+                Ok(resp) => {
+                    if attempt > 0 {
+                        info_!(
+                            request_id = %request_id,
+                            attempt = attempt,
+                            "request succeeded after retry"
+                        );
+                    }
+                    return Ok(resp);
+                }
+                Err(e) if DynamicForwarder::is_retryable_error(&e) => {
+                    warn_!(
+                        request_id = %request_id,
+                        attempt = attempt,
+                        error = %e,
+                        "retryable error"
+                    );
+                    last_error = Some(e);
+                }
+                Err(e) => {
+                    debug_!(
+                        request_id = %request_id,
+                        attempt = attempt,
+                        error = %e,
+                        "non-retryable error"
+                    );
+                    return Err(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| ProviderError::Request("max retries exceeded".into())))
+    }
+
+    /// Check if a retry should be attempted.
+    async fn should_retry(
+        &self,
+        pipeline_ctx: &PipelineContext,
+        error: &Option<ProviderError>,
+        attempt: u32,
+    ) -> bool {
+        // Check quota headroom before retrying
+        if let Some(auth) = &pipeline_ctx.auth {
+            if !self.quota.retry_allowed(auth).await {
+                warn_!(
+                    request_id = %pipeline_ctx.request_id,
+                    attempt = attempt,
+                    "retry blocked: quota limit reached"
+                );
+                return false;
+            }
+        }
+
+        // Check error type
+        match error {
+            Some(ProviderError::RateLimited) => {
+                debug_!(attempt = attempt, "not retrying: rate limited by provider");
+                false
+            }
+            Some(ProviderError::Auth(_)) => {
+                debug_!(attempt = attempt, "not retrying: auth error");
+                false
+            }
+            _ => true,
+        }
+    }
+
+    /// Forward a streaming chat request with retry logic.
+    ///
+    /// Note: For streaming, retry only applies to the initial connection.
+    /// Once streaming starts, retries are not possible.
+    async fn forward_stream_with_retry(
+        &self,
+        request_id: &str,
+        provider: &Provider,
+        request: &ChatRequest,
+        pipeline_ctx: &PipelineContext,
+    ) -> Result<ChatStream, ProviderError> {
+        let mut last_error = None;
+
+        for attempt in 0..=self.retry_config.max_retries {
+            if attempt > 0 {
+                if !self.should_retry(pipeline_ctx, &last_error, attempt).await {
+                    break;
+                }
+                let delay = self.retry_config.delay(attempt - 1);
+                debug_!(
+                    request_id = %request_id,
+                    attempt = attempt,
+                    delay_ms = delay.as_millis() as u64,
+                    "retrying stream after delay"
+                );
+                tokio::time::sleep(delay).await;
+            }
+
+            match self.forwarder.chat_stream(provider, request).await {
+                Ok(stream) => {
+                    if attempt > 0 {
+                        info_!(
+                            request_id = %request_id,
+                            attempt = attempt,
+                            "stream succeeded after retry"
+                        );
+                    }
+                    return Ok(stream);
+                }
+                Err(e) if DynamicForwarder::is_retryable_error(&e) => {
+                    warn_!(
+                        request_id = %request_id,
+                        attempt = attempt,
+                        error = %e,
+                        "retryable stream error"
+                    );
+                    last_error = Some(e);
+                }
+                Err(e) => {
+                    debug_!(
+                        request_id = %request_id,
+                        attempt = attempt,
+                        error = %e,
+                        "non-retryable stream error"
+                    );
+                    return Err(e);
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| ProviderError::Request("max retries exceeded".into())))
+    }
 }
 
 #[async_trait]
@@ -255,7 +438,9 @@ impl Hooks for EnterpriseHooks {
         );
     }
 
-    /// Forward non-streaming requests using DynamicForwarder.
+    /// Forward non-streaming requests using DynamicForwarder with retry.
+    ///
+    /// Retry logic is handled at the hooks layer for full visibility and control.
     async fn forward_chat(
         &self,
         ctx: &HookContext,
@@ -266,14 +451,20 @@ impl Hooks for EnterpriseHooks {
         debug_!(
             request_id = %ctx.request_id,
             model = %request.model,
-            "enterprise forward_chat"
+            max_retries = self.retry_config.max_retries,
+            "enterprise forward_chat with retry"
         );
 
         let provider = pipeline_ctx.auth.as_ref().map(|a| &a.provider)?;
-        Some(self.forwarder.chat(provider, request).await)
+        Some(
+            self.forward_with_retry(&ctx.request_id, provider, request, &pipeline_ctx)
+                .await,
+        )
     }
 
-    /// Forward streaming requests using DynamicForwarder.
+    /// Forward streaming requests using DynamicForwarder with retry.
+    ///
+    /// Note: Retry only applies to initial connection establishment.
     async fn forward_chat_stream(
         &self,
         ctx: &HookContext,
@@ -284,17 +475,21 @@ impl Hooks for EnterpriseHooks {
         debug_!(
             request_id = %ctx.request_id,
             model = %request.model,
-            "enterprise forward_chat_stream"
+            max_retries = self.retry_config.max_retries,
+            "enterprise forward_chat_stream with retry"
         );
 
         let provider = pipeline_ctx.auth.as_ref().map(|a| &a.provider)?;
-        Some(self.forwarder.chat_stream(provider, request).await)
+        Some(
+            self.forward_stream_with_retry(&ctx.request_id, provider, request, &pipeline_ctx)
+                .await,
+        )
     }
 }
 
 /// Builder for creating EnterpriseHooks with all dependencies.
 pub struct EnterpriseHooksBuilder {
-    store: Option<Store>,
+    cached_store: Option<Arc<CachedStore>>,
     quota: Option<QuotaChecker>,
     billing: Option<BillingStore>,
 }
@@ -302,14 +497,14 @@ pub struct EnterpriseHooksBuilder {
 impl EnterpriseHooksBuilder {
     pub fn new() -> Self {
         Self {
-            store: None,
+            cached_store: None,
             quota: None,
             billing: None,
         }
     }
 
-    pub fn store(mut self, store: Store) -> Self {
-        self.store = Some(store);
+    pub fn cached_store(mut self, cached_store: Arc<CachedStore>) -> Self {
+        self.cached_store = Some(cached_store);
         self
     }
 
@@ -324,11 +519,11 @@ impl EnterpriseHooksBuilder {
     }
 
     pub fn build(self) -> Result<EnterpriseHooks, &'static str> {
-        let store = self.store.ok_or("store is required")?;
+        let cached_store = self.cached_store.ok_or("cached_store is required")?;
         let quota = self.quota.ok_or("quota is required")?;
         let billing = self.billing.ok_or("billing is required")?;
 
-        Ok(EnterpriseHooks::new(store, quota, billing))
+        Ok(EnterpriseHooks::new(cached_store, quota, billing))
     }
 }
 
