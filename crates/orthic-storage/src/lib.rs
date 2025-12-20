@@ -14,6 +14,7 @@
 
 mod audit;
 mod billing;
+mod cached;
 mod error;
 mod id;
 mod models;
@@ -24,6 +25,7 @@ mod webhook;
 
 pub use audit::*;
 pub use billing::*;
+pub use cached::{CacheConfig, CacheMetrics, CachedStore};
 pub use error::StorageError;
 pub use id::{gen_id, hash_key, IdPrefix};
 pub use models::*;
