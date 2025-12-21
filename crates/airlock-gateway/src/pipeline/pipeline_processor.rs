@@ -8,7 +8,7 @@ use crate::auth::{ApiKeyAuth, AuthContext};
 use crate::quota::{QuotaChecker, UsageRecorder};
 use crate::ratelimit::{RateLimitConfig, SlidingWindow};
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_storage::{BillingStore, CachedStore, NewUsageRecord};
+use orthic_storage::{BillingStore, CachedStore, UsageRecordChangeset};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
 
@@ -371,37 +371,30 @@ impl PipelineProcessor {
 
         // Record to database
         if let Some(auth) = &ctx.auth {
-            let record = NewUsageRecord {
-                api_key_id: auth.api_key.id.clone(),
-                endpoint_id: ctx
-                    .original_endpoint_id
-                    .clone()
-                    .unwrap_or_else(|| auth.endpoint.id.clone()),
-                provider_id: auth.provider.id.clone(),
-                owner_id: auth.api_key.owner_id.clone(),
-                model: auth.endpoint.model.clone(),
-                input_tokens: ctx.input_tokens,
-                output_tokens: ctx.output_tokens,
-                latency_ms: Some(ctx.elapsed_ms() as i32),
-                status: status.to_string(),
-                error_code: None,
-                provider_cost: if ctx.provider_cost > 0 {
-                    Some(ctx.provider_cost)
-                } else {
-                    None
-                },
-                service_fee: if ctx.service_fee > 0 {
-                    Some(ctx.service_fee)
-                } else {
-                    None
-                },
-                total_cost: if ctx.provider_cost > 0 || ctx.service_fee > 0 {
+            let endpoint_id = ctx
+                .original_endpoint_id
+                .clone()
+                .unwrap_or_else(|| auth.endpoint.id.clone());
+
+            let record = UsageRecordChangeset::new()
+                .api_key_id(&auth.api_key.id)
+                .endpoint_id(&endpoint_id)
+                .provider_id(&auth.provider.id)
+                .owner_id(&auth.api_key.owner_id)
+                .model(&auth.endpoint.model)
+                .input_tokens(ctx.input_tokens)
+                .output_tokens(ctx.output_tokens)
+                .latency_ms(Some(ctx.elapsed_ms() as i32))
+                .status(status)
+                .error_code(None)
+                .provider_cost(if ctx.provider_cost > 0 { Some(ctx.provider_cost) } else { None })
+                .service_fee(if ctx.service_fee > 0 { Some(ctx.service_fee) } else { None })
+                .total_cost(if ctx.provider_cost > 0 || ctx.service_fee > 0 {
                     Some(ctx.provider_cost + ctx.service_fee)
                 } else {
                     None
-                },
-                is_byok: ctx.is_byok,
-            };
+                })
+                .is_byok(Some(ctx.is_byok));
 
             match self.cached_store.store().record_usage(record).await {
                 Ok(id) => debug_!(usage_id = id, "usage recorded"),

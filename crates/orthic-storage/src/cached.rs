@@ -457,7 +457,7 @@ impl CachedStore {
     /// Create provider (passthrough).
     pub async fn create_provider(
         &self,
-        p: crate::models::NewProvider,
+        p: crate::models::ProviderChangeset,
     ) -> Result<Provider, StorageError> {
         self.store.create_provider(p).await
     }
@@ -465,7 +465,7 @@ impl CachedStore {
     /// Create endpoint (passthrough).
     pub async fn create_endpoint(
         &self,
-        e: crate::models::NewEndpoint,
+        e: crate::models::EndpointChangeset,
     ) -> Result<Endpoint, StorageError> {
         self.store.create_endpoint(e).await
     }
@@ -473,7 +473,7 @@ impl CachedStore {
     /// Create API key (passthrough).
     pub async fn create_api_key(
         &self,
-        k: crate::models::NewApiKey,
+        k: crate::models::ApiKeyChangeset,
     ) -> Result<crate::models::ApiKeyWithSecret, StorageError> {
         self.store.create_api_key(k).await
     }
@@ -486,7 +486,7 @@ impl CachedStore {
     /// Record usage (no caching needed).
     pub async fn record_usage(
         &self,
-        u: crate::models::NewUsageRecord,
+        u: crate::models::UsageRecordChangeset,
     ) -> Result<i64, StorageError> {
         self.store.record_usage(u).await
     }

@@ -1,9 +1,32 @@
 # Airlock Configuration Example
-# Copy to airlock.toml and modify as needed
+#
+# Configuration priority (highest to lowest):
+# 1. Environment variables (AIRLOCK_<key> or AIRLOCK_<section>__<key>)
+# 2. Config file (--config or AIRLOCK_CONFIG env var)
+# 3. Embedded compile-time config (debug=development, release=release)
+#
+# Examples:
+#   AIRLOCK_MODE=simple                    # Override mode
+#   AIRLOCK_SERVER__PORT=9090              # Override server.port
+#   AIRLOCK_DATABASE__URL=postgres://...   # Override database.url
+
+# Environment: "development" or "production"
+env = "production"
+
+# Mode: "simple" (env-configured providers) or "enterprise" (database-backed)
+mode = "enterprise"
 
 [server]
 host = "0.0.0.0"
 port = 8080
+
+[database]
+url = "postgres://localhost:5432/airlock"
+max_connections = 50
+min_connections = 5
+
+[redis]
+url = "redis://localhost:6379"
 
 # =============================================================================
 # Providers
@@ -73,13 +96,23 @@ burst = 200
 # requests_per_second = 50
 
 # =============================================================================
-# Quota
+# Quota & Rate Limiting Algorithm
 # =============================================================================
 
 [quota]
-enabled = true
+# Rate limiting algorithm:
+# - "fixed_window" (default): Simple counter per time bucket
+# - "token_bucket": Smooth rate limiting with burst support
+algorithm = "fixed_window"
 
-# Per-tenant quotas (optional)
+# Token bucket configuration (only used when algorithm = "token_bucket")
+[quota.token_bucket]
+# Burst capacity = rpm_limit / burst_divisor
+# Lower divisor = more burst allowed
+# Default: 6.0 (allows ~10 second burst at max rate)
+burst_divisor = 6.0
+
+# Per-tenant quotas (configured in database for enterprise mode)
 # [quota.tenants.tenant_xxx]
 # requests_per_day = 10000
 # tokens_per_day = 1000000
@@ -111,5 +144,13 @@ port = 9090
 
 [audit]
 enabled = true
-# output = "file"  # or "stdout"
-# path = "/var/log/airlock/audit.log"
+# Write mode: "best_effort" (non-blocking, may drop) or "guaranteed" (blocks until written)
+write_mode = "guaranteed"
+# Output target: "stdout", "file", or "database"
+output = "database"
+# File path (only for file output)
+# file_path = "/var/log/airlock/audit.log"
+# Buffer size for async writes
+buffer_size = 1000
+# Flush interval in milliseconds
+flush_interval_ms = 1000

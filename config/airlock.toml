@@ -1,0 +1,9 @@
+# Airlock Configuration
+env = "development"
+
+[quota]
+# Use token bucket for smooth rate limiting
+algorithm = "token_bucket"
+
+[quota.token_bucket]
+burst_divisor = 6.0

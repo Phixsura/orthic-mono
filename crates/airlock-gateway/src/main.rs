@@ -1,38 +1,28 @@
 //! Airlock LLM Gateway binary.
 //!
-//! Configuration sources (set AIRLOCK_CONFIG_SOURCE):
-//! - "env" (default): Load from environment variables, uses simple ProxyService
-//! - "database": Load from PostgreSQL with full auth/quota/billing pipeline via GatewayService
+//! # Configuration
+//!
+//! Configuration is loaded with the following priority (highest to lowest):
+//! 1. Environment variables (AIRLOCK__*)
+//! 2. Config file (--config or AIRLOCK_CONFIG)
+//! 3. Embedded compile-time config (debug=development, release=release)
+//!
+//! # Modes
+//!
+//! - Simple mode (default): Uses env-configured providers, no database required
+//! - Enterprise mode: Full auth/quota/billing with PostgreSQL + Redis
+//!
+//! Set `mode = "enterprise"` in config or `AIRLOCK__MODE=enterprise` to enable.
 
 mod providers;
 
 use airlock_core::{ProxyService, Server};
 use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
+use orthic_config::{Config, RateLimitAlgorithm};
 use orthic_storage::{BillingStore, CachedStore, Store};
-use std::sync::Arc;
 use orthic_telemetry::{error_, info_};
 use std::net::SocketAddr;
-
-/// Configuration source for providers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum ConfigSource {
-    #[default]
-    Env,
-    Database,
-}
-
-impl ConfigSource {
-    fn from_env() -> Self {
-        match std::env::var("AIRLOCK_CONFIG_SOURCE")
-            .unwrap_or_default()
-            .to_lowercase()
-            .as_str()
-        {
-            "database" | "db" | "postgres" | "pg" => Self::Database,
-            _ => Self::Env,
-        }
-    }
-}
+use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -43,75 +33,101 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     orthic_telemetry::init();
 
-    let config: orthic_config::Config =
-        orthic_config::load("config/airlock.toml", "AIRLOCK").unwrap_or_default();
-    info_!(env = %config.env, "config loaded");
+    // Load config: embedded -> file -> env vars
+    let config = orthic_config::load_from_args().unwrap_or_else(|e| {
+        eprintln!("config error: {e}, using defaults");
+        Config::default()
+    });
 
-    let config_source = ConfigSource::from_env();
-    info_!(source = ?config_source, "config source");
+    info_!(
+        env = %config.env,
+        mode = %config.mode(),
+        "config loaded"
+    );
 
-    let addr: SocketAddr = std::env::var("AIRLOCK_ADDR")
-        .unwrap_or_else(|_| "0.0.0.0:8080".to_string())
-        .parse()?;
+    let addr: SocketAddr = config.server.addr().parse()?;
 
-    match config_source {
-        ConfigSource::Env => {
-            // Simple mode: just provider registry, no auth/quota/billing
-            let registry = providers::build_registry();
-            let service = ProxyService::new(registry);
-            let server = Server::new(addr, service);
+    if config.is_enterprise() {
+        run_enterprise(config, addr).await
+    } else {
+        run_simple(addr).await
+    }
+}
 
-            info_!(addr = %addr, "airlock starting (simple mode)");
-            server.run().await?;
-        }
-        ConfigSource::Database => {
-            // Enterprise mode: full auth/quota/billing pipeline
-            // Uses DynamicForwarder - no static ProviderRegistry needed
-            let database_url = std::env::var("DATABASE_URL")
-                .expect("DATABASE_URL required when AIRLOCK_CONFIG_SOURCE=database");
+/// Simple mode: env-configured providers, no database.
+async fn run_simple(addr: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
+    let registry = providers::build_registry();
+    let service = ProxyService::new(registry);
+    let server = Server::new(addr, service);
 
-            let pool = orthic_storage::create_pool(Some(&database_url))
-                .await
-                .map_err(|e| {
-                    error_!(error = %e, "failed to connect to database");
-                    e
-                })?;
-            info_!("database pool created");
+    info_!(addr = %addr, "airlock starting (simple mode)");
+    server.run().await?;
+    Ok(())
+}
 
-            // Initialize store and services
-            let store = Store::new(pool.clone());
-            let billing = BillingStore::new(pool.clone());
-
-            // Initialize Redis for quota (required for enterprise mode)
-            let redis_url =
-                std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".to_string());
-            let quota = QuotaChecker::connect(&redis_url).await.map_err(|e| {
-                error_!(error = %e, "failed to connect to Redis");
-                e
-            })?;
-            info_!("redis connected");
-
-            // Create cached store with Redis Pub/Sub invalidation
-            let cached_store = Arc::new(CachedStore::new(store, &redis_url).await.map_err(|e| {
-                error_!(error = %e, "failed to create cached store");
-                e
-            })?);
-
-            // Start cache invalidation subscriber (listens for config changes)
-            cached_store.start_invalidation_subscriber(&redis_url);
-            info_!("cache invalidation subscriber started");
-
-            // GatewayService composes:
-            // - ProxyService<EnterpriseHooks> for chat completions
-            // - ManagementApi for admin endpoints
-            // Provider info is cached with immediate invalidation via Redis Pub/Sub
-            let service = GatewayService::new(cached_store, quota, billing);
-            let server = GatewayServer::new(addr, service);
-
-            info_!(addr = %addr, "airlock starting (enterprise mode)");
-            server.run().await?;
-        }
+/// Enterprise mode: full auth/quota/billing pipeline.
+async fn run_enterprise(
+    config: Config,
+    addr: SocketAddr,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Database connection
+    let db_url = &config.database.url;
+    if db_url.is_empty() {
+        return Err("database.url required for enterprise mode".into());
     }
 
+    let pool = orthic_storage::create_pool(Some(db_url)).await.map_err(|e| {
+        error_!(error = %e, "failed to connect to database");
+        e
+    })?;
+    info_!("database pool created");
+
+    let store = Store::new(pool.clone());
+    let billing = BillingStore::new(pool.clone());
+
+    // Redis connection
+    let redis_url = &config.redis.url;
+    if redis_url.is_empty() {
+        return Err("redis.url required for enterprise mode".into());
+    }
+
+    // Create QuotaChecker based on configured algorithm
+    let quota = match config.quota.algorithm {
+        RateLimitAlgorithm::FixedWindow => {
+            info_!(algorithm = "fixed_window", "using fixed window rate limiting");
+            QuotaChecker::connect(redis_url).await.map_err(|e| {
+                error_!(error = %e, "failed to connect to Redis");
+                e
+            })?
+        }
+        RateLimitAlgorithm::TokenBucket => {
+            let burst = config.quota.token_bucket.burst_divisor;
+            info_!(
+                algorithm = "token_bucket",
+                burst_divisor = burst,
+                "using token bucket rate limiting"
+            );
+            QuotaChecker::connect_with_bucket(redis_url).await.map_err(|e| {
+                error_!(error = %e, "failed to connect to Redis");
+                e
+            })?
+        }
+    };
+    info_!("redis connected");
+
+    // Cached store with Redis Pub/Sub invalidation
+    let cached_store = Arc::new(CachedStore::new(store, redis_url).await.map_err(|e| {
+        error_!(error = %e, "failed to create cached store");
+        e
+    })?);
+
+    cached_store.start_invalidation_subscriber(redis_url);
+    info_!("cache invalidation subscriber started");
+
+    let service = GatewayService::new(cached_store, quota, billing);
+    let server = GatewayServer::new(addr, service);
+
+    info_!(addr = %addr, "airlock starting (enterprise mode)");
+    server.run().await?;
     Ok(())
 }

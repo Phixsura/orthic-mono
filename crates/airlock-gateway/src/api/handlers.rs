@@ -6,7 +6,7 @@ use chrono::{Duration, Utc};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
 use orthic_storage::{
-    ApiKey, BillingStore, Endpoint, NewApiKey, NewEndpoint, NewProvider, Provider, Store,
+    ApiKey, BillingStore, Endpoint, ApiKeyChangeset, EndpointChangeset, ProviderChangeset, Provider, Store,
 };
 use orthic_telemetry::{debug_, warn_};
 use std::collections::HashMap;
@@ -127,17 +127,15 @@ impl ManagementApi {
             .base_url
             .unwrap_or_else(|| default_base_url(&input.provider_type).to_string());
 
-        let new_provider = NewProvider {
-            name: input.name,
-            provider_type: input.provider_type,
-            mode: input.mode,
-            base_url,
-            api_key: Some(input.api_key),
-            source: "byok".to_string(),
-            owner_id: Some(owner_id.to_string()),
-            owner_type: "user".to_string(),
-            metadata: None,
-        };
+        let new_provider = ProviderChangeset::new()
+            .name(input.name)
+            .provider_type(input.provider_type)
+            .mode(input.mode)
+            .base_url(base_url)
+            .api_key(Some(input.api_key))
+            .source("byok")
+            .owner_id(Some(owner_id.to_string()))
+            .owner_type("user");
 
         let provider = self
             .store
@@ -282,20 +280,18 @@ impl ManagementApi {
                 )
             })?;
 
-        let new_endpoint = NewEndpoint {
-            name: input.name,
-            model: input.model,
-            provider_id: input.provider_id,
-            owner_id: owner_id.to_string(),
-            owner_type: "user".to_string(),
-            rpm_limit: input.rpm_limit,
-            tpm_limit: input.tpm_limit,
-            rpd_limit: input.rpd_limit,
-            tpd_limit: input.tpd_limit,
-            tpm_limit_monthly: input.tpm_limit_monthly,
-            fallback_endpoint_id: input.fallback_endpoint_id,
-            metadata: None,
-        };
+        let new_endpoint = EndpointChangeset::new()
+            .name(input.name)
+            .model(input.model)
+            .provider_id(input.provider_id)
+            .owner_id(owner_id)
+            .owner_type("user")
+            .rpm_limit(input.rpm_limit)
+            .tpm_limit(input.tpm_limit)
+            .rpd_limit(input.rpd_limit)
+            .tpd_limit(input.tpd_limit)
+            .tpm_limit_monthly(input.tpm_limit_monthly)
+            .fallback_endpoint_id(input.fallback_endpoint_id);
 
         let endpoint = self
             .store
@@ -410,18 +406,16 @@ impl ManagementApi {
             input.tpd_limit,
         )?;
 
-        let new_key = NewApiKey {
-            name: input.name.clone(),
-            owner_id: owner_id.to_string(),
-            owner_type: input.owner_type,
-            allowed_endpoint_ids: input.allowed_endpoint_ids.clone(),
-            rpm_limit: input.rpm_limit,
-            tpm_limit: input.tpm_limit,
-            rpd_limit: input.rpd_limit,
-            tpd_limit: input.tpd_limit,
-            expires_at: input.expires_at,
-            metadata: None,
-        };
+        let new_key = ApiKeyChangeset::new()
+            .name(input.name.clone())
+            .owner_id(owner_id)
+            .owner_type(&input.owner_type)
+            .allowed_endpoint_ids(input.allowed_endpoint_ids.clone())
+            .rpm_limit(input.rpm_limit)
+            .tpm_limit(input.tpm_limit)
+            .rpd_limit(input.rpd_limit)
+            .tpd_limit(input.tpd_limit)
+            .expires_at(input.expires_at);
 
         let key_with_secret = self
             .store

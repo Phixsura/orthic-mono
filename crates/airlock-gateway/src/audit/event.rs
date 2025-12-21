@@ -1,9 +1,11 @@
 //! Audit event types.
 
+use serde::Serialize;
 use std::time::SystemTime;
 
 /// Event type.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EventType {
     Request,
     Response,
@@ -16,7 +18,7 @@ pub enum EventType {
 }
 
 /// Audit event.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct AuditEvent {
     pub timestamp: SystemTime,
     pub event_type: EventType,

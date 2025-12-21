@@ -1,0 +1,28 @@
+# Airlock Release Configuration
+# Embedded at compile time for release builds
+
+env = "production"
+mode = "enterprise"  # production uses enterprise mode
+
+[server]
+host = "0.0.0.0"
+port = 8080
+
+[database]
+# Override via AIRLOCK__DATABASE__URL or config file
+url = ""
+max_connections = 50
+min_connections = 5
+
+[redis]
+# Override via AIRLOCK__REDIS__URL or config file
+url = ""
+
+[quota]
+algorithm = "token_bucket"
+
+[quota.token_bucket]
+burst_divisor = 6.0
+
+[logging]
+level = "info"

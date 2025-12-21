@@ -39,6 +39,15 @@ pub mod quota {
     /// Monthly token usage prefix.
     pub const TPM_MONTHLY: &str = "orthic:quota:tpm_monthly";
 
+    /// Token bucket prefix.
+    pub const BUCKET: &str = "orthic:quota:bucket";
+
+    /// Build token bucket key (no time bucket, state is continuous).
+    #[inline]
+    pub fn bucket(entity_type: &str, entity_id: &str) -> String {
+        format!("{}:{}:{}", BUCKET, entity_type, entity_id)
+    }
+
     /// Build a quota key with the given prefix, entity type, entity ID, and time bucket.
     ///
     /// # Arguments
