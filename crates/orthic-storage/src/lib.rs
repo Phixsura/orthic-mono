@@ -24,7 +24,11 @@ mod store;
 mod webhook;
 
 pub use audit::*;
-pub use billing::*;
+// Explicit exports from billing to avoid ambiguous glob re-exports with models
+pub use billing::{
+    BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
+    UsageSummary,
+};
 pub use cached::{CacheConfig, CacheMetrics, CachedStore};
 pub use error::StorageError;
 pub use id::{gen_id, hash_key, IdPrefix};

@@ -548,7 +548,7 @@ impl BillingStore {
         amount: i64,
         reference_id: &str,
         description: Option<&str>,
-        usage: crate::models::NewUsageRecord,
+        usage: crate::models::UsageRecordChangeset,
     ) -> Result<(CreditTransaction, i64), StorageError> {
         let account = self.get_or_create_account(owner_id).await?;
 
@@ -588,7 +588,9 @@ impl BillingStore {
         .await?;
 
         // 3. Record usage
-        let total = usage.input_tokens + usage.output_tokens;
+        let input = usage.input_tokens.unwrap_or(0);
+        let output = usage.output_tokens.unwrap_or(0);
+        let total = input + output;
         let usage_id: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records
@@ -625,9 +627,11 @@ impl BillingStore {
     /// Still uses a transaction for consistency.
     pub async fn record_usage_only(
         &self,
-        usage: crate::models::NewUsageRecord,
+        usage: crate::models::UsageRecordChangeset,
     ) -> Result<i64, StorageError> {
-        let total = usage.input_tokens + usage.output_tokens;
+        let input = usage.input_tokens.unwrap_or(0);
+        let output = usage.output_tokens.unwrap_or(0);
+        let total = input + output;
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records

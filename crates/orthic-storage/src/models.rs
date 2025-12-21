@@ -1,14 +1,20 @@
-//! Database models for Provider, Endpoint, and API Key.
+//! Database models - Auto-generated from schema.
+//!
+//! Regenerate: ./scripts/gen-model.sh --sql migrations/*.sql --output src/models.rs
+//!
+//! Pattern: Entity + Changeset
+//! - Entity: Complete database row (FromRow, for queries)
+//! - Changeset: Mutation parameters (all Option, for insert/update)
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-// ============================================================
+// ============================================================================
 // Provider
-// ============================================================
+// ============================================================================
 
-/// Model provider stored in database.
+/// Provider entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Provider {
     pub id: String,
@@ -20,42 +26,96 @@ pub struct Provider {
     pub source: String,
     pub owner_id: Option<String>,
     pub owner_type: String,
+    pub organization_id: Option<String>,
     pub enabled: bool,
     pub metadata: Option<serde_json::Value>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-/// New provider for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewProvider {
-    pub name: String,
-    pub provider_type: String,
-    #[serde(default = "default_mode")]
-    pub mode: String,
-    pub base_url: String,
-    pub api_key: Option<String>,
-    #[serde(default = "default_source")]
-    pub source: String,
-    pub owner_id: Option<String>,
-    #[serde(default = "default_owner_type")]
-    pub owner_type: String,
-    pub metadata: Option<serde_json::Value>,
+/// Provider changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProviderChangeset {
+    pub name: Option<String>,
+    pub provider_type: Option<String>,
+    pub mode: Option<String>,
+    pub base_url: Option<String>,
+    pub api_key: Option<Option<String>>,
+    pub source: Option<String>,
+    pub owner_id: Option<Option<String>>,
+    pub owner_type: Option<String>,
+    pub organization_id: Option<Option<String>>,
+    pub enabled: Option<bool>,
+    pub metadata: Option<Option<serde_json::Value>>,
 }
 
-fn default_mode() -> String {
-    "compatible".to_string()
+impl ProviderChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn provider_type(mut self, v: impl Into<String>) -> Self {
+        self.provider_type = Some(v.into());
+        self
+    }
+
+    pub fn mode(mut self, v: impl Into<String>) -> Self {
+        self.mode = Some(v.into());
+        self
+    }
+
+    pub fn base_url(mut self, v: impl Into<String>) -> Self {
+        self.base_url = Some(v.into());
+        self
+    }
+
+    pub fn api_key(mut self, v: Option<String>) -> Self {
+        self.api_key = Some(v);
+        self
+    }
+
+    pub fn source(mut self, v: impl Into<String>) -> Self {
+        self.source = Some(v.into());
+        self
+    }
+
+    pub fn owner_id(mut self, v: Option<String>) -> Self {
+        self.owner_id = Some(v);
+        self
+    }
+
+    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
+        self.owner_type = Some(v.into());
+        self
+    }
+
+    pub fn organization_id(mut self, v: Option<String>) -> Self {
+        self.organization_id = Some(v);
+        self
+    }
+
+    pub fn enabled(mut self, v: bool) -> Self {
+        self.enabled = Some(v);
+        self
+    }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
+
 }
 
-fn default_source() -> String {
-    "byok".to_string()
-}
-
-// ============================================================
+// ============================================================================
 // Endpoint
-// ============================================================
+// ============================================================================
 
-/// Endpoint stored in database.
+/// Endpoint entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Endpoint {
     pub id: String,
@@ -64,11 +124,13 @@ pub struct Endpoint {
     pub provider_id: String,
     pub owner_id: String,
     pub owner_type: String,
+    pub organization_id: Option<String>,
     pub rpm_limit: Option<i32>,
     pub tpm_limit: Option<i32>,
     pub rpd_limit: Option<i32>,
     pub tpd_limit: Option<i64>,
     pub tpm_limit_monthly: Option<i64>,
+    pub rpm_limit_monthly: Option<i32>,
     pub fallback_endpoint_id: Option<String>,
     pub enabled: bool,
     pub metadata: Option<serde_json::Value>,
@@ -76,29 +138,113 @@ pub struct Endpoint {
     pub updated_at: DateTime<Utc>,
 }
 
-/// New endpoint for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewEndpoint {
-    pub name: String,
-    pub model: String,
-    pub provider_id: String,
-    pub owner_id: String,
-    #[serde(default = "default_owner_type")]
-    pub owner_type: String,
-    pub rpm_limit: Option<i32>,
-    pub tpm_limit: Option<i32>,
-    pub rpd_limit: Option<i32>,
-    pub tpd_limit: Option<i64>,
-    pub tpm_limit_monthly: Option<i64>,
-    pub fallback_endpoint_id: Option<String>,
-    pub metadata: Option<serde_json::Value>,
+/// Endpoint changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EndpointChangeset {
+    pub name: Option<String>,
+    pub model: Option<String>,
+    pub provider_id: Option<String>,
+    pub owner_id: Option<String>,
+    pub owner_type: Option<String>,
+    pub organization_id: Option<Option<String>>,
+    pub rpm_limit: Option<Option<i32>>,
+    pub tpm_limit: Option<Option<i32>>,
+    pub rpd_limit: Option<Option<i32>>,
+    pub tpd_limit: Option<Option<i64>>,
+    pub tpm_limit_monthly: Option<Option<i64>>,
+    pub rpm_limit_monthly: Option<Option<i32>>,
+    pub fallback_endpoint_id: Option<Option<String>>,
+    pub enabled: Option<bool>,
+    pub metadata: Option<Option<serde_json::Value>>,
 }
 
-// ============================================================
-// API Key
-// ============================================================
+impl EndpointChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-/// API Key stored in database.
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn model(mut self, v: impl Into<String>) -> Self {
+        self.model = Some(v.into());
+        self
+    }
+
+    pub fn provider_id(mut self, v: impl Into<String>) -> Self {
+        self.provider_id = Some(v.into());
+        self
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
+        self.owner_type = Some(v.into());
+        self
+    }
+
+    pub fn organization_id(mut self, v: Option<String>) -> Self {
+        self.organization_id = Some(v);
+        self
+    }
+
+    pub fn rpm_limit(mut self, v: Option<i32>) -> Self {
+        self.rpm_limit = Some(v);
+        self
+    }
+
+    pub fn tpm_limit(mut self, v: Option<i32>) -> Self {
+        self.tpm_limit = Some(v);
+        self
+    }
+
+    pub fn rpd_limit(mut self, v: Option<i32>) -> Self {
+        self.rpd_limit = Some(v);
+        self
+    }
+
+    pub fn tpd_limit(mut self, v: Option<i64>) -> Self {
+        self.tpd_limit = Some(v);
+        self
+    }
+
+    pub fn tpm_limit_monthly(mut self, v: Option<i64>) -> Self {
+        self.tpm_limit_monthly = Some(v);
+        self
+    }
+
+    pub fn rpm_limit_monthly(mut self, v: Option<i32>) -> Self {
+        self.rpm_limit_monthly = Some(v);
+        self
+    }
+
+    pub fn fallback_endpoint_id(mut self, v: Option<String>) -> Self {
+        self.fallback_endpoint_id = Some(v);
+        self
+    }
+
+    pub fn enabled(mut self, v: bool) -> Self {
+        self.enabled = Some(v);
+        self
+    }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// ApiKey
+// ============================================================================
+
+/// ApiKey entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct ApiKey {
     pub id: String,
@@ -107,6 +253,7 @@ pub struct ApiKey {
     pub name: Option<String>,
     pub owner_id: String,
     pub owner_type: String,
+    pub organization_id: Option<String>,
     pub allowed_endpoint_ids: Option<Vec<String>>,
     pub rpm_limit: Option<i32>,
     pub tpm_limit: Option<i32>,
@@ -120,39 +267,113 @@ pub struct ApiKey {
     pub updated_at: DateTime<Utc>,
 }
 
-/// New API Key for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewApiKey {
-    pub name: Option<String>,
-    pub owner_id: String,
-    #[serde(default = "default_owner_type")]
-    pub owner_type: String,
-    pub allowed_endpoint_ids: Option<Vec<String>>,
-    pub rpm_limit: Option<i32>,
-    pub tpm_limit: Option<i32>,
-    pub rpd_limit: Option<i32>,
-    pub tpd_limit: Option<i64>,
-    pub expires_at: Option<DateTime<Utc>>,
-    pub metadata: Option<serde_json::Value>,
+/// ApiKey changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ApiKeyChangeset {
+    pub key_hash: Option<String>,
+    pub key_prefix: Option<String>,
+    pub name: Option<Option<String>>,
+    pub owner_id: Option<String>,
+    pub owner_type: Option<String>,
+    pub organization_id: Option<Option<String>>,
+    pub allowed_endpoint_ids: Option<Option<Vec<String>>>,
+    pub rpm_limit: Option<Option<i32>>,
+    pub tpm_limit: Option<Option<i32>>,
+    pub rpd_limit: Option<Option<i32>>,
+    pub tpd_limit: Option<Option<i64>>,
+    pub enabled: Option<bool>,
+    pub expires_at: Option<Option<DateTime<Utc>>>,
+    pub last_used_at: Option<Option<DateTime<Utc>>>,
+    pub metadata: Option<Option<serde_json::Value>>,
 }
 
-fn default_owner_type() -> String {
-    "user".to_string()
+impl ApiKeyChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn key_hash(mut self, v: impl Into<String>) -> Self {
+        self.key_hash = Some(v.into());
+        self
+    }
+
+    pub fn key_prefix(mut self, v: impl Into<String>) -> Self {
+        self.key_prefix = Some(v.into());
+        self
+    }
+
+    pub fn name(mut self, v: Option<String>) -> Self {
+        self.name = Some(v);
+        self
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
+        self.owner_type = Some(v.into());
+        self
+    }
+
+    pub fn organization_id(mut self, v: Option<String>) -> Self {
+        self.organization_id = Some(v);
+        self
+    }
+
+    pub fn allowed_endpoint_ids(mut self, v: Option<Vec<String>>) -> Self {
+        self.allowed_endpoint_ids = Some(v);
+        self
+    }
+
+    pub fn rpm_limit(mut self, v: Option<i32>) -> Self {
+        self.rpm_limit = Some(v);
+        self
+    }
+
+    pub fn tpm_limit(mut self, v: Option<i32>) -> Self {
+        self.tpm_limit = Some(v);
+        self
+    }
+
+    pub fn rpd_limit(mut self, v: Option<i32>) -> Self {
+        self.rpd_limit = Some(v);
+        self
+    }
+
+    pub fn tpd_limit(mut self, v: Option<i64>) -> Self {
+        self.tpd_limit = Some(v);
+        self
+    }
+
+    pub fn enabled(mut self, v: bool) -> Self {
+        self.enabled = Some(v);
+        self
+    }
+
+    pub fn expires_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.expires_at = Some(v);
+        self
+    }
+
+    pub fn last_used_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.last_used_at = Some(v);
+        self
+    }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
+
 }
 
-/// API Key with the full key (returned only on creation).
-#[derive(Debug, Clone, Serialize)]
-pub struct ApiKeyWithSecret {
-    #[serde(flatten)]
-    pub key: ApiKey,
-    pub secret: String,
-}
+// ============================================================================
+// UsageRecord
+// ============================================================================
 
-// ============================================================
-// Usage Record
-// ============================================================
-
-/// Usage record for billing and analytics.
+/// UsageRecord entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct UsageRecord {
     pub id: i64,
@@ -174,30 +395,424 @@ pub struct UsageRecord {
     pub created_at: DateTime<Utc>,
 }
 
-/// New usage record for insertion.
-#[derive(Debug, Clone)]
-pub struct NewUsageRecord {
-    pub api_key_id: String,
-    pub endpoint_id: String,
-    pub provider_id: String,
+/// UsageRecord changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UsageRecordChangeset {
+    pub api_key_id: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub provider_id: Option<String>,
+    pub owner_id: Option<String>,
+    pub model: Option<String>,
+    pub input_tokens: Option<i32>,
+    pub output_tokens: Option<i32>,
+    pub total_tokens: Option<i32>,
+    pub latency_ms: Option<Option<i32>>,
+    pub status: Option<String>,
+    pub error_code: Option<Option<String>>,
+    pub provider_cost: Option<Option<i64>>,
+    pub service_fee: Option<Option<i64>>,
+    pub total_cost: Option<Option<i64>>,
+    pub is_byok: Option<Option<bool>>,
+}
+
+impl UsageRecordChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn api_key_id(mut self, v: impl Into<String>) -> Self {
+        self.api_key_id = Some(v.into());
+        self
+    }
+
+    pub fn endpoint_id(mut self, v: impl Into<String>) -> Self {
+        self.endpoint_id = Some(v.into());
+        self
+    }
+
+    pub fn provider_id(mut self, v: impl Into<String>) -> Self {
+        self.provider_id = Some(v.into());
+        self
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn model(mut self, v: impl Into<String>) -> Self {
+        self.model = Some(v.into());
+        self
+    }
+
+    pub fn input_tokens(mut self, v: i32) -> Self {
+        self.input_tokens = Some(v);
+        self
+    }
+
+    pub fn output_tokens(mut self, v: i32) -> Self {
+        self.output_tokens = Some(v);
+        self
+    }
+
+    pub fn total_tokens(mut self, v: i32) -> Self {
+        self.total_tokens = Some(v);
+        self
+    }
+
+    pub fn latency_ms(mut self, v: Option<i32>) -> Self {
+        self.latency_ms = Some(v);
+        self
+    }
+
+    pub fn status(mut self, v: impl Into<String>) -> Self {
+        self.status = Some(v.into());
+        self
+    }
+
+    pub fn error_code(mut self, v: Option<String>) -> Self {
+        self.error_code = Some(v);
+        self
+    }
+
+    pub fn provider_cost(mut self, v: Option<i64>) -> Self {
+        self.provider_cost = Some(v);
+        self
+    }
+
+    pub fn service_fee(mut self, v: Option<i64>) -> Self {
+        self.service_fee = Some(v);
+        self
+    }
+
+    pub fn total_cost(mut self, v: Option<i64>) -> Self {
+        self.total_cost = Some(v);
+        self
+    }
+
+    pub fn is_byok(mut self, v: Option<bool>) -> Self {
+        self.is_byok = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// ModelPricing
+// ============================================================================
+
+/// ModelPricing entity.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct ModelPricing {
+    pub id: String,
+    pub provider_type: String,
+    pub model_pattern: String,
+    pub input_price_per_million: i64,
+    pub output_price_per_million: i64,
+    pub effective_from: DateTime<Utc>,
+    pub effective_to: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// ModelPricing changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelPricingChangeset {
+    pub provider_type: Option<String>,
+    pub model_pattern: Option<String>,
+    pub input_price_per_million: Option<i64>,
+    pub output_price_per_million: Option<i64>,
+    pub effective_from: Option<DateTime<Utc>>,
+    pub effective_to: Option<Option<DateTime<Utc>>>,
+}
+
+impl ModelPricingChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn provider_type(mut self, v: impl Into<String>) -> Self {
+        self.provider_type = Some(v.into());
+        self
+    }
+
+    pub fn model_pattern(mut self, v: impl Into<String>) -> Self {
+        self.model_pattern = Some(v.into());
+        self
+    }
+
+    pub fn input_price_per_million(mut self, v: i64) -> Self {
+        self.input_price_per_million = Some(v);
+        self
+    }
+
+    pub fn output_price_per_million(mut self, v: i64) -> Self {
+        self.output_price_per_million = Some(v);
+        self
+    }
+
+    pub fn effective_from(mut self, v: DateTime<Utc>) -> Self {
+        self.effective_from = Some(v);
+        self
+    }
+
+    pub fn effective_to(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.effective_to = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// CreditAccount
+// ============================================================================
+
+/// CreditAccount entity.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct CreditAccount {
+    pub id: String,
     pub owner_id: String,
+    pub balance: i64,
+    pub currency: String,
+    pub credit_limit: Option<i64>,
+    pub status: String,
+    pub metadata: Option<serde_json::Value>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// CreditAccount changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CreditAccountChangeset {
+    pub owner_id: Option<String>,
+    pub balance: Option<i64>,
+    pub currency: Option<String>,
+    pub credit_limit: Option<Option<i64>>,
+    pub status: Option<String>,
+    pub metadata: Option<Option<serde_json::Value>>,
+}
+
+impl CreditAccountChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn balance(mut self, v: i64) -> Self {
+        self.balance = Some(v);
+        self
+    }
+
+    pub fn currency(mut self, v: impl Into<String>) -> Self {
+        self.currency = Some(v.into());
+        self
+    }
+
+    pub fn credit_limit(mut self, v: Option<i64>) -> Self {
+        self.credit_limit = Some(v);
+        self
+    }
+
+    pub fn status(mut self, v: impl Into<String>) -> Self {
+        self.status = Some(v.into());
+        self
+    }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// CreditTransaction
+// ============================================================================
+
+/// CreditTransaction entity.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct CreditTransaction {
+    pub id: i64,
+    pub account_id: String,
+    pub r#type: String,
+    pub amount: i64,
+    pub balance_after: i64,
+    pub reference_id: Option<String>,
+    pub description: Option<String>,
+    pub metadata: Option<serde_json::Value>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// CreditTransaction changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CreditTransactionChangeset {
+    pub account_id: Option<String>,
+    pub r#type: Option<String>,
+    pub amount: Option<i64>,
+    pub balance_after: Option<i64>,
+    pub reference_id: Option<Option<String>>,
+    pub description: Option<Option<String>>,
+    pub metadata: Option<Option<serde_json::Value>>,
+}
+
+impl CreditTransactionChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn account_id(mut self, v: impl Into<String>) -> Self {
+        self.account_id = Some(v.into());
+        self
+    }
+
+    pub fn r#type(mut self, v: impl Into<String>) -> Self {
+        self.r#type = Some(v.into());
+        self
+    }
+
+    pub fn amount(mut self, v: i64) -> Self {
+        self.amount = Some(v);
+        self
+    }
+
+    pub fn balance_after(mut self, v: i64) -> Self {
+        self.balance_after = Some(v);
+        self
+    }
+
+    pub fn reference_id(mut self, v: Option<String>) -> Self {
+        self.reference_id = Some(v);
+        self
+    }
+
+    pub fn description(mut self, v: Option<String>) -> Self {
+        self.description = Some(v);
+        self
+    }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// UsageCost
+// ============================================================================
+
+/// UsageCost entity.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct UsageCost {
+    pub id: i64,
+    pub usage_record_id: i64,
+    pub owner_id: String,
+    pub endpoint_id: String,
+    pub provider_type: String,
     pub model: String,
     pub input_tokens: i32,
     pub output_tokens: i32,
-    pub latency_ms: Option<i32>,
-    pub status: String,
-    pub error_code: Option<String>,
-    pub provider_cost: Option<i64>,
-    pub service_fee: Option<i64>,
-    pub total_cost: Option<i64>,
-    pub is_byok: bool,
+    pub input_cost: i64,
+    pub output_cost: i64,
+    pub total_cost: i64,
+    pub service_fee: i64,
+    pub billing_mode: String,
+    pub created_at: DateTime<Utc>,
 }
 
-// ============================================================
-// BYOK Monthly Usage
-// ============================================================
+/// UsageCost changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UsageCostChangeset {
+    pub usage_record_id: Option<i64>,
+    pub owner_id: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub provider_type: Option<String>,
+    pub model: Option<String>,
+    pub input_tokens: Option<i32>,
+    pub output_tokens: Option<i32>,
+    pub input_cost: Option<i64>,
+    pub output_cost: Option<i64>,
+    pub total_cost: Option<i64>,
+    pub service_fee: Option<i64>,
+    pub billing_mode: Option<String>,
+}
 
-/// BYOK monthly usage tracking.
+impl UsageCostChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn usage_record_id(mut self, v: i64) -> Self {
+        self.usage_record_id = Some(v);
+        self
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn endpoint_id(mut self, v: impl Into<String>) -> Self {
+        self.endpoint_id = Some(v.into());
+        self
+    }
+
+    pub fn provider_type(mut self, v: impl Into<String>) -> Self {
+        self.provider_type = Some(v.into());
+        self
+    }
+
+    pub fn model(mut self, v: impl Into<String>) -> Self {
+        self.model = Some(v.into());
+        self
+    }
+
+    pub fn input_tokens(mut self, v: i32) -> Self {
+        self.input_tokens = Some(v);
+        self
+    }
+
+    pub fn output_tokens(mut self, v: i32) -> Self {
+        self.output_tokens = Some(v);
+        self
+    }
+
+    pub fn input_cost(mut self, v: i64) -> Self {
+        self.input_cost = Some(v);
+        self
+    }
+
+    pub fn output_cost(mut self, v: i64) -> Self {
+        self.output_cost = Some(v);
+        self
+    }
+
+    pub fn total_cost(mut self, v: i64) -> Self {
+        self.total_cost = Some(v);
+        self
+    }
+
+    pub fn service_fee(mut self, v: i64) -> Self {
+        self.service_fee = Some(v);
+        self
+    }
+
+    pub fn billing_mode(mut self, v: impl Into<String>) -> Self {
+        self.billing_mode = Some(v.into());
+        self
+    }
+
+}
+
+// ============================================================================
+// ByokMonthlyUsage
+// ============================================================================
+
+/// ByokMonthlyUsage entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct ByokMonthlyUsage {
     pub owner_id: String,
@@ -208,11 +823,47 @@ pub struct ByokMonthlyUsage {
     pub updated_at: DateTime<Utc>,
 }
 
-// ============================================================
-// Organization (Multi-tenancy)
-// ============================================================
+/// ByokMonthlyUsage changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ByokMonthlyUsageChangeset {
+    pub owner_id: Option<String>,
+    pub month: Option<chrono::NaiveDate>,
+    pub request_count: Option<i64>,
+    pub free_limit: Option<i64>,
+}
 
-/// Organization for multi-tenancy support.
+impl ByokMonthlyUsageChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn month(mut self, v: chrono::NaiveDate) -> Self {
+        self.month = Some(v);
+        self
+    }
+
+    pub fn request_count(mut self, v: i64) -> Self {
+        self.request_count = Some(v);
+        self
+    }
+
+    pub fn free_limit(mut self, v: i64) -> Self {
+        self.free_limit = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// Organization
+// ============================================================================
+
+/// Organization entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Organization {
     pub id: String,
@@ -220,27 +871,79 @@ pub struct Organization {
     pub slug: String,
     pub owner_user_id: String,
     pub settings: Option<serde_json::Value>,
-    pub max_members: i32,
-    pub max_endpoints: i32,
-    pub max_api_keys: i32,
+    pub max_members: Option<i32>,
+    pub max_endpoints: Option<i32>,
+    pub max_api_keys: Option<i32>,
     pub status: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
 
-/// New organization for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewOrganization {
-    pub name: String,
-    pub slug: String,
-    pub owner_user_id: String,
-    pub settings: Option<serde_json::Value>,
-    pub max_members: Option<i32>,
-    pub max_endpoints: Option<i32>,
-    pub max_api_keys: Option<i32>,
+/// Organization changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OrganizationChangeset {
+    pub name: Option<String>,
+    pub slug: Option<String>,
+    pub owner_user_id: Option<String>,
+    pub settings: Option<Option<serde_json::Value>>,
+    pub max_members: Option<Option<i32>>,
+    pub max_endpoints: Option<Option<i32>>,
+    pub max_api_keys: Option<Option<i32>>,
+    pub status: Option<String>,
 }
 
-/// Organization member.
+impl OrganizationChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn slug(mut self, v: impl Into<String>) -> Self {
+        self.slug = Some(v.into());
+        self
+    }
+
+    pub fn owner_user_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_user_id = Some(v.into());
+        self
+    }
+
+    pub fn settings(mut self, v: Option<serde_json::Value>) -> Self {
+        self.settings = Some(v);
+        self
+    }
+
+    pub fn max_members(mut self, v: Option<i32>) -> Self {
+        self.max_members = Some(v);
+        self
+    }
+
+    pub fn max_endpoints(mut self, v: Option<i32>) -> Self {
+        self.max_endpoints = Some(v);
+        self
+    }
+
+    pub fn max_api_keys(mut self, v: Option<i32>) -> Self {
+        self.max_api_keys = Some(v);
+        self
+    }
+
+    pub fn status(mut self, v: impl Into<String>) -> Self {
+        self.status = Some(v.into());
+        self
+    }
+
+}
+
+// ============================================================================
+// OrganizationMember
+// ============================================================================
+
+/// OrganizationMember entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct OrganizationMember {
     pub id: String,
@@ -251,24 +954,41 @@ pub struct OrganizationMember {
     pub updated_at: DateTime<Utc>,
 }
 
-/// New organization member for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewOrganizationMember {
-    pub organization_id: String,
-    pub user_id: String,
-    #[serde(default = "default_member_role")]
-    pub role: String,
+/// OrganizationMember changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OrganizationMemberChangeset {
+    pub organization_id: Option<String>,
+    pub user_id: Option<String>,
+    pub role: Option<String>,
 }
 
-fn default_member_role() -> String {
-    "member".to_string()
+impl OrganizationMemberChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn organization_id(mut self, v: impl Into<String>) -> Self {
+        self.organization_id = Some(v.into());
+        self
+    }
+
+    pub fn user_id(mut self, v: impl Into<String>) -> Self {
+        self.user_id = Some(v.into());
+        self
+    }
+
+    pub fn role(mut self, v: impl Into<String>) -> Self {
+        self.role = Some(v.into());
+        self
+    }
+
 }
 
-// ============================================================
+// ============================================================================
 // Team
-// ============================================================
+// ============================================================================
 
-/// Team within an organization.
+/// Team entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Team {
     pub id: String,
@@ -279,15 +999,41 @@ pub struct Team {
     pub updated_at: DateTime<Utc>,
 }
 
-/// New team for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewTeam {
-    pub organization_id: String,
-    pub name: String,
-    pub description: Option<String>,
+/// Team changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TeamChangeset {
+    pub organization_id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<Option<String>>,
 }
 
-/// Team member.
+impl TeamChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn organization_id(mut self, v: impl Into<String>) -> Self {
+        self.organization_id = Some(v.into());
+        self
+    }
+
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn description(mut self, v: Option<String>) -> Self {
+        self.description = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// TeamMember
+// ============================================================================
+
+/// TeamMember entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct TeamMember {
     pub id: String,
@@ -296,18 +1042,35 @@ pub struct TeamMember {
     pub created_at: DateTime<Utc>,
 }
 
-/// New team member for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewTeamMember {
-    pub team_id: String,
-    pub user_id: String,
+/// TeamMember changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TeamMemberChangeset {
+    pub team_id: Option<String>,
+    pub user_id: Option<String>,
 }
 
-// ============================================================
-// Audit Log
-// ============================================================
+impl TeamMemberChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-/// Audit log entry for tracking all actions.
+    pub fn team_id(mut self, v: impl Into<String>) -> Self {
+        self.team_id = Some(v.into());
+        self
+    }
+
+    pub fn user_id(mut self, v: impl Into<String>) -> Self {
+        self.user_id = Some(v.into());
+        self
+    }
+
+}
+
+// ============================================================================
+// AuditLog
+// ============================================================================
+
+/// AuditLog entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct AuditLog {
     pub id: i64,
@@ -326,28 +1089,95 @@ pub struct AuditLog {
     pub created_at: DateTime<Utc>,
 }
 
-/// New audit log entry for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewAuditLog {
-    pub actor_id: String,
-    pub actor_type: String,
-    pub actor_ip: Option<String>,
-    pub organization_id: Option<String>,
-    pub action: String,
-    pub resource_type: String,
-    pub resource_id: Option<String>,
-    pub details: Option<serde_json::Value>,
-    pub request_id: Option<String>,
-    pub user_agent: Option<String>,
-    pub status: String,
-    pub error_message: Option<String>,
+/// AuditLog changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AuditLogChangeset {
+    pub actor_id: Option<String>,
+    pub actor_type: Option<String>,
+    pub actor_ip: Option<Option<String>>,
+    pub organization_id: Option<Option<String>>,
+    pub action: Option<String>,
+    pub resource_type: Option<String>,
+    pub resource_id: Option<Option<String>>,
+    pub details: Option<Option<serde_json::Value>>,
+    pub request_id: Option<Option<String>>,
+    pub user_agent: Option<Option<String>>,
+    pub status: Option<String>,
+    pub error_message: Option<Option<String>>,
 }
 
-// ============================================================
-// Webhook
-// ============================================================
+impl AuditLogChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-/// Webhook configuration.
+    pub fn actor_id(mut self, v: impl Into<String>) -> Self {
+        self.actor_id = Some(v.into());
+        self
+    }
+
+    pub fn actor_type(mut self, v: impl Into<String>) -> Self {
+        self.actor_type = Some(v.into());
+        self
+    }
+
+    pub fn actor_ip(mut self, v: Option<String>) -> Self {
+        self.actor_ip = Some(v);
+        self
+    }
+
+    pub fn organization_id(mut self, v: Option<String>) -> Self {
+        self.organization_id = Some(v);
+        self
+    }
+
+    pub fn action(mut self, v: impl Into<String>) -> Self {
+        self.action = Some(v.into());
+        self
+    }
+
+    pub fn resource_type(mut self, v: impl Into<String>) -> Self {
+        self.resource_type = Some(v.into());
+        self
+    }
+
+    pub fn resource_id(mut self, v: Option<String>) -> Self {
+        self.resource_id = Some(v);
+        self
+    }
+
+    pub fn details(mut self, v: Option<serde_json::Value>) -> Self {
+        self.details = Some(v);
+        self
+    }
+
+    pub fn request_id(mut self, v: Option<String>) -> Self {
+        self.request_id = Some(v);
+        self
+    }
+
+    pub fn user_agent(mut self, v: Option<String>) -> Self {
+        self.user_agent = Some(v);
+        self
+    }
+
+    pub fn status(mut self, v: impl Into<String>) -> Self {
+        self.status = Some(v.into());
+        self
+    }
+
+    pub fn error_message(mut self, v: Option<String>) -> Self {
+        self.error_message = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// Webhook
+// ============================================================================
+
+/// Webhook entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: String,
@@ -369,32 +1199,107 @@ pub struct Webhook {
     pub updated_at: DateTime<Utc>,
 }
 
-/// New webhook for insertion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NewWebhook {
-    pub owner_id: String,
-    #[serde(default = "default_owner_type")]
-    pub owner_type: String,
-    pub name: String,
-    pub url: String,
-    pub secret: Option<String>,
-    pub events: Vec<String>,
-    #[serde(default = "default_retry_count")]
+/// Webhook changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WebhookChangeset {
+    pub owner_id: Option<String>,
+    pub owner_type: Option<String>,
+    pub name: Option<String>,
+    pub url: Option<String>,
+    pub secret: Option<Option<String>>,
+    pub events: Option<Vec<String>>,
+    pub enabled: Option<bool>,
     pub retry_count: Option<i32>,
-    #[serde(default = "default_timeout")]
     pub timeout_seconds: Option<i32>,
-    pub headers: Option<serde_json::Value>,
+    pub headers: Option<Option<serde_json::Value>>,
+    pub last_triggered_at: Option<Option<DateTime<Utc>>>,
+    pub last_success_at: Option<Option<DateTime<Utc>>>,
+    pub last_failure_at: Option<Option<DateTime<Utc>>>,
+    pub failure_count: Option<i32>,
 }
 
-fn default_retry_count() -> Option<i32> {
-    Some(3)
+impl WebhookChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
+        self.owner_id = Some(v.into());
+        self
+    }
+
+    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
+        self.owner_type = Some(v.into());
+        self
+    }
+
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn url(mut self, v: impl Into<String>) -> Self {
+        self.url = Some(v.into());
+        self
+    }
+
+    pub fn secret(mut self, v: Option<String>) -> Self {
+        self.secret = Some(v);
+        self
+    }
+
+    pub fn events(mut self, v: Vec<String>) -> Self {
+        self.events = Some(v);
+        self
+    }
+
+    pub fn enabled(mut self, v: bool) -> Self {
+        self.enabled = Some(v);
+        self
+    }
+
+    pub fn retry_count(mut self, v: i32) -> Self {
+        self.retry_count = Some(v);
+        self
+    }
+
+    pub fn timeout_seconds(mut self, v: i32) -> Self {
+        self.timeout_seconds = Some(v);
+        self
+    }
+
+    pub fn headers(mut self, v: Option<serde_json::Value>) -> Self {
+        self.headers = Some(v);
+        self
+    }
+
+    pub fn last_triggered_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.last_triggered_at = Some(v);
+        self
+    }
+
+    pub fn last_success_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.last_success_at = Some(v);
+        self
+    }
+
+    pub fn last_failure_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.last_failure_at = Some(v);
+        self
+    }
+
+    pub fn failure_count(mut self, v: i32) -> Self {
+        self.failure_count = Some(v);
+        self
+    }
+
 }
 
-fn default_timeout() -> Option<i32> {
-    Some(30)
-}
+// ============================================================================
+// WebhookDelivery
+// ============================================================================
 
-/// Webhook delivery record.
+/// WebhookDelivery entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct WebhookDelivery {
     pub id: i64,
@@ -411,10 +1316,86 @@ pub struct WebhookDelivery {
     pub delivered_at: Option<DateTime<Utc>>,
 }
 
-/// New webhook delivery for insertion.
-#[derive(Debug, Clone)]
-pub struct NewWebhookDelivery {
-    pub webhook_id: String,
-    pub event_type: String,
-    pub payload: serde_json::Value,
+/// WebhookDelivery changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WebhookDeliveryChangeset {
+    pub webhook_id: Option<String>,
+    pub event_type: Option<String>,
+    pub payload: Option<serde_json::Value>,
+    pub attempt: Option<i32>,
+    pub status_code: Option<Option<i32>>,
+    pub response_body: Option<Option<String>>,
+    pub response_time_ms: Option<Option<i32>>,
+    pub status: Option<String>,
+    pub error_message: Option<Option<String>>,
+    pub delivered_at: Option<Option<DateTime<Utc>>>,
+}
+
+impl WebhookDeliveryChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn webhook_id(mut self, v: impl Into<String>) -> Self {
+        self.webhook_id = Some(v.into());
+        self
+    }
+
+    pub fn event_type(mut self, v: impl Into<String>) -> Self {
+        self.event_type = Some(v.into());
+        self
+    }
+
+    pub fn payload(mut self, v: serde_json::Value) -> Self {
+        self.payload = Some(v);
+        self
+    }
+
+    pub fn attempt(mut self, v: i32) -> Self {
+        self.attempt = Some(v);
+        self
+    }
+
+    pub fn status_code(mut self, v: Option<i32>) -> Self {
+        self.status_code = Some(v);
+        self
+    }
+
+    pub fn response_body(mut self, v: Option<String>) -> Self {
+        self.response_body = Some(v);
+        self
+    }
+
+    pub fn response_time_ms(mut self, v: Option<i32>) -> Self {
+        self.response_time_ms = Some(v);
+        self
+    }
+
+    pub fn status(mut self, v: impl Into<String>) -> Self {
+        self.status = Some(v.into());
+        self
+    }
+
+    pub fn error_message(mut self, v: Option<String>) -> Self {
+        self.error_message = Some(v);
+        self
+    }
+
+    pub fn delivered_at(mut self, v: Option<DateTime<Utc>>) -> Self {
+        self.delivered_at = Some(v);
+        self
+    }
+
+}
+
+// ============================================================================
+// Special Types
+// ============================================================================
+
+/// API Key with secret (returned only on creation).
+#[derive(Debug, Clone, Serialize)]
+pub struct ApiKeyWithSecret {
+    #[serde(flatten)]
+    pub key: ApiKey,
+    pub secret: String,
 }

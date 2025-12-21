@@ -2,8 +2,8 @@
 
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
-    ApiKey, ApiKeyWithSecret, ByokMonthlyUsage, Endpoint, NewApiKey, NewEndpoint, NewProvider,
-    NewUsageRecord, Provider,
+    ApiKey, ApiKeyWithSecret, ByokMonthlyUsage, Endpoint, ApiKeyChangeset, EndpointChangeset, ProviderChangeset,
+    UsageRecordChangeset, Provider,
 };
 use crate::{DbPool, StorageError};
 
@@ -35,7 +35,8 @@ impl Store {
                 sqlx::query_as::<_, Provider>(
                     r#"
                     SELECT id, name, provider_type, mode, base_url, api_key, source,
-                           owner_id, owner_type, enabled, metadata, created_at, updated_at
+                           owner_id, owner_type, organization_id, enabled, metadata,
+                           created_at, updated_at
                     FROM model_providers
                     WHERE (owner_id = $1 OR source = 'platform') AND enabled = true
                     ORDER BY name
@@ -49,7 +50,8 @@ impl Store {
                 sqlx::query_as::<_, Provider>(
                     r#"
                     SELECT id, name, provider_type, mode, base_url, api_key, source,
-                           owner_id, owner_type, enabled, metadata, created_at, updated_at
+                           owner_id, owner_type, organization_id, enabled, metadata,
+                           created_at, updated_at
                     FROM model_providers
                     WHERE enabled = true
                     ORDER BY name
@@ -66,7 +68,8 @@ impl Store {
         sqlx::query_as::<_, Provider>(
             r#"
             SELECT id, name, provider_type, mode, base_url, api_key, source,
-                   owner_id, owner_type, enabled, metadata, created_at, updated_at
+                   owner_id, owner_type, organization_id, enabled, metadata,
+                   created_at, updated_at
             FROM model_providers
             WHERE id = $1
             "#,
@@ -77,15 +80,16 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
     }
 
-    pub async fn create_provider(&self, p: NewProvider) -> Result<Provider, StorageError> {
+    pub async fn create_provider(&self, p: ProviderChangeset) -> Result<Provider, StorageError> {
         let id = gen_id(IdPrefix::Provider);
         sqlx::query_as::<_, Provider>(
             r#"
             INSERT INTO model_providers
-                (id, name, provider_type, mode, base_url, api_key, source, owner_id, owner_type, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                (id, name, provider_type, mode, base_url, api_key, source, owner_id, owner_type, organization_id, metadata)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING id, name, provider_type, mode, base_url, api_key, source,
-                      owner_id, owner_type, enabled, metadata, created_at, updated_at
+                      owner_id, owner_type, organization_id, enabled, metadata,
+                      created_at, updated_at
             "#,
         )
         .bind(&id)
@@ -97,6 +101,7 @@ impl Store {
         .bind(&p.source)
         .bind(&p.owner_id)
         .bind(&p.owner_type)
+        .bind(&p.organization_id)
         .bind(&p.metadata)
         .fetch_one(&self.pool)
         .await
@@ -122,9 +127,10 @@ impl Store {
     pub async fn list_endpoints(&self, owner_id: &str) -> Result<Vec<Endpoint>, StorageError> {
         sqlx::query_as::<_, Endpoint>(
             r#"
-            SELECT id, name, model, provider_id, owner_id, owner_type,
+            SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
                    rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   fallback_endpoint_id, enabled, metadata, created_at, updated_at
+                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                   created_at, updated_at
             FROM endpoints
             WHERE owner_id = $1 AND enabled = true
             ORDER BY name
@@ -139,9 +145,10 @@ impl Store {
     pub async fn get_endpoint(&self, id: &str) -> Result<Endpoint, StorageError> {
         sqlx::query_as::<_, Endpoint>(
             r#"
-            SELECT id, name, model, provider_id, owner_id, owner_type,
+            SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
                    rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   fallback_endpoint_id, enabled, metadata, created_at, updated_at
+                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                   created_at, updated_at
             FROM endpoints
             WHERE id = $1
             "#,
@@ -152,18 +159,19 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))
     }
 
-    pub async fn create_endpoint(&self, e: NewEndpoint) -> Result<Endpoint, StorageError> {
+    pub async fn create_endpoint(&self, e: EndpointChangeset) -> Result<Endpoint, StorageError> {
         let id = gen_id(IdPrefix::Endpoint);
         sqlx::query_as::<_, Endpoint>(
             r#"
             INSERT INTO endpoints
-                (id, name, model, provider_id, owner_id, owner_type,
+                (id, name, model, provider_id, owner_id, owner_type, organization_id,
                  rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                 fallback_endpoint_id, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-            RETURNING id, name, model, provider_id, owner_id, owner_type,
+                 rpm_limit_monthly, fallback_endpoint_id, metadata)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
                       rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      fallback_endpoint_id, enabled, metadata, created_at, updated_at
+                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                      created_at, updated_at
             "#,
         )
         .bind(&id)
@@ -172,11 +180,13 @@ impl Store {
         .bind(&e.provider_id)
         .bind(&e.owner_id)
         .bind(&e.owner_type)
+        .bind(&e.organization_id)
         .bind(e.rpm_limit)
         .bind(e.tpm_limit)
         .bind(e.rpd_limit)
         .bind(e.tpd_limit)
         .bind(e.tpm_limit_monthly)
+        .bind(e.rpm_limit_monthly)
         .bind(&e.fallback_endpoint_id)
         .bind(&e.metadata)
         .fetch_one(&self.pool)
@@ -199,9 +209,10 @@ impl Store {
                 enabled = COALESCE($4, enabled),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, name, model, provider_id, owner_id, owner_type,
+            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
                       rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      fallback_endpoint_id, enabled, metadata, created_at, updated_at
+                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                      created_at, updated_at
             "#,
         )
         .bind(id)
@@ -232,7 +243,7 @@ impl Store {
     pub async fn list_api_keys(&self, owner_id: &str) -> Result<Vec<ApiKey>, StorageError> {
         sqlx::query_as::<_, ApiKey>(
             r#"
-            SELECT id, key_hash, key_prefix, name, owner_id, owner_type,
+            SELECT id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
                    allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                    enabled, expires_at, last_used_at, metadata, created_at, updated_at
             FROM api_keys
@@ -249,7 +260,7 @@ impl Store {
     pub async fn get_api_key_by_hash(&self, hash: &str) -> Result<ApiKey, StorageError> {
         sqlx::query_as::<_, ApiKey>(
             r#"
-            SELECT id, key_hash, key_prefix, name, owner_id, owner_type,
+            SELECT id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
                    allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                    enabled, expires_at, last_used_at, metadata, created_at, updated_at
             FROM api_keys
@@ -263,7 +274,7 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound("api_key".to_string()))
     }
 
-    pub async fn create_api_key(&self, k: NewApiKey) -> Result<ApiKeyWithSecret, StorageError> {
+    pub async fn create_api_key(&self, k: ApiKeyChangeset) -> Result<ApiKeyWithSecret, StorageError> {
         let id = gen_id(IdPrefix::ApiKey);
         let secret = gen_api_key();
         let hash = hash_key(&secret);
@@ -272,11 +283,11 @@ impl Store {
         let key = sqlx::query_as::<_, ApiKey>(
             r#"
             INSERT INTO api_keys
-                (id, key_hash, key_prefix, name, owner_id, owner_type,
+                (id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
                  allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                  expires_at, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type,
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
                       allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                       enabled, expires_at, last_used_at, metadata, created_at, updated_at
             "#,
@@ -287,6 +298,7 @@ impl Store {
         .bind(&k.name)
         .bind(&k.owner_id)
         .bind(&k.owner_type)
+        .bind(&k.organization_id)
         .bind(&k.allowed_endpoint_ids)
         .bind(k.rpm_limit)
         .bind(k.tpm_limit)
@@ -325,8 +337,10 @@ impl Store {
     // Usage operations
     // ========================================================
 
-    pub async fn record_usage(&self, u: NewUsageRecord) -> Result<i64, StorageError> {
-        let total = u.input_tokens + u.output_tokens;
+    pub async fn record_usage(&self, u: UsageRecordChangeset) -> Result<i64, StorageError> {
+        let input = u.input_tokens.unwrap_or(0);
+        let output = u.output_tokens.unwrap_or(0);
+        let total = input + output;
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records
@@ -460,7 +474,8 @@ impl Store {
                 updated_at = NOW()
             WHERE id = $1
             RETURNING id, name, provider_type, mode, base_url, api_key, source,
-                      owner_id, owner_type, enabled, metadata, created_at, updated_at
+                      owner_id, owner_type, organization_id, enabled, metadata,
+                      created_at, updated_at
             "#,
         )
         .bind(id)
@@ -495,7 +510,7 @@ impl Store {
                 enabled = COALESCE($6, enabled),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type,
+            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
                       allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                       enabled, expires_at, last_used_at, metadata, created_at, updated_at
             "#,
