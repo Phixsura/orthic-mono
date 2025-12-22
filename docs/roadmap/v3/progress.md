@@ -4,6 +4,83 @@
 
 ---
 
+## 开发规范
+
+### Claude Code 开发指引
+
+在使用 Claude Code 开发功能时，**必须按照当前 Phase 和 Milestone 在 `docs/roadmap/v3/` 下建立对应文件夹**，记录设计文档和实现进度。
+
+**目录结构：**
+
+```
+docs/roadmap/v3/
+├── README.md           # 总览
+├── progress.md         # 本文件 - 详细进度
+├── next-steps.md       # 下一步计划
+├── changelog.md        # 变更日志
+│
+├── phase1/             # Phase 1: Foundation
+│   ├── README.md       # Phase 1 概述
+│   ├── m1.1-gateway/   # Milestone 1.1: 基础网关
+│   │   ├── design.md   # 设计文档
+│   │   └── progress.md # 实现进度
+│   ├── m1.2-input-shield/
+│   ├── m1.3-cost-control/
+│   └── ...
+│
+├── phase2/             # Phase 2: Risk Shield
+│   ├── README.md
+│   ├── m2.1-output-shield/
+│   ├── m2.2-policy-engine/
+│   └── m2.3-cost-breaker/
+│
+└── ...
+```
+
+**开发流程：**
+
+1. **开始新功能前**
+   - 确认当前在哪个 Phase/Milestone
+   - 在对应目录下创建 `design.md` 说明设计方案
+   - 更新本文件 (`progress.md`) 的对应模块状态
+
+2. **开发过程中**
+   - 在目录下的 `progress.md` 记录实现进度
+   - 遇到重大决策记录在 `design.md`
+
+3. **完成功能后**
+   - 更新状态为 ✅
+   - 在 `changelog.md` 添加变更记录
+   - 提交代码时关联对应 Milestone
+
+**示例：开发 Liability Detector**
+
+```bash
+# 1. 创建目录
+mkdir -p docs/roadmap/v3/phase2/m2.1-output-shield/liability-detector
+
+# 2. 创建设计文档
+cat > docs/roadmap/v3/phase2/m2.1-output-shield/liability-detector/design.md << 'EOF'
+# Liability Detector 设计
+
+## 概述
+检测 AI 输出中可能产生法律责任的内容。
+
+## 承诺类型
+- 价格保证
+- 服务承诺
+- ...
+
+## 接口设计
+...
+EOF
+
+# 3. 更新 progress.md 状态为 🔸 进行中
+# 4. 开发完成后更新为 ✅ 并记录 changelog
+```
+
+---
+
 ## Phase 1: Foundation (基础版)
 
 **目标周期：** 6 周
