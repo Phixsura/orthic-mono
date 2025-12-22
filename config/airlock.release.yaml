@@ -25,3 +25,7 @@ quota:
 
 logging:
   level: info
+
+metrics:
+  enabled: true
+  port: 9090
