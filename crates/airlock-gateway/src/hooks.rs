@@ -22,6 +22,7 @@ use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
+use orthic_config::HttpClientConfig;
 use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
     BillingStore, CachedStore, Provider,
@@ -63,9 +64,9 @@ pub struct EnterpriseHooks {
 }
 
 impl EnterpriseHooks {
-    /// Create new enterprise hooks with cached store.
+    /// Create new enterprise hooks with cached store (uses default HTTP client config).
     pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None)
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None, None)
     }
 
     /// Create new enterprise hooks with custom retry configuration.
@@ -75,7 +76,7 @@ impl EnterpriseHooks {
         billing: BillingStore,
         retry_config: RetryConfig,
     ) -> Self {
-        Self::with_options(cached_store, quota, billing, retry_config, None, None)
+        Self::with_options(cached_store, quota, billing, retry_config, None, None, None)
     }
 
     /// Create new enterprise hooks with encryption service.
@@ -85,7 +86,28 @@ impl EnterpriseHooks {
         billing: BillingStore,
         encryption: Arc<EncryptionService>,
     ) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption))
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption), None)
+    }
+
+    /// Create new enterprise hooks with HTTP client configuration.
+    pub fn with_http_config(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        http_config: &HttpClientConfig,
+    ) -> Self {
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None, Some(http_config))
+    }
+
+    /// Create new enterprise hooks with encryption and HTTP client configuration.
+    pub fn with_encryption_and_http_config(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Arc<EncryptionService>,
+        http_config: &HttpClientConfig,
+    ) -> Self {
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption), Some(http_config))
     }
 
     /// Create new enterprise hooks with all options.
@@ -96,13 +118,19 @@ impl EnterpriseHooks {
         retry_config: RetryConfig,
         signature_verifier: Option<SignatureVerifier>,
         encryption: Option<Arc<EncryptionService>>,
+        http_config: Option<&HttpClientConfig>,
     ) -> Self {
         let contexts = Arc::new(ContextStore::new());
         contexts.start_cleanup_task();
 
+        let forwarder = match http_config {
+            Some(cfg) => Arc::new(DynamicForwarder::with_config(cfg)),
+            None => Arc::new(DynamicForwarder::new()),
+        };
+
         Self {
             processor: PipelineProcessor::new(cached_store, quota.clone(), billing),
-            forwarder: Arc::new(DynamicForwarder::new()),
+            forwarder,
             quota,
             retry_config,
             contexts,
@@ -121,7 +149,7 @@ impl EnterpriseHooks {
         self.contexts.metrics()
     }
 
-    /// Get PipelineContext for a request.
+    /// Get PipelineContext for a request (cloned from store).
     fn get_context(&self, request_id: &str) -> Option<PipelineContext> {
         self.contexts.get(request_id)
     }
@@ -134,6 +162,11 @@ impl EnterpriseHooks {
     /// Remove PipelineContext for a request.
     fn remove_context(&self, request_id: &str) -> Option<PipelineContext> {
         self.contexts.remove(request_id)
+    }
+
+    /// Update PipelineContext in store (replaces existing).
+    fn update_context(&self, request_id: &str, ctx: PipelineContext) {
+        self.contexts.insert(request_id, ctx);
     }
 
     /// Decrypt provider API key if encrypted.
@@ -274,7 +307,7 @@ impl EnterpriseHooks {
         attempt: u32,
     ) -> bool {
         // Check quota headroom before retrying
-        if let Some(auth) = &pipeline_ctx.auth {
+        if let Some(auth) = pipeline_ctx.auth() {
             if !self.quota.retry_allowed(auth).await {
                 warn_!(
                     request_id = %pipeline_ctx.request_id,
@@ -455,8 +488,8 @@ impl Hooks for EnterpriseHooks {
         }
 
         // Create pipeline context with API key (auth happens in before_forward)
-        let mut pipeline_ctx = PipelineContext::new(ctx.request_id.clone());
-        pipeline_ctx.api_key = Some(api_key);
+        let pipeline_ctx = PipelineContext::new(ctx.request_id.clone());
+        pipeline_ctx.set_api_key(api_key);
 
         // Store context for before_forward
         self.store_context(&ctx.request_id, pipeline_ctx);
@@ -478,12 +511,12 @@ impl Hooks for EnterpriseHooks {
         ctx: &mut HookContext,
         request: &mut ChatRequest,
     ) -> Result<(), OrthicError> {
-        let mut pipeline_ctx = self
+        let pipeline_ctx = self
             .get_context(&ctx.request_id)
             .ok_or_else(|| OrthicError::internal("request context not found"))?;
 
         // Set the request in context for AuthHandler to extract endpoint_id
-        pipeline_ctx.request = Some(request.clone());
+        pipeline_ctx.set_request(request.clone());
 
         debug_!(
             request_id = %ctx.request_id,
@@ -492,10 +525,10 @@ impl Hooks for EnterpriseHooks {
         );
 
         // Execute unified DAG pipeline (auth + filter + quota + credit)
-        self.processor.run(&mut pipeline_ctx).await?;
+        self.processor.run(&pipeline_ctx).await?;
 
         // Store additional context in HookContext extensions
-        if let Some(auth) = &pipeline_ctx.auth {
+        if let Some(auth) = pipeline_ctx.auth() {
             ctx.extensions
                 .insert(ext_keys::ENDPOINT_ID, auth.endpoint.id.clone());
             ctx.extensions
@@ -509,14 +542,11 @@ impl Hooks for EnterpriseHooks {
         }
 
         // Update request with actual model name (not endpoint ID)
-        let actual_model = self.processor.model(&pipeline_ctx).to_string();
-        request.model = actual_model;
+        let actual_model = self.processor.model(&pipeline_ctx);
+        request.model = actual_model.to_string();
 
-        // Clear request from context to free memory (only needed for filtering)
-        pipeline_ctx.clear_request();
-
-        // Update stored context (may have changed due to fallback)
-        self.store_context(&ctx.request_id, pipeline_ctx);
+        // Store updated context back
+        self.update_context(&ctx.request_id, pipeline_ctx);
 
         info_!(
             request_id = %ctx.request_id,
@@ -540,7 +570,7 @@ impl Hooks for EnterpriseHooks {
     ///
     /// Records usage and processes billing.
     async fn after_response(&self, ctx: &mut HookContext, usage: &Usage) -> Result<(), OrthicError> {
-        let mut pipeline_ctx = match self.remove_context(&ctx.request_id) {
+        let pipeline_ctx = match self.remove_context(&ctx.request_id) {
             Some(c) => c,
             None => {
                 warn_!(request_id = %ctx.request_id, "context not found in after_response");
@@ -558,19 +588,19 @@ impl Hooks for EnterpriseHooks {
         // Record token usage
         if let Err(e) = self
             .processor
-            .record(&mut pipeline_ctx, usage.input_tokens, usage.output_tokens)
+            .record(&pipeline_ctx, usage.input_tokens, usage.output_tokens)
             .await
         {
             warn_!(error = %e, "failed to record usage");
         }
 
         // Process billing and finalize
-        if let Err(e) = self.processor.finalize(&mut pipeline_ctx, "success").await {
+        if let Err(e) = self.processor.finalize(&pipeline_ctx, "success").await {
             warn_!(error = %e, "billing finalization failed");
         }
 
         // Record token metrics
-        if let Some(auth) = &pipeline_ctx.auth {
+        if let Some(auth) = pipeline_ctx.auth() {
             metrics::record_tokens(
                 &auth.provider.provider_type,
                 &auth.endpoint.model,
@@ -599,7 +629,7 @@ impl Hooks for EnterpriseHooks {
             "enterprise on_error: handling error"
         );
 
-        if let Some(mut pipeline_ctx) = self.remove_context(&ctx.request_id) {
+        if let Some(pipeline_ctx) = self.remove_context(&ctx.request_id) {
             // Derive error code as string for logging
             let error_code = match error {
                 ProxyError::Hook(e) => e.error_code().to_string(),
@@ -608,7 +638,7 @@ impl Hooks for EnterpriseHooks {
             };
 
             // Handle error: rollback quota and record failure
-            self.processor.on_error(&mut pipeline_ctx, &error_code).await;
+            self.processor.on_error(&pipeline_ctx, &error_code).await;
         }
 
         warn_!(
@@ -635,9 +665,9 @@ impl Hooks for EnterpriseHooks {
             "enterprise forward_chat with retry"
         );
 
-        let provider = pipeline_ctx.auth.as_ref().map(|a| &a.provider)?;
+        let auth = pipeline_ctx.auth()?;
         Some(
-            self.forward_with_retry(&ctx.request_id, provider, request, &pipeline_ctx)
+            self.forward_with_retry(&ctx.request_id, &auth.provider, request, &pipeline_ctx)
                 .await,
         )
     }
@@ -659,9 +689,9 @@ impl Hooks for EnterpriseHooks {
             "enterprise forward_chat_stream with retry"
         );
 
-        let provider = pipeline_ctx.auth.as_ref().map(|a| &a.provider)?;
+        let auth = pipeline_ctx.auth()?;
         Some(
-            self.forward_stream_with_retry(&ctx.request_id, provider, request, &pipeline_ctx)
+            self.forward_stream_with_retry(&ctx.request_id, &auth.provider, request, &pipeline_ctx)
                 .await,
         )
     }

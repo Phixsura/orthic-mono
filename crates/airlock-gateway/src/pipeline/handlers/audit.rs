@@ -54,20 +54,20 @@ impl Handler<PipelineContext> for AuditHandler {
         "audit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let mut event = AuditEvent::new(self.event_type, ctx.request_id.clone());
 
         // Populate from auth context if available
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             event.tenant_id = Some(auth.api_key.owner_id.clone());
             event.model = Some(auth.endpoint.model.clone());
             event.provider = Some(auth.provider.id.clone());
         }
 
         // Populate token counts
-        if ctx.input_tokens > 0 || ctx.output_tokens > 0 {
-            event.tokens_in = Some(ctx.input_tokens as u32);
-            event.tokens_out = Some(ctx.output_tokens as u32);
+        if ctx.input_tokens() > 0 || ctx.output_tokens() > 0 {
+            event.tokens_in = Some(ctx.input_tokens() as u32);
+            event.tokens_out = Some(ctx.output_tokens() as u32);
         }
 
         // Populate latency

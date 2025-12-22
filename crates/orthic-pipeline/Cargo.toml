@@ -8,5 +8,6 @@ description = "Generic DAG pipeline framework for request processing"
 
 [dependencies]
 async-trait.workspace = true
+futures.workspace = true
 orthic-common = { path = "../orthic-common" }
 tracing.workspace = true

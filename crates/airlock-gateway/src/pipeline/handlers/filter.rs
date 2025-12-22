@@ -85,7 +85,7 @@ impl FilterHandler {
 
     /// Extract text content from the request for filtering.
     fn extract_content(ctx: &PipelineContext) -> Option<String> {
-        ctx.request.as_ref().map(|req| {
+        ctx.request().map(|req| {
             req.messages
                 .iter()
                 .map(|m| m.content.as_str())
@@ -101,7 +101,7 @@ impl Handler<PipelineContext> for FilterHandler {
         "filter"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let content = match Self::extract_content(ctx) {
             Some(c) if !c.is_empty() => c,
             _ => return Ok(()), // No content to filter

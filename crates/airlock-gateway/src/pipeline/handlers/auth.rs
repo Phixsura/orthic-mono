@@ -22,16 +22,14 @@ impl Handler<PipelineContext> for AuthHandler {
         "auth"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let api_key = ctx
-            .api_key
-            .as_ref()
+            .api_key()
             .ok_or_else(|| OrthicError::unauthorized("API key not provided"))?;
 
         // Get endpoint_id from request model field
         let endpoint_id = ctx
-            .request
-            .as_ref()
+            .request()
             .map(|r| r.model.as_str())
             .ok_or_else(|| OrthicError::internal("request not set in context"))?;
 
