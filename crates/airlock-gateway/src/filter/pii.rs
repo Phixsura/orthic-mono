@@ -212,7 +212,7 @@ impl PiiDetector {
                 value.hash(&mut hasher);
                 format!("{:016x}", hasher.finish())
             }
-            "partial" | _ => self.partial_mask(value, rule.mask_pattern.as_deref()),
+            _ => self.partial_mask(value, rule.mask_pattern.as_deref()),
         }
     }
 
@@ -339,7 +339,7 @@ impl PiiDetector {
 
                 match self.store.get_latest_updated_at().await {
                     Ok(updated_at) => {
-                        if last_updated.map_or(true, |t| updated_at > t) {
+                        if last_updated.is_none_or(|t| updated_at > t) {
                             info_!("PII rules updated at {}, reloading...", updated_at);
                             if let Err(e) = self.reload().await {
                                 error_!("Failed to reload: {:?}", e);
