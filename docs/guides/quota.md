@@ -6,8 +6,8 @@
 
 Airlock 提供两层限流：
 
-1. **全局限流**（`[ratelimit]`）：保护网关整体
-2. **租户配额**（`[quota]`）：按 API Key 的 RPM/TPM/RPD/TPD 限制
+1. **全局限流**（`ratelimit`）：保护网关整体
+2. **租户配额**（`quota`）：按 API Key 的 RPM/TPM/RPD/TPD 限制
 
 ## 限流算法
 
@@ -15,9 +15,9 @@ Airlock 提供两层限流：
 
 简单的计数器模式，每个时间窗口独立计数。
 
-```toml
-[quota]
-algorithm = "fixed_window"
+```yaml
+quota:
+  algorithm: fixed_window
 ```
 
 **特点**：
@@ -29,12 +29,11 @@ algorithm = "fixed_window"
 
 平滑限流，支持突发但有上限。
 
-```toml
-[quota]
-algorithm = "token_bucket"
-
-[quota.token_bucket]
-burst_divisor = 6.0  # burst = limit / divisor
+```yaml
+quota:
+  algorithm: token_bucket
+  token_bucket:
+    burst_divisor: 6.0  # burst = limit / divisor
 ```
 
 **特点**：
@@ -54,11 +53,11 @@ burst_divisor = 6.0  # burst = limit / divisor
 
 ### 全局限流
 
-```toml
-[ratelimit]
-enabled = true
-requests_per_second = 100   # 全局 RPS 上限
-burst = 200                 # 突发容量
+```yaml
+ratelimit:
+  enabled: true
+  requests_per_second: 100   # 全局 RPS 上限
+  burst: 200                 # 突发容量
 ```
 
 ### 租户配额（Enterprise 模式）
@@ -101,12 +100,11 @@ WHERE id = 'ep_xxx';
 3. 请求结束 → 结算差额（实际 - 预扣）
 ```
 
-```toml
-[quota]
-algorithm = "token_bucket"  # 推荐流式请求使用
-
-[quota.token_bucket]
-burst_divisor = 6.0
+```yaml
+quota:
+  algorithm: token_bucket  # 推荐流式请求使用
+  token_bucket:
+    burst_divisor: 6.0
 ```
 
 ## 配额超限响应
@@ -170,12 +168,11 @@ RUST_LOG=airlock_gateway::quota=debug ./target/release/airlock
 
 ### 1. 生产环境推荐配置
 
-```toml
-[quota]
-algorithm = "token_bucket"
-
-[quota.token_bucket]
-burst_divisor = 6.0
+```yaml
+quota:
+  algorithm: token_bucket
+  token_bucket:
+    burst_divisor: 6.0
 ```
 
 ### 2. 设置合理的 RPD/TPD
@@ -198,19 +195,18 @@ WHERE id = 'ep_xxx';
 
 完整配置示例：
 
-```toml
+```yaml
 # 全局限流
-[ratelimit]
-enabled = true
-requests_per_second = 1000
-burst = 2000
+ratelimit:
+  enabled: true
+  requests_per_second: 1000
+  burst: 2000
 
 # 配额算法
-[quota]
-algorithm = "token_bucket"
-
-[quota.token_bucket]
-burst_divisor = 6.0
+quota:
+  algorithm: token_bucket
+  token_bucket:
+    burst_divisor: 6.0
 ```
 
 ## 相关文档

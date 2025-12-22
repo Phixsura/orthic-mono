@@ -6,10 +6,10 @@
 
 ### 启用指标
 
-```toml
-[metrics]
-enabled = true
-port = 9090  # 指标暴露端口
+```yaml
+metrics:
+  enabled: true
+  port: 9090  # 指标暴露端口
 ```
 
 ### 访问指标
@@ -143,11 +143,11 @@ cargo build --release --features otel
 
 配置：
 
-```toml
-[tracing]
-enabled = true
-otlp_endpoint = "http://localhost:4317"  # OTLP gRPC endpoint
-sample_rate = 1.0  # 采样率 (0.0-1.0)
+```yaml
+tracing:
+  enabled: true
+  otlp_endpoint: "http://localhost:4317"  # OTLP gRPC endpoint
+  sample_rate: 1.0  # 采样率 (0.0-1.0)
 ```
 
 ### 追踪上下文
@@ -273,20 +273,20 @@ spec:
 
 ## 配置参考
 
-```toml
+```yaml
 # Prometheus 指标
-[metrics]
-enabled = true
-port = 9090
+metrics:
+  enabled: true
+  port: 9090
 
 # OpenTelemetry 追踪
-[tracing]
-enabled = true
-otlp_endpoint = "http://localhost:4317"
-sample_rate = 1.0  # 生产环境建议 0.1-0.5
+tracing:
+  enabled: true
+  otlp_endpoint: "http://localhost:4317"
+  sample_rate: 1.0  # 生产环境建议 0.1-0.5
 
 # 日志
-[logging]
-level = "info"
-format = "json"
+logging:
+  level: info
+  format: json
 ```

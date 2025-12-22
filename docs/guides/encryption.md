@@ -42,12 +42,12 @@ export ENCRYPTION_MASTER_KEY="K7gNU3sdo+OL0wNhqoVWhr3g6s1xYv72ol/pe/Unols="
 
 配置文件：
 
-```toml
-[encryption]
-enabled = true
-master_key_source = "env"
-master_key_env = "ENCRYPTION_MASTER_KEY"
-dek_strategy = "instance"  # 单租户使用 instance，多租户使用 per_organization
+```yaml
+encryption:
+  enabled: true
+  master_key_source: env
+  master_key_env: ENCRYPTION_MASTER_KEY
+  dek_strategy: single  # 单租户使用 single，多租户使用 organization
 ```
 
 ### 2. AWS KMS 模式（AWS 生产环境）
@@ -99,23 +99,23 @@ metadata:
 
 #### 配置文件
 
-```toml
-[encryption]
-enabled = true
-master_key_source = "aws_kms"
-aws_kms_key_id = "alias/airlock-master-key"  # 或完整 ARN
-aws_region = "us-east-1"  # 可选，默认使用 SDK 凭证链
-dek_strategy = "per_organization"  # SaaS 多租户推荐
+```yaml
+encryption:
+  enabled: true
+  master_key_source: aws_kms
+  aws_kms_key_id: "alias/airlock-master-key"  # 或完整 ARN
+  aws_region: "us-east-1"  # 可选，默认使用 SDK 凭证链
+  dek_strategy: organization  # SaaS 多租户推荐
 ```
 
 #### LocalStack 测试
 
-```toml
-[encryption]
-enabled = true
-master_key_source = "aws_kms"
-aws_kms_key_id = "alias/airlock-master-key"
-aws_endpoint_url = "http://localhost:4566"  # LocalStack endpoint
+```yaml
+encryption:
+  enabled: true
+  master_key_source: aws_kms
+  aws_kms_key_id: "alias/airlock-master-key"
+  aws_endpoint_url: "http://localhost:4566"  # LocalStack endpoint
 ```
 
 ### 3. GCP Cloud KMS 模式（GCP 生产环境）
@@ -175,22 +175,22 @@ metadata:
 
 #### 配置文件
 
-```toml
-[encryption]
-enabled = true
-master_key_source = "gcp_kms"
-gcp_kms_key_name = "projects/my-project/locations/global/keyRings/airlock-ring/cryptoKeys/master-key"
-dek_strategy = "per_organization"
+```yaml
+encryption:
+  enabled: true
+  master_key_source: gcp_kms
+  gcp_kms_key_name: "projects/my-project/locations/global/keyRings/airlock-ring/cryptoKeys/master-key"
+  dek_strategy: organization
 ```
 
 ## DEK 策略
 
 | 策略 | 描述 | 适用场景 |
 |------|------|----------|
-| `instance` | 整个实例共享一个 DEK | 单租户、私有部署 |
-| `per_organization` | 每个组织独立 DEK | 多租户 SaaS |
+| `single` | 整个实例共享一个 DEK | 单租户、私有部署 |
+| `organization` | 每个组织独立 DEK | 多租户 SaaS |
 
-`per_organization` 策略提供更强的租户隔离：
+`organization` 策略提供更强的租户隔离：
 - 每个组织的密钥独立，互不影响
 - 组织删除时可安全销毁其 DEK
 - 支持按组织级别的密钥轮换
@@ -230,7 +230,7 @@ echo ".env" >> .gitignore
 1. **使用云 KMS**：密钥永不离开硬件安全模块
 2. **最小权限原则**：只授予 `encrypt` 和 `decrypt` 权限
 3. **启用审计日志**：监控密钥使用情况
-4. **使用 `per_organization` DEK 策略**：租户隔离
+4. **使用 `organization` DEK 策略**：租户隔离
 
 ### IAM 策略示例
 
@@ -280,25 +280,25 @@ RUST_LOG=orthic_storage::encryption=debug ./airlock
 
 完整配置示例：
 
-```toml
-[encryption]
-# 启用加密
-enabled = true
+```yaml
+encryption:
+  # 启用加密
+  enabled: true
 
-# DEK 策略
-dek_strategy = "per_organization"
+  # DEK 策略
+  dek_strategy: organization
 
-# Master Key 来源
-master_key_source = "aws_kms"  # env | aws_kms | gcp_kms
+  # Master Key 来源
+  master_key_source: aws_kms  # env | aws_kms | gcp_kms
 
-# 环境变量模式配置
-master_key_env = "ENCRYPTION_MASTER_KEY"
+  # 环境变量模式配置
+  master_key_env: ENCRYPTION_MASTER_KEY
 
-# AWS KMS 配置
-aws_kms_key_id = "alias/airlock-master-key"
-aws_region = "us-east-1"
-# aws_endpoint_url = "http://localhost:4566"  # LocalStack
+  # AWS KMS 配置
+  aws_kms_key_id: "alias/airlock-master-key"
+  aws_region: "us-east-1"
+  # aws_endpoint_url: "http://localhost:4566"  # LocalStack
 
-# GCP Cloud KMS 配置
-# gcp_kms_key_name = "projects/my-project/locations/global/keyRings/ring/cryptoKeys/key"
+  # GCP Cloud KMS 配置
+  # gcp_kms_key_name: "projects/my-project/locations/global/keyRings/ring/cryptoKeys/key"
 ```

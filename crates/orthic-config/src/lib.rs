@@ -7,17 +7,17 @@
 //! 3. Compile-time embedded config (debug=development, release=release)
 
 use figment::{
-    providers::{Env, Format, Toml},
+    providers::{Env, Format, Yaml},
     Figment,
 };
 use serde::Deserialize;
 
 // Embed config at compile time based on build profile
 #[cfg(debug_assertions)]
-pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.development.toml");
+pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.development.yaml");
 
 #[cfg(not(debug_assertions))]
-pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.release.toml");
+pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.release.yaml");
 
 /// Gateway mode.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -87,7 +87,7 @@ fn default_env() -> String {
 impl Default for Config {
     fn default() -> Self {
         // Parse embedded config as default
-        toml::from_str(EMBEDDED_CONFIG).unwrap_or_else(|_| Self {
+        serde_yaml::from_str(EMBEDDED_CONFIG).unwrap_or_else(|_| Self {
             env: default_env(),
             mode: Mode::default(),
             server: ServerConfig::default(),
@@ -478,11 +478,11 @@ pub fn load(config_path: impl Into<Option<&'static str>>, env_prefix: &str) -> R
 
     let mut figment = Figment::new()
         // Start with embedded config
-        .merge(Toml::string(EMBEDDED_CONFIG));
+        .merge(Yaml::string(EMBEDDED_CONFIG));
 
     // Merge external config file if provided
     if let Some(p) = path {
-        figment = figment.merge(Toml::file(p));
+        figment = figment.merge(Yaml::file(p));
     }
 
     // Environment variables have highest priority
@@ -518,10 +518,10 @@ pub fn load_from_args() -> Result<Config, ConfigError> {
 /// Load configuration with optional file path (used by load_from_args).
 fn load_with_path(config_path: Option<&str>) -> Result<Config, ConfigError> {
     let mut figment = Figment::new()
-        .merge(Toml::string(EMBEDDED_CONFIG));
+        .merge(Yaml::string(EMBEDDED_CONFIG));
 
     if let Some(path) = config_path {
-        figment = figment.merge(Toml::file(path));
+        figment = figment.merge(Yaml::file(path));
     }
 
     // Env vars: AIRLOCK_<key> or AIRLOCK_<section>__<key>

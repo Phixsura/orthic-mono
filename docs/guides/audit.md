@@ -13,25 +13,25 @@
 
 ## 配置选项
 
-```toml
-[audit]
-# 启用审计日志
-enabled = true
+```yaml
+audit:
+  # 启用审计日志
+  enabled: true
 
-# 写入模式
-write_mode = "guaranteed"  # best_effort | guaranteed
+  # 写入模式
+  write_mode: guaranteed  # best_effort | guaranteed
 
-# 输出目标
-output = "database"  # stdout | file | database
+  # 输出目标
+  output: database  # stdout | file | database
 
-# 文件输出配置（仅 output = "file" 时生效）
-file_path = "/var/log/airlock/audit.log"
+  # 文件输出配置（仅 output = "file" 时生效）
+  file_path: "/var/log/airlock/audit.log"
 
-# 异步写入缓冲区大小
-buffer_size = 1000
+  # 异步写入缓冲区大小
+  buffer_size: 1000
 
-# 刷新间隔（毫秒）
-flush_interval_ms = 1000
+  # 刷新间隔（毫秒）
+  flush_interval_ms: 1000
 ```
 
 ## 写入模式
@@ -40,10 +40,10 @@ flush_interval_ms = 1000
 
 非阻塞写入，缓冲区满时丢弃。
 
-```toml
-[audit]
-write_mode = "best_effort"
-buffer_size = 10000  # 增大缓冲区减少丢失
+```yaml
+audit:
+  write_mode: best_effort
+  buffer_size: 10000  # 增大缓冲区减少丢失
 ```
 
 **适用场景**：
@@ -55,9 +55,9 @@ buffer_size = 10000  # 增大缓冲区减少丢失
 
 阻塞直到写入成功，不丢失日志。
 
-```toml
-[audit]
-write_mode = "guaranteed"
+```yaml
+audit:
+  write_mode: guaranteed
 ```
 
 **适用场景**：
@@ -71,9 +71,9 @@ write_mode = "guaranteed"
 
 适合容器化部署，配合日志收集系统。
 
-```toml
-[audit]
-output = "stdout"
+```yaml
+audit:
+  output: stdout
 ```
 
 输出格式（JSON）：
@@ -97,10 +97,10 @@ output = "stdout"
 
 写入本地文件，支持日志轮转。
 
-```toml
-[audit]
-output = "file"
-file_path = "/var/log/airlock/audit.log"
+```yaml
+audit:
+  output: file
+  file_path: "/var/log/airlock/audit.log"
 ```
 
 **日志轮转**（使用 logrotate）：
@@ -123,9 +123,9 @@ file_path = "/var/log/airlock/audit.log"
 
 写入 PostgreSQL，支持查询和分析。
 
-```toml
-[audit]
-output = "database"
+```yaml
+audit:
+  output: database
 ```
 
 **表结构**：
@@ -212,22 +212,22 @@ ORDER BY count DESC;
 
 ### 高吞吐量场景
 
-```toml
-[audit]
-write_mode = "best_effort"
-output = "stdout"  # 配合 Fluentd/Vector 收集
-buffer_size = 50000
-flush_interval_ms = 5000
+```yaml
+audit:
+  write_mode: best_effort
+  output: stdout  # 配合 Fluentd/Vector 收集
+  buffer_size: 50000
+  flush_interval_ms: 5000
 ```
 
 ### 合规优先场景
 
-```toml
-[audit]
-write_mode = "guaranteed"
-output = "database"
-buffer_size = 1000
-flush_interval_ms = 1000
+```yaml
+audit:
+  write_mode: guaranteed
+  output: database
+  buffer_size: 1000
+  flush_interval_ms: 1000
 ```
 
 ## 日志采集架构
@@ -280,11 +280,11 @@ services:
 
 如需记录内容用于调试：
 
-```toml
-[audit]
-# 注意：仅用于调试环境
-include_content = true  # 默认 false
-content_max_length = 1000  # 截断长度
+```yaml
+audit:
+  # 注意：仅用于调试环境
+  include_content: true  # 默认 false
+  content_max_length: 1000  # 截断长度
 ```
 
 ## 监控指标
@@ -304,21 +304,21 @@ airlock_audit_write_duration_seconds
 
 ## 配置参考
 
-```toml
-[audit]
-# 基础配置
-enabled = true
-write_mode = "guaranteed"
-output = "database"
+```yaml
+audit:
+  # 基础配置
+  enabled: true
+  write_mode: guaranteed
+  output: database
 
-# 缓冲配置
-buffer_size = 1000
-flush_interval_ms = 1000
+  # 缓冲配置
+  buffer_size: 1000
+  flush_interval_ms: 1000
 
-# 文件输出配置
-# file_path = "/var/log/airlock/audit.log"
+  # 文件输出配置
+  # file_path: "/var/log/airlock/audit.log"
 
-# 内容配置（默认不记录内容）
-# include_content = false
-# content_max_length = 1000
+  # 内容配置（默认不记录内容）
+  # include_content: false
+  # content_max_length: 1000
 ```
