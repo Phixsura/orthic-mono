@@ -6,7 +6,7 @@
 
 | Phase | 名称 | 目标周期 | 当前进度 | 状态 |
 |-------|------|----------|----------|------|
-| Phase 1 | Foundation | 6 周 | 40% | 🔸 进行中 |
+| Phase 1 | Foundation | 6 周 | 35% | 🔸 进行中 |
 | Phase 2 | Risk Shield | 6 周 | 5% | ⏳ 待开始 |
 | Phase 3 | Enterprise | 8 周 | 10% | ⏳ 待开始 |
 | Phase 4 | Intelligence | 8 周 | 0% | ⏳ 待开始 |
@@ -29,16 +29,18 @@
 - API Key 认证
 - 基础配额系统 (RPM/TPM/RPD/TPD)
 - Token 精确计数 (tiktoken)
-- 审计日志框架
+- 审计日志写入 (stdout/file/database)
 - DAG Pipeline 架构
 - 并行执行优化
 - 测试框架
 
 ### 进行中 🔸
 
-- PII 检测 (需扩展类型)
-- 注入检测 (需增强准确率)
+- **请求日志查询 API** (缺少 HTTP 接口)
+- PII 检测 (需扩展类型，目前仅 2 种)
+- 注入检测 (需增强准确率，目前仅 10 个模式)
 - 成本计算 (需完善定价表)
+- 日志保留策略 (需实现 7 天自动清理)
 
 ### 待开始 ⏳
 
