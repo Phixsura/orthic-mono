@@ -14,6 +14,9 @@ pub enum StorageError {
     #[error("invalid input: {0}")]
     Invalid(String),
 
+    #[error("invalid operation: {0}")]
+    InvalidOperation(String),
+
     #[error("serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
 
@@ -33,6 +36,7 @@ impl From<StorageError> for OrthicError {
             StorageError::Database(_) => (ErrorCode::DATABASE, e.to_string()),
             StorageError::NotFound(s) => (ErrorCode::NOT_FOUND, s.clone()),
             StorageError::Invalid(s) => (ErrorCode::INVALID_PARAM, s.clone()),
+            StorageError::InvalidOperation(s) => (ErrorCode::INVALID_PARAM, s.clone()),
             StorageError::Serialization(_) => (ErrorCode::SERIALIZATION, e.to_string()),
             StorageError::Pool(s) => (ErrorCode::POOL, s.clone()),
             StorageError::Config(s) => (ErrorCode::CONFIG, s.clone()),
@@ -49,6 +53,7 @@ impl StorageError {
             Self::Database(_) => 500,
             Self::NotFound(_) => 404,
             Self::Invalid(_) => 400,
+            Self::InvalidOperation(_) => 400,
             Self::Serialization(_) => 500,
             Self::Pool(_) => 503,
             Self::Config(_) => 500,
@@ -62,6 +67,7 @@ impl StorageError {
             Self::Database(_) => "database_error",
             Self::NotFound(_) => "not_found",
             Self::Invalid(_) => "invalid_input",
+            Self::InvalidOperation(_) => "invalid_operation",
             Self::Serialization(_) => "serialization_error",
             Self::Pool(_) => "pool_error",
             Self::Config(_) => "config_error",

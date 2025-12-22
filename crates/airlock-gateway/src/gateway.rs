@@ -18,7 +18,7 @@ use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
 use orthic_config::HttpClientConfig;
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore};
+use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -87,11 +87,17 @@ impl GatewayService {
             }
         };
 
+        // Create chat log store for log queries
+        let chat_logs = ChatLogStore::new(cached_store.store().pool().clone());
+
+        // Create PII rule store
+        let pii_rules = PiiRuleStore::new(cached_store.store().pool().clone());
+
         // Create management API with underlying store (for direct database access)
         let management_api = if let Some(enc) = encryption {
-            ManagementApi::with_encryption(cached_store.store().clone(), billing, enc)
+            ManagementApi::with_encryption(cached_store.store().clone(), billing, chat_logs, pii_rules, enc)
         } else {
-            ManagementApi::new(cached_store.store().clone(), billing)
+            ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
         };
 
         // Create empty provider registry (hooks handle forwarding dynamically)

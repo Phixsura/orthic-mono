@@ -27,11 +27,15 @@ mod error;
 mod id;
 mod models;
 mod organization;
+mod pii_rule;
 mod pool;
+mod chat_log;
 mod store;
 mod webhook;
 
 pub use audit::*;
+pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
+pub use pii_rule::PiiRuleStore;
 // Explicit exports from billing to avoid ambiguous glob re-exports with models
 pub use billing::{
     BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,

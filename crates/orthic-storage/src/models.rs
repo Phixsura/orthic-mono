@@ -1491,6 +1491,166 @@ impl WebhookDeliveryChangeset {
 }
 
 // ============================================================================
+// ChatLog
+// ============================================================================
+
+/// ChatLog entity - high-frequency LLM chat API logs.
+///
+/// Separate from AuditLog for performance. 7-day retention by default.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct ChatLog {
+    pub id: i64,
+    pub request_id: String,
+
+    // Identity
+    pub api_key_id: Option<String>,
+    pub organization_id: Option<String>,
+    pub team_id: Option<String>,
+
+    // Request info
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub is_streaming: Option<bool>,
+
+    // Token statistics
+    pub tokens_in: Option<i32>,
+    pub tokens_out: Option<i32>,
+    pub tokens_total: Option<i32>,
+
+    // Cost (microcents: 1/1000000 USD)
+    pub cost_microcents: Option<i64>,
+
+    // Performance
+    pub latency_ms: Option<i32>,
+    pub ttft_ms: Option<i32>,
+
+    // Status
+    pub status: String,
+    pub status_code: Option<i16>,
+    pub error_message: Option<String>,
+
+    // Risk
+    pub risk_level: Option<String>,
+    pub risk_types: Option<Vec<String>>,
+
+    pub created_at: DateTime<Utc>,
+}
+
+/// ChatLog changeset for insert.
+#[derive(Debug, Clone, Default)]
+pub struct ChatLogChangeset {
+    pub request_id: String,
+    pub api_key_id: Option<String>,
+    pub organization_id: Option<String>,
+    pub team_id: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub is_streaming: Option<bool>,
+    pub tokens_in: Option<i32>,
+    pub tokens_out: Option<i32>,
+    pub cost_microcents: Option<i64>,
+    pub latency_ms: Option<i32>,
+    pub ttft_ms: Option<i32>,
+    pub status: String,
+    pub status_code: Option<i16>,
+    pub error_message: Option<String>,
+    pub risk_level: Option<String>,
+    pub risk_types: Option<Vec<String>>,
+}
+
+impl ChatLogChangeset {
+    pub fn new(request_id: impl Into<String>, status: impl Into<String>) -> Self {
+        Self {
+            request_id: request_id.into(),
+            status: status.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn api_key_id(mut self, v: impl Into<String>) -> Self {
+        self.api_key_id = Some(v.into());
+        self
+    }
+
+    pub fn organization_id(mut self, v: impl Into<String>) -> Self {
+        self.organization_id = Some(v.into());
+        self
+    }
+
+    pub fn team_id(mut self, v: impl Into<String>) -> Self {
+        self.team_id = Some(v.into());
+        self
+    }
+
+    pub fn model(mut self, v: impl Into<String>) -> Self {
+        self.model = Some(v.into());
+        self
+    }
+
+    pub fn provider(mut self, v: impl Into<String>) -> Self {
+        self.provider = Some(v.into());
+        self
+    }
+
+    pub fn endpoint_id(mut self, v: impl Into<String>) -> Self {
+        self.endpoint_id = Some(v.into());
+        self
+    }
+
+    pub fn is_streaming(mut self, v: bool) -> Self {
+        self.is_streaming = Some(v);
+        self
+    }
+
+    pub fn tokens_in(mut self, v: i32) -> Self {
+        self.tokens_in = Some(v);
+        self
+    }
+
+    pub fn tokens_out(mut self, v: i32) -> Self {
+        self.tokens_out = Some(v);
+        self
+    }
+
+    pub fn cost_microcents(mut self, v: i64) -> Self {
+        self.cost_microcents = Some(v);
+        self
+    }
+
+    pub fn latency_ms(mut self, v: i32) -> Self {
+        self.latency_ms = Some(v);
+        self
+    }
+
+    pub fn ttft_ms(mut self, v: i32) -> Self {
+        self.ttft_ms = Some(v);
+        self
+    }
+
+    pub fn status_code(mut self, v: i16) -> Self {
+        self.status_code = Some(v);
+        self
+    }
+
+    pub fn error_message(mut self, v: impl Into<String>) -> Self {
+        self.error_message = Some(v.into());
+        self
+    }
+
+    pub fn risk_level(mut self, v: impl Into<String>) -> Self {
+        self.risk_level = Some(v.into());
+        self
+    }
+
+    pub fn risk_types(mut self, v: Vec<String>) -> Self {
+        self.risk_types = Some(v);
+        self
+    }
+}
+
+// ============================================================================
 // Special Types
 // ============================================================================
 
@@ -1500,4 +1660,128 @@ pub struct ApiKeyWithSecret {
     #[serde(flatten)]
     pub key: ApiKey,
     pub secret: String,
+}
+
+// ============================================================================
+// PiiRule
+// ============================================================================
+
+/// PII detection rule entity.
+///
+/// Rules can be builtin (shipped with the system) or custom (user-defined).
+/// Builtin rules cannot be deleted, only enabled/disabled.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct PiiRule {
+    pub id: i32,
+
+    // Identification
+    pub name: String,
+    pub display_name: String,
+    pub description: Option<String>,
+
+    // Detection
+    pub pattern: String,
+    pub validator_name: Option<String>,
+    #[sqlx(try_from = "rust_decimal::Decimal")]
+    pub confidence: f64,
+
+    // Masking
+    pub mask_mode: String,
+    pub mask_pattern: Option<String>,
+
+    // Classification
+    pub category: String,
+    pub risk_level: String,
+
+    // State
+    pub is_builtin: bool,
+    pub is_enabled: bool,
+    pub priority: i32,
+
+    // Audit
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// PII rule changeset for create/update.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PiiRuleChangeset {
+    pub name: Option<String>,
+    pub display_name: Option<String>,
+    pub description: Option<Option<String>>,
+    pub pattern: Option<String>,
+    pub validator_name: Option<Option<String>>,
+    pub confidence: Option<f64>,
+    pub mask_mode: Option<String>,
+    pub mask_pattern: Option<Option<String>>,
+    pub category: Option<String>,
+    pub risk_level: Option<String>,
+    pub is_enabled: Option<bool>,
+    pub priority: Option<i32>,
+}
+
+impl PiiRuleChangeset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn name(mut self, v: impl Into<String>) -> Self {
+        self.name = Some(v.into());
+        self
+    }
+
+    pub fn display_name(mut self, v: impl Into<String>) -> Self {
+        self.display_name = Some(v.into());
+        self
+    }
+
+    pub fn description(mut self, v: Option<String>) -> Self {
+        self.description = Some(v);
+        self
+    }
+
+    pub fn pattern(mut self, v: impl Into<String>) -> Self {
+        self.pattern = Some(v.into());
+        self
+    }
+
+    pub fn validator_name(mut self, v: Option<String>) -> Self {
+        self.validator_name = Some(v);
+        self
+    }
+
+    pub fn confidence(mut self, v: f64) -> Self {
+        self.confidence = Some(v);
+        self
+    }
+
+    pub fn mask_mode(mut self, v: impl Into<String>) -> Self {
+        self.mask_mode = Some(v.into());
+        self
+    }
+
+    pub fn mask_pattern(mut self, v: Option<String>) -> Self {
+        self.mask_pattern = Some(v);
+        self
+    }
+
+    pub fn category(mut self, v: impl Into<String>) -> Self {
+        self.category = Some(v.into());
+        self
+    }
+
+    pub fn risk_level(mut self, v: impl Into<String>) -> Self {
+        self.risk_level = Some(v.into());
+        self
+    }
+
+    pub fn is_enabled(mut self, v: bool) -> Self {
+        self.is_enabled = Some(v);
+        self
+    }
+
+    pub fn priority(mut self, v: i32) -> Self {
+        self.priority = Some(v);
+        self
+    }
 }

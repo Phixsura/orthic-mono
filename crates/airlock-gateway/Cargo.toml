@@ -54,3 +54,10 @@ hex = "0.4"
 
 # Encryption support
 secrecy = "0.10"
+
+# Optional for Redis hot reload
+futures-util = { version = "0.3", optional = true }
+
+[features]
+default = []
+redis-reload = ["futures-util"]
