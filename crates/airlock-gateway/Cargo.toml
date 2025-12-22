@@ -44,3 +44,13 @@ futures.workspace = true
 uuid.workspace = true
 tiktoken-rs.workspace = true
 once_cell.workspace = true
+
+# Signature verification
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+subtle = "2.5"
+hex = "0.4"
+
+# Encryption support
+secrecy = "0.10"

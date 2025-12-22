@@ -11,10 +11,18 @@
 //!     ↓
 //! API Key (access credential)
 //! ```
+//!
+//! # Security
+//!
+//! Provider API keys use `SecretString` for memory protection:
+//! - Auto-zeroized on drop
+//! - Redacted in Debug/Display
+//! - Use `provider.api_key_plaintext()` for brief exposure
 
 mod audit;
 mod billing;
 mod cached;
+pub mod encryption;
 mod error;
 mod id;
 mod models;

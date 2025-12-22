@@ -19,7 +19,7 @@ mod providers;
 use airlock_core::{ProxyService, Server};
 use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
 use orthic_config::{Config, RateLimitAlgorithm};
-use orthic_storage::{BillingStore, CachedStore, Store};
+use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, Store};
 use orthic_telemetry::{error_, info_};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -124,10 +124,43 @@ async fn run_enterprise(
     cached_store.start_invalidation_subscriber(redis_url);
     info_!("cache invalidation subscriber started");
 
-    let service = GatewayService::new(cached_store, quota, billing);
+    // Initialize encryption service if enabled
+    let encryption = if config.encryption.enabled {
+        match init_encryption(&config, pool.clone()).await {
+            Ok(enc) => {
+                info_!(
+                    source = ?config.encryption.master_key_source,
+                    dek_strategy = ?config.encryption.dek_strategy,
+                    "encryption service initialized"
+                );
+                Some(Arc::new(enc))
+            }
+            Err(e) => {
+                error_!(error = %e, "failed to initialize encryption service");
+                return Err(e);
+            }
+        }
+    } else {
+        info_!("encryption disabled");
+        None
+    };
+
+    let service = GatewayService::with_encryption(cached_store, quota, billing, encryption);
     let server = GatewayServer::new(addr, service);
 
     info_!(addr = %addr, "airlock starting (enterprise mode)");
     server.run().await?;
     Ok(())
+}
+
+/// Initialize encryption service based on configuration.
+async fn init_encryption(
+    config: &Config,
+    pool: orthic_storage::DbPool,
+) -> Result<EncryptionService, Box<dyn std::error::Error + Send + Sync>> {
+    use orthic_storage::encryption::create_encryption_service;
+
+    create_encryption_service(&config.encryption, pool)
+        .await
+        .map_err(|e| e.into())
 }

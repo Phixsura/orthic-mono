@@ -13,6 +13,7 @@ pub enum IdPrefix {
     Team,
     TeamMember,
     Webhook,
+    EncryptionKey,
 }
 
 impl IdPrefix {
@@ -26,6 +27,7 @@ impl IdPrefix {
             Self::Team => "team_",
             Self::TeamMember => "tm_",
             Self::Webhook => "wh_",
+            Self::EncryptionKey => "dek_",
         }
     }
 }
