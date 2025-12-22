@@ -20,7 +20,7 @@ use airlock_core::{ProxyService, Server};
 use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
 use orthic_config::{Config, RateLimitAlgorithm};
 use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, Store};
-use orthic_telemetry::{error_, info_};
+use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -44,6 +44,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         mode = %config.mode(),
         "config loaded"
     );
+
+    // Initialize Prometheus metrics if enabled
+    if config.metrics.enabled {
+        let metrics_addr = format!("0.0.0.0:{}", config.metrics.port);
+        match orthic_telemetry::metrics::init_metrics(&metrics_addr) {
+            Ok(_) => info_!(port = config.metrics.port, "metrics server started"),
+            Err(e) => warn_!(error = %e, "failed to start metrics server"),
+        }
+    }
 
     let addr: SocketAddr = config.server.addr().parse()?;
 

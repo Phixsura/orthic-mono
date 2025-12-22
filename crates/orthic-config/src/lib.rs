@@ -62,6 +62,8 @@ pub struct Config {
     pub signature: SignatureConfig,
     #[serde(default)]
     pub encryption: EncryptionConfig,
+    #[serde(default)]
+    pub metrics: MetricsConfig,
 }
 
 impl Config {
@@ -98,6 +100,7 @@ impl Default for Config {
             audit: AuditConfig::default(),
             signature: SignatureConfig::default(),
             encryption: EncryptionConfig::default(),
+            metrics: MetricsConfig::default(),
         })
     }
 }
@@ -457,6 +460,30 @@ impl Default for SignatureConfig {
             enabled: false, // Disabled by default for backward compatibility
             timestamp_tolerance_secs: default_timestamp_tolerance(),
             nonce_ttl_secs: default_nonce_ttl(),
+        }
+    }
+}
+
+/// Prometheus metrics configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MetricsConfig {
+    /// Enable metrics endpoint.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Metrics server port.
+    #[serde(default = "default_metrics_port")]
+    pub port: u16,
+}
+
+fn default_metrics_port() -> u16 {
+    9090
+}
+
+impl Default for MetricsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: default_metrics_port(),
         }
     }
 }

@@ -23,3 +23,7 @@ quota:
 
 logging:
   level: debug
+
+metrics:
+  enabled: true
+  port: 9090

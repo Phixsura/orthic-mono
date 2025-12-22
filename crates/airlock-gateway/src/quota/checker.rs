@@ -10,7 +10,7 @@ use super::bucket::{BucketConfig, TokenBucket};
 use super::counter::{EntityType, QuotaCounter, QuotaLimits};
 use crate::auth::AuthContext;
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, warn_, metrics};
 
 /// Quota checker that validates both API Key and Endpoint limits.
 #[derive(Clone)]
@@ -81,6 +81,8 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "api key rpm check passed (counter)"
             );
+            // Record API key RPM usage metric
+            metrics::update_quota_usage(&ctx.api_key.id, "rpm", current as u64, rpm_limit as u64);
         }
 
         // Check Endpoint RPM
@@ -95,6 +97,8 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "endpoint rpm check passed (counter)"
             );
+            // Record endpoint RPM usage metric
+            metrics::update_quota_usage(&ctx.endpoint.id, "rpm", current as u64, rpm_limit as u64);
         }
 
         Ok(())
@@ -120,6 +124,8 @@ impl QuotaChecker {
                     rpm_limit = rpm_limit,
                     "api key rpm check failed (bucket)"
                 );
+                // Record quota exceeded metric
+                metrics::record_quota_exceeded(&ctx.api_key.id, "rpm");
                 return Err(OrthicError::new(
                     ErrorCode::RATE_LIMITED,
                     format!("api key rpm limit {} exceeded", rpm_limit),
@@ -132,6 +138,9 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "api key rpm check passed (bucket)"
             );
+            // Record usage metric (remaining tokens out of limit)
+            let used = rpm_limit as u64 - result.remaining as u64;
+            metrics::update_quota_usage(&ctx.api_key.id, "rpm", used, rpm_limit as u64);
         }
 
         // Check Endpoint RPM
@@ -148,6 +157,8 @@ impl QuotaChecker {
                     rpm_limit = rpm_limit,
                     "endpoint rpm check failed (bucket)"
                 );
+                // Record quota exceeded metric
+                metrics::record_quota_exceeded(&ctx.endpoint.id, "rpm");
                 return Err(OrthicError::new(
                     ErrorCode::RATE_LIMITED,
                     format!("endpoint rpm limit {} exceeded", rpm_limit),
@@ -160,6 +171,9 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "endpoint rpm check passed (bucket)"
             );
+            // Record usage metric
+            let used = rpm_limit as u64 - result.remaining as u64;
+            metrics::update_quota_usage(&ctx.endpoint.id, "rpm", used, rpm_limit as u64);
         }
 
         Ok(())
@@ -199,6 +213,13 @@ impl QuotaChecker {
                 error = %e,
                 "api key quota exceeded"
             );
+            // Record quota exceeded metric for token limits
+            if api_key_limits.tpm.is_some() {
+                metrics::record_quota_exceeded(&ctx.api_key.id, "tpm");
+            }
+            if api_key_limits.tpd.is_some() {
+                metrics::record_quota_exceeded(&ctx.api_key.id, "tpd");
+            }
             return Err(e);
         }
 
@@ -226,6 +247,13 @@ impl QuotaChecker {
                 error = %e,
                 "endpoint quota exceeded"
             );
+            // Record quota exceeded metric for token limits
+            if endpoint_limits.tpm.is_some() {
+                metrics::record_quota_exceeded(&ctx.endpoint.id, "tpm");
+            }
+            if endpoint_limits.tpd.is_some() {
+                metrics::record_quota_exceeded(&ctx.endpoint.id, "tpd");
+            }
             return Err(e);
         }
 

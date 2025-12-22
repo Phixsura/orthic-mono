@@ -21,6 +21,7 @@ use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::Instant;
 use tracing::Instrument;
 
 /// Gateway service for enterprise mode.
@@ -79,6 +80,7 @@ impl GatewayService {
     ) -> Result<Response<BoxBody>, Infallible> {
         let logid = LogId::new();
         let span = info_span_!("request", logid = %logid);
+        let start = Instant::now();
 
         let path = req.uri().path().to_string();
         let method = req.method().clone();
@@ -97,6 +99,24 @@ impl GatewayService {
         }
         .instrument(span)
         .await;
+
+        // Record request metrics
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let success = response.status().is_success();
+
+        // Extract provider/model from response headers if available
+        let provider = response
+            .headers()
+            .get("x-provider")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("unknown");
+        let model = response
+            .headers()
+            .get("x-model")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("unknown");
+
+        orthic_telemetry::metrics::record_request(provider, model, duration_ms, success);
 
         // Add logid header for request tracing
         if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
