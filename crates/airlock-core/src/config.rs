@@ -1,6 +1,6 @@
 //! Configuration loading for open-source airlock-core.
 //!
-//! This module provides TOML-based configuration for the open-source version.
+//! This module provides YAML-based configuration for the open-source version.
 //! Enterprise deployments can use database-driven configuration instead.
 
 use airlock_providers::{CompatibleAdapter, ProviderConfig as ProviderCfg, ProviderRegistry};
@@ -14,7 +14,7 @@ pub enum ConfigError {
     #[error("failed to read config file: {0}")]
     Io(#[from] std::io::Error),
     #[error("failed to parse config: {0}")]
-    Parse(#[from] toml::de::Error),
+    Parse(#[from] serde_yaml::Error),
     #[error("configuration error: {0}")]
     Config(String),
 }
@@ -77,7 +77,7 @@ impl ServerConfig {
     }
 }
 
-/// Provider configuration from TOML.
+/// Provider configuration from YAML.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProviderConfig {
     /// Base URL for the provider API.
@@ -146,15 +146,15 @@ impl Default for LoggingConfig {
 }
 
 impl AirlockConfig {
-    /// Load configuration from a TOML file.
+    /// Load configuration from a YAML file.
     pub fn from_file(path: &str) -> Result<Self, ConfigError> {
         let content = std::fs::read_to_string(path)?;
         Self::parse(&content)
     }
 
-    /// Load configuration from a TOML string.
+    /// Load configuration from a YAML string.
     pub fn parse(content: &str) -> Result<Self, ConfigError> {
-        let mut config: AirlockConfig = toml::from_str(content)?;
+        let mut config: AirlockConfig = serde_yaml::from_str(content)?;
 
         // Expand environment variables in api_key fields
         for (_, provider) in config.providers.iter_mut() {
@@ -217,21 +217,22 @@ mod tests {
 
     #[test]
     fn test_parse_config() {
-        let toml = r#"
-[server]
-host = "127.0.0.1"
-port = 9090
+        let yaml = r#"
+server:
+  host: "127.0.0.1"
+  port: 9090
 
-[providers.openai]
-base_url = "https://api.openai.com/v1"
-api_key = "sk-test"
-timeout_ms = 60000
+providers:
+  openai:
+    base_url: "https://api.openai.com/v1"
+    api_key: "sk-test"
+    timeout_ms: 60000
 
-[routing]
-default_provider = "openai"
+routing:
+  default_provider: openai
 "#;
 
-        let config = AirlockConfig::parse(toml).unwrap();
+        let config = AirlockConfig::parse(yaml).unwrap();
         assert_eq!(config.server.host, "127.0.0.1");
         assert_eq!(config.server.port, 9090);
         assert!(config.providers.contains_key("openai"));
@@ -248,20 +249,20 @@ default_provider = "openai"
 
     #[test]
     fn test_provider_config_parsing() {
-        let toml = r#"
-[providers.test]
-base_url = "http://localhost:8000"
-timeout_ms = 5000
+        let yaml = r#"
+providers:
+  test:
+    base_url: "http://localhost:8000"
+    timeout_ms: 5000
+  openai:
+    base_url: "https://api.openai.com/v1"
+    api_key: "sk-test"
 
-[providers.openai]
-base_url = "https://api.openai.com/v1"
-api_key = "sk-test"
-
-[routing]
-default_provider = "test"
+routing:
+  default_provider: test
 "#;
 
-        let config = AirlockConfig::parse(toml).unwrap();
+        let config = AirlockConfig::parse(yaml).unwrap();
         assert!(config.providers.contains_key("test"));
         assert!(config.providers.contains_key("openai"));
 

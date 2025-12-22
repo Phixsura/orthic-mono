@@ -67,27 +67,27 @@ docker run -d -p 6379:6379 redis:7-alpine
 
 ### 3. 配置文件
 
-创建 `config/airlock.toml`：
+创建 `config/airlock.yaml`：
 
-```toml
-env = "production"
-mode = "enterprise"
+```yaml
+env: production
+mode: enterprise
 
-[server]
-host = "0.0.0.0"
-port = 8080
+server:
+  host: "0.0.0.0"
+  port: 8080
 
-[database]
-url = "postgres://localhost:5432/airlock"
+database:
+  url: "postgres://localhost:5432/airlock"
 
-[redis]
-url = "redis://localhost:6379"
+redis:
+  url: "redis://localhost:6379"
 ```
 
 ### 4. 运行
 
 ```bash
-./target/release/airlock --config config/airlock.toml
+./target/release/airlock --config config/airlock.yaml
 ```
 
 ### 5. 创建 API Key
