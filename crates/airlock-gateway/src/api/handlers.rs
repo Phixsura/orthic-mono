@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 type BoxBody = http_body_util::combinators::BoxBody<Bytes, std::convert::Infallible>;
 
+/// Redis channel for PII rules hot-reload notifications.
+const PII_RELOAD_CHANNEL: &str = "pii:reload";
+
 /// Management API handler.
 #[derive(Clone)]
 pub struct ManagementApi {
@@ -26,6 +29,8 @@ pub struct ManagementApi {
     pii_rules: PiiRuleStore,
     /// Optional encryption service for Provider API keys.
     encryption: Option<Arc<EncryptionService>>,
+    /// Optional Redis client for hot-reload notifications.
+    redis: Option<redis::Client>,
 }
 
 impl ManagementApi {
@@ -35,7 +40,7 @@ impl ManagementApi {
         chat_logs: ChatLogStore,
         pii_rules: PiiRuleStore,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, encryption: None }
+        Self { store, billing, chat_logs, pii_rules, encryption: None, redis: None }
     }
 
     /// Create with encryption service enabled.
@@ -46,7 +51,32 @@ impl ManagementApi {
         pii_rules: PiiRuleStore,
         encryption: Arc<EncryptionService>,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption) }
+        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption), redis: None }
+    }
+
+    /// Create with Redis for hot-reload notifications.
+    pub fn with_redis(
+        store: Store,
+        billing: BillingStore,
+        chat_logs: ChatLogStore,
+        pii_rules: PiiRuleStore,
+        redis_url: &str,
+    ) -> Self {
+        let redis = redis::Client::open(redis_url).ok();
+        Self { store, billing, chat_logs, pii_rules, encryption: None, redis }
+    }
+
+    /// Create with both encryption and Redis.
+    pub fn with_encryption_and_redis(
+        store: Store,
+        billing: BillingStore,
+        chat_logs: ChatLogStore,
+        pii_rules: PiiRuleStore,
+        encryption: Arc<EncryptionService>,
+        redis_url: &str,
+    ) -> Self {
+        let redis = redis::Client::open(redis_url).ok();
+        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption), redis }
     }
 
     /// Route a management API request.
@@ -850,6 +880,9 @@ impl ManagementApi {
 
         info_!(rule_id = id, name = %input.name, "created PII rule");
 
+        // Notify all instances to reload PII rules
+        self.publish_pii_reload("created", Some(id), Some(&input.name)).await;
+
         Ok(json_response(StatusCode::CREATED, &PiiRuleResponse::from(rule)))
     }
 
@@ -884,20 +917,63 @@ impl ManagementApi {
 
         info_!(rule_id = id, "updated PII rule");
 
+        // Notify all instances to reload PII rules
+        self.publish_pii_reload("updated", Some(id), Some(&rule.name)).await;
+
         Ok(json_response(StatusCode::OK, &PiiRuleResponse::from(rule)))
     }
 
     async fn delete_pii_rule(&self, id: i32) -> ApiResult {
         self.pii_rules.delete(id).await.map_err(storage_error)?;
         info_!(rule_id = id, "deleted PII rule");
+
+        // Notify all instances to reload PII rules
+        self.publish_pii_reload("deleted", Some(id), None).await;
+
         Ok(no_content_response())
     }
 
     async fn reload_pii_rules(&self) -> ApiResult {
-        // This endpoint signals that rules should be reloaded
-        // In production, this would publish to Redis pub/sub
         info_!("PII rules reload requested");
-        Ok(json_response(StatusCode::OK, &serde_json::json!({"status": "reload_requested"})))
+
+        // Notify all instances to reload PII rules
+        self.publish_pii_reload("reload", None, None).await;
+
+        Ok(json_response(StatusCode::OK, &serde_json::json!({
+            "status": "ok",
+            "message": "Reload signal sent to all instances"
+        })))
+    }
+
+    /// Publish PII reload notification to Redis.
+    async fn publish_pii_reload(&self, action: &str, rule_id: Option<i32>, rule_name: Option<&str>) {
+        let Some(redis) = &self.redis else {
+            debug_!("Redis not configured, skipping PII reload notification");
+            return;
+        };
+
+        let payload = serde_json::json!({
+            "action": action,
+            "rule_id": rule_id,
+            "rule_name": rule_name,
+            "timestamp": chrono::Utc::now().to_rfc3339(),
+        });
+
+        match redis.get_multiplexed_async_connection().await {
+            Ok(mut conn) => {
+                let result: Result<(), redis::RedisError> = redis::cmd("PUBLISH")
+                    .arg(PII_RELOAD_CHANNEL)
+                    .arg(payload.to_string())
+                    .query_async(&mut conn)
+                    .await;
+
+                match result {
+                    Ok(_) => info_!(action = action, "published PII reload notification"),
+                    Err(e) => warn_!(error = %e, "failed to publish PII reload notification"),
+                }
+            }
+            Err(e) => warn_!(error = %e, "failed to connect to Redis for PII reload"),
+        }
     }
 }
 

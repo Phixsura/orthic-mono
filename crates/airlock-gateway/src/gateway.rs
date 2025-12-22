@@ -69,6 +69,18 @@ impl GatewayService {
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
     ) -> Self {
+        Self::with_all_options(cached_store, quota, billing, encryption, http_config, None)
+    }
+
+    /// Create a new gateway service with all options including Redis.
+    pub fn with_all_options(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Option<Arc<EncryptionService>>,
+        http_config: Option<&HttpClientConfig>,
+        redis_url: Option<&str>,
+    ) -> Self {
         // Create enterprise hooks with cached store for high-performance lookups
         let hooks = match (&encryption, http_config) {
             (Some(enc), Some(cfg)) => {
@@ -94,10 +106,25 @@ impl GatewayService {
         let pii_rules = PiiRuleStore::new(cached_store.store().pool().clone());
 
         // Create management API with underlying store (for direct database access)
-        let management_api = if let Some(enc) = encryption {
-            ManagementApi::with_encryption(cached_store.store().clone(), billing, chat_logs, pii_rules, enc)
-        } else {
-            ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
+        let management_api = match (encryption, redis_url) {
+            (Some(enc), Some(url)) => {
+                ManagementApi::with_encryption_and_redis(
+                    cached_store.store().clone(), billing, chat_logs, pii_rules, enc, url
+                )
+            }
+            (Some(enc), None) => {
+                ManagementApi::with_encryption(
+                    cached_store.store().clone(), billing, chat_logs, pii_rules, enc
+                )
+            }
+            (None, Some(url)) => {
+                ManagementApi::with_redis(
+                    cached_store.store().clone(), billing, chat_logs, pii_rules, url
+                )
+            }
+            (None, None) => {
+                ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
+            }
         };
 
         // Create empty provider registry (hooks handle forwarding dynamically)
