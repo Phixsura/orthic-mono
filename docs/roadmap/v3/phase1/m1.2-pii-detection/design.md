@@ -228,6 +228,200 @@ pii_detector.spawn_reload_listener(redis_client);  // 热更新监听
 
 ---
 
+## Feature: 分层策略 (Fine-grained Policy)
+
+### 设计理念
+
+PII 检测支持三层策略优先级，实现精细化控制：
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    PII Policy 层级                           │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  Level 1: 全局默认策略 (优先级最低)                            │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │  settings.pii.default_action = "log_only"           │    │
+│  └─────────────────────────────────────────────────────┘    │
+│                          ▼                                   │
+│  Level 2: 分类策略 (覆盖全局)                                  │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │  settings.pii.category_actions = {                  │    │
+│  │    "credential": "block",     // 凭证类必须拦截       │    │
+│  │    "financial": "mask",       // 金融类脱敏          │    │
+│  │    "contact": "log_only",     // 联系方式仅记录       │    │
+│  │    "network": "disabled"      // 网络类不检测        │    │
+│  │  }                                                  │    │
+│  └─────────────────────────────────────────────────────┘    │
+│                          ▼                                   │
+│  Level 3: 规则级策略 (覆盖分类，优先级最高)                      │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │  pii_rules.action_override (每条规则可单独设置)       │    │
+│  │  - credit_card: "block"  (覆盖 financial 的 mask)   │    │
+│  │  - email: "mask"         (覆盖 contact 的 log_only) │    │
+│  └─────────────────────────────────────────────────────┘    │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 数据库设计
+
+```sql
+-- 1. Settings 表: 存储全局和分类策略
+-- settings (namespace='pii', key='policy')
+{
+  "default_action": "log_only",
+  "category_actions": {
+    "credential": "block",
+    "financial": "mask",
+    "identity": "mask",
+    "contact": "log_only",
+    "network": "disabled"
+  }
+}
+
+-- 2. pii_rules 表: 添加规则级覆盖字段
+ALTER TABLE pii_rules ADD COLUMN action_override VARCHAR(16);
+-- NULL = 使用分类策略, 非NULL = 覆盖分类策略
+```
+
+### 策略解析逻辑 (后端)
+
+```rust
+impl PiiDetector {
+    /// 获取规则的有效动作 (三层优先级)
+    fn get_effective_action(&self, rule: &PiiRule, policy: &PiiPolicy) -> FilterAction {
+        // Level 3: 规则级覆盖 (最高优先级)
+        if let Some(override_action) = &rule.action_override {
+            return override_action.parse().unwrap_or(policy.default_action);
+        }
+
+        // Level 2: 分类级策略
+        if let Some(category_action) = policy.category_actions.get(&rule.category) {
+            return *category_action;
+        }
+
+        // Level 1: 全局默认
+        policy.default_action
+    }
+
+    /// 检测并按策略处理
+    pub async fn detect_with_policy(&self, text: &str) -> DetectionResult {
+        let policy = self.policy.read().await;
+        let matches = self.detect(text).await;
+
+        let mut result = DetectionResult::default();
+
+        for m in matches {
+            let action = self.get_effective_action(&m.rule, &policy);
+
+            match action {
+                FilterAction::Disabled => continue,
+                FilterAction::LogOnly => result.logged.push(m),
+                FilterAction::Mask => result.masked.push(m),
+                FilterAction::Block => {
+                    result.blocked.push(m);
+                    result.should_block = true;
+                }
+            }
+        }
+
+        result
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct DetectionResult {
+    pub logged: Vec<PiiMatch>,    // 仅记录
+    pub masked: Vec<PiiMatch>,    // 需要脱敏
+    pub blocked: Vec<PiiMatch>,   // 触发拦截
+    pub should_block: bool,       // 是否应拦截请求
+}
+```
+
+### Dashboard 界面 (前端仅配置，后端执行)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  PII 检测设置                                    [保存]      │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  全局默认策略: [▼ 仅记录]                                     │
+│                                                             │
+│  ─────────────────────────────────────────────────────────  │
+│  分类策略:                                                   │
+│  ┌─────────────┬──────────────┬─────────────────────┐       │
+│  │ 分类        │ 动作          │ 说明                │       │
+│  ├─────────────┼──────────────┼─────────────────────┤       │
+│  │ 凭证密钥    │ [▼ 拦截]      │ AWS Key, JWT 等     │       │
+│  │ 金融信息    │ [▼ 脱敏]      │ 信用卡、银行卡       │       │
+│  │ 身份证件    │ [▼ 脱敏]      │ 身份证、护照        │       │
+│  │ 联系方式    │ [▼ 仅记录]    │ 邮箱、电话          │       │
+│  │ 网络标识    │ [▼ 禁用]      │ IP、MAC 地址        │       │
+│  └─────────────┴──────────────┴─────────────────────┘       │
+│                                                             │
+│  ─────────────────────────────────────────────────────────  │
+│  规则级覆盖: (可选，覆盖分类策略)                              │
+│  ┌─────────────┬──────────────┬─────────────────────┐       │
+│  │ 规则        │ 动作覆盖      │ 当前生效            │       │
+│  ├─────────────┼──────────────┼─────────────────────┤       │
+│  │ credit_card │ [▼ 拦截]      │ 拦截 (覆盖金融脱敏)  │       │
+│  │ email       │ [▼ 使用分类]  │ 仅记录 (继承联系方式)│       │
+│  │ aws_key     │ [▼ 使用分类]  │ 拦截 (继承凭证)     │       │
+│  └─────────────┴──────────────┴─────────────────────┘       │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### API 设计
+
+```bash
+# 获取当前策略
+GET /api/v1/settings/pii/policy
+
+# 响应
+{
+  "default_action": "log_only",
+  "category_actions": {
+    "credential": "block",
+    "financial": "mask",
+    "identity": "mask",
+    "contact": "log_only",
+    "network": "disabled"
+  }
+}
+
+# 更新策略 (前端调用)
+PUT /api/v1/settings/pii/policy
+{
+  "default_action": "log_only",
+  "category_actions": {
+    "credential": "block",
+    "financial": "mask"
+  }
+}
+
+# 更新单条规则的动作覆盖
+PATCH /api/v1/pii-rules/:id
+{
+  "action_override": "block"  # 或 null 表示使用分类策略
+}
+```
+
+### 策略层级总结
+
+| 层级 | 存储位置 | 控制粒度 | 优先级 | 使用场景 |
+|-----|---------|---------|-------|---------|
+| 全局默认 | `settings.pii.policy.default_action` | 所有规则 | 最低 | 简单场景 |
+| 分类策略 | `settings.pii.policy.category_actions` | 按分类 | 中 | 中等场景 |
+| 规则覆盖 | `pii_rules.action_override` | 单条规则 | 最高 | 精细控制 |
+
+**职责分离**:
+- **前端**: 提供配置 UI，调用 API 保存设置
+- **后端**: 存储策略、解析优先级、执行检测和动作
+
+---
+
 ## 架构设计
 
 ### 整体架构
