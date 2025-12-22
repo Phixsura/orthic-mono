@@ -195,7 +195,7 @@ async fn run_enterprise(
         None
     };
 
-    let service = GatewayService::with_encryption(cached_store, quota, billing, encryption);
+    let service = GatewayService::with_options(cached_store, quota, billing, encryption, Some(&config.http_client));
     let server = GatewayServer::new(addr, service);
 
     info_!(addr = %addr, "airlock starting (enterprise mode)");

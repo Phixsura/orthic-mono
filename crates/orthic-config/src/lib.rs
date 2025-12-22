@@ -66,6 +66,8 @@ pub struct Config {
     pub metrics: MetricsConfig,
     #[serde(default)]
     pub tracing: TracingConfig,
+    #[serde(default)]
+    pub http_client: HttpClientConfig,
 }
 
 impl Config {
@@ -104,6 +106,7 @@ impl Default for Config {
             encryption: EncryptionConfig::default(),
             metrics: MetricsConfig::default(),
             tracing: TracingConfig::default(),
+            http_client: HttpClientConfig::default(),
         })
     }
 }
@@ -527,6 +530,112 @@ impl Default for TracingConfig {
             otlp_endpoint: default_otlp_endpoint(),
             service_name: default_service_name(),
             sample_rate: default_sample_rate(),
+        }
+    }
+}
+
+/// HTTP client configuration for downstream Provider connections.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct HttpClientConfig {
+    /// Connection pool settings.
+    #[serde(default)]
+    pub pool: PoolConfig,
+    /// Timeout settings.
+    #[serde(default)]
+    pub timeout: TimeoutConfig,
+    /// HTTP/2 settings.
+    #[serde(default)]
+    pub http2: Http2Config,
+}
+
+/// Connection pool configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PoolConfig {
+    /// Maximum idle connections per host.
+    #[serde(default = "default_max_idle_per_host")]
+    pub max_idle_per_host: usize,
+    /// Idle connection timeout in seconds.
+    #[serde(default = "default_idle_timeout")]
+    pub idle_timeout_secs: u64,
+}
+
+fn default_max_idle_per_host() -> usize {
+    32
+}
+
+fn default_idle_timeout() -> u64 {
+    90
+}
+
+impl Default for PoolConfig {
+    fn default() -> Self {
+        Self {
+            max_idle_per_host: default_max_idle_per_host(),
+            idle_timeout_secs: default_idle_timeout(),
+        }
+    }
+}
+
+/// Timeout configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TimeoutConfig {
+    /// Connection timeout in milliseconds.
+    #[serde(default = "default_connect_timeout")]
+    pub connect_ms: u64,
+    /// Request timeout in milliseconds (includes response).
+    #[serde(default = "default_request_timeout")]
+    pub request_ms: u64,
+}
+
+fn default_connect_timeout() -> u64 {
+    10000 // 10 seconds
+}
+
+fn default_request_timeout() -> u64 {
+    120000 // 2 minutes for slow LLM responses
+}
+
+impl Default for TimeoutConfig {
+    fn default() -> Self {
+        Self {
+            connect_ms: default_connect_timeout(),
+            request_ms: default_request_timeout(),
+        }
+    }
+}
+
+/// HTTP/2 configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Http2Config {
+    /// Enable HTTP/2 (recommended for LLM providers).
+    #[serde(default = "default_http2_enabled")]
+    pub enabled: bool,
+    /// Keep-alive interval in seconds.
+    #[serde(default = "default_keep_alive_interval")]
+    pub keep_alive_interval_secs: u64,
+    /// Keep-alive timeout in seconds.
+    #[serde(default = "default_keep_alive_timeout")]
+    pub keep_alive_timeout_secs: u64,
+}
+
+fn default_http2_enabled() -> bool {
+    true
+}
+
+fn default_keep_alive_interval() -> u64 {
+    20
+}
+
+fn default_keep_alive_timeout() -> u64 {
+    20
+}
+
+impl Default for Http2Config {
+    fn default() -> Self {
+        Self {
+            enabled: default_http2_enabled(),
+            keep_alive_interval_secs: default_keep_alive_interval(),
+            keep_alive_timeout_secs: default_keep_alive_timeout(),
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Dynamic request forwarder.
+//! Dynamic request forwarder with configurable HTTP connection pool.
 //!
 //! Instead of using a static ProviderRegistry, this module dynamically
 //! forwards requests based on provider info from the database (via RequestContext).
@@ -8,6 +8,8 @@
 //! - No need to register each provider type separately
 //! - Supports any OpenAI-compatible API out of the box
 //! - Only special providers (e.g., Anthropic native) need custom adapters
+//! - Configurable connection pool for high concurrency
+//! - HTTP/2 support for multiplexed connections
 //!
 //! API Key Resolution:
 //! - For BYOK providers: api_key from database
@@ -20,16 +22,15 @@ use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::TokioExecutor;
+use orthic_config::HttpClientConfig;
 use orthic_storage::Provider;
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
 type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
-
-const DEFAULT_TIMEOUT_MS: u64 = 60000;
 
 /// Retry configuration for hooks layer.
 #[derive(Debug, Clone)]
@@ -61,22 +62,70 @@ impl RetryConfig {
 #[derive(Clone)]
 pub struct DynamicForwarder {
     client: Arc<HttpClient>,
+    request_timeout: Duration,
+    connect_timeout: Duration,
 }
 
 impl DynamicForwarder {
+    /// Create with default configuration.
     pub fn new() -> Self {
-        let connector = hyper_rustls::HttpsConnectorBuilder::new()
+        Self::with_config(&HttpClientConfig::default())
+    }
+
+    /// Create with custom HTTP client configuration.
+    ///
+    /// Configures:
+    /// - Connection pool (max_idle_per_host, idle_timeout)
+    /// - Timeouts (connect, request)
+    /// - HTTP/2 settings (keep_alive_interval, keep_alive_timeout)
+    pub fn with_config(config: &HttpClientConfig) -> Self {
+        // Configure HTTP connector with connect timeout
+        let mut http_connector = HttpConnector::new();
+        http_connector.set_connect_timeout(Some(Duration::from_millis(config.timeout.connect_ms)));
+
+        // Build HTTPS connector with HTTP/1 and HTTP/2 support
+        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
             .expect("native roots")
             .https_or_http()
             .enable_http1()
             .enable_http2()
-            .build();
+            .wrap_connector(http_connector);
 
-        let client = Client::builder(TokioExecutor::new()).build(connector);
+        // Configure client builder with pool and HTTP/2 settings
+        let mut builder = Client::builder(TokioExecutor::new());
+
+        // Connection pool configuration
+        builder
+            .pool_max_idle_per_host(config.pool.max_idle_per_host)
+            .pool_idle_timeout(Duration::from_secs(config.pool.idle_timeout_secs));
+
+        // HTTP/2 keep-alive configuration
+        if config.http2.enabled {
+            builder
+                .http2_keep_alive_interval(Some(Duration::from_secs(
+                    config.http2.keep_alive_interval_secs,
+                )))
+                .http2_keep_alive_timeout(Duration::from_secs(
+                    config.http2.keep_alive_timeout_secs,
+                ));
+        }
+
+        let client = builder.build(https_connector);
+
+        info_!(
+            max_idle_per_host = config.pool.max_idle_per_host,
+            idle_timeout_secs = config.pool.idle_timeout_secs,
+            connect_timeout_ms = config.timeout.connect_ms,
+            request_timeout_ms = config.timeout.request_ms,
+            http2_enabled = config.http2.enabled,
+            "http client configured"
+        );
 
         Self {
             client: Arc::new(client),
+            request_timeout: Duration::from_millis(config.timeout.request_ms),
+            connect_timeout: Duration::from_millis(config.timeout.connect_ms),
         }
     }
 
@@ -156,11 +205,14 @@ impl DynamicForwarder {
             serde_json::to_vec(&stream_req).map_err(|e| ProviderError::Request(e.to_string()))?;
         let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
-        let connect_timeout = Duration::from_secs(30);
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.connect_timeout.as_millis(),
+            "sending stream request"
+        );
 
-        debug_!(uri = %endpoint, provider = %provider.name, "sending stream request");
-
-        let resp = timeout(connect_timeout, self.client.request(request))
+        let resp = timeout(self.connect_timeout, self.client.request(request))
             .await
             .map_err(|_| ProviderError::Timeout)?
             .map_err(|e| ProviderError::Request(e.to_string()))?;
@@ -300,22 +352,21 @@ impl DynamicForwarder {
         decrypted_key: Option<&str>,
     ) -> Result<(StatusCode, Bytes), ProviderError> {
         let request = self.build_request_with_key(endpoint, provider, body, decrypted_key)?;
-        let timeout_duration = Duration::from_millis(DEFAULT_TIMEOUT_MS);
 
         debug_!(
             uri = %endpoint,
             provider = %provider.name,
-            timeout_ms = DEFAULT_TIMEOUT_MS,
+            timeout_ms = self.request_timeout.as_millis(),
             "sending request"
         );
 
-        let resp = timeout(timeout_duration, self.client.request(request))
+        let resp = timeout(self.request_timeout, self.client.request(request))
             .await
             .map_err(|_| ProviderError::Timeout)?
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = resp.status();
-        let body = timeout(timeout_duration, resp.collect())
+        let body = timeout(self.request_timeout, resp.collect())
             .await
             .map_err(|_| ProviderError::Timeout)?
             .map_err(|e| ProviderError::Request(e.to_string()))?

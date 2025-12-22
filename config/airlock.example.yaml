@@ -185,3 +185,31 @@ audit:
   buffer_size: 1000
   # Flush interval in milliseconds
   flush_interval_ms: 1000
+
+# =============================================================================
+# HTTP Client (Connection Pool)
+# =============================================================================
+
+http_client:
+  # Connection pool settings
+  pool:
+    # Maximum idle connections per host (default: 32)
+    max_idle_per_host: 32
+    # Idle connection timeout in seconds (default: 90)
+    idle_timeout_secs: 90
+
+  # Timeout settings
+  timeout:
+    # Connect timeout in milliseconds (default: 5000)
+    connect_ms: 5000
+    # Request timeout in milliseconds (default: 60000)
+    request_ms: 60000
+
+  # HTTP/2 settings for efficient multiplexing
+  http2:
+    # Enable HTTP/2 (default: true)
+    enabled: true
+    # HTTP/2 keep-alive interval in seconds (default: 20)
+    keep_alive_interval_secs: 20
+    # HTTP/2 keep-alive timeout in seconds (default: 20)
+    keep_alive_timeout_secs: 20

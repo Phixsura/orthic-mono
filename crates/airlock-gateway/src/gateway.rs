@@ -17,6 +17,7 @@ use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
+use orthic_config::HttpClientConfig;
 use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
@@ -37,7 +38,7 @@ pub struct GatewayService {
 impl GatewayService {
     /// Create a new gateway service with all enterprise dependencies.
     pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_encryption(cached_store, quota, billing, None)
+        Self::with_options(cached_store, quota, billing, None, None)
     }
 
     /// Create a new gateway service with optional encryption support.
@@ -47,11 +48,43 @@ impl GatewayService {
         billing: BillingStore,
         encryption: Option<Arc<EncryptionService>>,
     ) -> Self {
+        Self::with_options(cached_store, quota, billing, encryption, None)
+    }
+
+    /// Create a new gateway service with HTTP client configuration.
+    pub fn with_http_config(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        http_config: &HttpClientConfig,
+    ) -> Self {
+        Self::with_options(cached_store, quota, billing, None, Some(http_config))
+    }
+
+    /// Create a new gateway service with all options.
+    pub fn with_options(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Option<Arc<EncryptionService>>,
+        http_config: Option<&HttpClientConfig>,
+    ) -> Self {
         // Create enterprise hooks with cached store for high-performance lookups
-        let hooks = if let Some(ref enc) = encryption {
-            EnterpriseHooks::with_encryption(cached_store.clone(), quota, billing.clone(), enc.clone())
-        } else {
-            EnterpriseHooks::new(cached_store.clone(), quota, billing.clone())
+        let hooks = match (&encryption, http_config) {
+            (Some(enc), Some(cfg)) => {
+                EnterpriseHooks::with_encryption_and_http_config(
+                    cached_store.clone(), quota, billing.clone(), enc.clone(), cfg
+                )
+            }
+            (Some(enc), None) => {
+                EnterpriseHooks::with_encryption(cached_store.clone(), quota, billing.clone(), enc.clone())
+            }
+            (None, Some(cfg)) => {
+                EnterpriseHooks::with_http_config(cached_store.clone(), quota, billing.clone(), cfg)
+            }
+            (None, None) => {
+                EnterpriseHooks::new(cached_store.clone(), quota, billing.clone())
+            }
         };
 
         // Create management API with underlying store (for direct database access)
