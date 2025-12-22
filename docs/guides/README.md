@@ -17,6 +17,12 @@
 | [加密配置](./encryption.md) | Provider API Key 加密 | `encryption` |
 | [可观测性](./observability.md) | Prometheus 指标 + OpenTelemetry 追踪 | `metrics`, `tracing` |
 
+## 开发指南
+
+| 文档 | 描述 |
+|------|------|
+| [测试指南](./testing.md) | 如何运行测试、添加测试、负载测试 |
+
 ## 配置速查
 
 ### 最小配置（Simple 模式）
