@@ -13,6 +13,221 @@
 
 ---
 
+## Feature: 数据库驱动的 Settings 配置
+
+### 设计理念
+
+从 M1.2 开始，Airlock Gateway 采用 **YAML + Database** 双层配置架构：
+
+| 配置类型 | 存储位置 | 说明 |
+|---------|---------|------|
+| **核心配置** | YAML 文件 | 启动必需、环境相关、安全敏感 |
+| **功能配置** | 数据库 (settings) | 业务规则、用户可调、支持热更新 |
+
+### YAML 核心配置 (不可热更新)
+
+仅保留以下必要配置在 `airlock.yaml`：
+
+```yaml
+# 基础设施连接 (启动时必需)
+database:
+  url: postgres://localhost:5432/airlock
+  max_connections: 50
+
+redis:
+  url: redis://localhost:6379
+  pool_size: 20
+
+# 服务器配置 (需要重启)
+server:
+  host: 0.0.0.0
+  port: 8080
+  workers: 4
+
+# 安全配置 (不应通过 API 修改)
+encryption:
+  master_key_file: /etc/airlock/master.key
+
+# 运行模式
+mode: enterprise  # simple | enterprise
+```
+
+### 数据库 Settings (支持热更新)
+
+所有功能配置存储在 `settings` 表，通过 Dashboard 或 API 管理：
+
+```sql
+CREATE TABLE settings (
+    id          SERIAL PRIMARY KEY,
+    namespace   VARCHAR(64) NOT NULL,     -- 功能模块: pii, filter, quota, audit
+    key         VARCHAR(128) NOT NULL,    -- 配置键
+    value       JSONB NOT NULL,           -- 配置值 (JSON 格式)
+    description TEXT,                     -- 说明
+    is_secret   BOOLEAN DEFAULT FALSE,    -- 是否敏感 (API 返回时隐藏)
+    updated_by  VARCHAR(64),              -- 修改人
+    updated_at  TIMESTAMPTZ DEFAULT NOW(),
+
+    UNIQUE(namespace, key)
+);
+```
+
+### Settings 示例
+
+```json
+// namespace: pii
+{
+  "action": "log_only",           // disabled | log_only | block | mask
+  "reload_interval_secs": 60,
+  "cache_size": 10000,
+  "enabled_categories": ["contact", "identity", "financial"]
+}
+
+// namespace: filter
+{
+  "injection_action": "block",
+  "sensitive_action": "disabled",
+  "max_request_size_kb": 1024
+}
+
+// namespace: quota
+{
+  "default_rpm": 60,
+  "default_tpm": 100000,
+  "burst_multiplier": 1.5
+}
+
+// namespace: audit
+{
+  "retention_days": 90,
+  "log_request_body": true,
+  "log_response_body": false
+}
+```
+
+### 热更新机制
+
+```
+Dashboard/API 修改 Settings
+           │
+           ▼
+    ┌──────────────┐
+    │  PostgreSQL  │  (持久化)
+    │   settings   │
+    └──────┬───────┘
+           │
+           ▼
+    ┌──────────────┐
+    │    Redis     │  PUBLISH settings:reload
+    │   Pub/Sub    │  {"namespace": "pii", "key": "action", ...}
+    └──────┬───────┘
+           │
+     ┌─────┴─────┬─────────┐
+     ▼           ▼         ▼
+  ┌──────┐  ┌──────┐  ┌──────┐
+  │ GW-1 │  │ GW-2 │  │ GW-N │  (SUBSCRIBE settings:reload)
+  └──┬───┘  └──┬───┘  └──┬───┘
+     │         │         │
+     ▼         ▼         ▼
+  reload()  reload()  reload()   (从 PostgreSQL 加载最新配置)
+```
+
+### API 端点
+
+```
+GET    /api/v1/settings                    # 列出所有 settings
+GET    /api/v1/settings/:namespace         # 获取模块配置
+PUT    /api/v1/settings/:namespace/:key    # 更新配置项
+POST   /api/v1/settings/reload             # 触发全量热加载
+```
+
+### Dashboard 集成
+
+用户可在 Dashboard 上直接管理功能配置：
+
+1. **PII 检测设置** - 启用/禁用、动作选择、规则管理
+2. **过滤器设置** - 注入检测、敏感词过滤
+3. **配额设置** - 默认限额、突发策略
+4. **审计设置** - 保留期限、日志详细度
+
+### 优势
+
+| 传统 YAML 配置 | 数据库 Settings |
+|---------------|----------------|
+| 修改需重启服务 | ✅ 热更新，无需重启 |
+| 需要 SSH 访问 | ✅ Dashboard/API 管理 |
+| 单机配置 | ✅ 多实例自动同步 |
+| 无审计记录 | ✅ 记录修改人、修改时间 |
+| 全量配置文件 | ✅ 细粒度配置项 |
+
+### 代码示例
+
+```rust
+// SettingsStore
+pub struct SettingsStore {
+    pool: DbPool,
+}
+
+impl SettingsStore {
+    pub async fn get<T: DeserializeOwned>(&self, namespace: &str, key: &str) -> Result<T> {
+        let row = sqlx::query_scalar::<_, serde_json::Value>(
+            "SELECT value FROM settings WHERE namespace = $1 AND key = $2"
+        )
+        .bind(namespace)
+        .bind(key)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(serde_json::from_value(row)?)
+    }
+
+    pub async fn set<T: Serialize>(&self, namespace: &str, key: &str, value: &T, by: &str) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO settings (namespace, key, value, updated_by, updated_at)
+            VALUES ($1, $2, $3, $4, NOW())
+            ON CONFLICT (namespace, key) DO UPDATE SET
+                value = EXCLUDED.value,
+                updated_by = EXCLUDED.updated_by,
+                updated_at = NOW()
+            "#
+        )
+        .bind(namespace)
+        .bind(key)
+        .bind(serde_json::to_value(value)?)
+        .bind(by)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
+}
+
+// 使用示例
+let pii_action: FilterAction = settings.get("pii", "action").await?;
+let retention_days: i32 = settings.get("audit", "retention_days").await?;
+```
+
+### PII 模块示例
+
+PII 检测是首个采用此架构的功能：
+
+- **YAML**: 无 (PII 无核心配置)
+- **Database**:
+  - `settings.pii.action` - 检测动作
+  - `settings.pii.reload_interval_secs` - 轮询间隔
+  - `pii_rules` 表 - 规则定义 (独立表，非 settings)
+
+```rust
+// Gateway 启动时
+let pii_config: PiiConfig = settings.get("pii", "config").await
+    .unwrap_or_default();  // 使用默认值
+
+let pii_detector = PiiDetector::new(pii_rule_store, pii_config).await?;
+pii_detector.spawn_reload_listener(redis_client);  // 热更新监听
+```
+
+---
+
 ## 架构设计
 
 ### 整体架构
