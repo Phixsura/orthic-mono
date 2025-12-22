@@ -23,10 +23,9 @@ impl Handler<PipelineContext> for QuotaHandler {
         "quota"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
-            .auth
-            .as_ref()
+            .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         debug_!(
@@ -54,7 +53,7 @@ impl Handler<PipelineContext> for QuotaHandler {
 
     async fn on_error(&self, ctx: &PipelineContext, _error: &OrthicError) {
         // Rollback quota on any error
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             self.quota.rollback_request(auth).await;
         }
     }
@@ -79,8 +78,8 @@ impl Handler<PipelineContext> for QuotaRollbackHandler {
         "quota_rollback"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
-        if let Some(auth) = &ctx.auth {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        if let Some(auth) = ctx.auth() {
             self.quota.rollback_request(auth).await;
         }
         Ok(())

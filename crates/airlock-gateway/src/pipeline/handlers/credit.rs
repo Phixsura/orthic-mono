@@ -23,9 +23,9 @@ impl Handler<PipelineContext> for CreditHandler {
         "credit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         // Skip for BYOK mode
-        if ctx.is_byok {
+        if ctx.is_byok() {
             debug_!(
                 request_id = %ctx.request_id,
                 "skipping credit check for BYOK"
@@ -34,8 +34,7 @@ impl Handler<PipelineContext> for CreditHandler {
         }
 
         let auth = ctx
-            .auth
-            .as_ref()
+            .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let owner_id = &auth.api_key.owner_id;
@@ -54,13 +53,13 @@ impl Handler<PipelineContext> for CreditHandler {
             .map_err(|e| OrthicError::internal(format!("Failed to get pricing: {}", e)))?;
 
         // Use estimated tokens
-        let estimated_input = if ctx.estimated_input_tokens > 0 {
-            ctx.estimated_input_tokens
+        let estimated_input = if ctx.estimated_input_tokens() > 0 {
+            ctx.estimated_input_tokens()
         } else {
             1000 // Default estimate
         };
-        let estimated_output = if ctx.estimated_output_tokens > 0 {
-            ctx.estimated_output_tokens
+        let estimated_output = if ctx.estimated_output_tokens() > 0 {
+            ctx.estimated_output_tokens()
         } else {
             1000 // Default estimate
         };

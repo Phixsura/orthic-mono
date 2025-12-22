@@ -228,7 +228,7 @@ impl PipelineProcessor {
     }
 
     /// Execute both pre_request and pre_forward phases.
-    async fn exec(&self, ctx: &mut PipelineContext, auth: bool) -> Result<(), OrthicError> {
+    async fn exec(&self, ctx: &PipelineContext, auth: bool) -> Result<(), OrthicError> {
         let pipe = self.pipeline(auth);
 
         // Phase 1: pre_request (identity & validation)
@@ -251,7 +251,7 @@ impl PipelineProcessor {
     /// Execute pre-request with fallback support.
     ///
     /// Uses the unified DAG pipeline with automatic fallback on quota errors.
-    pub async fn run(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    pub async fn run(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         match self.exec(ctx, true).await {
             Ok(()) => Ok(()),
             Err(e) if e.code == ErrorCode::RATE_LIMITED => {
@@ -264,8 +264,8 @@ impl PipelineProcessor {
     }
 
     /// Try fallback endpoint on quota exceeded.
-    async fn fallback(&self, ctx: &mut PipelineContext) -> Option<Result<(), OrthicError>> {
-        let auth = ctx.auth.as_ref()?;
+    async fn fallback(&self, ctx: &PipelineContext) -> Option<Result<(), OrthicError>> {
+        let auth = ctx.auth()?;
         let fallback_id = auth.endpoint.fallback_endpoint_id.as_ref()?;
 
         info_!(
@@ -331,7 +331,7 @@ impl PipelineProcessor {
 
         info_!(
             original_endpoint = %original_endpoint_id,
-            fallback_endpoint = %ctx.auth.as_ref().unwrap().endpoint.id,
+            fallback_endpoint = %ctx.auth().unwrap().endpoint.id,
             "using fallback endpoint"
         );
 
@@ -342,14 +342,14 @@ impl PipelineProcessor {
     /// Record token usage after response.
     pub async fn record(
         &self,
-        ctx: &mut PipelineContext,
+        ctx: &PipelineContext,
         input_tokens: i32,
         output_tokens: i32,
     ) -> Result<(), OrthicError> {
         ctx.set_tokens(input_tokens, output_tokens);
 
         // Record token quotas (TPM, RPD, TPD, monthly)
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             self.quota
                 .record_usage(auth, input_tokens, output_tokens)
                 .await?;
@@ -361,7 +361,7 @@ impl PipelineProcessor {
     /// Finalize request: process billing and record usage via DAG pipeline.
     pub async fn finalize(
         &self,
-        ctx: &mut PipelineContext,
+        ctx: &PipelineContext,
         status: &str,
     ) -> Result<(), OrthicError> {
         let pipeline = self.build_post_response_pipeline();
@@ -370,11 +370,14 @@ impl PipelineProcessor {
         pipeline.execute_post_response(ctx).await;
 
         // Record to database
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             let endpoint_id = ctx
-                .original_endpoint_id
-                .clone()
+                .original_endpoint_id()
+                .cloned()
                 .unwrap_or_else(|| auth.endpoint.id.clone());
+
+            let (input_tokens, output_tokens) = ctx.tokens();
+            let (provider_cost, service_fee) = ctx.cost();
 
             let record = UsageRecordChangeset::new()
                 .api_key_id(&auth.api_key.id)
@@ -382,19 +385,19 @@ impl PipelineProcessor {
                 .provider_id(&auth.provider.id)
                 .owner_id(&auth.api_key.owner_id)
                 .model(&auth.endpoint.model)
-                .input_tokens(ctx.input_tokens)
-                .output_tokens(ctx.output_tokens)
+                .input_tokens(input_tokens)
+                .output_tokens(output_tokens)
                 .latency_ms(Some(ctx.elapsed_ms() as i32))
                 .status(status)
                 .error_code(None)
-                .provider_cost(if ctx.provider_cost > 0 { Some(ctx.provider_cost) } else { None })
-                .service_fee(if ctx.service_fee > 0 { Some(ctx.service_fee) } else { None })
-                .total_cost(if ctx.provider_cost > 0 || ctx.service_fee > 0 {
-                    Some(ctx.provider_cost + ctx.service_fee)
+                .provider_cost(if provider_cost > 0 { Some(provider_cost) } else { None })
+                .service_fee(if service_fee > 0 { Some(service_fee) } else { None })
+                .total_cost(if provider_cost > 0 || service_fee > 0 {
+                    Some(provider_cost + service_fee)
                 } else {
                     None
                 })
-                .is_byok(Some(ctx.is_byok));
+                .is_byok(Some(ctx.is_byok()));
 
             match self.cached_store.store().record_usage(record).await {
                 Ok(id) => debug_!(usage_id = id, "usage recorded"),
@@ -406,14 +409,14 @@ impl PipelineProcessor {
     }
 
     /// Handle error: rollback quota and record failure via DAG pipeline.
-    pub async fn on_error(&self, ctx: &mut PipelineContext, error_code: &str) {
+    pub async fn on_error(&self, ctx: &PipelineContext, error_code: &str) {
         // Rollback quota
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             self.quota.rollback_request(auth).await;
         }
 
         // Record failure
-        if let Some(auth) = &ctx.auth {
+        if let Some(auth) = ctx.auth() {
             self.recorder
                 .record_failure(auth, ctx.elapsed_ms() as i32, error_code);
         }
@@ -428,8 +431,7 @@ impl PipelineProcessor {
 
     /// Get the actual model name (not endpoint ID).
     pub fn model<'a>(&self, ctx: &'a PipelineContext) -> &'a str {
-        ctx.auth
-            .as_ref()
+        ctx.auth()
             .map(|a| a.endpoint.model.as_str())
             .unwrap_or("")
     }
@@ -438,15 +440,13 @@ impl PipelineProcessor {
     ///
     /// Note: Uses Secret<String> internally for memory protection.
     pub fn get_provider_api_key<'a>(&self, ctx: &'a PipelineContext) -> Option<&'a str> {
-        ctx.auth
-            .as_ref()
+        ctx.auth()
             .and_then(|a| a.provider.api_key_plaintext())
     }
 
     /// Get provider base URL.
     pub fn get_provider_base_url<'a>(&self, ctx: &'a PipelineContext) -> &'a str {
-        ctx.auth
-            .as_ref()
+        ctx.auth()
             .map(|a| a.provider.base_url.as_str())
             .unwrap_or("")
     }

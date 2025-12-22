@@ -42,12 +42,12 @@ impl ResponseHeaders {
 
     /// Create response headers from pipeline context.
     pub fn from_pipeline_context(ctx: &PipelineContext) -> Self {
-        let auth = ctx.auth.as_ref();
+        let auth = ctx.auth();
         Self {
             endpoint_id: auth.map(|a| a.endpoint.id.clone()),
             provider_id: auth.map(|a| a.provider.id.clone()),
-            fallback_from: ctx.original_endpoint_id.clone(),
-            tokens_used: Some(ctx.input_tokens + ctx.output_tokens),
+            fallback_from: ctx.original_endpoint_id().cloned(),
+            tokens_used: Some(ctx.input_tokens() + ctx.output_tokens()),
             rate_limit_remaining: None,
             credits_remaining: None,
             request_id: Some(ctx.request_id.clone()),

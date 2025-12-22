@@ -30,19 +30,18 @@ impl Handler<PipelineContext> for BillingHandler {
         "billing"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
-            .auth
-            .as_ref()
+            .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let owner_id = auth.api_key.owner_id.clone();
-        let input_tokens = ctx.input_tokens;
-        let output_tokens = ctx.output_tokens;
+        let input_tokens = ctx.input_tokens();
+        let output_tokens = ctx.output_tokens();
         let provider_type = auth.provider.provider_type.clone();
         let model = auth.endpoint.model.clone();
         let endpoint_id = auth.endpoint.id.clone();
-        let is_byok = ctx.is_byok;
+        let is_byok = ctx.is_byok();
 
         // Get pricing
         let pricing = self

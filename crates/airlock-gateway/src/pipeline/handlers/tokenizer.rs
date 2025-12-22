@@ -29,15 +29,13 @@ impl Handler<PipelineContext> for TokenizerHandler {
         "tokenizer"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), OrthicError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let request = ctx
-            .request
-            .as_ref()
+            .request()
             .ok_or_else(|| OrthicError::internal("request not set"))?;
 
         let auth = ctx
-            .auth
-            .as_ref()
+            .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let model = &auth.endpoint.model;

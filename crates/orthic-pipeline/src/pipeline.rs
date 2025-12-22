@@ -20,7 +20,7 @@ pub struct Pipeline<Ctx> {
     post_response: Vec<Phase<Ctx>>,
 }
 
-impl<Ctx: Send> Pipeline<Ctx> {
+impl<Ctx: Send + Sync> Pipeline<Ctx> {
     /// Create a new empty pipeline.
     pub fn new() -> Self {
         Self {
@@ -38,7 +38,7 @@ impl<Ctx: Send> Pipeline<Ctx> {
     /// Execute pre-request phases.
     ///
     /// This includes authentication, rate limiting, and content filtering.
-    pub async fn execute_pre_request(&self, ctx: &mut Ctx) -> Result<(), PipelineError> {
+    pub async fn execute_pre_request(&self, ctx: &Ctx) -> Result<(), PipelineError> {
         debug!("executing pre_request phases");
 
         for phase in &self.pre_request {
@@ -54,7 +54,7 @@ impl<Ctx: Send> Pipeline<Ctx> {
     /// Execute pre-forward phases.
     ///
     /// This includes quota and credit checks.
-    pub async fn execute_pre_forward(&self, ctx: &mut Ctx) -> Result<(), PipelineError> {
+    pub async fn execute_pre_forward(&self, ctx: &Ctx) -> Result<(), PipelineError> {
         debug!("executing pre_forward phases");
 
         for phase in &self.pre_forward {
@@ -71,7 +71,7 @@ impl<Ctx: Send> Pipeline<Ctx> {
     ///
     /// This includes billing, usage recording, and audit logging.
     /// Errors in post-response are logged but don't fail the request.
-    pub async fn execute_post_response(&self, ctx: &mut Ctx) {
+    pub async fn execute_post_response(&self, ctx: &Ctx) {
         debug!("executing post_response phases");
 
         for phase in &self.post_response {
@@ -111,7 +111,7 @@ impl<Ctx: Send> Pipeline<Ctx> {
     }
 }
 
-impl<Ctx: Send> Default for Pipeline<Ctx> {
+impl<Ctx: Send + Sync> Default for Pipeline<Ctx> {
     fn default() -> Self {
         Self::new()
     }
@@ -124,7 +124,7 @@ pub struct PipelineBuilder<Ctx> {
     post_response: Vec<Phase<Ctx>>,
 }
 
-impl<Ctx: Send> PipelineBuilder<Ctx> {
+impl<Ctx: Send + Sync> PipelineBuilder<Ctx> {
     /// Create a new pipeline builder.
     pub fn new() -> Self {
         Self {
@@ -162,7 +162,7 @@ impl<Ctx: Send> PipelineBuilder<Ctx> {
     }
 }
 
-impl<Ctx: Send> Default for PipelineBuilder<Ctx> {
+impl<Ctx: Send + Sync> Default for PipelineBuilder<Ctx> {
     fn default() -> Self {
         Self::new()
     }
