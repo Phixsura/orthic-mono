@@ -17,12 +17,13 @@
 mod providers;
 
 use airlock_core::{ProxyService, Server};
-use airlock_gateway::{quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
+use airlock_gateway::{filter::PiiDetector, quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
 use orthic_config::{Config, RateLimitAlgorithm};
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, Store};
+use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore, Store};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -201,7 +202,38 @@ async fn run_enterprise(
     let _retention_handle = retention.spawn(std::time::Duration::from_secs(86400)); // 24 hours
     info_!(retention_days = 7, "chat log retention task started");
 
-    let service = GatewayService::with_options(cached_store, quota, billing, encryption, Some(&config.http_client));
+    // Initialize PII detector with hot-reload
+    let pii_rule_store = PiiRuleStore::new(pool.clone());
+    match PiiDetector::new(pii_rule_store).await {
+        Ok(detector) => {
+            let detector = Arc::new(detector);
+
+            // Start hot-reload listener (Redis Pub/Sub or polling fallback)
+            #[cfg(feature = "redis-reload")]
+            {
+                if let Ok(redis_client) = redis::Client::open(redis_url.as_str()) {
+                    let _reload_handle = detector.clone().spawn_reload_listener(redis_client);
+                    info_!("PII detector started with Redis hot-reload");
+                } else {
+                    let _reload_handle = detector.clone().spawn_polling_reload(Duration::from_secs(60));
+                    info_!("PII detector started with polling hot-reload (Redis unavailable)");
+                }
+            }
+
+            #[cfg(not(feature = "redis-reload"))]
+            {
+                let _reload_handle = detector.clone().spawn_polling_reload(Duration::from_secs(60));
+                info_!("PII detector started with polling hot-reload");
+            }
+        }
+        Err(e) => {
+            warn_!(error = %e, "PII detector initialization failed, continuing without PII detection");
+        }
+    }
+
+    let service = GatewayService::with_all_options(
+        cached_store, quota, billing, encryption, Some(&config.http_client), Some(redis_url)
+    );
     let server = GatewayServer::new(addr, service);
 
     info_!(addr = %addr, "airlock starting (enterprise mode)");

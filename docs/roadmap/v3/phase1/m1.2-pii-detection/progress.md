@@ -2,7 +2,7 @@
 
 > Phase 1 / Milestone 1.2 / PII 检测与自定义扩展
 
-## 当前状态: **已完成核心功能**
+## 当前状态: **已完成核心功能 + 热更新集成**
 
 ---
 
@@ -35,10 +35,45 @@
 
 | 任务 | 状态 | 备注 |
 |------|------|------|
-| Pipeline 完整集成 | ⏳ | 启动时创建 PiiDetector |
-| Redis 通知发布 | ⏳ | API 更新后自动通知 |
 | 性能基准测试 | ⏳ | criterion benchmarks |
 | 集成测试 | ⏳ | 需要数据库环境 |
+
+### 热更新集成 (已完成)
+
+| 任务 | 状态 | 备注 |
+|------|------|------|
+| ManagementApi Redis 支持 | ✅ | `with_redis()`, `with_encryption_and_redis()` |
+| API 发布 Redis 通知 | ✅ | create/update/delete 后自动 PUBLISH |
+| Gateway 启动集成 | ✅ | main.rs 创建 PiiDetector |
+| Redis Pub/Sub 热更新 | ✅ | `spawn_reload_listener()` (feature-gated) |
+| Polling 热更新备选 | ✅ | `spawn_polling_reload()` (60s 间隔) |
+
+### 热更新流程
+
+```
+API create/update/delete PII Rule
+           │
+           ▼
+    ┌──────────────┐
+    │  PostgreSQL  │  (持久化)
+    │   pii_rules  │
+    └──────┬───────┘
+           │
+           ▼
+    ┌──────────────┐
+    │    Redis     │  PUBLISH pii:reload
+    │   Pub/Sub    │  {"action": "created", "rule_id": 1, ...}
+    └──────┬───────┘
+           │
+     ┌─────┴─────┬─────────┐
+     ▼           ▼         ▼
+  ┌──────┐  ┌──────┐  ┌──────┐
+  │ GW-1 │  │ GW-2 │  │ GW-N │  (SUBSCRIBE pii:reload)
+  └──┬───┘  └──┬───┘  └──┬───┘
+     │         │         │
+     ▼         ▼         ▼
+  reload()  reload()  reload()   (从 PostgreSQL 重新加载)
+```
 
 ---
 
