@@ -31,5 +31,14 @@ sha2 = "0.10"
 hex = "0.4"
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }
 hyper-util = { workspace = true, features = ["client-legacy"] }
+http-body-util.workspace = true
+bytes.workspace = true
+criterion.workspace = true
+wiremock.workspace = true
+serde_json.workspace = true
+
+[[bench]]
+name = "health_endpoint"
+harness = false
