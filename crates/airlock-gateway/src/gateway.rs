@@ -215,6 +215,8 @@ pub struct ApiKeyExtension(pub String);
 pub struct GatewayServer {
     addr: std::net::SocketAddr,
     service: Arc<GatewayService>,
+    /// Active connection counter for metrics.
+    active_connections: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl GatewayServer {
@@ -222,6 +224,7 @@ impl GatewayServer {
         Self {
             addr,
             service: Arc::new(service),
+            active_connections: Arc::new(std::sync::atomic::AtomicI64::new(0)),
         }
     }
 
@@ -231,6 +234,7 @@ impl GatewayServer {
         use hyper_util::rt::TokioIo;
         use orthic_telemetry::{error_, info_};
         use tokio::net::TcpListener;
+        use std::sync::atomic::Ordering;
 
         let listener = TcpListener::bind(self.addr).await?;
         info_!(addr = %self.addr, "gateway server started");
@@ -239,6 +243,11 @@ impl GatewayServer {
             let (stream, _) = listener.accept().await?;
             let io = TokioIo::new(stream);
             let svc = self.service.clone();
+            let active_conns = self.active_connections.clone();
+
+            // Increment active connections
+            let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
+            orthic_telemetry::metrics::update_active_connections(count);
 
             tokio::spawn(async move {
                 let svc = service_fn(move |req| {
@@ -249,6 +258,10 @@ impl GatewayServer {
                 if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
                     error_!(error = %e, "connection error");
                 }
+
+                // Decrement active connections when done
+                let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
+                orthic_telemetry::metrics::update_active_connections(count);
             });
         }
     }
