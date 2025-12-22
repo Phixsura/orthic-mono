@@ -31,13 +31,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .install_default()
         .expect("Failed to install rustls crypto provider");
 
-    orthic_telemetry::init();
-
     // Load config: embedded -> file -> env vars
     let config = orthic_config::load_from_args().unwrap_or_else(|e| {
         eprintln!("config error: {e}, using defaults");
         Config::default()
     });
+
+    // Initialize logging/tracing
+    let otel_enabled = init_telemetry(&config).await;
 
     info_!(
         env = %config.env,
@@ -56,10 +57,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let addr: SocketAddr = config.server.addr().parse()?;
 
-    if config.is_enterprise() {
+    let result = if config.is_enterprise() {
         run_enterprise(config, addr).await
     } else {
         run_simple(addr).await
+    };
+
+    // Shutdown OTel if enabled
+    if otel_enabled {
+        orthic_telemetry::otel::shutdown_otel();
+    }
+
+    result
+}
+
+/// Initialize telemetry (logging + optional distributed tracing).
+///
+/// Returns true if OTel tracing was enabled.
+async fn init_telemetry(config: &Config) -> bool {
+    if config.tracing.enabled {
+        // Initialize with OpenTelemetry
+        let otel_config = orthic_telemetry::otel::OtelConfig::new(&config.tracing.service_name)
+            .with_endpoint(&config.tracing.otlp_endpoint)
+            .with_sample_rate(config.tracing.sample_rate)
+            .with_console(true); // Also log to console
+
+        match orthic_telemetry::otel::init_otel(otel_config).await {
+            Ok(_) => {
+                // Can't use info_! here since subscriber just got initialized
+                eprintln!(
+                    "OpenTelemetry tracing enabled: endpoint={}, sample_rate={}",
+                    config.tracing.otlp_endpoint, config.tracing.sample_rate
+                );
+                true
+            }
+            Err(e) => {
+                eprintln!("Failed to initialize OpenTelemetry: {e}, falling back to basic logging");
+                orthic_telemetry::init();
+                false
+            }
+        }
+    } else {
+        // Basic logging only
+        orthic_telemetry::init();
+        false
     }
 }
 

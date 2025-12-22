@@ -64,6 +64,8 @@ pub struct Config {
     pub encryption: EncryptionConfig,
     #[serde(default)]
     pub metrics: MetricsConfig,
+    #[serde(default)]
+    pub tracing: TracingConfig,
 }
 
 impl Config {
@@ -101,6 +103,7 @@ impl Default for Config {
             signature: SignatureConfig::default(),
             encryption: EncryptionConfig::default(),
             metrics: MetricsConfig::default(),
+            tracing: TracingConfig::default(),
         })
     }
 }
@@ -484,6 +487,46 @@ impl Default for MetricsConfig {
         Self {
             enabled: false,
             port: default_metrics_port(),
+        }
+    }
+}
+
+/// OpenTelemetry distributed tracing configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TracingConfig {
+    /// Enable OpenTelemetry tracing.
+    #[serde(default)]
+    pub enabled: bool,
+    /// OTLP endpoint (e.g., "http://localhost:4317").
+    #[serde(default = "default_otlp_endpoint")]
+    pub otlp_endpoint: String,
+    /// Service name for traces.
+    #[serde(default = "default_service_name")]
+    pub service_name: String,
+    /// Sample rate (0.0 to 1.0). Default: 1.0 (sample all).
+    #[serde(default = "default_sample_rate")]
+    pub sample_rate: f64,
+}
+
+fn default_otlp_endpoint() -> String {
+    "http://localhost:4317".into()
+}
+
+fn default_service_name() -> String {
+    "airlock".into()
+}
+
+fn default_sample_rate() -> f64 {
+    1.0
+}
+
+impl Default for TracingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            otlp_endpoint: default_otlp_endpoint(),
+            service_name: default_service_name(),
+            sample_rate: default_sample_rate(),
         }
     }
 }
