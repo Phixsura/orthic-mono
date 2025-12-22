@@ -4,7 +4,7 @@ use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, Utc};
 use orthic_storage::{BillingStore, Store};
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, warn_, metrics};
 
 /// BYOK free tier limit per month.
 const BYOK_FREE_LIMIT: i64 = 1_000_000;
@@ -76,6 +76,9 @@ impl Handler<PipelineContext> for BillingHandler {
                         warn_!(error = %e, "failed to charge BYOK service fee");
                         OrthicError::internal(format!("Charge failed: {}", e))
                     })?;
+
+                // Record credit consumption metric
+                metrics::record_credit_consumed(&owner_id, service_fee as u64);
             }
 
             ctx.set_cost(0, service_fee);
@@ -102,6 +105,9 @@ impl Handler<PipelineContext> for BillingHandler {
                     warn_!(error = %e, "failed to charge credits");
                     OrthicError::internal(format!("Charge failed: {}", e))
                 })?;
+
+            // Record credit consumption metric
+            metrics::record_credit_consumed(&owner_id, total_cost as u64);
 
             ctx.set_cost(total_cost, 0);
             debug_!(

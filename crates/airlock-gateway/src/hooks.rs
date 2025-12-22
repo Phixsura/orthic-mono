@@ -26,7 +26,7 @@ use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
     BillingStore, CachedStore, Provider,
 };
-use orthic_telemetry::{debug_, info_, warn_};
+use orthic_telemetry::{debug_, info_, warn_, metrics};
 use secrecy::ExposeSecret;
 use std::sync::Arc;
 
@@ -189,6 +189,7 @@ impl EnterpriseHooks {
         // Decrypt API key if provider has encrypted key
         let decrypted_key = self.decrypt_provider_key(provider).await;
         let mut last_error = None;
+        let provider_name = &provider.provider_type;
 
         for attempt in 0..=self.retry_config.max_retries {
             // Before retry (skip for first attempt)
@@ -206,9 +207,14 @@ impl EnterpriseHooks {
                 tokio::time::sleep(delay).await;
             }
 
+            let start = std::time::Instant::now();
             let result = self.forwarder
                 .chat_once_with_key(provider, request, decrypted_key.as_deref())
                 .await;
+
+            // Record provider latency
+            let latency_ms = start.elapsed().as_millis() as u64;
+            metrics::record_provider_latency(provider_name, latency_ms);
 
             match result {
                 Ok(resp) => {
@@ -222,6 +228,8 @@ impl EnterpriseHooks {
                     return Ok(resp);
                 }
                 Err(e) if DynamicForwarder::is_retryable_error(&e) => {
+                    // Record provider error
+                    metrics::record_provider_error(provider_name, Self::error_type(&e));
                     warn_!(
                         request_id = %request_id,
                         attempt = attempt,
@@ -231,6 +239,8 @@ impl EnterpriseHooks {
                     last_error = Some(e);
                 }
                 Err(e) => {
+                    // Record provider error
+                    metrics::record_provider_error(provider_name, Self::error_type(&e));
                     debug_!(
                         request_id = %request_id,
                         attempt = attempt,
@@ -243,6 +253,17 @@ impl EnterpriseHooks {
         }
 
         Err(last_error.unwrap_or_else(|| ProviderError::Request("max retries exceeded".into())))
+    }
+
+    /// Map ProviderError to error type string for metrics.
+    fn error_type(error: &ProviderError) -> &'static str {
+        match error {
+            ProviderError::Timeout => "timeout",
+            ProviderError::RateLimited => "rate_limit",
+            ProviderError::Auth(_) => "auth",
+            ProviderError::Unavailable(_) => "unavailable",
+            ProviderError::Request(_) => "request",
+        }
     }
 
     /// Check if a retry should be attempted.
@@ -292,6 +313,7 @@ impl EnterpriseHooks {
         // Decrypt API key if provider has encrypted key
         let decrypted_key = self.decrypt_provider_key(provider).await;
         let mut last_error = None;
+        let provider_name = &provider.provider_type;
 
         for attempt in 0..=self.retry_config.max_retries {
             if attempt > 0 {
@@ -308,9 +330,14 @@ impl EnterpriseHooks {
                 tokio::time::sleep(delay).await;
             }
 
+            let start = std::time::Instant::now();
             let result = self.forwarder
                 .chat_stream_with_key(provider, request, decrypted_key.as_deref())
                 .await;
+
+            // Record connection latency (time to first byte)
+            let latency_ms = start.elapsed().as_millis() as u64;
+            metrics::record_provider_latency(provider_name, latency_ms);
 
             match result {
                 Ok(stream) => {
@@ -324,6 +351,8 @@ impl EnterpriseHooks {
                     return Ok(stream);
                 }
                 Err(e) if DynamicForwarder::is_retryable_error(&e) => {
+                    // Record provider error
+                    metrics::record_provider_error(provider_name, Self::error_type(&e));
                     warn_!(
                         request_id = %request_id,
                         attempt = attempt,
@@ -333,6 +362,8 @@ impl EnterpriseHooks {
                     last_error = Some(e);
                 }
                 Err(e) => {
+                    // Record provider error
+                    metrics::record_provider_error(provider_name, Self::error_type(&e));
                     debug_!(
                         request_id = %request_id,
                         attempt = attempt,
@@ -536,6 +567,16 @@ impl Hooks for EnterpriseHooks {
         // Process billing and finalize
         if let Err(e) = self.processor.finalize(&mut pipeline_ctx, "success").await {
             warn_!(error = %e, "billing finalization failed");
+        }
+
+        // Record token metrics
+        if let Some(auth) = &pipeline_ctx.auth {
+            metrics::record_tokens(
+                &auth.provider.provider_type,
+                &auth.endpoint.model,
+                usage.input_tokens as u32,
+                usage.output_tokens as u32,
+            );
         }
 
         info_!(
