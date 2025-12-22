@@ -38,7 +38,7 @@ const MAX_URL_LENGTH: usize = 2048;
 pub struct CreateProviderRequest {
     pub name: String,
     pub provider_type: String,
-    #[serde(default = "default_mode")]
+    /// Provider mode: "compatible" (OpenAI-compatible) or "native" (native protocol).
     pub mode: String,
     pub base_url: Option<String>,
     pub api_key: String,
@@ -63,10 +63,6 @@ impl CreateProviderRequest {
         }
         Ok(())
     }
-}
-
-fn default_mode() -> String {
-    "compatible".to_string()
 }
 
 /// Update provider request.
@@ -202,7 +198,7 @@ pub struct CreateApiKeyResponse {
 #[derive(Debug, Deserialize)]
 pub struct CreateApiKeyRequest {
     pub name: Option<String>,
-    #[serde(default = "default_owner_type")]
+    /// Owner type: "user", "team", or "organization".
     pub owner_type: String,
     pub allowed_endpoint_ids: Option<Vec<String>>,
     pub rpm_limit: Option<i32>,
@@ -210,10 +206,6 @@ pub struct CreateApiKeyRequest {
     pub rpd_limit: Option<i32>,
     pub tpd_limit: Option<i64>,
     pub expires_at: Option<DateTime<Utc>>,
-}
-
-fn default_owner_type() -> String {
-    "user".to_string()
 }
 
 /// Update API key request.

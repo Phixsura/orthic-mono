@@ -2,9 +2,11 @@
 //!
 //! Implements the `airlock_core::Hooks` trait with full enterprise features:
 //! - API key authentication
+//! - Request signature verification (optional)
 //! - Quota checking (RPM, TPM, TPD)
 //! - Credit checking (Platform mode)
 //! - Billing and usage recording
+//! - Provider API key encryption/decryption
 //!
 //! This bridges `airlock_core::ProxyService` with enterprise functionality.
 //! Uses CachedStore for high-performance configuration lookups with
@@ -14,13 +16,18 @@ use crate::context_store::ContextStore;
 use crate::forwarder::{DynamicForwarder, RetryConfig};
 use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
+use crate::signature::{SignatureData, SignatureVerifier};
 use airlock_core::{HookContext, Hooks, ProxyError, Usage};
 use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
-use orthic_storage::{BillingStore, CachedStore, Provider};
+use orthic_storage::{
+    encryption::{EncryptedData, EncryptionService},
+    BillingStore, CachedStore, Provider,
+};
 use orthic_telemetry::{debug_, info_, warn_};
+use secrecy::ExposeSecret;
 use std::sync::Arc;
 
 /// Keys for storing enterprise context in HookContext extensions.
@@ -49,12 +56,16 @@ pub struct EnterpriseHooks {
     retry_config: RetryConfig,
     /// Active request contexts with TTL-based expiration.
     contexts: Arc<ContextStore>,
+    /// Optional signature verifier for request signing.
+    signature_verifier: Option<SignatureVerifier>,
+    /// Optional encryption service for Provider API keys.
+    encryption: Option<Arc<EncryptionService>>,
 }
 
 impl EnterpriseHooks {
     /// Create new enterprise hooks with cached store.
     pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_retry_config(cached_store, quota, billing, RetryConfig::default())
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None)
     }
 
     /// Create new enterprise hooks with custom retry configuration.
@@ -63,6 +74,28 @@ impl EnterpriseHooks {
         quota: QuotaChecker,
         billing: BillingStore,
         retry_config: RetryConfig,
+    ) -> Self {
+        Self::with_options(cached_store, quota, billing, retry_config, None, None)
+    }
+
+    /// Create new enterprise hooks with encryption service.
+    pub fn with_encryption(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Arc<EncryptionService>,
+    ) -> Self {
+        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption))
+    }
+
+    /// Create new enterprise hooks with all options.
+    pub fn with_options(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        retry_config: RetryConfig,
+        signature_verifier: Option<SignatureVerifier>,
+        encryption: Option<Arc<EncryptionService>>,
     ) -> Self {
         let contexts = Arc::new(ContextStore::new());
         contexts.start_cleanup_task();
@@ -73,6 +106,8 @@ impl EnterpriseHooks {
             quota,
             retry_config,
             contexts,
+            signature_verifier,
+            encryption,
         }
     }
 
@@ -101,6 +136,43 @@ impl EnterpriseHooks {
         self.contexts.remove(request_id)
     }
 
+    /// Decrypt provider API key if encrypted.
+    ///
+    /// Returns the decrypted key string if the provider has an encrypted key
+    /// and encryption service is available. Returns None otherwise.
+    async fn decrypt_provider_key(&self, provider: &Provider) -> Option<String> {
+        // Check if provider has encrypted key
+        let (ciphertext, nonce) = provider.encrypted_key_data()?;
+
+        // Get encryption service
+        let encryption = self.encryption.as_ref()?;
+
+        // Build encrypted data
+        let encrypted = EncryptedData {
+            ciphertext: ciphertext.to_vec(),
+            nonce,
+        };
+
+        // Decrypt (org_id None for BYOK user-level keys)
+        match encryption.decrypt_api_key(provider.organization_id.as_deref(), &encrypted).await {
+            Ok(secret) => {
+                debug_!(
+                    provider_id = %provider.id,
+                    "decrypted provider API key"
+                );
+                Some(secret.expose_secret().to_string())
+            }
+            Err(e) => {
+                warn_!(
+                    provider_id = %provider.id,
+                    error = %e,
+                    "failed to decrypt provider API key"
+                );
+                None
+            }
+        }
+    }
+
     /// Forward a chat request with retry logic.
     ///
     /// Retries are controlled at the hooks layer, allowing:
@@ -114,6 +186,8 @@ impl EnterpriseHooks {
         request: &ChatRequest,
         pipeline_ctx: &PipelineContext,
     ) -> Result<ChatResponse, ProviderError> {
+        // Decrypt API key if provider has encrypted key
+        let decrypted_key = self.decrypt_provider_key(provider).await;
         let mut last_error = None;
 
         for attempt in 0..=self.retry_config.max_retries {
@@ -132,7 +206,11 @@ impl EnterpriseHooks {
                 tokio::time::sleep(delay).await;
             }
 
-            match self.forwarder.chat_once(provider, request).await {
+            let result = self.forwarder
+                .chat_once_with_key(provider, request, decrypted_key.as_deref())
+                .await;
+
+            match result {
                 Ok(resp) => {
                     if attempt > 0 {
                         info_!(
@@ -211,6 +289,8 @@ impl EnterpriseHooks {
         request: &ChatRequest,
         pipeline_ctx: &PipelineContext,
     ) -> Result<ChatStream, ProviderError> {
+        // Decrypt API key if provider has encrypted key
+        let decrypted_key = self.decrypt_provider_key(provider).await;
         let mut last_error = None;
 
         for attempt in 0..=self.retry_config.max_retries {
@@ -228,7 +308,11 @@ impl EnterpriseHooks {
                 tokio::time::sleep(delay).await;
             }
 
-            match self.forwarder.chat_stream(provider, request).await {
+            let result = self.forwarder
+                .chat_stream_with_key(provider, request, decrypted_key.as_deref())
+                .await;
+
+            match result {
                 Ok(stream) => {
                     if attempt > 0 {
                         info_!(
@@ -269,6 +353,7 @@ impl Hooks for EnterpriseHooks {
     /// Called when a request is received.
     ///
     /// Creates initial pipeline context with API key.
+    /// Performs signature verification if enabled.
     /// Actual authentication happens in before_forward via unified DAG pipeline.
     async fn on_request(&self, ctx: &mut HookContext) -> Result<(), OrthicError> {
         // Extract API key from extensions (must be set by caller)
@@ -283,6 +368,60 @@ impl Hooks for EnterpriseHooks {
             model = %ctx.model,
             "enterprise on_request: initializing context"
         );
+
+        // Signature verification (if enabled)
+        if let Some(ref verifier) = self.signature_verifier {
+            if verifier.is_enabled() {
+                // Extract signature data from extensions
+                let method = ctx.extensions.get("http_method").unwrap_or("POST");
+                let path = ctx.extensions.get("http_path").unwrap_or("/v1/chat/completions");
+                let body_hash_hex = ctx
+                    .extensions
+                    .get("body_hash")
+                    .ok_or_else(|| OrthicError::unauthorized("body hash missing"))?;
+                let timestamp = ctx
+                    .extensions
+                    .get("sig_timestamp")
+                    .ok_or_else(|| OrthicError::unauthorized("X-Signature-Timestamp required"))?;
+                let nonce = ctx
+                    .extensions
+                    .get("sig_nonce")
+                    .ok_or_else(|| OrthicError::unauthorized("X-Signature-Nonce required"))?;
+                let signature = ctx
+                    .extensions
+                    .get("sig_value")
+                    .ok_or_else(|| OrthicError::unauthorized("X-Signature required"))?;
+
+                // Decode body hash from hex
+                let body_hash = hex::decode(body_hash_hex).map_err(|_| {
+                    OrthicError::internal("invalid body hash format")
+                })?;
+
+                let sig_data = SignatureData {
+                    api_key: &api_key,
+                    method,
+                    path,
+                    timestamp,
+                    nonce,
+                    body_hash: &body_hash,
+                    signature,
+                };
+
+                verifier.verify(sig_data).await.map_err(|e| {
+                    warn_!(
+                        request_id = %ctx.request_id,
+                        error = %e,
+                        "signature verification failed"
+                    );
+                    OrthicError::unauthorized(e.to_string())
+                })?;
+
+                debug_!(
+                    request_id = %ctx.request_id,
+                    "signature verification passed"
+                );
+            }
+        }
 
         // Create pipeline context with API key (auth happens in before_forward)
         let mut pipeline_ctx = PipelineContext::new(ctx.request_id.clone());

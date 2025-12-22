@@ -6,10 +6,12 @@ use chrono::{Duration, Utc};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
 use orthic_storage::{
+    encryption::EncryptionService,
     ApiKey, BillingStore, Endpoint, ApiKeyChangeset, EndpointChangeset, ProviderChangeset, Provider, Store,
 };
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, info_, warn_};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 type BoxBody = http_body_util::combinators::BoxBody<Bytes, std::convert::Infallible>;
 
@@ -18,11 +20,18 @@ type BoxBody = http_body_util::combinators::BoxBody<Bytes, std::convert::Infalli
 pub struct ManagementApi {
     store: Store,
     billing: BillingStore,
+    /// Optional encryption service for Provider API keys.
+    encryption: Option<Arc<EncryptionService>>,
 }
 
 impl ManagementApi {
     pub fn new(store: Store, billing: BillingStore) -> Self {
-        Self { store, billing }
+        Self { store, billing, encryption: None }
+    }
+
+    /// Create with encryption service enabled.
+    pub fn with_encryption(store: Store, billing: BillingStore, encryption: Arc<EncryptionService>) -> Self {
+        Self { store, billing, encryption: Some(encryption) }
     }
 
     /// Route a management API request.
@@ -127,15 +136,36 @@ impl ManagementApi {
             .base_url
             .unwrap_or_else(|| default_base_url(&input.provider_type).to_string());
 
-        let new_provider = ProviderChangeset::new()
+        // Build provider changeset
+        let mut new_provider = ProviderChangeset::new()
             .name(input.name)
             .provider_type(input.provider_type)
             .mode(input.mode)
             .base_url(base_url)
-            .api_key(Some(input.api_key))
             .source("byok")
             .owner_id(Some(owner_id.to_string()))
             .owner_type("user");
+
+        // Encrypt API key if encryption is enabled
+        if let Some(ref encryption) = self.encryption {
+            // For BYOK, org_id is None (user-level), use platform DEK
+            match encryption.encrypt_api_key(None, &input.api_key).await {
+                Ok(encrypted) => {
+                    info_!(owner_id = %owner_id, "encrypted provider API key");
+                    new_provider = new_provider.api_key_encrypted(
+                        encrypted.ciphertext,
+                        encrypted.nonce.to_vec(),
+                    );
+                }
+                Err(e) => {
+                    warn_!(error = %e, "failed to encrypt API key, storing plaintext");
+                    new_provider = new_provider.api_key(Some(input.api_key));
+                }
+            }
+        } else {
+            // No encryption, store plaintext
+            new_provider = new_provider.api_key(Some(input.api_key));
+        }
 
         let provider = self
             .store
@@ -192,16 +222,46 @@ impl ManagementApi {
         let input: UpdateProviderRequest =
             serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
 
-        let provider = self
-            .store
-            .update_provider(
-                id,
-                input.name.as_deref(),
-                input.api_key.as_deref(),
-                input.enabled,
-            )
-            .await
-            .map_err(storage_error)?;
+        // Handle API key update with encryption
+        let provider = if let Some(ref api_key) = input.api_key {
+            if let Some(ref encryption) = self.encryption {
+                // Encrypt the new API key
+                match encryption.encrypt_api_key(None, api_key).await {
+                    Ok(encrypted) => {
+                        info_!(provider_id = %id, "encrypted updated provider API key");
+                        self.store
+                            .update_provider_encrypted(
+                                id,
+                                input.name.as_deref(),
+                                Some(&encrypted.ciphertext),
+                                Some(&encrypted.nonce),
+                                input.enabled,
+                            )
+                            .await
+                            .map_err(storage_error)?
+                    }
+                    Err(e) => {
+                        warn_!(error = %e, "failed to encrypt API key update, storing plaintext");
+                        self.store
+                            .update_provider(id, input.name.as_deref(), Some(api_key), input.enabled)
+                            .await
+                            .map_err(storage_error)?
+                    }
+                }
+            } else {
+                // No encryption, update plaintext
+                self.store
+                    .update_provider(id, input.name.as_deref(), Some(api_key), input.enabled)
+                    .await
+                    .map_err(storage_error)?
+            }
+        } else {
+            // No API key change
+            self.store
+                .update_provider(id, input.name.as_deref(), None, input.enabled)
+                .await
+                .map_err(storage_error)?
+        };
 
         Ok(json_response(
             StatusCode::OK,

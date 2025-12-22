@@ -35,6 +35,7 @@ pub mod hooks;
 pub mod pipeline;
 pub mod quota;
 pub mod ratelimit;
+pub mod signature;
 
 pub use api::ManagementApi;
 pub use error::OrthicError;

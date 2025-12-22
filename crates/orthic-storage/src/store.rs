@@ -34,7 +34,8 @@ impl Store {
             Some(oid) => {
                 sqlx::query_as::<_, Provider>(
                     r#"
-                    SELECT id, name, provider_type, mode, base_url, api_key, source,
+                    SELECT id, name, provider_type, mode, base_url, api_key,
+                           api_key_encrypted, api_key_nonce, source,
                            owner_id, owner_type, organization_id, enabled, metadata,
                            created_at, updated_at
                     FROM model_providers
@@ -49,7 +50,8 @@ impl Store {
             None => {
                 sqlx::query_as::<_, Provider>(
                     r#"
-                    SELECT id, name, provider_type, mode, base_url, api_key, source,
+                    SELECT id, name, provider_type, mode, base_url, api_key,
+                           api_key_encrypted, api_key_nonce, source,
                            owner_id, owner_type, organization_id, enabled, metadata,
                            created_at, updated_at
                     FROM model_providers
@@ -67,7 +69,8 @@ impl Store {
     pub async fn get_provider(&self, id: &str) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
             r#"
-            SELECT id, name, provider_type, mode, base_url, api_key, source,
+            SELECT id, name, provider_type, mode, base_url, api_key,
+                   api_key_encrypted, api_key_nonce, source,
                    owner_id, owner_type, organization_id, enabled, metadata,
                    created_at, updated_at
             FROM model_providers
@@ -85,9 +88,12 @@ impl Store {
         sqlx::query_as::<_, Provider>(
             r#"
             INSERT INTO model_providers
-                (id, name, provider_type, mode, base_url, api_key, source, owner_id, owner_type, organization_id, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            RETURNING id, name, provider_type, mode, base_url, api_key, source,
+                (id, name, provider_type, mode, base_url, api_key,
+                 api_key_encrypted, api_key_nonce, source, owner_id, owner_type,
+                 organization_id, metadata)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            RETURNING id, name, provider_type, mode, base_url, api_key,
+                      api_key_encrypted, api_key_nonce, source,
                       owner_id, owner_type, organization_id, enabled, metadata,
                       created_at, updated_at
             "#,
@@ -98,6 +104,8 @@ impl Store {
         .bind(&p.mode)
         .bind(&p.base_url)
         .bind(&p.api_key)
+        .bind(&p.api_key_encrypted)
+        .bind(&p.api_key_nonce)
         .bind(&p.source)
         .bind(&p.owner_id)
         .bind(&p.owner_type)
@@ -473,7 +481,8 @@ impl Store {
                 enabled = COALESCE($4, enabled),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, name, provider_type, mode, base_url, api_key, source,
+            RETURNING id, name, provider_type, mode, base_url, api_key,
+                      api_key_encrypted, api_key_nonce, source,
                       owner_id, owner_type, organization_id, enabled, metadata,
                       created_at, updated_at
             "#,
@@ -481,6 +490,41 @@ impl Store {
         .bind(id)
         .bind(name)
         .bind(api_key)
+        .bind(enabled)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
+    }
+
+    /// Update provider with encrypted API key.
+    pub async fn update_provider_encrypted(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        api_key_encrypted: Option<&[u8]>,
+        api_key_nonce: Option<&[u8]>,
+        enabled: Option<bool>,
+    ) -> Result<Provider, StorageError> {
+        sqlx::query_as::<_, Provider>(
+            r#"
+            UPDATE model_providers
+            SET name = COALESCE($2, name),
+                api_key = NULL,
+                api_key_encrypted = COALESCE($3, api_key_encrypted),
+                api_key_nonce = COALESCE($4, api_key_nonce),
+                enabled = COALESCE($5, enabled),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, name, provider_type, mode, base_url, api_key,
+                      api_key_encrypted, api_key_nonce, source,
+                      owner_id, owner_type, organization_id, enabled, metadata,
+                      created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(name)
+        .bind(api_key_encrypted)
+        .bind(api_key_nonce)
         .bind(enabled)
         .fetch_optional(&self.pool)
         .await?

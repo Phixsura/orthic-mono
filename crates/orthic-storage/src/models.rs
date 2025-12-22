@@ -7,22 +7,37 @@
 //! - Changeset: Mutation parameters (all Option, for insert/update)
 
 use chrono::{DateTime, Utc};
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::postgres::PgRow;
+use sqlx::{FromRow, Row};
 
 // ============================================================================
 // Provider
 // ============================================================================
 
 /// Provider entity.
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+///
+/// Note: api_key uses SecretString for memory protection.
+/// The secret is auto-zeroized on drop and redacted in Debug/Display.
+///
+/// For encrypted API keys (BYOK), use api_key_encrypted + api_key_nonce.
+/// The plaintext api_key field is for backward compatibility during migration.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Provider {
     pub id: String,
     pub name: String,
     pub provider_type: String,
     pub mode: String,
     pub base_url: String,
-    pub api_key: Option<String>,
+    #[serde(skip_serializing)]
+    pub api_key: Option<SecretString>,
+    /// Encrypted API key (AES-256-GCM ciphertext).
+    #[serde(skip_serializing)]
+    pub api_key_encrypted: Option<Vec<u8>>,
+    /// AES-GCM nonce for api_key_encrypted.
+    #[serde(skip_serializing)]
+    pub api_key_nonce: Option<Vec<u8>>,
     pub source: String,
     pub owner_id: Option<String>,
     pub owner_type: String,
@@ -33,6 +48,79 @@ pub struct Provider {
     pub updated_at: DateTime<Utc>,
 }
 
+impl std::fmt::Debug for Provider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Provider")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("provider_type", &self.provider_type)
+            .field("mode", &self.mode)
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field("api_key_encrypted", &self.api_key_encrypted.as_ref().map(|v| format!("[{} bytes]", v.len())))
+            .field("source", &self.source)
+            .field("owner_id", &self.owner_id)
+            .field("owner_type", &self.owner_type)
+            .field("organization_id", &self.organization_id)
+            .field("enabled", &self.enabled)
+            .field("metadata", &self.metadata)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
+}
+
+impl<'r> FromRow<'r, PgRow> for Provider {
+    fn from_row(row: &'r PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            id: row.try_get("id")?,
+            name: row.try_get("name")?,
+            provider_type: row.try_get("provider_type")?,
+            mode: row.try_get("mode")?,
+            base_url: row.try_get("base_url")?,
+            api_key: row
+                .try_get::<Option<String>, _>("api_key")?
+                .map(SecretString::from),
+            api_key_encrypted: row.try_get("api_key_encrypted")?,
+            api_key_nonce: row.try_get("api_key_nonce")?,
+            source: row.try_get("source")?,
+            owner_id: row.try_get("owner_id")?,
+            owner_type: row.try_get("owner_type")?,
+            organization_id: row.try_get("organization_id")?,
+            enabled: row.try_get("enabled")?,
+            metadata: row.try_get("metadata")?,
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+        })
+    }
+}
+
+impl Provider {
+    /// Get the api_key as plaintext (brief exposure for forwarding).
+    /// This returns the plaintext api_key field (backward compatibility).
+    pub fn api_key_plaintext(&self) -> Option<&str> {
+        self.api_key.as_ref().map(|s| s.expose_secret())
+    }
+
+    /// Check if this provider has an encrypted API key.
+    pub fn has_encrypted_key(&self) -> bool {
+        self.api_key_encrypted.is_some() && self.api_key_nonce.is_some()
+    }
+
+    /// Get encrypted data for decryption.
+    /// Returns (ciphertext, nonce) if encrypted key exists.
+    pub fn encrypted_key_data(&self) -> Option<(&[u8], [u8; 12])> {
+        match (&self.api_key_encrypted, &self.api_key_nonce) {
+            (Some(ciphertext), Some(nonce)) if nonce.len() == 12 => {
+                let mut nonce_arr = [0u8; 12];
+                nonce_arr.copy_from_slice(nonce);
+                Some((ciphertext, nonce_arr))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Provider changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProviderChangeset {
@@ -41,6 +129,12 @@ pub struct ProviderChangeset {
     pub mode: Option<String>,
     pub base_url: Option<String>,
     pub api_key: Option<Option<String>>,
+    /// Encrypted API key (AES-256-GCM ciphertext).
+    #[serde(skip_serializing)]
+    pub api_key_encrypted: Option<Option<Vec<u8>>>,
+    /// AES-GCM nonce for api_key_encrypted.
+    #[serde(skip_serializing)]
+    pub api_key_nonce: Option<Option<Vec<u8>>>,
     pub source: Option<String>,
     pub owner_id: Option<Option<String>>,
     pub owner_type: Option<String>,
@@ -109,6 +203,14 @@ impl ProviderChangeset {
         self
     }
 
+    /// Set encrypted API key.
+    pub fn api_key_encrypted(mut self, ciphertext: Vec<u8>, nonce: Vec<u8>) -> Self {
+        self.api_key_encrypted = Some(Some(ciphertext));
+        self.api_key_nonce = Some(Some(nonce));
+        // Clear plaintext when setting encrypted
+        self.api_key = Some(None);
+        self
+    }
 }
 
 // ============================================================================

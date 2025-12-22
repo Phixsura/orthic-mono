@@ -92,13 +92,26 @@ impl DynamicForwarder {
         provider: &Provider,
         req: &ChatRequest,
     ) -> Result<ChatResponse, ProviderError> {
+        self.chat_once_with_key(provider, req, None).await
+    }
+
+    /// Forward a chat request with an optional decrypted API key.
+    ///
+    /// Use this when the provider has an encrypted API key that has been
+    /// decrypted by the EncryptionService.
+    pub async fn chat_once_with_key(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<ChatResponse, ProviderError> {
         let endpoint = format!(
             "{}/chat/completions",
             provider.base_url.trim_end_matches('/')
         );
         let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let (status, resp_body) = self.do_request(&endpoint, provider, body).await?;
+        let (status, resp_body) = self.do_request_with_key(&endpoint, provider, body, decrypted_key).await?;
         Self::parse_response(status, resp_body)
     }
 
@@ -121,6 +134,16 @@ impl DynamicForwarder {
         provider: &Provider,
         req: &ChatRequest,
     ) -> Result<ChatStream, ProviderError> {
+        self.chat_stream_with_key(provider, req, None).await
+    }
+
+    /// Forward a streaming chat request with an optional decrypted API key.
+    pub async fn chat_stream_with_key(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<ChatStream, ProviderError> {
         let endpoint = format!(
             "{}/chat/completions",
             provider.base_url.trim_end_matches('/')
@@ -131,7 +154,7 @@ impl DynamicForwarder {
 
         let body =
             serde_json::to_vec(&stream_req).map_err(|e| ProviderError::Request(e.to_string()))?;
-        let request = self.build_request(&endpoint, provider, body)?;
+        let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
         let connect_timeout = Duration::from_secs(30);
 
@@ -180,19 +203,22 @@ impl DynamicForwarder {
         Ok(Box::pin(stream))
     }
 
-    fn build_request(
+    fn build_request_with_key(
         &self,
         endpoint: &str,
         provider: &Provider,
         body: Vec<u8>,
+        decrypted_key: Option<&str>,
     ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
         let mut builder = hyper::Request::builder()
             .method("POST")
             .uri(endpoint)
             .header("content-type", "application/json");
 
-        // Resolve API key: database first, then environment variable fallback
-        let api_key = self.resolve_api_key(provider);
+        // Use decrypted key if provided, otherwise resolve from provider
+        let api_key = decrypted_key
+            .map(|k| k.to_string())
+            .or_else(|| self.resolve_api_key(provider));
         if let Some(key) = api_key {
             builder = builder.header("authorization", format!("Bearer {}", key));
         }
@@ -212,11 +238,12 @@ impl DynamicForwarder {
     ///    - Provider name (uppercase) + _API_KEY (e.g., DEEPSEEK_API_KEY)
     ///
     /// Security notes:
-    /// - API keys are never logged in full
-    /// - Only key source and prefix are logged for audit
+    /// - API keys use Secret<String> for memory protection (auto-zeroize on drop)
+    /// - Keys are never logged in full, only prefix is logged for audit
+    /// - Brief exposure via expose_secret() only when building HTTP headers
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
-        // First try database
-        if let Some(ref key) = provider.api_key {
+        // First try database (uses Secret<String> internally)
+        if let Some(key) = provider.api_key_plaintext() {
             debug_!(
                 provider_id = %provider.id,
                 provider_name = %provider.name,
@@ -224,7 +251,7 @@ impl DynamicForwarder {
                 key_prefix = %Self::mask_key(key),
                 "api key resolved"
             );
-            return Some(key.clone());
+            return Some(key.to_string());
         }
 
         // Fallback to environment variable for platform providers
@@ -265,13 +292,14 @@ impl DynamicForwarder {
         }
     }
 
-    async fn do_request(
+    async fn do_request_with_key(
         &self,
         endpoint: &str,
         provider: &Provider,
         body: Vec<u8>,
+        decrypted_key: Option<&str>,
     ) -> Result<(StatusCode, Bytes), ProviderError> {
-        let request = self.build_request(endpoint, provider, body)?;
+        let request = self.build_request_with_key(endpoint, provider, body, decrypted_key)?;
         let timeout_duration = Duration::from_millis(DEFAULT_TIMEOUT_MS);
 
         debug_!(
