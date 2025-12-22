@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
+// Note: Arc is still used for DashMap and Notify, but Entry.ctx is owned
+
 /// Default TTL for contexts: 5 minutes.
 /// Streaming requests auto-refresh via touch(), so this only affects orphans.
 const DEFAULT_TTL: Duration = Duration::from_secs(300);
@@ -19,6 +21,7 @@ const CLEANUP_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Entry with TTL tracking based on last access time.
 struct Entry {
+    /// Stored context (owned, cloned on retrieval).
     ctx: PipelineContext,
     /// Last time this entry was accessed (get/insert/touch).
     /// TTL is calculated from this timestamp, not creation time.
