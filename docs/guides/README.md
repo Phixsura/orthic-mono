@@ -15,6 +15,7 @@
 | [配额与限流](./quota.md) | 配置 RPM/TPM/RPD/TPD 限制 | `[quota]`, `[ratelimit]` |
 | [审计日志](./audit.md) | 配置审计日志输出 | `[audit]` |
 | [加密配置](./encryption.md) | Provider API Key 加密 | `[encryption]` |
+| [可观测性](./observability.md) | Prometheus 指标 + OpenTelemetry 追踪 | `[metrics]`, `[tracing]` |
 
 ## 配置速查
 
