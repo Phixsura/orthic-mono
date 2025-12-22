@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 orthic-common.workspace = true
 orthic-config.workspace = true
-orthic-telemetry.workspace = true
+orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
 orthic-pipeline.workspace = true
 airlock-core.workspace = true
