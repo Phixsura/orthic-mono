@@ -1,7 +1,7 @@
 //! Audit log writers.
 
 use super::{AuditEvent, EventType};
-use orthic_storage::{AuditStore, DbPool, AuditLogChangeset};
+use orthic_storage::{ChatLogChangeset, ChatLogStore, DbPool};
 use orthic_telemetry::{error_, info_};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
@@ -90,9 +90,10 @@ impl AuditWriter for FileWriter {
     }
 }
 
-/// Database writer - writes audit events to PostgreSQL.
+/// Database writer - writes chat logs to PostgreSQL.
 ///
 /// Uses async channel to send events to a background task.
+/// Writes to `chat_logs` table (not `audit_logs`).
 pub struct DatabaseWriter {
     sender: mpsc::UnboundedSender<AuditEvent>,
     written_count: AtomicU64,
@@ -103,7 +104,7 @@ impl DatabaseWriter {
     /// Create a new database writer.
     pub fn new(pool: DbPool) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
-        let store = AuditStore::new(pool);
+        let store = ChatLogStore::new(pool);
 
         // Spawn background task to write events
         tokio::spawn(Self::writer_task(store, receiver));
@@ -116,63 +117,70 @@ impl DatabaseWriter {
     }
 
     /// Background task that writes events to database.
-    async fn writer_task(store: AuditStore, mut receiver: mpsc::UnboundedReceiver<AuditEvent>) {
+    async fn writer_task(
+        store: ChatLogStore,
+        mut receiver: mpsc::UnboundedReceiver<AuditEvent>,
+    ) {
         while let Some(event) = receiver.recv().await {
-            let entry = Self::to_db_entry(&event);
-            if let Err(e) = store.log(entry).await {
+            let entry = Self::to_chat_log(&event);
+            if let Err(e) = store.insert(entry).await {
                 error_!(
                     error = %e,
                     request_id = %event.request_id,
-                    "failed to write audit log to database"
+                    "failed to write chat log to database"
                 );
             }
         }
-        info_!("audit database writer shutdown");
+        info_!("chat log database writer shutdown");
     }
 
-    /// Convert AuditEvent to AuditLogChangeset.
-    fn to_db_entry(event: &AuditEvent) -> AuditLogChangeset {
-        let action = match event.event_type {
-            EventType::Request => "request",
-            EventType::Response => "response",
-            EventType::AuthSuccess => "auth.success",
-            EventType::AuthFailure => "auth.failure",
+    /// Convert AuditEvent to ChatLogChangeset.
+    fn to_chat_log(event: &AuditEvent) -> ChatLogChangeset {
+        let status = match event.event_type {
+            EventType::Request | EventType::Response | EventType::AuthSuccess => "success",
+            EventType::AuthFailure => "auth_failure",
             EventType::RateLimited => "rate_limited",
             EventType::QuotaExceeded => "quota_exceeded",
-            EventType::ContentBlocked => "content_blocked",
+            EventType::ContentBlocked => "blocked",
             EventType::Error => "error",
         };
 
-        let status = match event.event_type {
-            EventType::AuthFailure | EventType::RateLimited
-            | EventType::QuotaExceeded | EventType::ContentBlocked
-            | EventType::Error => "failure",
-            _ => "success",
-        };
+        let mut entry = ChatLogChangeset::new(&event.request_id, status);
 
-        // Build details JSON
-        let details = serde_json::json!({
-            "model": event.model,
-            "provider": event.provider,
-            "latency_ms": event.latency_ms,
-            "tokens_in": event.tokens_in,
-            "tokens_out": event.tokens_out,
-            "status_code": event.status_code,
-        });
+        // Set optional fields
+        if let Some(ref tenant_id) = event.tenant_id {
+            entry = entry.api_key_id(tenant_id);
+        }
 
-        AuditLogChangeset::new()
-            .actor_id(event.tenant_id.clone().unwrap_or_else(|| "anonymous".to_string()))
-            .actor_type("api_key")
-            .actor_ip(None)
-            .organization_id(event.tenant_id.clone())
-            .action(action)
-            .resource_type("chat_completion")
-            .resource_id(event.model.clone())
-            .details(Some(details))
-            .request_id(Some(event.request_id.clone()))
-            .user_agent(None)
-            .status(status)
-            .error_message(event.error.clone())
+        if let Some(ref model) = event.model {
+            entry = entry.model(model);
+        }
+
+        if let Some(ref provider) = event.provider {
+            entry = entry.provider(provider);
+        }
+
+        if let Some(latency) = event.latency_ms {
+            entry = entry.latency_ms(latency as i32);
+        }
+
+        if let Some(tokens_in) = event.tokens_in {
+            entry = entry.tokens_in(tokens_in as i32);
+        }
+
+        if let Some(tokens_out) = event.tokens_out {
+            entry = entry.tokens_out(tokens_out as i32);
+        }
+
+        if let Some(status_code) = event.status_code {
+            entry = entry.status_code(status_code as i16);
+        }
+
+        if let Some(ref error) = event.error {
+            entry = entry.error_message(error);
+        }
+
+        entry
     }
 
     /// Get count of successfully written events.

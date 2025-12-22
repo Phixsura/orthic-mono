@@ -17,9 +17,9 @@
 mod providers;
 
 use airlock_core::{ProxyService, Server};
-use airlock_gateway::{quota::QuotaChecker, GatewayServer, GatewayService};
+use airlock_gateway::{quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
 use orthic_config::{Config, RateLimitAlgorithm};
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, Store};
+use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, Store};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -194,6 +194,12 @@ async fn run_enterprise(
         info_!("encryption disabled");
         None
     };
+
+    // Start chat log retention cleanup (runs daily)
+    let chat_log_store = ChatLogStore::new(pool.clone());
+    let retention = ChatLogRetention::with_defaults(chat_log_store);
+    let _retention_handle = retention.spawn(std::time::Duration::from_secs(86400)); // 24 hours
+    info_!(retention_days = 7, "chat log retention task started");
 
     let service = GatewayService::with_options(cached_store, quota, billing, encryption, Some(&config.http_client));
     let server = GatewayServer::new(addr, service);

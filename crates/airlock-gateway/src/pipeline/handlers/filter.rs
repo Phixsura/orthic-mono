@@ -1,48 +1,50 @@
 //! Content filtering handler.
 
-use crate::filter::{InjectionDetector, PiiFilter, SensitiveWordFilter};
+use crate::filter::{InjectionDetector, PiiDetection, SensitiveWordFilter};
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 
 /// Filter mode determines how to handle detected content.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub enum FilterMode {
     /// Block the request if content is detected.
     Block,
     /// Mask the content and continue.
     Mask,
     /// Log and continue without modification.
+    #[default]
     LogOnly,
 }
 
 /// Configuration for the filter handler.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct FilterConfig {
-    /// Whether to enable PII detection.
-    pub pii_enabled: bool,
-    /// PII handling mode.
-    pub pii_mode: FilterMode,
-    /// Whether to enable injection detection.
-    pub injection_enabled: bool,
-    /// Injection handling mode.
-    pub injection_mode: FilterMode,
-    /// Whether to enable sensitive word filtering.
-    pub sensitive_enabled: bool,
-    /// Sensitive word handling mode.
-    pub sensitive_mode: FilterMode,
+    /// PII handling mode (None = disabled).
+    pub pii_mode: Option<FilterMode>,
+    /// Injection handling mode (None = disabled).
+    pub injection_mode: Option<FilterMode>,
+    /// Sensitive word handling mode (None = disabled).
+    pub sensitive_mode: Option<FilterMode>,
 }
 
-impl Default for FilterConfig {
-    fn default() -> Self {
+impl FilterConfig {
+    /// Create config with all filters enabled in log-only mode.
+    pub fn all_log_only() -> Self {
         Self {
-            pii_enabled: true,
-            pii_mode: FilterMode::LogOnly,
-            injection_enabled: true,
-            injection_mode: FilterMode::Block,
-            sensitive_enabled: false,
-            sensitive_mode: FilterMode::Block,
+            pii_mode: Some(FilterMode::LogOnly),
+            injection_mode: Some(FilterMode::LogOnly),
+            sensitive_mode: Some(FilterMode::LogOnly),
+        }
+    }
+
+    /// Create config with injection blocking enabled.
+    pub fn with_injection_blocking() -> Self {
+        Self {
+            pii_mode: Some(FilterMode::LogOnly),
+            injection_mode: Some(FilterMode::Block),
+            sensitive_mode: None,
         }
     }
 }
@@ -51,32 +53,47 @@ impl Default for FilterConfig {
 ///
 /// Combines PII detection, injection detection, and sensitive word filtering.
 pub struct FilterHandler {
-    pii_filter: Arc<PiiFilter>,
+    pii_detector: Option<Arc<dyn PiiDetection>>,
     injection_detector: Arc<InjectionDetector>,
     sensitive_filter: Arc<SensitiveWordFilter>,
     config: FilterConfig,
 }
 
 impl FilterHandler {
-    /// Create a new filter handler with default filters.
+    /// Create a new filter handler without PII detection.
+    ///
+    /// Use `with_pii_detector` to enable database-driven PII detection.
     pub fn new(config: FilterConfig) -> Self {
         Self {
-            pii_filter: Arc::new(PiiFilter::new()),
+            pii_detector: None,
             injection_detector: Arc::new(InjectionDetector::new()),
             sensitive_filter: Arc::new(SensitiveWordFilter::default()),
             config,
         }
     }
 
-    /// Create a new filter handler with custom filters.
-    pub fn with_filters(
-        pii_filter: Arc<PiiFilter>,
+    /// Create a new filter handler with a PII detector.
+    pub fn with_pii_detector(
+        pii_detector: Arc<dyn PiiDetection>,
+        config: FilterConfig,
+    ) -> Self {
+        Self {
+            pii_detector: Some(pii_detector),
+            injection_detector: Arc::new(InjectionDetector::new()),
+            sensitive_filter: Arc::new(SensitiveWordFilter::default()),
+            config,
+        }
+    }
+
+    /// Create a new filter handler with all custom components.
+    pub fn with_components(
+        pii_detector: Option<Arc<dyn PiiDetection>>,
         injection_detector: Arc<InjectionDetector>,
         sensitive_filter: Arc<SensitiveWordFilter>,
         config: FilterConfig,
     ) -> Self {
         Self {
-            pii_filter,
+            pii_detector,
             injection_detector,
             sensitive_filter,
             config,
@@ -114,7 +131,7 @@ impl Handler<PipelineContext> for FilterHandler {
         );
 
         // Injection detection (check first as it's most critical)
-        if self.config.injection_enabled {
+        if let Some(mode) = self.config.injection_mode {
             let injection_matches = self.injection_detector.detect(&content);
             if !injection_matches.is_empty() {
                 let patterns: Vec<_> = injection_matches
@@ -127,7 +144,7 @@ impl Handler<PipelineContext> for FilterHandler {
                     "injection attempt detected"
                 );
 
-                match self.config.injection_mode {
+                match mode {
                     FilterMode::Block => {
                         ctx.insert("filter_blocked", "injection".to_string());
                         return Err(OrthicError::forbidden(
@@ -142,34 +159,36 @@ impl Handler<PipelineContext> for FilterHandler {
         }
 
         // Sensitive word filtering
-        if self.config.sensitive_enabled && self.sensitive_filter.contains(&content) {
-            let words = self.sensitive_filter.find_all(&content);
-            warn_!(
-                request_id = %ctx.request_id,
-                words = ?words,
-                "sensitive words detected"
-            );
+        if let Some(mode) = self.config.sensitive_mode {
+            if self.sensitive_filter.contains(&content) {
+                let words = self.sensitive_filter.find_all(&content);
+                warn_!(
+                    request_id = %ctx.request_id,
+                    words = ?words,
+                    "sensitive words detected"
+                );
 
-            match self.config.sensitive_mode {
-                FilterMode::Block => {
-                    ctx.insert("filter_blocked", "sensitive".to_string());
-                    return Err(OrthicError::forbidden(
-                        "Request blocked: sensitive content detected",
-                    ));
-                }
-                FilterMode::Mask | FilterMode::LogOnly => {
-                    ctx.insert("filter_sensitive_detected", true);
+                match mode {
+                    FilterMode::Block => {
+                        ctx.insert("filter_blocked", "sensitive".to_string());
+                        return Err(OrthicError::forbidden(
+                            "Request blocked: sensitive content detected",
+                        ));
+                    }
+                    FilterMode::Mask | FilterMode::LogOnly => {
+                        ctx.insert("filter_sensitive_detected", true);
+                    }
                 }
             }
         }
 
-        // PII detection
-        if self.config.pii_enabled {
-            let pii_matches = self.pii_filter.detect(&content);
+        // PII detection (requires detector to be configured)
+        if let (Some(mode), Some(detector)) = (self.config.pii_mode, &self.pii_detector) {
+            let pii_matches = detector.detect_pii(&content).await;
             if !pii_matches.is_empty() {
                 let types: Vec<_> = pii_matches
                     .iter()
-                    .map(|m| format!("{:?}", m.pii_type))
+                    .map(|m| m.rule_name.as_str())
                     .collect();
                 debug_!(
                     request_id = %ctx.request_id,
@@ -178,14 +197,12 @@ impl Handler<PipelineContext> for FilterHandler {
                     "PII detected"
                 );
 
-                match self.config.pii_mode {
+                match mode {
                     FilterMode::Block => {
                         ctx.insert("filter_blocked", "pii".to_string());
                         return Err(OrthicError::forbidden("Request blocked: PII detected"));
                     }
                     FilterMode::Mask => {
-                        // Note: Actual masking would require modifying the request
-                        // which is done at a higher level
                         ctx.insert("filter_pii_detected", true);
                         ctx.insert("filter_pii_mask_required", true);
                     }

@@ -35,9 +35,11 @@ pub mod hooks;
 pub mod pipeline;
 pub mod quota;
 pub mod ratelimit;
+pub mod retention;
 pub mod signature;
 
 pub use api::ManagementApi;
+pub use retention::ChatLogRetention;
 pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService};

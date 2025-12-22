@@ -68,6 +68,8 @@ pub struct Config {
     pub tracing: TracingConfig,
     #[serde(default)]
     pub http_client: HttpClientConfig,
+    #[serde(default)]
+    pub filter: FilterConfig,
 }
 
 impl Config {
@@ -107,6 +109,7 @@ impl Default for Config {
             metrics: MetricsConfig::default(),
             tracing: TracingConfig::default(),
             http_client: HttpClientConfig::default(),
+            filter: FilterConfig::default(),
         })
     }
 }
@@ -636,6 +639,73 @@ impl Default for Http2Config {
             enabled: default_http2_enabled(),
             keep_alive_interval_secs: default_keep_alive_interval(),
             keep_alive_timeout_secs: default_keep_alive_timeout(),
+        }
+    }
+}
+
+/// Filter action mode.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterAction {
+    /// Disable filter entirely.
+    Disabled,
+    /// Log detections but don't block.
+    #[default]
+    LogOnly,
+    /// Block requests with detected content.
+    Block,
+    /// Mask detected content and continue.
+    Mask,
+}
+
+/// PII detection configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PiiConfig {
+    /// PII detection action.
+    #[serde(default)]
+    pub action: FilterAction,
+    /// Polling interval for rule updates (seconds). 0 = disabled.
+    #[serde(default = "default_pii_reload_interval")]
+    pub reload_interval_secs: u64,
+}
+
+fn default_pii_reload_interval() -> u64 {
+    60 // Check for rule updates every 60 seconds
+}
+
+impl Default for PiiConfig {
+    fn default() -> Self {
+        Self {
+            action: FilterAction::LogOnly,
+            reload_interval_secs: default_pii_reload_interval(),
+        }
+    }
+}
+
+/// Content filtering configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct FilterConfig {
+    /// PII detection settings.
+    #[serde(default)]
+    pub pii: PiiConfig,
+    /// Injection detection action.
+    #[serde(default = "default_injection_action")]
+    pub injection_action: FilterAction,
+    /// Sensitive word filtering action.
+    #[serde(default)]
+    pub sensitive_action: FilterAction,
+}
+
+fn default_injection_action() -> FilterAction {
+    FilterAction::Block // Block injection by default
+}
+
+impl Default for FilterConfig {
+    fn default() -> Self {
+        Self {
+            pii: PiiConfig::default(),
+            injection_action: default_injection_action(),
+            sensitive_action: FilterAction::Disabled,
         }
     }
 }

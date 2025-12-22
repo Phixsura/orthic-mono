@@ -271,6 +271,146 @@ pub struct CreditsResponse {
 }
 
 // ============================================================
+// Chat Logs API Types
+// ============================================================
+
+/// List chat logs response.
+#[derive(Debug, Serialize)]
+pub struct ListChatLogsResponse {
+    pub data: Vec<ChatLogResponse>,
+    pub pagination: PaginationResponse,
+}
+
+/// Pagination info.
+#[derive(Debug, Serialize)]
+pub struct PaginationResponse {
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+    pub has_more: bool,
+}
+
+/// Single chat log response.
+#[derive(Debug, Serialize)]
+pub struct ChatLogResponse {
+    pub request_id: String,
+    pub api_key_id: Option<String>,
+    pub organization_id: Option<String>,
+    pub team_id: Option<String>,
+    pub model: Option<String>,
+    pub provider: Option<String>,
+    pub endpoint_id: Option<String>,
+    pub is_streaming: Option<bool>,
+    pub tokens_in: Option<i32>,
+    pub tokens_out: Option<i32>,
+    pub tokens_total: Option<i32>,
+    /// Cost in USD (converted from microcents).
+    pub cost_usd: Option<f64>,
+    pub latency_ms: Option<i32>,
+    pub ttft_ms: Option<i32>,
+    pub status: String,
+    pub status_code: Option<i16>,
+    pub error_message: Option<String>,
+    pub risk_level: Option<String>,
+    pub risk_types: Option<Vec<String>>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Chat logs stats response.
+#[derive(Debug, Serialize)]
+pub struct ChatLogsStatsResponse {
+    pub data: Vec<ChatLogStatsEntry>,
+    pub period: PeriodResponse,
+}
+
+/// Stats entry (grouped).
+#[derive(Debug, Serialize)]
+pub struct ChatLogStatsEntry {
+    pub group_value: Option<String>,
+    pub request_count: i64,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    /// Total cost in USD.
+    pub total_cost_usd: f64,
+    pub avg_latency_ms: Option<f64>,
+    pub p95_latency_ms: Option<i32>,
+}
+
+/// Period for stats.
+#[derive(Debug, Serialize)]
+pub struct PeriodResponse {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+}
+
+// ============================================================
+// PII Rules API Types
+// ============================================================
+
+/// List PII rules response.
+#[derive(Debug, Serialize)]
+pub struct ListPiiRulesResponse {
+    pub rules: Vec<PiiRuleResponse>,
+}
+
+/// PII rule response.
+#[derive(Debug, Serialize)]
+pub struct PiiRuleResponse {
+    pub id: i32,
+    pub name: String,
+    pub display_name: String,
+    pub description: Option<String>,
+    pub pattern: String,
+    pub validator_name: Option<String>,
+    pub confidence: f64,
+    pub mask_mode: String,
+    pub mask_pattern: Option<String>,
+    pub category: String,
+    pub risk_level: String,
+    pub is_builtin: bool,
+    pub is_enabled: bool,
+    pub priority: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Create PII rule request.
+#[derive(Debug, Deserialize)]
+pub struct CreatePiiRuleRequest {
+    pub name: String,
+    pub display_name: String,
+    pub description: Option<String>,
+    pub pattern: String,
+    pub validator_name: Option<String>,
+    pub confidence: Option<f64>,
+    pub mask_mode: Option<String>,
+    pub mask_pattern: Option<String>,
+    pub category: String,
+    pub risk_level: Option<String>,
+    pub priority: Option<i32>,
+    pub is_enabled: Option<bool>,
+}
+
+/// Update PII rule request.
+#[derive(Debug, Deserialize)]
+pub struct UpdatePiiRuleRequest {
+    pub name: Option<String>,
+    pub display_name: Option<String>,
+    pub description: Option<Option<String>>,
+    pub pattern: Option<String>,
+    pub validator_name: Option<Option<String>>,
+    pub confidence: Option<f64>,
+    pub mask_mode: Option<String>,
+    pub mask_pattern: Option<Option<String>>,
+    pub category: Option<String>,
+    pub risk_level: Option<String>,
+    pub priority: Option<i32>,
+    pub is_enabled: Option<bool>,
+}
+
+// ============================================================
 // Error Types
 // ============================================================
 

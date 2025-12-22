@@ -7,7 +7,9 @@ use http::{Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
 use orthic_storage::{
     encryption::EncryptionService,
-    ApiKey, BillingStore, Endpoint, ApiKeyChangeset, EndpointChangeset, ProviderChangeset, Provider, Store,
+    ApiKey, BillingStore, ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, Endpoint,
+    ApiKeyChangeset, EndpointChangeset, ProviderChangeset, Provider, StatsGroupBy, Store,
+    PiiRule, PiiRuleChangeset, PiiRuleStore,
 };
 use orthic_telemetry::{debug_, info_, warn_};
 use std::collections::HashMap;
@@ -20,18 +22,31 @@ type BoxBody = http_body_util::combinators::BoxBody<Bytes, std::convert::Infalli
 pub struct ManagementApi {
     store: Store,
     billing: BillingStore,
+    chat_logs: ChatLogStore,
+    pii_rules: PiiRuleStore,
     /// Optional encryption service for Provider API keys.
     encryption: Option<Arc<EncryptionService>>,
 }
 
 impl ManagementApi {
-    pub fn new(store: Store, billing: BillingStore) -> Self {
-        Self { store, billing, encryption: None }
+    pub fn new(
+        store: Store,
+        billing: BillingStore,
+        chat_logs: ChatLogStore,
+        pii_rules: PiiRuleStore,
+    ) -> Self {
+        Self { store, billing, chat_logs, pii_rules, encryption: None }
     }
 
     /// Create with encryption service enabled.
-    pub fn with_encryption(store: Store, billing: BillingStore, encryption: Arc<EncryptionService>) -> Self {
-        Self { store, billing, encryption: Some(encryption) }
+    pub fn with_encryption(
+        store: Store,
+        billing: BillingStore,
+        chat_logs: ChatLogStore,
+        pii_rules: PiiRuleStore,
+        encryption: Arc<EncryptionService>,
+    ) -> Self {
+        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption) }
     }
 
     /// Route a management API request.
@@ -94,6 +109,29 @@ impl ManagementApi {
             // Usage & Credits
             (Method::GET, ["usage"]) => self.get_usage(query.as_deref(), owner_id).await,
             (Method::GET, ["credits"]) => self.get_credits(owner_id).await,
+
+            // Chat Logs
+            (Method::GET, ["chat-logs"]) => self.list_chat_logs(query.as_deref(), owner_id).await,
+            (Method::GET, ["chat-logs", "stats"]) => self.get_chat_logs_stats(query.as_deref(), owner_id).await,
+            (Method::GET, ["chat-logs", request_id]) => self.get_chat_log(request_id, owner_id).await,
+
+            // PII Rules
+            (Method::GET, ["pii-rules"]) => self.list_pii_rules(query.as_deref()).await,
+            (Method::POST, ["pii-rules"]) => self.create_pii_rule(req).await,
+            (Method::GET, ["pii-rules", id]) => self.get_pii_rule(id).await,
+            (Method::PUT, ["pii-rules", id]) => {
+                match id.parse::<i32>() {
+                    Ok(id) => self.update_pii_rule(req, id).await,
+                    Err(_) => Err(bad_request("Invalid rule ID")),
+                }
+            }
+            (Method::DELETE, ["pii-rules", id]) => {
+                match id.parse::<i32>() {
+                    Ok(id) => self.delete_pii_rule(id).await,
+                    Err(_) => Err(bad_request("Invalid rule ID")),
+                }
+            }
+            (Method::POST, ["pii-rules", "reload"]) => self.reload_pii_rules().await,
 
             _ => Err((StatusCode::NOT_FOUND, ApiError::not_found("route"))),
         };
@@ -646,6 +684,221 @@ impl ManagementApi {
 
         Ok(json_response(StatusCode::OK, &response))
     }
+
+    // ========================================================
+    // Chat Logs handlers
+    // ========================================================
+
+    async fn list_chat_logs(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        let params = parse_query(query.unwrap_or(""));
+
+        // Build query
+        let log_query = ChatLogQuery {
+            api_key_id: params.get("api_key_id").cloned(),
+            organization_id: params.get("organization_id").cloned(),
+            model: params.get("model").cloned(),
+            provider: params.get("provider").cloned(),
+            status: params.get("status").cloned(),
+            risk_level: params.get("risk_level").cloned(),
+            start_time: params
+                .get("start_time")
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|d| d.with_timezone(&Utc)),
+            end_time: params
+                .get("end_time")
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|d| d.with_timezone(&Utc)),
+            min_tokens: params.get("min_tokens").and_then(|s| s.parse().ok()),
+            max_tokens: params.get("max_tokens").and_then(|s| s.parse().ok()),
+            limit: params.get("limit").and_then(|s| s.parse().ok()),
+            offset: params.get("offset").and_then(|s| s.parse().ok()),
+            order: params.get("order").cloned(),
+        };
+
+        // For now, filter by api_key owner (TODO: proper multi-tenant filter)
+        // In production, should verify that owner_id has access to requested logs
+        let _ = owner_id; // Acknowledge ownership check needed
+
+        // Get logs and count
+        let logs = self.chat_logs.list(log_query.clone()).await.map_err(storage_error)?;
+        let total = self.chat_logs.count(log_query.clone()).await.map_err(storage_error)?;
+
+        let limit = log_query.limit.unwrap_or(100);
+        let offset = log_query.offset.unwrap_or(0);
+
+        let response = ListChatLogsResponse {
+            data: logs.into_iter().map(Into::into).collect(),
+            pagination: PaginationResponse {
+                total,
+                limit,
+                offset,
+                has_more: offset + limit < total,
+            },
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn get_chat_log(&self, request_id: &str, owner_id: &str) -> ApiResult {
+        let log = self.chat_logs.get(request_id).await.map_err(storage_error)?;
+
+        // TODO: Verify owner has access to this log
+        let _ = owner_id;
+
+        Ok(json_response(StatusCode::OK, &ChatLogResponse::from(log)))
+    }
+
+    async fn get_chat_logs_stats(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        let params = parse_query(query.unwrap_or(""));
+
+        let end = params
+            .get("end_time")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or_else(Utc::now);
+
+        let start = params
+            .get("start_time")
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or_else(|| end - Duration::days(7));
+
+        let group_by = match params.get("group_by").map(|s| s.as_str()) {
+            Some("model") => StatsGroupBy::Model,
+            Some("provider") => StatsGroupBy::Provider,
+            Some("status") => StatsGroupBy::Status,
+            Some("hour") => StatsGroupBy::Hour,
+            Some("day") => StatsGroupBy::Day,
+            _ => StatsGroupBy::Model, // default
+        };
+
+        let org_id = params.get("organization_id").map(|s| s.as_str());
+
+        // TODO: Verify owner has access
+        let _ = owner_id;
+
+        let stats = self
+            .chat_logs
+            .stats(start, end, group_by, org_id)
+            .await
+            .map_err(storage_error)?;
+
+        let response = ChatLogsStatsResponse {
+            data: stats.into_iter().map(Into::into).collect(),
+            period: PeriodResponse { start, end },
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    // ========================================================
+    // PII Rules handlers
+    // ========================================================
+
+    async fn list_pii_rules(&self, query: Option<&str>) -> ApiResult {
+        let params = parse_query(query.unwrap_or(""));
+        let include_disabled = params.get("include_disabled").map(|s| s == "true").unwrap_or(false);
+        let category = params.get("category");
+
+        let rules = if let Some(cat) = category {
+            self.pii_rules.list_by_category(cat).await.map_err(storage_error)?
+        } else if include_disabled {
+            self.pii_rules.list_all().await.map_err(storage_error)?
+        } else {
+            self.pii_rules.list_enabled().await.map_err(storage_error)?
+        };
+
+        let response = ListPiiRulesResponse {
+            rules: rules.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    async fn get_pii_rule(&self, id: &str) -> ApiResult {
+        let id: i32 = id.parse().map_err(|_| bad_request("Invalid rule ID"))?;
+        let rule = self.pii_rules.get(id).await.map_err(storage_error)?;
+        Ok(json_response(StatusCode::OK, &PiiRuleResponse::from(rule)))
+    }
+
+    async fn create_pii_rule(&self, req: Request<hyper::body::Incoming>) -> ApiResult {
+        let body = read_body(req).await?;
+        let input: CreatePiiRuleRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Validate regex pattern
+        if regex::Regex::new(&input.pattern).is_err() {
+            return Err(bad_request("Invalid regex pattern"));
+        }
+
+        let changeset = PiiRuleChangeset::new()
+            .name(&input.name)
+            .display_name(&input.display_name)
+            .pattern(&input.pattern)
+            .category(&input.category)
+            .description(input.description)
+            .validator_name(input.validator_name)
+            .confidence(input.confidence.unwrap_or(0.95))
+            .mask_mode(input.mask_mode.as_deref().unwrap_or("partial"))
+            .mask_pattern(input.mask_pattern)
+            .risk_level(input.risk_level.as_deref().unwrap_or("medium"))
+            .priority(input.priority.unwrap_or(100))
+            .is_enabled(input.is_enabled.unwrap_or(true));
+
+        let id = self.pii_rules.create(changeset).await.map_err(storage_error)?;
+        let rule = self.pii_rules.get(id).await.map_err(storage_error)?;
+
+        info_!(rule_id = id, name = %input.name, "created PII rule");
+
+        Ok(json_response(StatusCode::CREATED, &PiiRuleResponse::from(rule)))
+    }
+
+    async fn update_pii_rule(&self, req: Request<hyper::body::Incoming>, id: i32) -> ApiResult {
+        let body = read_body(req).await?;
+        let input: UpdatePiiRuleRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Validate regex pattern if provided
+        if let Some(ref pattern) = input.pattern {
+            if regex::Regex::new(pattern).is_err() {
+                return Err(bad_request("Invalid regex pattern"));
+            }
+        }
+
+        let mut changeset = PiiRuleChangeset::new();
+        if let Some(name) = input.name { changeset = changeset.name(&name); }
+        if let Some(display_name) = input.display_name { changeset = changeset.display_name(&display_name); }
+        if let Some(pattern) = input.pattern { changeset = changeset.pattern(&pattern); }
+        if let Some(category) = input.category { changeset = changeset.category(&category); }
+        if let Some(description) = input.description { changeset = changeset.description(description); }
+        if let Some(validator_name) = input.validator_name { changeset = changeset.validator_name(validator_name); }
+        if let Some(confidence) = input.confidence { changeset = changeset.confidence(confidence); }
+        if let Some(mask_mode) = input.mask_mode { changeset = changeset.mask_mode(&mask_mode); }
+        if let Some(mask_pattern) = input.mask_pattern { changeset = changeset.mask_pattern(mask_pattern); }
+        if let Some(risk_level) = input.risk_level { changeset = changeset.risk_level(&risk_level); }
+        if let Some(priority) = input.priority { changeset = changeset.priority(priority); }
+        if let Some(is_enabled) = input.is_enabled { changeset = changeset.is_enabled(is_enabled); }
+
+        self.pii_rules.update(id, changeset).await.map_err(storage_error)?;
+        let rule = self.pii_rules.get(id).await.map_err(storage_error)?;
+
+        info_!(rule_id = id, "updated PII rule");
+
+        Ok(json_response(StatusCode::OK, &PiiRuleResponse::from(rule)))
+    }
+
+    async fn delete_pii_rule(&self, id: i32) -> ApiResult {
+        self.pii_rules.delete(id).await.map_err(storage_error)?;
+        info_!(rule_id = id, "deleted PII rule");
+        Ok(no_content_response())
+    }
+
+    async fn reload_pii_rules(&self) -> ApiResult {
+        // This endpoint signals that rules should be reloaded
+        // In production, this would publish to Redis pub/sub
+        info_!("PII rules reload requested");
+        Ok(json_response(StatusCode::OK, &serde_json::json!({"status": "reload_requested"})))
+    }
 }
 
 // ============================================================
@@ -834,6 +1087,74 @@ impl From<ApiKey> for ApiKeyResponse {
             last_used_at: k.last_used_at,
             created_at: k.created_at,
             updated_at: k.updated_at,
+        }
+    }
+}
+
+impl From<ChatLog> for ChatLogResponse {
+    fn from(l: ChatLog) -> Self {
+        Self {
+            request_id: l.request_id,
+            api_key_id: l.api_key_id,
+            organization_id: l.organization_id,
+            team_id: l.team_id,
+            model: l.model,
+            provider: l.provider,
+            endpoint_id: l.endpoint_id,
+            is_streaming: l.is_streaming,
+            tokens_in: l.tokens_in,
+            tokens_out: l.tokens_out,
+            tokens_total: l.tokens_total,
+            // Convert microcents to USD
+            cost_usd: l.cost_microcents.map(|c| c as f64 / 1_000_000.0),
+            latency_ms: l.latency_ms,
+            ttft_ms: l.ttft_ms,
+            status: l.status,
+            status_code: l.status_code,
+            error_message: l.error_message,
+            risk_level: l.risk_level,
+            risk_types: l.risk_types,
+            created_at: l.created_at,
+        }
+    }
+}
+
+impl From<ChatLogStats> for ChatLogStatsEntry {
+    fn from(s: ChatLogStats) -> Self {
+        Self {
+            group_value: s.group_value,
+            request_count: s.request_count,
+            success_count: s.success_count,
+            error_count: s.error_count,
+            total_tokens_in: s.total_tokens_in,
+            total_tokens_out: s.total_tokens_out,
+            // Convert microcents to USD
+            total_cost_usd: s.total_cost_microcents as f64 / 1_000_000.0,
+            avg_latency_ms: s.avg_latency_ms,
+            p95_latency_ms: s.p95_latency_ms,
+        }
+    }
+}
+
+impl From<PiiRule> for PiiRuleResponse {
+    fn from(r: PiiRule) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+            display_name: r.display_name,
+            description: r.description,
+            pattern: r.pattern,
+            validator_name: r.validator_name,
+            confidence: r.confidence,
+            mask_mode: r.mask_mode,
+            mask_pattern: r.mask_pattern,
+            category: r.category,
+            risk_level: r.risk_level,
+            is_builtin: r.is_builtin,
+            is_enabled: r.is_enabled,
+            priority: r.priority,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
         }
     }
 }
