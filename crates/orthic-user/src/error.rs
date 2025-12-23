@@ -215,6 +215,18 @@ pub enum AuthError {
     /// Password reset token has been used.
     ResetTokenUsed,
 
+    /// Email already verified.
+    EmailAlreadyVerified,
+
+    /// Invalid email verification token.
+    InvalidVerificationToken,
+
+    /// Email verification token expired.
+    VerificationTokenExpired,
+
+    /// Email verification token has been used.
+    VerificationTokenUsed,
+
     /// Refresh token was reused (potential token theft).
     RefreshTokenReused,
 
@@ -249,6 +261,10 @@ impl AuthError {
             AuthError::UserNotFound(_) => ErrorCode::USER_NOT_FOUND,
             AuthError::InvalidResetToken => ErrorCode::AUTH_PASSWORD_RESET_INVALID,
             AuthError::ResetTokenUsed => ErrorCode::AUTH_PASSWORD_RESET_USED,
+            AuthError::EmailAlreadyVerified => ErrorCode::AUTH_EMAIL_ALREADY_VERIFIED,
+            AuthError::InvalidVerificationToken => ErrorCode::AUTH_EMAIL_VERIFICATION_INVALID,
+            AuthError::VerificationTokenExpired => ErrorCode::AUTH_EMAIL_VERIFICATION_EXPIRED,
+            AuthError::VerificationTokenUsed => ErrorCode::AUTH_EMAIL_VERIFICATION_USED,
             AuthError::RefreshTokenReused => ErrorCode::AUTH_REFRESH_TOKEN_REUSED,
             AuthError::SessionLimitExceeded(_) => ErrorCode::AUTH_SESSION_LIMIT_EXCEEDED,
             AuthError::Internal(_) => ErrorCode::INTERNAL,
@@ -292,6 +308,10 @@ impl fmt::Display for AuthError {
             AuthError::UserNotFound(id) => write!(f, "user not found: {}", id),
             AuthError::InvalidResetToken => write!(f, "invalid or expired reset token"),
             AuthError::ResetTokenUsed => write!(f, "reset token already used"),
+            AuthError::EmailAlreadyVerified => write!(f, "email already verified"),
+            AuthError::InvalidVerificationToken => write!(f, "invalid or expired verification token"),
+            AuthError::VerificationTokenExpired => write!(f, "verification token expired"),
+            AuthError::VerificationTokenUsed => write!(f, "verification token already used"),
             AuthError::RefreshTokenReused => write!(f, "refresh token reused (potential theft)"),
             AuthError::SessionLimitExceeded(max) => {
                 write!(f, "session limit exceeded: maximum {} sessions allowed", max)

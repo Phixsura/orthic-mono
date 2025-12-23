@@ -205,6 +205,14 @@ impl ErrorCode {
     pub const AUTH_PASSWORD_RESET_INVALID: ErrorCode = ErrorCode(4020020, StatusCode::BAD_REQUEST);
     /// Password reset token already used.
     pub const AUTH_PASSWORD_RESET_USED: ErrorCode = ErrorCode(4020021, StatusCode::GONE);
+    /// Email already verified.
+    pub const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = ErrorCode(4020022, StatusCode::CONFLICT);
+    /// Invalid or expired email verification token.
+    pub const AUTH_EMAIL_VERIFICATION_INVALID: ErrorCode = ErrorCode(4020023, StatusCode::BAD_REQUEST);
+    /// Email verification token expired.
+    pub const AUTH_EMAIL_VERIFICATION_EXPIRED: ErrorCode = ErrorCode(4020024, StatusCode::GONE);
+    /// Email verification token already used.
+    pub const AUTH_EMAIL_VERIFICATION_USED: ErrorCode = ErrorCode(4020025, StatusCode::GONE);
 }
 
 // ============================================================================

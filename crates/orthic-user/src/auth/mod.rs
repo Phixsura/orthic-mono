@@ -17,6 +17,7 @@ mod login;
 mod password;
 mod reset;
 mod session;
+mod verification;
 
 // Re-export types
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
@@ -25,6 +26,7 @@ pub use jwks::{Jwk, Jwks, JwksError};
 pub use login::{LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo, UserInfo};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
 pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService};
+pub use verification::{EmailVerificationConfig, EmailVerificationConfirmRequest, EmailVerificationRequest, EmailVerificationService};
 
 // Re-export ResetToken type for use in stores
 pub use reset::ResetToken;
