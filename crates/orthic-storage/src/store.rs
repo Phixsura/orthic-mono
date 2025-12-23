@@ -137,7 +137,7 @@ impl Store {
             r#"
             SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
                    rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
                    created_at, updated_at
             FROM endpoints
             WHERE owner_id = $1 AND enabled = true
@@ -155,7 +155,7 @@ impl Store {
             r#"
             SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
                    rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
                    created_at, updated_at
             FROM endpoints
             WHERE id = $1
@@ -174,11 +174,11 @@ impl Store {
             INSERT INTO endpoints
                 (id, name, model, provider_id, owner_id, owner_type, organization_id,
                  rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                 rpm_limit_monthly, fallback_endpoint_id, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                 rpm_limit_monthly, fallback_endpoint_id, metadata, pii_action)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
                       rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
                       created_at, updated_at
             "#,
         )
@@ -197,6 +197,7 @@ impl Store {
         .bind(e.rpm_limit_monthly)
         .bind(&e.fallback_endpoint_id)
         .bind(&e.metadata)
+        .bind(&e.pii_action)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
@@ -219,7 +220,7 @@ impl Store {
             WHERE id = $1
             RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
                       rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata,
+                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
                       created_at, updated_at
             "#,
         )
@@ -227,6 +228,31 @@ impl Store {
         .bind(rpm_limit)
         .bind(tpm_limit)
         .bind(enabled)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))
+    }
+
+    /// Update endpoint PII action setting.
+    pub async fn update_endpoint_pii_action(
+        &self,
+        id: &str,
+        pii_action: Option<String>,
+    ) -> Result<Endpoint, StorageError> {
+        sqlx::query_as::<_, Endpoint>(
+            r#"
+            UPDATE endpoints
+            SET pii_action = $2,
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
+                      rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
+                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
+                      created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(pii_action)
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))

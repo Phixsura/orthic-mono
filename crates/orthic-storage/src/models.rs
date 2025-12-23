@@ -236,6 +236,9 @@ pub struct Endpoint {
     pub fallback_endpoint_id: Option<String>,
     pub enabled: bool,
     pub metadata: Option<serde_json::Value>,
+    /// Endpoint-level PII action override.
+    /// NULL = use Settings default, "block"/"mask"/"log_only"/"disabled" = override
+    pub pii_action: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -258,6 +261,8 @@ pub struct EndpointChangeset {
     pub fallback_endpoint_id: Option<Option<String>>,
     pub enabled: Option<bool>,
     pub metadata: Option<Option<serde_json::Value>>,
+    /// Endpoint-level PII action override.
+    pub pii_action: Option<Option<String>>,
 }
 
 impl EndpointChangeset {
@@ -340,6 +345,12 @@ impl EndpointChangeset {
         self
     }
 
+    /// Set endpoint-level PII action override.
+    /// Pass `None` to use Settings default, or `Some("block"|"mask"|"log_only"|"disabled")`.
+    pub fn pii_action(mut self, v: Option<String>) -> Self {
+        self.pii_action = Some(v);
+        self
+    }
 }
 
 // ============================================================================
