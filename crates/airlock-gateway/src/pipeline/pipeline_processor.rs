@@ -2,12 +2,15 @@
 //!
 //! Fully DAG-based request processing architecture with filter, audit, and rate limiting support.
 //! Uses CachedStore for high-performance configuration lookups with immediate invalidation.
+//! Supports dynamic settings for per-tenant configuration via orthic-settings.
 
 use crate::audit::AuditLogger;
 use crate::auth::{ApiKeyAuth, AuthContext};
+use crate::filter::PiiDetection;
 use crate::quota::{QuotaChecker, UsageRecorder};
 use crate::ratelimit::{RateLimitConfig, SlidingWindow};
 use orthic_common::{ErrorCode, OrthicError};
+use orthic_settings::{CachedSettingsStore, PgSettingsStore};
 use orthic_storage::{BillingStore, CachedStore, UsageRecordChangeset};
 use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
@@ -51,10 +54,14 @@ impl Default for PipelineConfig {
     }
 }
 
+/// Type alias for settings store.
+pub type SettingsStoreType = CachedSettingsStore<PgSettingsStore>;
+
 /// DAG-based pipeline processor.
 ///
 /// Orchestrates request processing through a configurable DAG pipeline.
 /// Uses CachedStore for high-performance configuration lookups.
+/// Supports dynamic settings for per-tenant configuration.
 #[derive(Clone)]
 pub struct PipelineProcessor {
     cached_store: Arc<CachedStore>,
@@ -65,6 +72,10 @@ pub struct PipelineProcessor {
     config: PipelineConfig,
     audit_logger: Option<Arc<AuditLogger>>,
     rate_limiter: Option<Arc<SlidingWindow>>,
+    /// Settings store for dynamic per-tenant configuration.
+    settings: Option<Arc<SettingsStoreType>>,
+    /// PII detector for content filtering.
+    pii_detector: Option<Arc<dyn PiiDetection>>,
 }
 
 impl PipelineProcessor {
@@ -79,6 +90,28 @@ impl PipelineProcessor {
         quota: QuotaChecker,
         billing: BillingStore,
         config: PipelineConfig,
+    ) -> Self {
+        Self::with_all_options(cached_store, quota, billing, config, None, None)
+    }
+
+    /// Create a new pipeline processor with settings store.
+    pub fn with_settings(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        settings: Arc<SettingsStoreType>,
+    ) -> Self {
+        Self::with_all_options(cached_store, quota, billing, PipelineConfig::default(), Some(settings), None)
+    }
+
+    /// Create a new pipeline processor with all options.
+    pub fn with_all_options(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        config: PipelineConfig,
+        settings: Option<Arc<SettingsStoreType>>,
+        pii_detector: Option<Arc<dyn PiiDetection>>,
     ) -> Self {
         let audit_logger = if config.audit_enabled {
             Some(Arc::new(AuditLogger::new()))
@@ -105,7 +138,14 @@ impl PipelineProcessor {
             config,
             audit_logger,
             rate_limiter,
+            settings,
+            pii_detector,
         }
+    }
+
+    /// Get the settings store if configured.
+    pub fn settings(&self) -> Option<&Arc<SettingsStoreType>> {
+        self.settings.as_ref()
     }
 
     /// Build pre-request phase (identity & validation).
@@ -121,9 +161,13 @@ impl PipelineProcessor {
         }
 
         if self.config.filter_enabled {
-            phase = phase.with_step(Step::new("filter").with_handler(Box::new(
-                FilterHandler::new(self.config.filter_config.clone()),
-            )));
+            // Use with_full_config to include pii_detector and settings
+            let filter_handler = FilterHandler::with_full_config(
+                self.config.filter_config.clone(),
+                self.pii_detector.clone(),
+                self.settings.clone(),
+            );
+            phase = phase.with_step(Step::new("filter").with_handler(Box::new(filter_handler)));
         }
 
         if let Some(limiter) = &self.rate_limiter {

@@ -48,7 +48,7 @@ pub use handlers::{
 };
 
 // Re-export main processor
-pub use pipeline_processor::{PipelineConfig, PipelineProcessor};
+pub use pipeline_processor::{PipelineConfig, PipelineProcessor, SettingsStoreType};
 
 // Legacy exports (for backward compatibility)
 pub use context::{RequestContext, RequestMetadata};
