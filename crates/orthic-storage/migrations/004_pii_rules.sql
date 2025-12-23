@@ -70,7 +70,7 @@ INSERT INTO pii_rules (name, display_name, description, pattern, validator_name,
  'contact', 'medium', TRUE, 10),
 
 ('phone_cn', 'China Mobile', 'China mainland 11-digit mobile number',
- '(?<!\d)1[3-9]\d{9}(?!\d)',
+ '\b1[3-9]\d{9}\b',
  NULL, 0.99, 'partial', '{first3}****{last4}',
  'contact', 'high', TRUE, 11),
 
@@ -92,19 +92,19 @@ INSERT INTO pii_rules (name, display_name, description, pattern, validator_name,
  'identity', 'high', TRUE, 21),
 
 ('ssn_us', 'US SSN', 'US Social Security Number',
- '(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}',
+ '\b\d{3}-\d{2}-\d{4}\b',
  NULL, 0.95, 'replace', '[SSN]',
  'identity', 'critical', TRUE, 22),
 
 -- ==================== Financial (金融信息) ====================
 
 ('credit_card', 'Credit Card', 'Credit/debit card number (13-19 digits)',
- '(?<!\d)(?:\d[ -]*?){13,19}(?!\d)',
+ '\b\d(?:[ -]*\d){12,18}\b',
  'luhn', 0.99, 'partial', '{first4} **** **** {last4}',
  'financial', 'critical', TRUE, 30),
 
 ('bank_card_cn', 'China Bank Card', 'China bank card number (16-19 digits)',
- '(?<!\d)6[02]\d{14,17}(?!\d)',
+ '\b6[02]\d{14,17}\b',
  'luhn', 0.98, 'partial', '{first4} **** **** {last4}',
  'financial', 'critical', TRUE, 31),
 
@@ -116,7 +116,7 @@ INSERT INTO pii_rules (name, display_name, description, pattern, validator_name,
 -- ==================== Network (网络标识) ====================
 
 ('ipv4', 'IPv4 Address', 'IPv4 network address',
- '(?<![0-9])(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)(?![0-9])',
+ '\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b',
  NULL, 0.99, 'partial', '{first2}.***.***',
  'network', 'low', TRUE, 40),
 
