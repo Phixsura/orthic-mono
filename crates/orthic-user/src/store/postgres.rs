@@ -308,6 +308,22 @@ impl UserStore for PgUserStore {
         Ok(count as u64)
     }
 
+    async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError> {
+        let row = sqlx::query_as::<_, (Option<String>,)>(
+            r#"
+            SELECT password_hash
+            FROM user_passwords
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| UserError::Database(e.to_string()))?;
+
+        Ok(row.and_then(|(hash,)| hash))
+    }
+
     async fn update_password(&self, id: &str, password_hash: &str) -> Result<(), UserError> {
         sqlx::query(
             r#"

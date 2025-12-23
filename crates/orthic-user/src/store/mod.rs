@@ -64,6 +64,9 @@ pub trait UserStore: Send + Sync {
     /// Count users matching options.
     async fn count(&self, options: ListUsersOptions) -> Result<u64, UserError>;
 
+    /// Get user password hash.
+    async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError>;
+
     /// Update user password hash.
     async fn update_password(&self, id: &str, password_hash: &str) -> Result<(), UserError>;
 
