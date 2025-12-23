@@ -89,6 +89,7 @@ orthic-telemetry = { path = "crates/orthic-telemetry" }
 orthic-storage = { path = "crates/orthic-storage" }
 orthic-pipeline = { path = "crates/orthic-pipeline" }
 orthic-settings = { path = "crates/orthic-settings" }
+orthic-user = { path = "crates/orthic-user" }
 
 # Internal - Airlock
 airlock-core = { path = "crates/airlock-core" }
