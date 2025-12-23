@@ -105,16 +105,18 @@
 
 **详细进度:** [progress-m1.4.2.md](./progress-m1.4.2.md)
 
-### Phase 1.4.3: 登录方式 (Login Methods)
+### Phase 1.4.3: 登录方式 (Login Methods) 🔸
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 邮箱+密码登录 | ⏳ | P0 | 基础登录 |
+| 邮箱+密码登录 | 🔸 | P0 | LoginService 骨架完成 |
+| 密码重置流程 | 🔸 | P0 | PasswordResetService 骨架完成 |
 | 手机验证码登录 | ⏳ | P1 | 阿里云 SMS / Twilio |
-| 密码重置流程 | ⏳ | P0 | Token + 邮件 |
 | 邮箱验证流程 | ⏳ | P1 | 注册验证 |
 | MFA (TOTP) | ⏳ | P2 | 可选启用 |
 | MFA 恢复码 | ⏳ | P2 | 备用恢复方式 |
+
+**详细进度:** [progress-m1.4.3.md](./progress-m1.4.3.md)
 
 ### Phase 1.4.4: 社交登录 (Social Login)
 
@@ -363,7 +365,7 @@ orthic-user
 |--------|------|------|
 | M1.4.1 | 基础设施 (类型 + Store + 迁移) | ✅ |
 | M1.4.2 | 认证系统 (JWT + 密码 + Session + 黑名单 + JWKS) | ✅ |
-| M1.4.3 | 登录方式 (邮箱 + 手机 + 社交) | ⏳ |
+| M1.4.3 | 登录方式 (邮箱 + 手机 + 社交) | 🔸 |
 | M1.4.4 | 企业 SSO (OIDC) | ⏳ |
 | M1.4.5 | RBAC + 组织管理 | ⏳ |
 | M1.4.6 | HTTP API + gRPC + 生产就绪 | ⏳ |
@@ -419,6 +421,51 @@ orthic-user
     - Error (5) - 错误码/安全事件
 
   **测试统计:** 104 passed, 0 failed (从 54 → 104, 新增 50 个)
+
+### 2024-12-23 (晚)
+- **M1.4.3 登录方式骨架完成**:
+
+  **LoginService (邮箱+密码登录):**
+  - ✅ LoginService 结构和类型定义 (LoginRequest/LoginResponse)
+  - ✅ 账户状态检查 (locked/suspended/deleted/pending)
+  - ✅ 失败登录追踪 (5 次锁定 15 分钟)
+  - ✅ MFA 检测流程 (mfa_token 生成)
+  - ✅ Session 集成 (SessionService + JwtService)
+  - ✅ 密码哈希分离存储 (user_passwords 表 + get_password_hash)
+
+  **PasswordResetService (密码重置):**
+  - ✅ PasswordResetService 结构和类型
+  - ✅ Token 生成 (32 字节随机 + URL-safe base64)
+  - ✅ Token 安全存储 (SHA256 哈希)
+  - ✅ Token 过期机制 (默认 1 小时)
+  - ✅ 请求/确认流程骨架
+
+  **错误码扩展:**
+  - ✅ AUTH_ACCOUNT_SUSPENDED (4020018)
+  - ✅ AUTH_ACCOUNT_NOT_ACTIVATED (4020019)
+  - ✅ AUTH_PASSWORD_RESET_INVALID (4020020)
+  - ✅ AUTH_PASSWORD_RESET_USED (4020021)
+
+  **Store 扩展:**
+  - ✅ UserStore::get_password_hash() 方法
+  - ✅ PgUserStore::get_password_hash() 实现
+
+  **依赖添加:**
+  - ✅ rand = "0.8" (Token 生成)
+  - ✅ sha2 = "0.10" (Token 哈希)
+  - ✅ base64 = "0.22" (URL-safe 编码)
+
+  **测试统计:** 126 passed, 0 failed (从 104 → 126, 新增 22 个)
+  - LoginService 骨架测试 (config, serialization, User struct)
+  - PasswordResetService 骨架测试 (token gen, hash, serialization)
+
+  **待实现 (Full Implementation):**
+  - [ ] Password reset token storage table (password_reset_tokens)
+  - [ ] Email verification service (P1)
+  - [ ] Phone verification login (P1)
+  - [ ] MFA TOTP implementation (P2)
+  - [ ] Organization selection flow
+  - [ ] Integration tests with mocks
 
 ---
 
