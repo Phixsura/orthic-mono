@@ -13,8 +13,9 @@
 //! immediate cache invalidation via Redis Pub/Sub.
 
 use crate::context_store::ContextStore;
+use crate::filter::PiiDetection;
 use crate::forwarder::{DynamicForwarder, RetryConfig};
-use crate::pipeline::{PipelineContext, PipelineProcessor};
+use crate::pipeline::{PipelineContext, PipelineProcessor, SettingsStoreType};
 use crate::quota::QuotaChecker;
 use crate::signature::{SignatureData, SignatureVerifier};
 use airlock_core::{HookContext, Hooks, ProxyError, Usage};
@@ -120,6 +121,37 @@ impl EnterpriseHooks {
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
     ) -> Self {
+        Self::with_all_options(
+            cached_store, quota, billing, retry_config,
+            signature_verifier, encryption, http_config, None, None
+        )
+    }
+
+    /// Create new enterprise hooks with settings store for dynamic configuration.
+    pub fn with_settings(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        settings: Arc<SettingsStoreType>,
+    ) -> Self {
+        Self::with_all_options(
+            cached_store, quota, billing, RetryConfig::default(),
+            None, None, None, Some(settings), None
+        )
+    }
+
+    /// Create new enterprise hooks with all options including settings and PII detector.
+    pub fn with_all_options(
+        cached_store: Arc<CachedStore>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        retry_config: RetryConfig,
+        signature_verifier: Option<SignatureVerifier>,
+        encryption: Option<Arc<EncryptionService>>,
+        http_config: Option<&HttpClientConfig>,
+        settings: Option<Arc<SettingsStoreType>>,
+        pii_detector: Option<Arc<dyn PiiDetection>>,
+    ) -> Self {
         let contexts = Arc::new(ContextStore::new());
         contexts.start_cleanup_task();
 
@@ -128,8 +160,18 @@ impl EnterpriseHooks {
             None => Arc::new(DynamicForwarder::new()),
         };
 
+        // Create processor with all options including settings and pii_detector
+        let processor = PipelineProcessor::with_all_options(
+            cached_store,
+            quota.clone(),
+            billing,
+            crate::pipeline::PipelineConfig::default(),
+            settings,
+            pii_detector,
+        );
+
         Self {
-            processor: PipelineProcessor::new(cached_store, quota.clone(), billing),
+            processor,
             forwarder,
             quota,
             retry_config,

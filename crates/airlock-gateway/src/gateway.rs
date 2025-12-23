@@ -10,6 +10,7 @@
 //! - `ManagementApi` (enterprise admin endpoints)
 
 use crate::api::ManagementApi;
+use crate::filter::PiiDetection;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
 use airlock_core::server::BoxBody;
@@ -18,6 +19,7 @@ use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
 use orthic_config::HttpClientConfig;
+use orthic_settings::{CachedSettingsStore, PgSettingsStore};
 use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
@@ -69,10 +71,10 @@ impl GatewayService {
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
     ) -> Self {
-        Self::with_all_options(cached_store, quota, billing, encryption, http_config, None)
+        Self::with_all_options(cached_store, quota, billing, encryption, http_config, None, None, None)
     }
 
-    /// Create a new gateway service with all options including Redis.
+    /// Create a new gateway service with all options including Redis, settings, and PII detector.
     pub fn with_all_options(
         cached_store: Arc<CachedStore>,
         quota: QuotaChecker,
@@ -80,24 +82,22 @@ impl GatewayService {
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
         redis_url: Option<&str>,
+        settings: Option<Arc<CachedSettingsStore<PgSettingsStore>>>,
+        pii_detector: Option<Arc<dyn PiiDetection>>,
     ) -> Self {
         // Create enterprise hooks with cached store for high-performance lookups
-        let hooks = match (&encryption, http_config) {
-            (Some(enc), Some(cfg)) => {
-                EnterpriseHooks::with_encryption_and_http_config(
-                    cached_store.clone(), quota, billing.clone(), enc.clone(), cfg
-                )
-            }
-            (Some(enc), None) => {
-                EnterpriseHooks::with_encryption(cached_store.clone(), quota, billing.clone(), enc.clone())
-            }
-            (None, Some(cfg)) => {
-                EnterpriseHooks::with_http_config(cached_store.clone(), quota, billing.clone(), cfg)
-            }
-            (None, None) => {
-                EnterpriseHooks::new(cached_store.clone(), quota, billing.clone())
-            }
-        };
+        // Pass settings for dynamic per-tenant configuration and PII detector
+        let hooks = EnterpriseHooks::with_all_options(
+            cached_store.clone(),
+            quota,
+            billing.clone(),
+            crate::forwarder::RetryConfig::default(),
+            None, // signature_verifier
+            encryption.clone(),
+            http_config,
+            settings.clone(),
+            pii_detector,
+        );
 
         // Create chat log store for log queries
         let chat_logs = ChatLogStore::new(cached_store.store().pool().clone());
@@ -125,6 +125,13 @@ impl GatewayService {
             (None, None) => {
                 ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
             }
+        };
+
+        // Add settings store if provided
+        let management_api = if let Some(settings_store) = settings {
+            management_api.with_settings(settings_store)
+        } else {
+            management_api
         };
 
         // Create empty provider registry (hooks handle forwarding dynamically)

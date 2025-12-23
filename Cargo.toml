@@ -19,7 +19,7 @@ futures = "0.3"
 # HTTP - Airlock uses hyper directly
 hyper = { version = "1", features = ["server", "client", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "http2"] }
-hyper-rustls = { version = "0.27", features = ["http1", "http2", "tls12", "ring"] }
+hyper-rustls = { version = "0.27", features = ["http1", "http2", "tls12", "ring", "native-tokio"] }
 http = "1"
 http-body-util = "0.1"
 
@@ -88,6 +88,7 @@ orthic-config = { path = "crates/orthic-config" }
 orthic-telemetry = { path = "crates/orthic-telemetry" }
 orthic-storage = { path = "crates/orthic-storage" }
 orthic-pipeline = { path = "crates/orthic-pipeline" }
+orthic-settings = { path = "crates/orthic-settings" }
 
 # Internal - Airlock
 airlock-core = { path = "crates/airlock-core" }

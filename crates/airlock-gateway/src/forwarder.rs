@@ -21,10 +21,11 @@ use futures::stream::StreamExt;
 use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
 use orthic_config::HttpClientConfig;
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
+use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -80,7 +81,10 @@ impl DynamicForwarder {
     /// - HTTP/2 settings (keep_alive_interval, keep_alive_timeout)
     pub fn with_config(config: &HttpClientConfig) -> Self {
         // Configure HTTP connector with connect timeout
+        // enforce_http(false) allows https URLs through the connector
+        // (TLS will be handled by rustls layer)
         let mut http_connector = HttpConnector::new();
+        http_connector.enforce_http(false);
         http_connector.set_connect_timeout(Some(Duration::from_millis(config.timeout.connect_ms)));
 
         // Build HTTPS connector with HTTP/1 and HTTP/2 support
@@ -94,6 +98,9 @@ impl DynamicForwarder {
 
         // Configure client builder with pool and HTTP/2 settings
         let mut builder = Client::builder(TokioExecutor::new());
+
+        // Timer is required for timeouts in hyper 1.x
+        builder.timer(TokioTimer::new());
 
         // Connection pool configuration
         builder
@@ -363,7 +370,17 @@ impl DynamicForwarder {
         let resp = timeout(self.request_timeout, self.client.request(request))
             .await
             .map_err(|_| ProviderError::Timeout)?
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+            .map_err(|e| {
+                // Log full error chain for debugging
+                let mut msg = e.to_string();
+                let mut source = e.source();
+                while let Some(cause) = source {
+                    msg.push_str(&format!(" caused by: {}", cause));
+                    source = cause.source();
+                }
+                warn_!(%msg, "http request failed");
+                ProviderError::Request(e.to_string())
+            })?;
 
         let status = resp.status();
         let body = timeout(self.request_timeout, resp.collect())
