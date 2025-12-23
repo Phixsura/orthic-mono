@@ -1,0 +1,517 @@
+use orthic_user::auth::{LoginConfig, LoginRequest, LoginResponse, LoginService, PasswordHasher};
+use orthic_user::error::{AuthError, UserError};
+use orthic_user::store::{CreateSession, ListUsersOptions, SessionStore, UserStore};
+use orthic_user::types::{AuthMethod, Session, UpdateUser, User, UserStatus};
+use orthic_user::auth::{JwtService, JwtConfig, SessionService, SessionConfig};
+
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, Utc};
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
+
+// ============================================================
+// Mock UserStore
+// ============================================================
+
+#[derive(Clone)]
+struct MockUserStore {
+    users: Arc<Mutex<HashMap<String, User>>>,
+    passwords: Arc<Mutex<HashMap<String, String>>>,
+    failed_login_counts: Arc<Mutex<HashMap<String, i32>>>,
+}
+
+impl MockUserStore {
+    fn new() -> Self {
+        Self {
+            users: Arc::new(Mutex::new(HashMap::new())),
+            passwords: Arc::new(Mutex::new(HashMap::new())),
+            failed_login_counts: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn add_user(&self, user: User, password_hash: Option<String>) {
+        let user_id = user.id.clone();
+        self.users.lock().unwrap().insert(user.email.clone(), user);
+        if let Some(hash) = password_hash {
+            self.passwords.lock().unwrap().insert(user_id, hash);
+        }
+    }
+}
+
+#[async_trait]
+impl UserStore for MockUserStore {
+    async fn get_by_id(&self, id: &str) -> Result<Option<User>, UserError> {
+        Ok(self.users.lock().unwrap().values().find(|u| u.id == id).cloned())
+    }
+
+    async fn get_by_email(&self, email: &str) -> Result<Option<User>, UserError> {
+        Ok(self.users.lock().unwrap().get(email).cloned())
+    }
+
+    async fn get_by_phone(&self, _phone: &str) -> Result<Option<User>, UserError> {
+        Ok(None)
+    }
+
+    async fn create(&self, _user: orthic_user::types::CreateUser) -> Result<User, UserError> {
+        unimplemented!()
+    }
+
+    async fn update(&self, _id: &str, _update: UpdateUser) -> Result<User, UserError> {
+        unimplemented!()
+    }
+
+    async fn delete(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn list(&self, _options: ListUsersOptions) -> Result<Vec<User>, UserError> {
+        unimplemented!()
+    }
+
+    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+        unimplemented!()
+    }
+
+    async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError> {
+        Ok(self.passwords.lock().unwrap().get(id).cloned())
+    }
+
+    async fn update_password(&self, id: &str, password_hash: &str) -> Result<(), UserError> {
+        self.passwords.lock().unwrap().insert(id.to_string(), password_hash.to_string());
+        Ok(())
+    }
+
+    async fn update_status(&self, id: &str, status: UserStatus) -> Result<(), UserError> {
+        if let Some(user) = self.users.lock().unwrap().values_mut().find(|u| u.id == id) {
+            user.status = status;
+            Ok(())
+        } else {
+            Err(UserError::NotFound(id.to_string()))
+        }
+    }
+
+    async fn increment_failed_logins(&self, id: &str) -> Result<i32, UserError> {
+        let mut counts = self.failed_login_counts.lock().unwrap();
+        let count = counts.entry(id.to_string()).or_insert(0);
+        *count += 1;
+        Ok(*count)
+    }
+
+    async fn record_successful_login(
+        &self,
+        id: &str,
+        _ip: Option<IpAddr>,
+    ) -> Result<(), UserError> {
+        self.failed_login_counts.lock().unwrap().insert(id.to_string(), 0);
+        Ok(())
+    }
+
+    async fn lock_until(&self, id: &str, until: DateTime<Utc>) -> Result<(), UserError> {
+        if let Some(user) = self.users.lock().unwrap().values_mut().find(|u| u.id == id) {
+            user.locked_until = Some(until);
+            Ok(())
+        } else {
+            Err(UserError::NotFound(id.to_string()))
+        }
+    }
+
+    async fn unlock(&self, id: &str) -> Result<(), UserError> {
+        if let Some(user) = self.users.lock().unwrap().values_mut().find(|u| u.id == id) {
+            user.locked_until = None;
+            user.status = UserStatus::Active;
+            Ok(())
+        } else {
+            Err(UserError::NotFound(id.to_string()))
+        }
+    }
+
+    async fn verify_email(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn verify_phone(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+}
+
+// ============================================================
+// Mock SessionStore
+// ============================================================
+
+#[derive(Clone)]
+struct MockSessionStore {
+    sessions: Arc<Mutex<HashMap<String, Session>>>,
+}
+
+impl MockSessionStore {
+    fn new() -> Self {
+        Self {
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+}
+
+#[async_trait]
+impl SessionStore for MockSessionStore {
+    async fn get_by_id(&self, id: &str) -> Result<Option<Session>, AuthError> {
+        Ok(self.sessions.lock().unwrap().get(id).cloned())
+    }
+
+    async fn get_by_token_hash(&self, _hash: &str) -> Result<Option<Session>, AuthError> {
+        unimplemented!()
+    }
+
+    async fn create(&self, session: CreateSession) -> Result<Session, AuthError> {
+        let s = Session {
+            id: format!("sess_{}", uuid::Uuid::new_v4()),
+            user_id: session.user_id.clone(),
+            token_hash: session.token_hash,
+            token_family: session.token_family,
+            auth_method: session.auth_method,
+            organization_id: session.organization_id,
+            ip_address: session.ip_address,
+            user_agent: session.user_agent,
+            expires_at: session.expires_at,
+            last_active_at: Utc::now(),
+            revoked_at: None,
+            created_at: Utc::now(),
+        };
+        self.sessions.lock().unwrap().insert(s.id.clone(), s.clone());
+        Ok(s)
+    }
+
+    async fn touch(&self, _id: &str) -> Result<(), AuthError> {
+        unimplemented!()
+    }
+
+    async fn update_token(
+        &self,
+        _id: &str,
+        _new_hash: &str,
+        _new_family: &str,
+        _new_expires_at: DateTime<Utc>,
+    ) -> Result<(), AuthError> {
+        unimplemented!()
+    }
+
+    async fn revoke(&self, id: &str) -> Result<(), AuthError> {
+        if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+            session.revoked_at = Some(Utc::now());
+        }
+        Ok(())
+    }
+
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+        let mut sessions = self.sessions.lock().unwrap();
+        let mut count = 0;
+        for session in sessions.values_mut() {
+            if session.user_id == user_id && session.revoked_at.is_none() {
+                session.revoked_at = Some(Utc::now());
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    async fn revoke_all_except(&self, _user_id: &str, _keep_session_id: &str) -> Result<u64, AuthError> {
+        unimplemented!()
+    }
+
+    async fn list(&self, _options: orthic_user::store::ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
+        unimplemented!()
+    }
+
+    async fn count_active_for_user(&self, _user_id: &str) -> Result<u64, AuthError> {
+        Ok(0)
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        Ok(0)
+    }
+
+    async fn check_family_reuse(&self, _family: &str, _current_session_id: &str) -> Result<bool, AuthError> {
+        Ok(false)
+    }
+}
+
+// ============================================================
+// Helper functions
+// ============================================================
+
+fn create_test_user(email: &str, status: UserStatus) -> User {
+    User {
+        id: format!("usr_{}", uuid::Uuid::new_v4()),
+        email: email.to_string(),
+        email_verified: true,
+        display_name: Some("Test User".to_string()),
+        avatar_url: None,
+        locale: "en-US".to_string(),
+        phone: None,
+        phone_verified: false,
+        mfa_enabled: false,
+        status,
+        failed_login_count: 0,
+        locked_until: None,
+        last_login_at: None,
+        last_login_ip: None,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+        deleted_at: None,
+    }
+}
+
+async fn create_test_login_service() -> (LoginService<MockUserStore, MockSessionStore>, Arc<MockUserStore>, Arc<PasswordHasher>) {
+    let user_store = Arc::new(MockUserStore::new());
+    let session_store = Arc::new(MockSessionStore::new());
+
+    // Load test RSA keys
+    let private_key = include_bytes!("../tests/test_rsa_private.pem");
+    let public_key = include_bytes!("../tests/test_rsa_public.pem");
+
+    // Create JWT service
+    let jwt_config = JwtConfig {
+        access_token_ttl: Duration::minutes(15),
+        refresh_token_ttl: Duration::days(7),
+        issuer: "test".to_string(),
+        audience: None,
+    };
+    let jwt_service = Arc::new(JwtService::new(private_key, public_key, jwt_config).unwrap());
+
+    // Create session service
+    let session_config = SessionConfig {
+        max_sessions_per_user: 10,
+        refresh_token_ttl: Duration::days(7),
+        revoke_oldest_on_limit: true,
+    };
+    let session_service = Arc::new(SessionService::new(
+        session_store.clone(),
+        jwt_service.clone(),
+        session_config,
+    ));
+
+    // Create password hasher with relaxed policy for testing
+    use orthic_user::auth::PasswordPolicy;
+    let policy = PasswordPolicy {
+        min_length: 6,
+        max_length: 128,
+        require_uppercase: false,
+        require_lowercase: false,
+        require_digit: false,
+        require_special: false,
+        min_strength: orthic_user::auth::PasswordStrength::VeryWeak,
+    };
+    let password_hasher = Arc::new(PasswordHasher::with_policy(policy));
+
+    let login_service = LoginService::new(
+        user_store.clone(),
+        session_service,
+        password_hasher.clone(),
+        jwt_service,
+        LoginConfig::default(),
+    );
+
+    (login_service, user_store, password_hasher)
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+#[tokio::test]
+async fn test_login_success() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    // Create test user
+    let user = create_test_user("test@example.com", UserStatus::Active);
+    let password = "password123";
+    let password_hash = password_hasher.hash(password).unwrap();
+    user_store.add_user(user.clone(), Some(password_hash));
+
+    // Attempt login
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: password.to_string(),
+        organization_id: None,
+        ip_address: Some("127.0.0.1".to_string()),
+        user_agent: Some("test-agent".to_string()),
+    };
+
+    let result = service.login(request).await;
+    assert!(result.is_ok());
+
+    match result.unwrap() {
+        LoginResponse::Success { access_token, refresh_token, .. } => {
+            assert!(!access_token.is_empty());
+            assert!(!refresh_token.is_empty());
+        }
+        _ => panic!("Expected Success response"),
+    }
+}
+
+#[tokio::test]
+async fn test_login_invalid_email() {
+    let (service, _user_store, _password_hasher) = create_test_login_service().await;
+
+    let request = LoginRequest {
+        email: "nonexistent@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::InvalidCredentials)));
+}
+
+#[tokio::test]
+async fn test_login_invalid_password() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let user = create_test_user("test@example.com", UserStatus::Active);
+    let password_hash = password_hasher.hash("correct_password").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "wrong_password".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::InvalidCredentials)));
+}
+
+#[tokio::test]
+async fn test_login_suspended_account() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let user = create_test_user("test@example.com", UserStatus::Suspended);
+    let password_hash = password_hasher.hash("password123").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::AccountSuspended)));
+}
+
+#[tokio::test]
+async fn test_login_pending_account() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let user = create_test_user("test@example.com", UserStatus::Pending);
+    let password_hash = password_hasher.hash("password123").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::AccountNotActivated(_))));
+}
+
+#[tokio::test]
+async fn test_login_locked_account() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let mut user = create_test_user("test@example.com", UserStatus::Active);
+    user.locked_until = Some(Utc::now() + Duration::minutes(15));
+    let password_hash = password_hasher.hash("password123").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::AccountLocked(_))));
+}
+
+#[tokio::test]
+async fn test_login_deleted_account() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let mut user = create_test_user("test@example.com", UserStatus::Active);
+    user.deleted_at = Some(Utc::now());
+    let password_hash = password_hasher.hash("password123").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    // Should not leak that account is deleted
+    assert!(matches!(result, Err(AuthError::InvalidCredentials)));
+}
+
+#[tokio::test]
+async fn test_login_mfa_enabled() {
+    let (service, user_store, password_hasher) = create_test_login_service().await;
+
+    let mut user = create_test_user("test@example.com", UserStatus::Active);
+    user.mfa_enabled = true;
+    let password_hash = password_hasher.hash("password123").unwrap();
+    user_store.add_user(user, Some(password_hash));
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(result.is_ok());
+
+    match result.unwrap() {
+        LoginResponse::MfaRequired { mfa_token, methods, .. } => {
+            assert!(!mfa_token.is_empty());
+            assert!(!methods.is_empty());
+        }
+        _ => panic!("Expected MfaRequired response"),
+    }
+}
+
+#[tokio::test]
+async fn test_login_no_password_set() {
+    let (service, user_store, _password_hasher) = create_test_login_service().await;
+
+    let user = create_test_user("test@example.com", UserStatus::Active);
+    user_store.add_user(user, None); // No password set
+
+    let request = LoginRequest {
+        email: "test@example.com".to_string(),
+        password: "password123".to_string(),
+        organization_id: None,
+        ip_address: None,
+        user_agent: None,
+    };
+
+    let result = service.login(request).await;
+    assert!(matches!(result, Err(AuthError::InvalidCredentials)));
+}
