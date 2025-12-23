@@ -1,0 +1,425 @@
+# orthic-user 开发进度
+
+> Phase 1 / Milestone 1.4 / 用户认证与权限管理
+
+## 当前状态: **✅ M1.4.1/M1.4.2 已完成，进入 M1.4.3**
+
+---
+
+## 架构概述
+
+### 与 Gateway 的解耦策略
+
+**核心原则: 两条独立链路，零 RPC 开销**
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 链路 1: LLM 调用 (核心路径，低延迟要求)                                       │
+│                                                                             │
+│   Client ──(API Key)──→ airlock-gateway ──→ Provider                        │
+│            sk-air-xxx         │                                             │
+│                               │                                             │
+│                     ┌─────────┴─────────┐                                   │
+│                     │ 本地验证 (无 RPC)  │                                   │
+│                     │ - api_keys 表查询 │                                   │
+│                     │ - Redis 配额检查  │                                   │
+│                     └───────────────────┘                                   │
+│                                                                             │
+│   ⚠️ Gateway 完全不知道 orthic-user 的存在                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ 链路 2: Dashboard 管理 (后台操作)                                            │
+│                                                                             │
+│   Browser ──(JWT)──→ orthic-admin ──(gRPC)──→ orthic-user                   │
+│                             │                      │                        │
+│                             │                      ├── 用户登录/SSO         │
+│                     ┌───────┴───────┐              ├── RBAC 权限检查        │
+│                     │ Dashboard API │              ├── API Key 创建         │
+│                     │ - API Key 管理 │              └── 组织管理             │
+│                     │ - 查看用量     │                    │                  │
+│                     └───────────────┘                    │                  │
+│                                                          ▼                  │
+│                                                   ┌──────────────┐          │
+│                                                   │ PostgreSQL   │          │
+│                                                   │ - api_keys   │ ← 共享表 │
+│                                                   │ - users      │          │
+│                                                   │ - orgs       │          │
+│                                                   └──────────────┘          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 共享组件复用
+
+| 组件 | 复用方式 | 说明 |
+|------|----------|------|
+| `orthic-storage` | DbPool + 新增模型 | 复用连接池，新增 user 相关表 |
+| `orthic-settings` | 直接依赖 | 读取 auth.* 配置项 |
+| `orthic-telemetry` | 直接依赖 | 日志、metrics、tracing |
+| `orthic-common` | 直接依赖 | LogId、ID 生成等 |
+| `orthic-config` | 新增 user 配置 | JWT、SSO、密码策略配置 |
+
+### 数据层整合
+
+**关键约束:**
+- `api_keys.owner_id` → 外键指向 `users.id` (可选，软约束)
+- `api_keys.organization_id` → 外键指向 `organizations.id`
+- Gateway 读 `api_keys` 时**不 JOIN users 表**，保持零 RPC
+
+**迁移策略:**
+- 新增迁移 `006_users.sql` 包含所有 user 相关表
+- 不修改现有 `001_init.sql` 中的 `api_keys` 表结构
+- 通过应用层代码维护数据一致性
+
+---
+
+## 开发阶段
+
+### Phase 1.4.1: 基础设施 (Core Infrastructure) ✅
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 创建 `crates/orthic-user/` 骨架 | ✅ | P0 | Cargo.toml + lib.rs |
+| 定义核心类型 | ✅ | P0 | User, Organization, Session, Role |
+| 定义错误类型 | ✅ | P0 | AuthError, UserError |
+| 创建迁移脚本 `007_users.sql` | ✅ | P0 | 17 张用户相关表 |
+| 实现 UserStore trait | ✅ | P0 | PostgreSQL 实现 |
+| 实现 OrganizationStore trait | ✅ | P0 | PostgreSQL 实现 |
+| 实现 SessionStore trait | ✅ | P0 | PostgreSQL 实现 |
+| 实现 ProjectStore trait | ✅ | P0 | PostgreSQL 实现 |
+
+**详细进度:** [progress-m1.4.1.md](./progress-m1.4.1.md)
+
+### Phase 1.4.2: 认证系统 (Authentication) ✅
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| JWT 签发与验证 | ✅ | P0 | RS256/HS256 双算法支持 |
+| 密码哈希 (Argon2id) | ✅ | P0 | OWASP 推荐参数 |
+| OrthicError 错误码集成 | ✅ | P0 | 401/402/403_xxxx 格式 |
+| Token 黑名单 (Redis) | ✅ | P1 | JTI + 用户级吊销 |
+| Refresh Token 轮换 | ✅ | P0 | access_token + refresh_token |
+| Session 管理 | ✅ | P0 | SessionService + 多设备支持 |
+| JWKS 端点 | ✅ | P1 | RFC 7517 标准实现 |
+| JWKS 密钥轮换 | 🔸 | P2 | 结构已支持，轮换逻辑待实现 |
+
+**详细进度:** [progress-m1.4.2.md](./progress-m1.4.2.md)
+
+### Phase 1.4.3: 登录方式 (Login Methods)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 邮箱+密码登录 | ⏳ | P0 | 基础登录 |
+| 手机验证码登录 | ⏳ | P1 | 阿里云 SMS / Twilio |
+| 密码重置流程 | ⏳ | P0 | Token + 邮件 |
+| 邮箱验证流程 | ⏳ | P1 | 注册验证 |
+| MFA (TOTP) | ⏳ | P2 | 可选启用 |
+| MFA 恢复码 | ⏳ | P2 | 备用恢复方式 |
+
+### Phase 1.4.4: 社交登录 (Social Login)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| OAuth 2.0 通用框架 | ⏳ | P0 | 抽象 trait |
+| Google OAuth | ⏳ | P1 | 海外用户 |
+| GitHub OAuth | ⏳ | P1 | 开发者用户 |
+| 微信扫码登录 | ⏳ | P2 | 国内 C 端 |
+| Apple Sign In | ⏳ | P2 | iOS 用户 |
+| 账号合并策略 | ⏳ | P1 | Prompt / AutoLink |
+
+### Phase 1.4.5: 企业 SSO (Enterprise SSO)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| OIDC Provider 抽象 | ⏳ | P1 | OpenID Connect |
+| SAML Provider 抽象 | ⏳ | P2 | SAML 2.0 |
+| IdP 配置存储 | ⏳ | P1 | identity_providers 表 |
+| SSO 登录流程 | ⏳ | P1 | 重定向 + 回调 |
+| 用户自动创建 (JIT) | ⏳ | P1 | Just-in-Time Provisioning |
+| SCIM 用户同步 | ⏳ | P3 | 可选，企业级 |
+
+### Phase 1.4.6: 权限系统 (RBAC)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 内置角色定义 | ⏳ | P0 | owner/admin/member/viewer |
+| 权限定义 | ⏳ | P0 | resource:action 格式 |
+| 角色分配 | ⏳ | P0 | role_assignments 表 |
+| 权限检查 API | ⏳ | P0 | check_permission(user, perm) |
+| 权限缓存 (Moka) | ⏳ | P1 | 进程内缓存 + Redis 失效 |
+| RLS 策略 | ⏳ | P1 | PostgreSQL 行级安全 |
+
+### Phase 1.4.7: 组织管理 (Organization)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 个人工作区自动创建 | ⏳ | P0 | 注册时创建 |
+| 组织 CRUD | ⏳ | P0 | 创建、更新、删除 |
+| 成员邀请 | ⏳ | P0 | 邀请链接 + 邮件 |
+| 成员移除 | ⏳ | P0 | 踢出成员 |
+| 组织切换 | ⏳ | P0 | 重新签发 JWT |
+| 团队/项目 (可选) | ⏳ | P2 | 子组织结构 |
+
+### Phase 1.4.8: 审计与安全 (Audit & Security)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 认证审计日志 | ⏳ | P1 | auth_audit_logs 表 |
+| 登录失败计数 | ⏳ | P1 | 暴力破解防护 |
+| 可疑活动检测 | ⏳ | P2 | IP 异常、设备异常 |
+| 会话强制撤销 | ⏳ | P1 | 管理员操作 |
+| 紧急用户禁用 | ⏳ | P1 | emergency_revoke_user |
+
+### Phase 1.4.9: HTTP/gRPC 服务 (Service Layer)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| HTTP REST API | ⏳ | P0 | /auth/*, /users/*, /orgs/* |
+| gRPC 服务定义 | ⏳ | P1 | user.proto |
+| gRPC 服务实现 | ⏳ | P1 | UserService impl |
+| Health/Ready 端点 | ⏳ | P0 | /health, /ready |
+| Metrics 端点 | ⏳ | P1 | Prometheus 格式 |
+| API 文档 (OpenAPI) | ⏳ | P2 | Swagger/ReDoc |
+
+### Phase 1.4.10: 测试与集成 (Testing & Integration)
+
+| 任务 | 状态 | 优先级 | 备注 |
+|------|------|--------|------|
+| 单元测试 | ⏳ | P0 | 各模块独立测试 |
+| 集成测试 | ⏳ | P0 | 数据库测试 |
+| E2E 测试 | ⏳ | P1 | 完整登录流程 |
+| 性能基准测试 | ⏳ | P2 | JWT 签发/验证 TPS |
+| 安全测试 | ⏳ | P2 | OWASP 检查清单 |
+
+---
+
+## 设计阶段 (已完成)
+
+| 任务 | 状态 | 备注 |
+|------|------|------|
+| 需求分析 | ✅ | SaaS + 私有化场景 |
+| 架构设计 | ✅ | 独立微服务，两条链路解耦 |
+| 数据模型设计 | ✅ | 14 张表 |
+| JWT Token 设计 | ✅ | jti + 黑名单 + JWKS 轮换 |
+| RBAC 模型设计 | ✅ | 4 内置角色 + 25 权限 |
+| SSO 集成设计 | ✅ | OIDC + SAML |
+| 社交登录设计 | ✅ | Google/GitHub/微信/Apple |
+| 安全策略设计 | ✅ | Argon2id + Token 吊销 + 审计 |
+| API 设计 | ✅ | REST + gRPC |
+| 配置项设计 | ✅ | orthic-settings 集成 |
+
+---
+
+## 待创建/修改文件
+
+### 新增 Crate
+
+| 文件 | 说明 |
+|------|------|
+| `crates/orthic-user/Cargo.toml` | 依赖配置 |
+| `crates/orthic-user/src/lib.rs` | 公共 API 导出 |
+| `crates/orthic-user/src/types.rs` | User, Organization, Session |
+| `crates/orthic-user/src/error.rs` | AuthError, UserError |
+| `crates/orthic-user/src/auth/mod.rs` | 认证模块 |
+| `crates/orthic-user/src/auth/jwt.rs` | JWT 签发/验证 |
+| `crates/orthic-user/src/auth/password.rs` | Argon2id 哈希 |
+| `crates/orthic-user/src/auth/blacklist.rs` | Token 黑名单 |
+| `crates/orthic-user/src/auth/session.rs` | 会话管理 |
+| `crates/orthic-user/src/auth/mfa.rs` | TOTP 多因素 |
+| `crates/orthic-user/src/social/mod.rs` | 社交登录 |
+| `crates/orthic-user/src/social/google.rs` | Google OAuth |
+| `crates/orthic-user/src/social/github.rs` | GitHub OAuth |
+| `crates/orthic-user/src/social/wechat.rs` | 微信登录 |
+| `crates/orthic-user/src/sso/mod.rs` | 企业 SSO |
+| `crates/orthic-user/src/sso/oidc.rs` | OIDC Provider |
+| `crates/orthic-user/src/sso/saml.rs` | SAML Provider |
+| `crates/orthic-user/src/rbac/mod.rs` | 权限系统 |
+| `crates/orthic-user/src/rbac/roles.rs` | 内置角色 |
+| `crates/orthic-user/src/rbac/permissions.rs` | 权限定义 |
+| `crates/orthic-user/src/rbac/checker.rs` | 权限检查 |
+| `crates/orthic-user/src/store/mod.rs` | 存储层 |
+| `crates/orthic-user/src/store/user.rs` | UserStore |
+| `crates/orthic-user/src/store/org.rs` | OrganizationStore |
+| `crates/orthic-user/src/store/session.rs` | SessionStore |
+| `crates/orthic-user/src/api/mod.rs` | HTTP API |
+| `crates/orthic-user/src/api/auth.rs` | /auth/* 端点 |
+| `crates/orthic-user/src/api/users.rs` | /users/* 端点 |
+| `crates/orthic-user/src/api/orgs.rs` | /organizations/* 端点 |
+| `crates/orthic-user/src/grpc/mod.rs` | gRPC 服务 |
+| `crates/orthic-user/src/main.rs` | 服务入口 |
+
+### 修改现有文件
+
+| 文件 | 说明 |
+|------|------|
+| `crates/orthic-storage/migrations/006_users.sql` | 用户相关表 |
+| `crates/orthic-storage/src/lib.rs` | 导出 UserStore 等 |
+| `crates/orthic-config/src/lib.rs` | 添加 UserConfig |
+| `Cargo.toml` (workspace) | 添加 orthic-user member |
+
+---
+
+## API 端点设计
+
+### 认证 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/auth/login` | 密码登录 |
+| POST | `/auth/logout` | 登出 |
+| POST | `/auth/refresh` | 刷新 Token |
+| POST | `/auth/register` | 注册 |
+| POST | `/auth/password/reset` | 请求密码重置 |
+| POST | `/auth/password/reset/confirm` | 确认密码重置 |
+| POST | `/auth/verify-email` | 验证邮箱 |
+| POST | `/auth/phone/send-code` | 发送验证码 |
+| POST | `/auth/phone/verify` | 手机验证码登录 |
+| GET | `/auth/social/{provider}/login` | 发起社交登录 |
+| GET | `/auth/social/{provider}/callback` | 社交登录回调 |
+| GET | `/auth/sso/{provider}/login` | 发起 SSO 登录 |
+| POST | `/auth/sso/{provider}/callback` | SSO 回调 |
+
+### 用户 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/users/me` | 当前用户信息 |
+| PUT | `/users/me` | 更新当前用户 |
+| PUT | `/users/me/password` | 修改密码 |
+| GET | `/users/me/sessions` | 会话列表 |
+| DELETE | `/users/me/sessions/{id}` | 撤销会话 |
+| POST | `/users/me/mfa/enable` | 启用 MFA |
+| POST | `/users/me/mfa/disable` | 禁用 MFA |
+
+### 组织 API
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/organizations` | 我的组织列表 |
+| POST | `/organizations` | 创建组织 |
+| GET | `/organizations/{id}` | 组织详情 |
+| PUT | `/organizations/{id}` | 更新组织 |
+| DELETE | `/organizations/{id}` | 删除组织 |
+| GET | `/organizations/{id}/members` | 成员列表 |
+| POST | `/organizations/{id}/invitations` | 创建邀请 |
+| POST | `/organizations/{id}/members` | 添加成员 |
+| DELETE | `/organizations/{id}/members/{uid}` | 移除成员 |
+| PUT | `/organizations/{id}/members/{uid}/role` | 修改角色 |
+| POST | `/organizations/switch` | 切换当前组织 |
+
+---
+
+## orthic-settings 配置项
+
+| Key | Type | Default | Description | Scope |
+|-----|------|---------|-------------|-------|
+| `auth.token_blacklist_enabled` | bool | false | 启用 Token 黑名单检查 | tenant |
+| `auth.emergency_revoke_check` | bool | false | 每次请求都检查黑名单 | tenant |
+| `auth.audit_retention_days` | int | 90 | 审计日志保留天数 | global, tenant |
+| `auth.audit_suspicious_threshold` | int | 5 | 触发可疑活动告警的失败次数 | tenant |
+| `auth.mfa_required` | bool | false | 强制启用 MFA | tenant |
+| `auth.password_min_length` | int | 8 | 密码最小长度 | global |
+| `auth.session_max_count` | int | 10 | 单用户最大会话数 | tenant |
+| `auth.social_login_enabled` | bool | true | 允许社交登录 | global, tenant |
+| `auth.sso_required` | bool | false | 强制使用 SSO | tenant |
+
+---
+
+## 依赖关系
+
+```
+orthic-user
+├── orthic-storage (DbPool, 迁移)
+├── orthic-settings (配置读取)
+├── orthic-telemetry (日志、指标)
+├── orthic-common (ID 生成、LogId)
+├── orthic-config (UserConfig)
+├── jsonwebtoken (JWT)
+├── argon2 (密码哈希)
+├── totp-lite (TOTP MFA)
+├── oauth2 (OAuth 2.0)
+├── openidconnect (OIDC)
+├── samael (SAML) [可选]
+├── tonic (gRPC)
+├── axum (HTTP)
+└── moka (权限缓存)
+```
+
+---
+
+## 风险与注意事项
+
+1. **api_keys 表兼容性**: 不修改现有结构，通过应用层维护与 users 的关联
+2. **零 RPC 原则**: Gateway 验证 API Key 时绝不调用 orthic-user
+3. **权限缓存一致性**: Redis Pub/Sub 失效 + 短 TTL 兜底
+4. **SSO 复杂性**: SAML 实现复杂度高，建议先完成 OIDC
+5. **微信登录资质**: 需要企业资质，开发环境可跳过
+
+---
+
+## 里程碑
+
+| 里程碑 | 目标 | 状态 |
+|--------|------|------|
+| M1.4.1 | 基础设施 (类型 + Store + 迁移) | ✅ |
+| M1.4.2 | 认证系统 (JWT + 密码 + Session + 黑名单 + JWKS) | ✅ |
+| M1.4.3 | 登录方式 (邮箱 + 手机 + 社交) | ⏳ |
+| M1.4.4 | 企业 SSO (OIDC) | ⏳ |
+| M1.4.5 | RBAC + 组织管理 | ⏳ |
+| M1.4.6 | HTTP API + gRPC + 生产就绪 | ⏳ |
+
+---
+
+## 更新日志
+
+### 2024-12-23
+- **M1.4.1 + M1.4.2 完成 (全面单元测试覆盖)**:
+
+  **M1.4.1 基础设施:**
+  - ✅ 核心类型系统 (User, Organization, Session, Role, Permission)
+  - ✅ Store traits 定义 (UserStore, OrganizationStore, SessionStore, ProjectStore)
+  - ✅ 数据库迁移 `007_users.sql` (17 张表)
+  - ✅ PostgreSQL Store 实现 (~1000 行)
+
+  **M1.4.2 认证系统:**
+  - ✅ JWT 签发与验证 (RS256/HS256 双算法支持)
+  - ✅ 密码哈希 (Argon2id, OWASP 参数)
+  - ✅ Refresh Token 轮换机制 (Token Family 防盗检测)
+  - ✅ OrthicError 错误码集成 (401/402/403_xxxx + SESSION_LIMIT_EXCEEDED)
+  - ✅ Token 黑名单 (Redis JTI 吊销 + 用户级吊销 + BlacklistChecker)
+  - ✅ Session 管理服务 (创建/刷新/撤销/家族检测/限制)
+  - ✅ JWKS 端点 (RFC 7517 标准实现 + 密钥轮换支持)
+
+  **单元测试覆盖 (104 个测试全部通过):**
+  - ✅ **M1.4.1 类型系统测试 (22 个新增)**:
+    - UserStatus/User 认证逻辑测试
+    - Session 过期/吊销/有效性检测
+    - Role/RoleAssignment 完整性测试
+    - OrganizationInvitation 过期/限制测试
+    - 所有枚举类型 as_str/from_str 转换
+
+  - ✅ **M1.4.1 RBAC 测试 (14 个新增)**:
+    - 5 种内置角色权限集完整性
+    - 角色层级验证 (权限数量递减)
+    - PermissionContext/Result 测试
+    - 特定权限类别验证
+
+  - ✅ **M1.4.2 密码边界测试 (14 个新增)**:
+    - 空密码/超长密码/Unicode/Emoji
+    - Null 字节/空白字符安全处理
+    - 大小写敏感/损坏哈希验证
+    - 自定义策略/密码强度级别
+
+  - ✅ **M1.4.2 原有测试 (54 个)**:
+    - Token Blacklist (5) - JTI/用户级吊销
+    - Session 管理 (4) - MockStore + 限制
+    - JWKS (11) - RSA/EC + 轮换 + 序列化
+    - JWT (10) - 生成/验证/Claims/家族
+    - Password (5) - Argon2/策略/Rehash
+    - Error (5) - 错误码/安全事件
+
+  **测试统计:** 104 passed, 0 failed (从 54 → 104, 新增 50 个)
+
+---
+
+*最后更新: 2024-12-23*

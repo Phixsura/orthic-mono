@@ -16,6 +16,10 @@
 //!   - 103_xxxx: Billing/quota errors
 //! - 200-299: Helix (Agent Framework) - reserved
 //! - 300-399: Nexus (Orchestration) - reserved
+//! - 400-499: User (Authentication & Identity)
+//!   - 401_xxxx: User/Organization management
+//!   - 402_xxxx: Authentication/session errors
+//!   - 403_xxxx: RBAC (Role-Based Access Control)
 //! - 888_xxxx: System/infrastructure errors (shared)
 //! - 900-999: Orthic Common Components
 //!   - 900_xxxx: Settings errors
@@ -112,6 +116,106 @@ impl ErrorCode {
     pub const INSUFFICIENT_CREDITS: ErrorCode = ErrorCode(1030003, StatusCode::PAYMENT_REQUIRED);
     /// Budget exceeded.
     pub const BUDGET_EXCEEDED: ErrorCode = ErrorCode(1030004, StatusCode::PAYMENT_REQUIRED);
+}
+
+// ============================================================================
+// User 401_xxxx: User and organization management errors
+// ============================================================================
+
+impl ErrorCode {
+    /// User not found.
+    pub const USER_NOT_FOUND: ErrorCode = ErrorCode(4010001, StatusCode::NOT_FOUND);
+    /// User already exists.
+    pub const USER_ALREADY_EXISTS: ErrorCode = ErrorCode(4010002, StatusCode::CONFLICT);
+    /// User account suspended.
+    pub const USER_SUSPENDED: ErrorCode = ErrorCode(4010003, StatusCode::FORBIDDEN);
+    /// User account locked.
+    pub const USER_LOCKED: ErrorCode = ErrorCode(4010004, StatusCode::FORBIDDEN);
+    /// Email not verified.
+    pub const USER_EMAIL_NOT_VERIFIED: ErrorCode = ErrorCode(4010005, StatusCode::FORBIDDEN);
+    /// Invalid user status transition.
+    pub const USER_INVALID_STATUS: ErrorCode = ErrorCode(4010006, StatusCode::BAD_REQUEST);
+    /// User update failed.
+    pub const USER_UPDATE_FAILED: ErrorCode = ErrorCode(4010007, StatusCode::INTERNAL_SERVER_ERROR);
+    /// User delete failed.
+    pub const USER_DELETE_FAILED: ErrorCode = ErrorCode(4010008, StatusCode::INTERNAL_SERVER_ERROR);
+
+    /// Organization not found.
+    pub const ORG_NOT_FOUND: ErrorCode = ErrorCode(4011001, StatusCode::NOT_FOUND);
+    /// Organization already exists.
+    pub const ORG_ALREADY_EXISTS: ErrorCode = ErrorCode(4011002, StatusCode::CONFLICT);
+    /// Cannot delete personal workspace.
+    pub const ORG_CANNOT_DELETE_PERSONAL: ErrorCode = ErrorCode(4011003, StatusCode::FORBIDDEN);
+    /// Organization member not found.
+    pub const ORG_MEMBER_NOT_FOUND: ErrorCode = ErrorCode(4011004, StatusCode::NOT_FOUND);
+    /// Already a member of this organization.
+    pub const ORG_MEMBER_ALREADY_EXISTS: ErrorCode = ErrorCode(4011005, StatusCode::CONFLICT);
+    /// Invitation invalid or expired.
+    pub const ORG_INVITATION_INVALID: ErrorCode = ErrorCode(4011006, StatusCode::BAD_REQUEST);
+    /// Invitation expired.
+    pub const ORG_INVITATION_EXPIRED: ErrorCode = ErrorCode(4011007, StatusCode::GONE);
+    /// Cannot remove last owner.
+    pub const ORG_LAST_OWNER: ErrorCode = ErrorCode(4011008, StatusCode::FORBIDDEN);
+}
+
+// ============================================================================
+// Auth 402_xxxx: Authentication and session errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Invalid credentials (email/password).
+    pub const AUTH_INVALID_CREDENTIALS: ErrorCode = ErrorCode(4020001, StatusCode::UNAUTHORIZED);
+    /// Token expired.
+    pub const AUTH_TOKEN_EXPIRED: ErrorCode = ErrorCode(4020002, StatusCode::UNAUTHORIZED);
+    /// Token invalid (malformed, wrong signature).
+    pub const AUTH_TOKEN_INVALID: ErrorCode = ErrorCode(4020003, StatusCode::UNAUTHORIZED);
+    /// Token revoked.
+    pub const AUTH_TOKEN_REVOKED: ErrorCode = ErrorCode(4020004, StatusCode::UNAUTHORIZED);
+    /// Session not found.
+    pub const AUTH_SESSION_NOT_FOUND: ErrorCode = ErrorCode(4020005, StatusCode::UNAUTHORIZED);
+    /// Session expired.
+    pub const AUTH_SESSION_EXPIRED: ErrorCode = ErrorCode(4020006, StatusCode::UNAUTHORIZED);
+    /// MFA required.
+    pub const AUTH_MFA_REQUIRED: ErrorCode = ErrorCode(4020007, StatusCode::FORBIDDEN);
+    /// Invalid MFA code.
+    pub const AUTH_MFA_INVALID_CODE: ErrorCode = ErrorCode(4020008, StatusCode::UNAUTHORIZED);
+    /// Password too weak.
+    pub const AUTH_PASSWORD_TOO_WEAK: ErrorCode = ErrorCode(4020009, StatusCode::BAD_REQUEST);
+    /// Password reset token expired.
+    pub const AUTH_PASSWORD_RESET_EXPIRED: ErrorCode = ErrorCode(4020010, StatusCode::GONE);
+    /// Invalid phone verification code.
+    pub const AUTH_PHONE_CODE_INVALID: ErrorCode = ErrorCode(4020011, StatusCode::BAD_REQUEST);
+    /// Phone verification code expired.
+    pub const AUTH_PHONE_CODE_EXPIRED: ErrorCode = ErrorCode(4020012, StatusCode::GONE);
+    /// SSO required for this organization.
+    pub const AUTH_SSO_REQUIRED: ErrorCode = ErrorCode(4020013, StatusCode::FORBIDDEN);
+    /// SSO authentication failed.
+    pub const AUTH_SSO_FAILED: ErrorCode = ErrorCode(4020014, StatusCode::UNAUTHORIZED);
+    /// Account locked due to too many failed attempts.
+    pub const AUTH_ACCOUNT_LOCKED: ErrorCode = ErrorCode(4020015, StatusCode::FORBIDDEN);
+    /// Refresh token reused (potential theft).
+    pub const AUTH_REFRESH_TOKEN_REUSED: ErrorCode = ErrorCode(4020016, StatusCode::UNAUTHORIZED);
+    /// Session limit exceeded for user.
+    pub const AUTH_SESSION_LIMIT_EXCEEDED: ErrorCode = ErrorCode(4020017, StatusCode::TOO_MANY_REQUESTS);
+}
+
+// ============================================================================
+// RBAC 403_xxxx: Role-based access control errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Permission denied.
+    pub const RBAC_PERMISSION_DENIED: ErrorCode = ErrorCode(4030001, StatusCode::FORBIDDEN);
+    /// Role not found.
+    pub const RBAC_ROLE_NOT_FOUND: ErrorCode = ErrorCode(4030002, StatusCode::NOT_FOUND);
+    /// Role already assigned.
+    pub const RBAC_ROLE_ALREADY_ASSIGNED: ErrorCode = ErrorCode(4030003, StatusCode::CONFLICT);
+    /// Cannot modify built-in role.
+    pub const RBAC_CANNOT_MODIFY_BUILTIN: ErrorCode = ErrorCode(4030004, StatusCode::FORBIDDEN);
+    /// Invalid scope for role assignment.
+    pub const RBAC_INVALID_SCOPE: ErrorCode = ErrorCode(4030005, StatusCode::BAD_REQUEST);
+    /// Permission not found.
+    pub const RBAC_PERMISSION_NOT_FOUND: ErrorCode = ErrorCode(4030006, StatusCode::NOT_FOUND);
 }
 
 // ============================================================================

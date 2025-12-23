@@ -169,7 +169,7 @@ EOF
    - 可逆脱敏: 加密存储原值，返回时可还原
    ```
 
-### Milestone 1.3: 成本控制 🔸 进行中
+### Milestone 1.3: 成本控制 + Settings 🔸 进行中
 
 | 功能 | 验收标准 | 状态 | 实现位置 | 差距 |
 |------|----------|------|----------|------|
@@ -178,6 +178,20 @@ EOF
 | 预算设置 | 日/月限制 | ✅ | `quota/` | 已实现 RPM/TPM/RPD/TPD |
 | 成本仪表盘 | 实时更新 | ❌ | - | 无管理界面 |
 | 成本告警 | 邮件/Webhook | ❌ | - | 未实现 |
+| **Settings 系统** | 配置热更新 | ✅ | `orthic-settings/` | **核心开发完成** |
+
+**Settings 系统进度：**
+
+| 子功能 | 状态 | 说明 |
+|--------|------|------|
+| 核心类型 | ✅ | Scope, SettingValue, SettingDefinition |
+| PostgreSQL Store | ✅ | CRUD + 分层合并 (Tenant → Global) |
+| 内存缓存 | ✅ | CachedSettingsStore + CacheStats |
+| 热更新订阅 | ✅ | Polling + Redis Pub/Sub (可选) |
+| 数据库迁移 | ✅ | 005_settings.sql (3 表 + 17 配置项) |
+| 单元测试 | ✅ | 19 passed + 5 doc tests |
+| Gateway 集成 | ✅ | EnterpriseHooks + 动态 PII 配置 |
+| API 端点 | ✅ | /api/v1/settings/* CRUD |
 
 **待完成任务：**
 
@@ -198,6 +212,23 @@ EOF
    - 邮件通知 (SMTP)
    - Slack/飞书集成
    ```
+
+### Milestone 1.4: 用户认证与权限 🔸 进行中
+
+| 功能 | 验收标准 | 状态 | 实现位置 |
+|------|----------|------|----------|
+| 核心类型 | User/Org/Session/Role | ✅ | `orthic-user/src/types.rs` |
+| 数据库迁移 | 17 张用户表 | ✅ | `007_users.sql` |
+| Store 实现 | PostgreSQL CRUD | ✅ | `orthic-user/src/store/` |
+| JWT 签发/验证 | RS256/HS256 | ✅ | `orthic-user/src/auth/jwt.rs` |
+| 密码哈希 | Argon2id | ✅ | `orthic-user/src/auth/password.rs` |
+| OrthicError 集成 | 401/402/403_xxxx | ✅ | `orthic-user/src/error.rs` |
+| Token 黑名单 | Redis jti 吊销 | ⏳ | - |
+| Session 管理 | 多设备/强制登出 | ⏳ | - |
+| RBAC 权限检查 | check_permission | 🔸 | `orthic-user/src/rbac/` |
+| HTTP API | /auth/*, /users/* | ⏳ | - |
+
+**详细进度：** [m1.4-user/progress.md](./phase1/m1.4-user/progress.md)
 
 ---
 
@@ -325,4 +356,4 @@ EOF
 
 ---
 
-*最后更新: 2024-12-22*
+*最后更新: 2025-12-23*

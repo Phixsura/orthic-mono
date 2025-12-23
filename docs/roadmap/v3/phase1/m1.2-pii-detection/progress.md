@@ -2,7 +2,7 @@
 
 > Phase 1 / Milestone 1.2 / PII 检测与自定义扩展
 
-## 当前状态: **已完成核心功能 + 热更新集成**
+## 当前状态: **✅ 全部完成**
 
 ---
 
@@ -35,8 +35,18 @@
 
 | 任务 | 状态 | 备注 |
 |------|------|------|
-| 性能基准测试 | ⏳ | criterion benchmarks |
-| 集成测试 | ⏳ | 需要数据库环境 |
+| 性能基准测试 | ⏳ | criterion benchmarks (可选) |
+| 集成测试 | ⏳ | 需要数据库环境 (可选) |
+
+### 正则表达式修复
+
+| 规则 | 原模式 | 修复后 | 原因 |
+|------|--------|--------|------|
+| phone_cn | `(?<!\d)1[3-9]\d{9}(?!\d)` | `\b1[3-9]\d{9}\b` | Rust regex 不支持 look-around |
+| credit_card | `(?<!\d)(?:\d[ -]*?){13,19}(?!\d)` | `\b\d(?:[ -]*\d){12,18}\b` | 同上 |
+| bank_card_cn | `(?<!\d)6[02]\d{14,17}(?!\d)` | `\b6[02]\d{14,17}\b` | 同上 |
+| ipv4 | `(?<![0-9])...(?![0-9])` | `\b...\b` | 同上 |
+| ssn_us | `(?!000\|666\|9\d{2})\d{3}...` | `\b\d{3}-\d{2}-\d{4}\b` | 同上 |
 
 ### 热更新集成 (已完成)
 
@@ -222,13 +232,52 @@ curl "/api/v1/pii-rules?category=financial" -H "Authorization: Bearer $TOKEN"
 
 ---
 
-## 下一步
+## 验证结果
 
-1. **完整 Pipeline 集成** - 在 Gateway 启动时创建 PiiDetector 实例
-2. **Redis 通知** - API 更新后自动发布到 `pii:reload` 频道
-3. **性能测试** - 添加 criterion benchmarks
-4. **集成测试** - 使用真实数据库的端到端测试
+### 功能验证 (curl 测试)
+
+```bash
+# 1. 启动 Gateway (enterprise mode)
+AIRLOCK_MODE=enterprise \
+AIRLOCK_DATABASE__URL="postgres://localhost:5432/airlock" \
+AIRLOCK_REDIS__URL="redis://localhost:6379" \
+./target/release/airlock
+
+# 日志输出:
+# INFO PII rules loaded count=16
+# INFO PII detector started with polling hot-reload
+
+# 2. 创建自定义规则
+curl -X POST http://localhost:8080/api/v1/pii-rules \
+  -H "X-Owner-Id: test" -H "Content-Type: application/json" \
+  -d '{"name": "test_rule", "pattern": "TEST-\\d{4}", "category": "identity"}'
+# 日志: created PII rule rule_id=18 name=test_rule
+# 日志: published PII reload notification action="created"
+
+# 3. 热更新自动触发 (60秒轮询)
+# 日志: PII rules updated at ..., reloading...
+# 日志: PII rules loaded count=17
+```
+
+### 所有 API 端点验证通过
+
+| 方法 | 路径 | 状态 |
+|------|------|------|
+| GET | `/api/v1/pii-rules` | ✅ 200 |
+| POST | `/api/v1/pii-rules` | ✅ 201 |
+| GET | `/api/v1/pii-rules/{id}` | ✅ 200 |
+| PUT | `/api/v1/pii-rules/{id}` | ✅ 200 |
+| DELETE | `/api/v1/pii-rules/{id}` | ✅ 204 |
+| POST | `/api/v1/pii-rules/reload` | ✅ 200 |
 
 ---
 
-*最后更新: 2024-12-22*
+## 下一步 (可选优化)
+
+1. **性能测试** - 添加 criterion benchmarks
+2. **集成测试** - 使用真实数据库的端到端测试
+3. **启用 Redis Pub/Sub 热更新** - 编译时添加 `--features redis-reload`
+
+---
+
+*最后更新: 2025-12-22*

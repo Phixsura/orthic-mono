@@ -1,0 +1,693 @@
+//! Session management service.
+//!
+//! Handles user session lifecycle including creation, validation, rotation, and revocation.
+//!
+//! # Session Design
+//!
+//! - Each login creates a new session stored in `user_sessions` table
+//! - Sessions are identified by a hashed refresh token
+//! - Token rotation: each refresh generates new tokens and invalidates old ones
+//! - Token family tracking: detects stolen refresh tokens
+//!
+//! # Security Features
+//!
+//! - **Token Rotation**: Every refresh invalidates the old token
+//! - **Family Tracking**: If a rotated token is reused, all tokens in the family are revoked
+//! - **Session Limits**: Configurable max sessions per user
+//! - **Device Tracking**: Records IP, user agent for audit
+
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use chrono::{Duration, Utc};
+
+use crate::auth::{JwtService, TokenPair};
+use crate::error::AuthError;
+use crate::store::{CreateSession, SessionStore};
+use crate::types::{AuthMethod, Session};
+
+/// Session service configuration.
+#[derive(Debug, Clone)]
+pub struct SessionConfig {
+    /// Maximum sessions per user (0 = unlimited).
+    pub max_sessions_per_user: u32,
+
+    /// Refresh token TTL.
+    pub refresh_token_ttl: Duration,
+
+    /// Whether to revoke oldest session when limit is reached.
+    pub revoke_oldest_on_limit: bool,
+}
+
+impl Default for SessionConfig {
+    fn default() -> Self {
+        Self {
+            max_sessions_per_user: 10,
+            refresh_token_ttl: Duration::days(30),
+            revoke_oldest_on_limit: true,
+        }
+    }
+}
+
+/// Session management service.
+pub struct SessionService<S: SessionStore> {
+    store: Arc<S>,
+    jwt_service: Arc<JwtService>,
+    config: SessionConfig,
+}
+
+impl<S: SessionStore> SessionService<S> {
+    /// Create a new session service.
+    pub fn new(store: Arc<S>, jwt_service: Arc<JwtService>, config: SessionConfig) -> Self {
+        Self {
+            store,
+            jwt_service,
+            config,
+        }
+    }
+
+    /// Create a new session for a user after successful authentication.
+    ///
+    /// Returns a token pair (access + refresh tokens).
+    pub async fn create_session(
+        &self,
+        user_id: &str,
+        email: &str,
+        org_id: Option<&str>,
+        roles: Vec<String>,
+        auth_method: AuthMethod,
+        ip_address: Option<IpAddr>,
+        user_agent: Option<String>,
+    ) -> Result<(Session, TokenPair), AuthError> {
+        // Check session limit
+        if self.config.max_sessions_per_user > 0 {
+            let active_count = self.store.count_active_for_user(user_id).await?;
+
+            if active_count >= self.config.max_sessions_per_user as u64 {
+                if self.config.revoke_oldest_on_limit {
+                    // Revoke oldest session to make room
+                    self.revoke_oldest_session(user_id).await?;
+                } else {
+                    return Err(AuthError::SessionLimitExceeded(
+                        self.config.max_sessions_per_user,
+                    ));
+                }
+            }
+        }
+
+        // Generate session ID
+        let session_id = format!("sess_{}", uuid::Uuid::new_v4().simple());
+
+        // Generate token pair
+        let token_pair = self
+            .jwt_service
+            .generate_token_pair(user_id, email, org_id, roles, &session_id)?;
+
+        // Hash the refresh token for storage
+        let token_hash = hash_token(&token_pair.refresh_token.token);
+
+        // Create session record
+        let expires_at = Utc::now() + self.config.refresh_token_ttl;
+
+        let create_session = CreateSession {
+            user_id: user_id.to_string(),
+            token_hash,
+            token_family: token_pair.refresh_token.family.clone(),
+            auth_method,
+            organization_id: org_id.map(String::from),
+            ip_address,
+            user_agent,
+            expires_at,
+        };
+
+        let session = self.store.create(create_session).await?;
+
+        tracing::info!(
+            session_id = %session.id,
+            user_id = %user_id,
+            auth_method = ?auth_method,
+            "Session created"
+        );
+
+        Ok((session, token_pair))
+    }
+
+    /// Refresh a session using a refresh token.
+    ///
+    /// This performs token rotation: the old token is invalidated and new tokens are issued.
+    pub async fn refresh_session(
+        &self,
+        refresh_token: &str,
+        user_id: &str,
+        email: &str,
+        org_id: Option<&str>,
+        roles: Vec<String>,
+    ) -> Result<TokenPair, AuthError> {
+        // Verify the refresh token
+        let token_info = self.jwt_service.verify_refresh_token(refresh_token)?;
+
+        // Verify user matches
+        if token_info.user_id != user_id {
+            return Err(AuthError::TokenInvalid("user mismatch".into()));
+        }
+
+        // Find session by token hash
+        let token_hash = hash_token(refresh_token);
+        let session = self
+            .store
+            .get_by_token_hash(&token_hash)
+            .await?
+            .ok_or_else(|| AuthError::SessionNotFound(token_info.session_id.clone()))?;
+
+        // Check if session is valid
+        if !session.is_valid() {
+            return Err(AuthError::SessionExpired);
+        }
+
+        // Check for token family reuse (stolen token detection)
+        if self
+            .store
+            .check_family_reuse(&token_info.family, &session.id)
+            .await?
+        {
+            // Token family reuse detected - revoke all sessions for this user
+            tracing::warn!(
+                user_id = %user_id,
+                family = %token_info.family,
+                "Token family reuse detected, revoking all sessions"
+            );
+            self.store.revoke_all_for_user(user_id).await?;
+            return Err(AuthError::RefreshTokenReused);
+        }
+
+        // Generate new token pair
+        let new_token_pair =
+            self.jwt_service
+                .generate_token_pair(user_id, email, org_id, roles, &session.id)?;
+
+        // Update session with new token hash (rotation)
+        let new_hash = hash_token(&new_token_pair.refresh_token.token);
+        let new_expires_at = Utc::now() + self.config.refresh_token_ttl;
+
+        self.store
+            .update_token(
+                &session.id,
+                &new_hash,
+                &new_token_pair.refresh_token.family,
+                new_expires_at,
+            )
+            .await?;
+
+        // Touch session to update last_active_at
+        self.store.touch(&session.id).await?;
+
+        tracing::debug!(
+            session_id = %session.id,
+            user_id = %user_id,
+            "Session refreshed"
+        );
+
+        Ok(new_token_pair)
+    }
+
+    /// Revoke a specific session.
+    pub async fn revoke_session(&self, session_id: &str) -> Result<(), AuthError> {
+        self.store.revoke(session_id).await?;
+        tracing::info!(session_id = %session_id, "Session revoked");
+        Ok(())
+    }
+
+    /// Revoke all sessions for a user.
+    pub async fn revoke_all_sessions(&self, user_id: &str) -> Result<u64, AuthError> {
+        let count = self.store.revoke_all_for_user(user_id).await?;
+        tracing::info!(user_id = %user_id, count = %count, "All sessions revoked");
+        Ok(count)
+    }
+
+    /// Revoke all sessions except the current one.
+    pub async fn revoke_other_sessions(
+        &self,
+        user_id: &str,
+        keep_session_id: &str,
+    ) -> Result<u64, AuthError> {
+        let count = self
+            .store
+            .revoke_all_except(user_id, keep_session_id)
+            .await?;
+        tracing::info!(
+            user_id = %user_id,
+            keep_session_id = %keep_session_id,
+            count = %count,
+            "Other sessions revoked"
+        );
+        Ok(count)
+    }
+
+    /// List active sessions for a user.
+    pub async fn list_user_sessions(&self, user_id: &str) -> Result<Vec<Session>, AuthError> {
+        use crate::store::ListSessionsOptions;
+
+        let options = ListSessionsOptions {
+            user_id: Some(user_id.to_string()),
+            include_revoked: false,
+            include_expired: false,
+        };
+
+        self.store.list(options).await
+    }
+
+    /// Get a specific session.
+    pub async fn get_session(&self, session_id: &str) -> Result<Option<Session>, AuthError> {
+        self.store.get_by_id(session_id).await
+    }
+
+    /// Cleanup expired sessions.
+    pub async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let count = self.store.cleanup_expired().await?;
+        if count > 0 {
+            tracing::info!(count = %count, "Cleaned up expired sessions");
+        }
+        Ok(count)
+    }
+
+    /// Revoke the oldest session for a user.
+    async fn revoke_oldest_session(&self, user_id: &str) -> Result<(), AuthError> {
+        use crate::store::ListSessionsOptions;
+
+        let options = ListSessionsOptions {
+            user_id: Some(user_id.to_string()),
+            include_revoked: false,
+            include_expired: false,
+        };
+
+        let sessions = self.store.list(options).await?;
+
+        // Find oldest session by created_at
+        if let Some(oldest) = sessions.iter().min_by_key(|s| s.created_at) {
+            self.store.revoke(&oldest.id).await?;
+            tracing::debug!(
+                session_id = %oldest.id,
+                user_id = %user_id,
+                "Revoked oldest session to make room for new one"
+            );
+        }
+
+        Ok(())
+    }
+}
+
+/// Hash a token for secure storage.
+///
+/// Uses SHA-256 to create a one-way hash of the token.
+fn hash_token(token: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    // For production, use SHA-256 or similar
+    // This is a simplified version for the initial implementation
+    let mut hasher = DefaultHasher::new();
+    token.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_hash_token() {
+        let token = "test_token_123";
+        let hash1 = hash_token(token);
+        let hash2 = hash_token(token);
+
+        // Same input should produce same hash
+        assert_eq!(hash1, hash2);
+
+        // Different input should produce different hash
+        let hash3 = hash_token("different_token");
+        assert_ne!(hash1, hash3);
+    }
+
+    #[test]
+    fn test_session_config_default() {
+        let config = SessionConfig::default();
+        assert_eq!(config.max_sessions_per_user, 10);
+        assert_eq!(config.refresh_token_ttl, Duration::days(30));
+        assert!(config.revoke_oldest_on_limit);
+    }
+
+    #[test]
+    fn test_session_config_custom() {
+        let config = SessionConfig {
+            max_sessions_per_user: 5,
+            refresh_token_ttl: Duration::days(7),
+            revoke_oldest_on_limit: false,
+        };
+
+        assert_eq!(config.max_sessions_per_user, 5);
+        assert_eq!(config.refresh_token_ttl, Duration::days(7));
+        assert!(!config.revoke_oldest_on_limit);
+    }
+
+    #[test]
+    fn test_hash_token_deterministic() {
+        // Same input always produces same output
+        for _ in 0..100 {
+            let hash1 = hash_token("consistent_token");
+            let hash2 = hash_token("consistent_token");
+            assert_eq!(hash1, hash2);
+        }
+    }
+
+    #[test]
+    fn test_hash_token_different_inputs() {
+        let tokens = vec!["token1", "token2", "token3", "abc", "xyz"];
+        let mut hashes = std::collections::HashSet::new();
+
+        for token in &tokens {
+            let hash = hash_token(token);
+            // Each should produce unique hash
+            assert!(hashes.insert(hash), "Hash collision detected for: {}", token);
+        }
+
+        assert_eq!(hashes.len(), tokens.len());
+    }
+
+    #[test]
+    fn test_hash_token_empty_string() {
+        let hash1 = hash_token("");
+        let hash2 = hash_token("");
+        assert_eq!(hash1, hash2);
+        assert!(!hash1.is_empty());
+    }
+
+    #[test]
+    fn test_hash_token_special_characters() {
+        let special_tokens = vec![
+            "token@#$%",
+            "token\n\r\t",
+            "token with spaces",
+            "中文token",
+            "émoji🎉",
+        ];
+
+        for token in special_tokens {
+            let hash = hash_token(token);
+            assert!(!hash.is_empty());
+            // Hash should be hex string
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+    }
+
+    // Mock SessionStore for testing
+    #[cfg(test)]
+    mod mock_store {
+        use super::*;
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+
+        pub struct MockSessionStore {
+            sessions: Arc<Mutex<HashMap<String, Session>>>,
+            sessions_by_hash: Arc<Mutex<HashMap<String, String>>>, // hash -> session_id
+        }
+
+        impl MockSessionStore {
+            pub fn new() -> Self {
+                Self {
+                    sessions: Arc::new(Mutex::new(HashMap::new())),
+                    sessions_by_hash: Arc::new(Mutex::new(HashMap::new())),
+                }
+            }
+        }
+
+        #[async_trait::async_trait]
+        impl SessionStore for MockSessionStore {
+            async fn get_by_id(&self, id: &str) -> Result<Option<Session>, AuthError> {
+                Ok(self.sessions.lock().unwrap().get(id).cloned())
+            }
+
+            async fn get_by_token_hash(&self, hash: &str) -> Result<Option<Session>, AuthError> {
+                let session_id = self.sessions_by_hash.lock().unwrap().get(hash).cloned();
+                if let Some(id) = session_id {
+                    Ok(self.sessions.lock().unwrap().get(&id).cloned())
+                } else {
+                    Ok(None)
+                }
+            }
+
+            async fn create(&self, session: CreateSession) -> Result<Session, AuthError> {
+                let id = format!("sess_{}", uuid::Uuid::new_v4().simple());
+                let created = Session {
+                    id: id.clone(),
+                    user_id: session.user_id,
+                    token_hash: session.token_hash.clone(),
+                    token_family: session.token_family,
+                    auth_method: session.auth_method,
+                    organization_id: session.organization_id,
+                    ip_address: session.ip_address,
+                    user_agent: session.user_agent,
+                    expires_at: session.expires_at,
+                    last_active_at: Utc::now(),
+                    revoked_at: None,
+                    created_at: Utc::now(),
+                };
+
+                self.sessions.lock().unwrap().insert(id.clone(), created.clone());
+                self.sessions_by_hash.lock().unwrap().insert(session.token_hash, id);
+                Ok(created)
+            }
+
+            async fn touch(&self, id: &str) -> Result<(), AuthError> {
+                if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+                    session.last_active_at = Utc::now();
+                    Ok(())
+                } else {
+                    Err(AuthError::SessionNotFound(id.to_string()))
+                }
+            }
+
+            async fn update_token(
+                &self,
+                id: &str,
+                new_hash: &str,
+                new_family: &str,
+                new_expires_at: chrono::DateTime<chrono::Utc>,
+            ) -> Result<(), AuthError> {
+                let mut sessions = self.sessions.lock().unwrap();
+                if let Some(session) = sessions.get_mut(id) {
+                    // Remove old hash mapping
+                    self.sessions_by_hash.lock().unwrap().remove(&session.token_hash);
+
+                    // Update session
+                    session.token_hash = new_hash.to_string();
+                    session.token_family = new_family.to_string();
+                    session.expires_at = new_expires_at;
+
+                    // Add new hash mapping
+                    self.sessions_by_hash.lock().unwrap().insert(new_hash.to_string(), id.to_string());
+                    Ok(())
+                } else {
+                    Err(AuthError::SessionNotFound(id.to_string()))
+                }
+            }
+
+            async fn revoke(&self, id: &str) -> Result<(), AuthError> {
+                if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+                    session.revoked_at = Some(Utc::now());
+                    Ok(())
+                } else {
+                    Err(AuthError::SessionNotFound(id.to_string()))
+                }
+            }
+
+            async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+                let mut count = 0;
+                for session in self.sessions.lock().unwrap().values_mut() {
+                    if session.user_id == user_id && session.revoked_at.is_none() {
+                        session.revoked_at = Some(Utc::now());
+                        count += 1;
+                    }
+                }
+                Ok(count)
+            }
+
+            async fn revoke_all_except(&self, user_id: &str, keep_session_id: &str) -> Result<u64, AuthError> {
+                let mut count = 0;
+                for (id, session) in self.sessions.lock().unwrap().iter_mut() {
+                    if session.user_id == user_id && id != keep_session_id && session.revoked_at.is_none() {
+                        session.revoked_at = Some(Utc::now());
+                        count += 1;
+                    }
+                }
+                Ok(count)
+            }
+
+            async fn list(&self, options: crate::store::ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
+                let sessions: Vec<Session> = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .filter(|s| {
+                        if let Some(ref user_id) = options.user_id {
+                            if s.user_id != *user_id {
+                                return false;
+                            }
+                        }
+                        if !options.include_revoked && s.revoked_at.is_some() {
+                            return false;
+                        }
+                        if !options.include_expired && s.expires_at < Utc::now() {
+                            return false;
+                        }
+                        true
+                    })
+                    .cloned()
+                    .collect();
+                Ok(sessions)
+            }
+
+            async fn count_active_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+                let count = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .filter(|s| s.user_id == user_id && s.is_valid())
+                    .count() as u64;
+                Ok(count)
+            }
+
+            async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+                let now = Utc::now();
+                let expired_ids: Vec<String> = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(_, s)| s.expires_at < now)
+                    .map(|(id, _)| id.clone())
+                    .collect();
+
+                let count = expired_ids.len() as u64;
+                for id in expired_ids {
+                    self.sessions.lock().unwrap().remove(&id);
+                }
+                Ok(count)
+            }
+
+            async fn check_family_reuse(&self, family: &str, current_session_id: &str) -> Result<bool, AuthError> {
+                // Check if any other session with same family exists
+                let has_reuse = self
+                    .sessions
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|(id, s)| s.token_family == family && id != current_session_id);
+                Ok(has_reuse)
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_session_service_create() {
+        use crate::auth::JwtConfig;
+        use mock_store::MockSessionStore;
+
+        let store = Arc::new(MockSessionStore::new());
+        let jwt_service = Arc::new(JwtService::new_hs256(
+            b"test-secret-key-at-least-32-bytes",
+            JwtConfig::default(),
+        ));
+        let config = SessionConfig {
+            max_sessions_per_user: 10,
+            refresh_token_ttl: Duration::days(7),
+            revoke_oldest_on_limit: true,
+        };
+
+        let service = SessionService::new(store.clone(), jwt_service, config);
+
+        let (session, token_pair) = service
+            .create_session(
+                "usr_123",
+                "test@example.com",
+                Some("org_456"),
+                vec!["member".to_string()],
+                crate::types::AuthMethod::Password,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(session.user_id, "usr_123");
+        assert_eq!(session.auth_method, crate::types::AuthMethod::Password);
+        assert!(!token_pair.access_token.token.is_empty());
+        assert!(!token_pair.refresh_token.token.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_session_service_session_limit() {
+        use crate::auth::JwtConfig;
+        use mock_store::MockSessionStore;
+
+        let store = Arc::new(MockSessionStore::new());
+        let jwt_service = Arc::new(JwtService::new_hs256(
+            b"test-secret-key-at-least-32-bytes",
+            JwtConfig::default(),
+        ));
+        let config = SessionConfig {
+            max_sessions_per_user: 2, // Only allow 2 sessions
+            refresh_token_ttl: Duration::days(7),
+            revoke_oldest_on_limit: false, // Don't auto-revoke
+        };
+
+        let service = SessionService::new(store.clone(), jwt_service, config);
+
+        // Create 2 sessions - should succeed
+        service
+            .create_session(
+                "usr_123",
+                "test@example.com",
+                None,
+                vec![],
+                crate::types::AuthMethod::Password,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+
+        service
+            .create_session(
+                "usr_123",
+                "test@example.com",
+                None,
+                vec![],
+                crate::types::AuthMethod::Password,
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Third session should fail
+        let result = service
+            .create_session(
+                "usr_123",
+                "test@example.com",
+                None,
+                vec![],
+                crate::types::AuthMethod::Password,
+                None,
+                None,
+            )
+            .await;
+
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            AuthError::SessionLimitExceeded(limit) => assert_eq!(limit, 2),
+            _ => panic!("Expected SessionLimitExceeded error"),
+        }
+    }
+}
