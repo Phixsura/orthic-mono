@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::auth::password::{PasswordHasher, PasswordPolicy};
 use crate::error::AuthError;
-use crate::store::{SessionStore, UserStore};
+use crate::store::{CreateResetToken, ResetTokenStore, SessionStore, UserStore};
 
 /// Password reset request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,24 +79,27 @@ impl Default for PasswordResetConfig {
 /// 1. User requests reset → email sent with token
 /// 2. User clicks link → token verified
 /// 3. User enters new password → password updated, sessions revoked
-pub struct PasswordResetService<U: UserStore, S: SessionStore> {
+pub struct PasswordResetService<U: UserStore, S: SessionStore, R: ResetTokenStore> {
     user_store: Arc<U>,
     session_store: Arc<S>,
+    reset_token_store: Arc<R>,
     password_hasher: Arc<PasswordHasher>,
     config: PasswordResetConfig,
 }
 
-impl<U: UserStore, S: SessionStore> PasswordResetService<U, S> {
+impl<U: UserStore, S: SessionStore, R: ResetTokenStore> PasswordResetService<U, S, R> {
     /// Create a new password reset service.
     pub fn new(
         user_store: Arc<U>,
         session_store: Arc<S>,
+        reset_token_store: Arc<R>,
         password_hasher: Arc<PasswordHasher>,
         config: PasswordResetConfig,
     ) -> Self {
         Self {
             user_store,
             session_store,
+            reset_token_store,
             password_hasher,
             config,
         }
@@ -132,23 +135,19 @@ impl<U: UserStore, S: SessionStore> PasswordResetService<U, S> {
 
         // Generate reset token
         let token = Self::generate_token();
-        let _token_hash = Self::hash_token(&token);
-        let _expires_at = Utc::now() + self.config.token_ttl;
+        let token_hash = Self::hash_token(&token);
+        let expires_at = Utc::now() + self.config.token_ttl;
 
-        // Store token in database
-        // TODO: Implement password_reset_tokens table store
-        // For now, we'll store it in a way that can be verified later
-        // let reset_token = ResetToken {
-        //     id: format!("prt_{}", uuid::Uuid::new_v4()),
-        //     user_id: user.id.clone(),
-        //     token_hash,
-        //     expires_at,
-        //     used_at: None,
-        //     created_at: Utc::now(),
-        // };
+        // Store token hash in database
+        self.reset_token_store
+            .create(CreateResetToken {
+                user_id: user.id.clone(),
+                token_hash,
+                expires_at,
+            })
+            .await?;
 
-        // self.reset_token_store.create(reset_token).await?;
-
+        // Return the actual token (not the hash) for email sending
         Ok(Some(token))
     }
 
@@ -165,77 +164,63 @@ impl<U: UserStore, S: SessionStore> PasswordResetService<U, S> {
         request: PasswordResetConfirmRequest,
     ) -> Result<(), AuthError> {
         // Hash token for lookup
-        let _token_hash = Self::hash_token(&request.token);
+        let token_hash = Self::hash_token(&request.token);
 
-        // TODO: Find reset token by hash
-        // let reset_token = self.reset_token_store
-        //     .find_by_token_hash(&token_hash)
-        //     .await?
-        //     .ok_or(AuthError::InvalidResetToken)?;
+        // Find reset token by hash
+        let reset_token = self
+            .reset_token_store
+            .find_by_hash(&token_hash)
+            .await?
+            .ok_or(AuthError::InvalidResetToken)?;
 
-        // For now, we'll use a placeholder
-        // In production, this would query the password_reset_tokens table
-        return Err(AuthError::Internal("Reset token store not implemented yet".into()));
+        // Verify token not expired
+        if Utc::now() > reset_token.expires_at {
+            return Err(AuthError::PasswordResetExpired);
+        }
 
-        // // Verify token not expired
-        // if Utc::now() > reset_token.expires_at {
-        //     return Err(AuthError::ResetTokenExpired);
-        // }
+        // Verify token not already used
+        if reset_token.used_at.is_some() {
+            return Err(AuthError::ResetTokenUsed);
+        }
 
-        // // Verify token not already used
-        // if reset_token.used_at.is_some() {
-        //     return Err(AuthError::ResetTokenUsed);
-        // }
+        // Validate new password
+        self.config.password_policy.validate(&request.new_password)?;
 
-        // // Validate new password
-        // self.password_hasher
-        //     .validate_password(&request.new_password, &self.config.password_policy)?;
+        // Hash new password
+        let password_hash = self.password_hasher.hash(&request.new_password)?;
 
-        // // Find user
-        // let mut user = self
-        //     .user_store
-        //     .find_by_id(&reset_token.user_id)
-        //     .await?
-        //     .ok_or(AuthError::UserNotFound(reset_token.user_id.clone()))?;
+        // Update user password
+        self.user_store
+            .update_password(&reset_token.user_id, &password_hash)
+            .await
+            .map_err(|_| AuthError::Internal("Failed to update password".into()))?;
 
-        // // Hash new password
-        // let password_hash = self.password_hasher.hash(&request.new_password)?;
-        // user.password_hash = Some(password_hash);
-        // user.password_changed_at = Some(Utc::now());
+        // Mark token as used
+        self.reset_token_store
+            .mark_as_used(&reset_token.id)
+            .await?;
 
-        // // Update user
-        // self.user_store.update(&user).await?;
+        // Revoke all user sessions (force re-login)
+        // This is a security best practice after password change
+        self.session_store
+            .revoke_all_for_user(&reset_token.user_id)
+            .await?;
 
-        // // Mark token as used
-        // // reset_token.used_at = Some(Utc::now());
-        // // self.reset_token_store.update(reset_token).await?;
-
-        // // Revoke all user sessions (force re-login)
-        // // This is a security best practice after password change
-        // self.session_store.revoke_all_for_user(&user.id).await?;
-
-        // Ok(())
+        Ok(())
     }
 
     /// Verify a reset token without consuming it.
     ///
     /// Used to check if a token is valid before showing password reset form.
     pub async fn verify_token(&self, token: &str) -> Result<bool, AuthError> {
-        let _token_hash = Self::hash_token(token);
+        let token_hash = Self::hash_token(token);
 
-        // TODO: Implement token verification
-        // let reset_token = self.reset_token_store
-        //     .find_by_token_hash(&token_hash)
-        //     .await?;
+        let reset_token = self.reset_token_store.find_by_hash(&token_hash).await?;
 
-        // Ok(match reset_token {
-        //     Some(token) => {
-        //         token.used_at.is_none() && Utc::now() <= token.expires_at
-        //     }
-        //     None => false,
-        // })
-
-        Err(AuthError::Internal("Token verification not implemented yet".into()))
+        Ok(match reset_token {
+            Some(token) => token.used_at.is_none() && Utc::now() <= token.expires_at,
+            None => false,
+        })
     }
 
     // Helper methods
@@ -276,7 +261,7 @@ mod tests {
 
     #[test]
     fn test_generate_token() {
-        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore>;
+        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore, crate::store::PgResetTokenStore>;
         let token1 = TestService::generate_token();
         let token2 = TestService::generate_token();
 
@@ -289,7 +274,7 @@ mod tests {
 
     #[test]
     fn test_hash_token() {
-        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore>;
+        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore, crate::store::PgResetTokenStore>;
         let token = "test_token_123";
         let hash1 = TestService::hash_token(token);
         let hash2 = TestService::hash_token(token);
