@@ -32,6 +32,11 @@ uuid = { version = "1", features = ["v4", "serde"] }
 # Time
 chrono = { version = "0.4", features = ["serde"] }
 
+# Cryptography
+rand = "0.8"
+sha2 = "0.10"
+base64 = "0.22"
+
 # Error handling
 thiserror = "2"
 

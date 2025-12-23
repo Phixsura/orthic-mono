@@ -13,14 +13,18 @@
 mod blacklist;
 mod jwt;
 mod jwks;
+mod login;
 mod password;
+mod reset;
 mod session;
 
 // Re-export types
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
 pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair};
 pub use jwks::{Jwk, Jwks, JwksError};
+pub use login::{LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo, UserInfo};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
+pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService, ResetToken};
 pub use session::{SessionConfig, SessionService};
 
 #[cfg(feature = "redis")]

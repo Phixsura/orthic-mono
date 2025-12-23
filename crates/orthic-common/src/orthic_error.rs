@@ -197,6 +197,14 @@ impl ErrorCode {
     pub const AUTH_REFRESH_TOKEN_REUSED: ErrorCode = ErrorCode(4020016, StatusCode::UNAUTHORIZED);
     /// Session limit exceeded for user.
     pub const AUTH_SESSION_LIMIT_EXCEEDED: ErrorCode = ErrorCode(4020017, StatusCode::TOO_MANY_REQUESTS);
+    /// Account suspended by administrator.
+    pub const AUTH_ACCOUNT_SUSPENDED: ErrorCode = ErrorCode(4020018, StatusCode::FORBIDDEN);
+    /// Account not activated (email verification required).
+    pub const AUTH_ACCOUNT_NOT_ACTIVATED: ErrorCode = ErrorCode(4020019, StatusCode::FORBIDDEN);
+    /// Invalid or expired password reset token.
+    pub const AUTH_PASSWORD_RESET_INVALID: ErrorCode = ErrorCode(4020020, StatusCode::BAD_REQUEST);
+    /// Password reset token already used.
+    pub const AUTH_PASSWORD_RESET_USED: ErrorCode = ErrorCode(4020021, StatusCode::GONE);
 }
 
 // ============================================================================

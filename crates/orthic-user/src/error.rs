@@ -198,7 +198,22 @@ pub enum AuthError {
     SsoFailed(String),
 
     /// Account is locked due to too many failed attempts.
-    AccountLocked { until: Option<String> },
+    AccountLocked(chrono::DateTime<chrono::Utc>),
+
+    /// Account is suspended.
+    AccountSuspended,
+
+    /// Account has not been activated yet.
+    AccountNotActivated(String),
+
+    /// User not found.
+    UserNotFound(String),
+
+    /// Invalid password reset token.
+    InvalidResetToken,
+
+    /// Password reset token has been used.
+    ResetTokenUsed,
 
     /// Refresh token was reused (potential token theft).
     RefreshTokenReused,
@@ -228,7 +243,12 @@ impl AuthError {
             AuthError::PhoneCodeExpired => ErrorCode::AUTH_PHONE_CODE_EXPIRED,
             AuthError::SsoRequired(_) => ErrorCode::AUTH_SSO_REQUIRED,
             AuthError::SsoFailed(_) => ErrorCode::AUTH_SSO_FAILED,
-            AuthError::AccountLocked { .. } => ErrorCode::AUTH_ACCOUNT_LOCKED,
+            AuthError::AccountLocked(_) => ErrorCode::AUTH_ACCOUNT_LOCKED,
+            AuthError::AccountSuspended => ErrorCode::AUTH_ACCOUNT_SUSPENDED,
+            AuthError::AccountNotActivated(_) => ErrorCode::AUTH_ACCOUNT_NOT_ACTIVATED,
+            AuthError::UserNotFound(_) => ErrorCode::USER_NOT_FOUND,
+            AuthError::InvalidResetToken => ErrorCode::AUTH_PASSWORD_RESET_INVALID,
+            AuthError::ResetTokenUsed => ErrorCode::AUTH_PASSWORD_RESET_USED,
             AuthError::RefreshTokenReused => ErrorCode::AUTH_REFRESH_TOKEN_REUSED,
             AuthError::SessionLimitExceeded(_) => ErrorCode::AUTH_SESSION_LIMIT_EXCEEDED,
             AuthError::Internal(_) => ErrorCode::INTERNAL,
@@ -241,7 +261,8 @@ impl AuthError {
             self,
             AuthError::InvalidCredentials
                 | AuthError::TokenRevoked
-                | AuthError::AccountLocked { .. }
+                | AuthError::AccountLocked(_)
+                | AuthError::AccountSuspended
                 | AuthError::RefreshTokenReused
                 | AuthError::MfaInvalidCode
         )
@@ -265,13 +286,12 @@ impl fmt::Display for AuthError {
             AuthError::PhoneCodeExpired => write!(f, "verification code expired"),
             AuthError::SsoRequired(org) => write!(f, "SSO required for organization: {}", org),
             AuthError::SsoFailed(reason) => write!(f, "SSO authentication failed: {}", reason),
-            AuthError::AccountLocked { until } => {
-                if let Some(t) = until {
-                    write!(f, "account locked until {}", t)
-                } else {
-                    write!(f, "account locked")
-                }
-            }
+            AuthError::AccountLocked(until) => write!(f, "account locked until {}", until),
+            AuthError::AccountSuspended => write!(f, "account suspended"),
+            AuthError::AccountNotActivated(msg) => write!(f, "account not activated: {}", msg),
+            AuthError::UserNotFound(id) => write!(f, "user not found: {}", id),
+            AuthError::InvalidResetToken => write!(f, "invalid or expired reset token"),
+            AuthError::ResetTokenUsed => write!(f, "reset token already used"),
             AuthError::RefreshTokenReused => write!(f, "refresh token reused (potential theft)"),
             AuthError::SessionLimitExceeded(max) => {
                 write!(f, "session limit exceeded: maximum {} sessions allowed", max)
@@ -407,11 +427,20 @@ impl From<RbacError> for OrthicError {
 impl From<UserError> for AuthError {
     fn from(e: UserError) -> Self {
         match e {
-            UserError::NotFound(id) => AuthError::Internal(format!("user not found: {}", id)),
-            UserError::Suspended(id) => AuthError::Internal(format!("user suspended: {}", id)),
-            UserError::Locked { user_id, until } => AuthError::AccountLocked {
-                until: until.or_else(|| Some(user_id)),
-            },
+            UserError::NotFound(id) => AuthError::UserNotFound(id),
+            UserError::Suspended(_) => AuthError::AccountSuspended,
+            UserError::Locked { user_id: _, until } => {
+                // Parse the until string to DateTime if present, otherwise use current time
+                if let Some(until_str) = until {
+                    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(&until_str) {
+                        AuthError::AccountLocked(dt.with_timezone(&chrono::Utc))
+                    } else {
+                        AuthError::AccountLocked(chrono::Utc::now())
+                    }
+                } else {
+                    AuthError::AccountLocked(chrono::Utc::now())
+                }
+            }
             _ => AuthError::Internal(e.to_string()),
         }
     }
