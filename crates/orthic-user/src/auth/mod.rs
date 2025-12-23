@@ -24,7 +24,10 @@ pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshT
 pub use jwks::{Jwk, Jwks, JwksError};
 pub use login::{LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo, UserInfo};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
-pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService, ResetToken};
+pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService};
+
+// Re-export ResetToken type for use in stores
+pub use reset::ResetToken;
 pub use session::{SessionConfig, SessionService};
 
 #[cfg(feature = "redis")]

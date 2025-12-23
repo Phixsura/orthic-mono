@@ -6,7 +6,7 @@
 pub mod postgres;
 
 pub use async_trait::async_trait;
-pub use postgres::{PgOrganizationStore, PgProjectStore, PgSessionStore, PgUserStore};
+pub use postgres::{PgOrganizationStore, PgProjectStore, PgResetTokenStore, PgSessionStore, PgUserStore};
 
 use crate::error::{AuthError, UserError};
 use crate::types::{
@@ -338,6 +338,34 @@ pub trait SessionStore: Send + Sync {
 
     /// Check for token family reuse (security: detect token theft).
     async fn check_family_reuse(&self, family: &str, current_session_id: &str) -> Result<bool, AuthError>;
+}
+
+// ============================================================
+// ResetTokenStore
+// ============================================================
+
+/// Data for creating a reset token.
+#[derive(Debug, Clone)]
+pub struct CreateResetToken {
+    pub user_id: String,
+    pub token_hash: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Password reset token storage trait.
+#[async_trait]
+pub trait ResetTokenStore: Send + Sync {
+    /// Create a new reset token.
+    async fn create(&self, token: CreateResetToken) -> Result<String, AuthError>;
+
+    /// Find a reset token by hash.
+    async fn find_by_hash(&self, hash: &str) -> Result<Option<crate::auth::ResetToken>, AuthError>;
+
+    /// Mark token as used.
+    async fn mark_as_used(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Clean up expired tokens.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
 }
 
 // ============================================================

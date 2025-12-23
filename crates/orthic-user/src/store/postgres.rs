@@ -8,8 +8,9 @@ use sqlx::{PgPool, Row};
 use std::net::IpAddr;
 
 use super::{
-    CreateOrganization, CreateProject, CreateSession, ListOrgsOptions, ListSessionsOptions,
-    ListUsersOptions, OrganizationStore, ProjectStore, SessionStore, UpdateOrganization, UserStore,
+    CreateOrganization, CreateProject, CreateResetToken, CreateSession, ListOrgsOptions,
+    ListSessionsOptions, ListUsersOptions, OrganizationStore, ProjectStore, ResetTokenStore,
+    SessionStore, UpdateOrganization, UserStore,
 };
 use crate::error::{AuthError, UserError};
 use crate::types::{
@@ -1498,5 +1499,103 @@ fn row_to_organization(row: &sqlx::postgres::PgRow) -> Organization {
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
         deleted_at: None,
+    }
+}
+
+// ============================================================
+// PgResetTokenStore
+// ============================================================
+
+/// PostgreSQL implementation of ResetTokenStore.
+#[derive(Clone)]
+pub struct PgResetTokenStore {
+    pool: sqlx::PgPool,
+}
+
+impl PgResetTokenStore {
+    pub fn new(pool: sqlx::PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl ResetTokenStore for PgResetTokenStore {
+    async fn create(&self, token: CreateResetToken) -> Result<String, AuthError> {
+        let id = format!("prt_{}", uuid::Uuid::new_v4());
+
+        sqlx::query(
+            r#"
+            INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
+            VALUES ($1, $2, $3, $4, NOW())
+            "#,
+        )
+        .bind(&id)
+        .bind(&token.user_id)
+        .bind(&token.token_hash)
+        .bind(&token.expires_at)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to create reset token: {}", e)))?;
+
+        Ok(id)
+    }
+
+    async fn find_by_hash(&self, hash: &str) -> Result<Option<crate::auth::ResetToken>, AuthError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, user_id, token_hash, expires_at, used_at, created_at
+            FROM password_reset_tokens
+            WHERE token_hash = $1
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(hash)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to query reset token: {}", e)))?;
+
+        Ok(row.map(|r| crate::auth::ResetToken {
+            id: r.get("id"),
+            user_id: r.get("user_id"),
+            token_hash: r.get("token_hash"),
+            expires_at: r.get("expires_at"),
+            used_at: r.get("used_at"),
+            created_at: r.get("created_at"),
+        }))
+    }
+
+    async fn mark_as_used(&self, id: &str) -> Result<(), AuthError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE password_reset_tokens
+            SET used_at = NOW()
+            WHERE id = $1 AND used_at IS NULL
+            "#,
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to mark token as used: {}", e)))?;
+
+        if result.rows_affected() == 0 {
+            return Err(AuthError::InvalidResetToken);
+        }
+
+        Ok(())
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let result = sqlx::query(
+            r#"
+            DELETE FROM password_reset_tokens
+            WHERE expires_at < NOW() OR used_at IS NOT NULL
+            "#,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to cleanup tokens: {}", e)))?;
+
+        Ok(result.rows_affected())
     }
 }
