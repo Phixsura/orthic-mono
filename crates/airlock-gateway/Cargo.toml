@@ -18,6 +18,7 @@ orthic-config.workspace = true
 orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
 orthic-pipeline.workspace = true
+orthic-settings.workspace = true
 airlock-core.workspace = true
 airlock-providers.workspace = true
 
