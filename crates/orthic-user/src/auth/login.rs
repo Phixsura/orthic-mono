@@ -238,7 +238,15 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
             return Err(AuthError::InvalidCredentials); // Don't leak user deletion
         }
 
-        // Check status
+        // Check temporary lock first (from failed attempts or manual lock)
+        // This applies regardless of status
+        if let Some(locked_until) = user.locked_until {
+            if Utc::now() < locked_until {
+                return Err(AuthError::AccountLocked(locked_until));
+            }
+        }
+
+        // Check user status
         match user.status {
             UserStatus::Suspended => return Err(AuthError::AccountSuspended),
             UserStatus::Pending => {
@@ -246,22 +254,12 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
                     "Email verification required".into(),
                 ))
             }
-            UserStatus::Active => {}
             UserStatus::Locked => {
-                // Check if lock has expired
-                if let Some(locked_until) = user.locked_until {
-                    if Utc::now() < locked_until {
-                        return Err(AuthError::AccountLocked(locked_until));
-                    }
-                }
+                // Permanently locked (no expiration time)
+                // If locked_until was set, it would have been caught above
+                return Err(AuthError::AccountLocked(Utc::now()));
             }
-        }
-
-        // Check temporary lock (from failed attempts)
-        if let Some(locked_until) = user.locked_until {
-            if Utc::now() < locked_until {
-                return Err(AuthError::AccountLocked(locked_until));
-            }
+            UserStatus::Active => {}
         }
 
         Ok(())
