@@ -5,6 +5,10 @@ use bytes::Bytes;
 use chrono::{Duration, Utc};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
+use orthic_settings::{
+    CachedSettingsStore, ListOptions as SettingsListOptions, PgSettingsStore,
+    Scope, SetOptions as SettingsSetOptions, SettingDefinition, SettingValue, SettingsStore,
+};
 use orthic_storage::{
     encryption::EncryptionService,
     ApiKey, BillingStore, ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, Endpoint,
@@ -27,6 +31,8 @@ pub struct ManagementApi {
     billing: BillingStore,
     chat_logs: ChatLogStore,
     pii_rules: PiiRuleStore,
+    /// Optional settings store for configuration management.
+    settings: Option<Arc<CachedSettingsStore<PgSettingsStore>>>,
     /// Optional encryption service for Provider API keys.
     encryption: Option<Arc<EncryptionService>>,
     /// Optional Redis client for hot-reload notifications.
@@ -40,7 +46,7 @@ impl ManagementApi {
         chat_logs: ChatLogStore,
         pii_rules: PiiRuleStore,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, encryption: None, redis: None }
+        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: None, redis: None }
     }
 
     /// Create with encryption service enabled.
@@ -51,7 +57,7 @@ impl ManagementApi {
         pii_rules: PiiRuleStore,
         encryption: Arc<EncryptionService>,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption), redis: None }
+        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: Some(encryption), redis: None }
     }
 
     /// Create with Redis for hot-reload notifications.
@@ -63,7 +69,7 @@ impl ManagementApi {
         redis_url: &str,
     ) -> Self {
         let redis = redis::Client::open(redis_url).ok();
-        Self { store, billing, chat_logs, pii_rules, encryption: None, redis }
+        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: None, redis }
     }
 
     /// Create with both encryption and Redis.
@@ -76,7 +82,13 @@ impl ManagementApi {
         redis_url: &str,
     ) -> Self {
         let redis = redis::Client::open(redis_url).ok();
-        Self { store, billing, chat_logs, pii_rules, encryption: Some(encryption), redis }
+        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: Some(encryption), redis }
+    }
+
+    /// Add settings store support.
+    pub fn with_settings(mut self, settings: Arc<CachedSettingsStore<PgSettingsStore>>) -> Self {
+        self.settings = Some(settings);
+        self
     }
 
     /// Route a management API request.
@@ -162,6 +174,44 @@ impl ManagementApi {
                 }
             }
             (Method::POST, ["pii-rules", "reload"]) => self.reload_pii_rules().await,
+
+            // Settings - Definitions
+            (Method::GET, ["settings", "definitions"]) => {
+                self.list_settings_definitions(query.as_deref()).await
+            }
+            (Method::GET, ["settings", "definitions", key]) => {
+                self.get_settings_definition(key).await
+            }
+
+            // Settings - Values (scoped)
+            // GET /settings/values?key=xxx&scope=global
+            // GET /settings/values?key=xxx&scope=tenant&scope_id=acme
+            (Method::GET, ["settings", "values"]) => {
+                self.get_setting_value(query.as_deref(), owner_id).await
+            }
+            // PUT /settings/values?key=xxx&scope=global
+            (Method::PUT, ["settings", "values"]) => {
+                self.set_setting_value(req, query.as_deref(), owner_id).await
+            }
+            // DELETE /settings/values?key=xxx&scope=tenant&scope_id=acme
+            (Method::DELETE, ["settings", "values"]) => {
+                self.delete_setting_value(query.as_deref(), owner_id).await
+            }
+
+            // Settings - Get with inheritance info
+            (Method::GET, ["settings", "values", "source"]) => {
+                self.get_setting_with_source(query.as_deref(), owner_id).await
+            }
+
+            // Settings - Batch operations
+            (Method::POST, ["settings", "batch"]) => {
+                self.batch_get_settings(req, owner_id).await
+            }
+
+            // Settings - Audit log
+            (Method::GET, ["settings", "audit"]) => {
+                self.list_settings_audit_log(query.as_deref()).await
+            }
 
             _ => Err((StatusCode::NOT_FOUND, ApiError::not_found("route"))),
         };
@@ -975,6 +1025,230 @@ impl ManagementApi {
             Err(e) => warn_!(error = %e, "failed to connect to Redis for PII reload"),
         }
     }
+
+    // ========================================================
+    // Settings handlers
+    // ========================================================
+
+    /// Check if settings store is configured.
+    fn require_settings(&self) -> Result<&Arc<CachedSettingsStore<PgSettingsStore>>, (StatusCode, ApiError)> {
+        self.settings.as_ref().ok_or_else(|| {
+            (StatusCode::SERVICE_UNAVAILABLE, ApiError::internal("Settings store not configured"))
+        })
+    }
+
+    /// List all settings definitions.
+    async fn list_settings_definitions(&self, query: Option<&str>) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let category = params.get("category").map(|s| s.as_str());
+
+        let options = SettingsListOptions {
+            category: category.map(|s| s.to_string()),
+            include_disabled: params.get("include_disabled").is_some_and(|v| v == "true"),
+            limit: params.get("limit").and_then(|s| s.parse().ok()),
+            offset: params.get("offset").and_then(|s| s.parse().ok()),
+        };
+
+        let definitions = settings
+            .list_definitions(options)
+            .await
+            .map_err(settings_error)?;
+
+        let response = ListSettingsDefinitionsResponse {
+            definitions: definitions.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    /// Get a single settings definition.
+    async fn get_settings_definition(&self, key: &str) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let definition = settings
+            .get_definition(key)
+            .await
+            .map_err(settings_error)?
+            .ok_or_else(|| (StatusCode::NOT_FOUND, ApiError::not_found("setting definition")))?;
+
+        Ok(json_response(StatusCode::OK, &SettingDefinitionResponse::from(definition)))
+    }
+
+    /// Get a setting value with scope inheritance.
+    async fn get_setting_value(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let scope = parse_scope(&params, owner_id)?;
+
+        let value = settings
+            .get_merged(key, &scope)
+            .await
+            .map_err(settings_error)?;
+
+        let response = GetSettingResponse {
+            key: key.to_string(),
+            value: value.as_json(),
+            scope: scope_to_response(&scope),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    /// Get a setting value with full inheritance chain info.
+    async fn get_setting_with_source(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let scope = parse_scope(&params, owner_id)?;
+
+        let result = settings
+            .get_with_source(key, &scope)
+            .await
+            .map_err(settings_error)?;
+
+        let response = GetSettingWithSourceResponse {
+            key: result.key,
+            value: result.value.as_json(),
+            effective_scope: scope_to_response(&result.effective_scope),
+            inheritance_chain: result
+                .inheritance_chain
+                .into_iter()
+                .map(|e| InheritanceEntryResponse {
+                    scope: scope_to_response(&e.scope),
+                    value: e.value.map(|v| v.as_json()),
+                    is_source: e.is_source,
+                })
+                .collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    /// Set a setting value at a specific scope.
+    async fn set_setting_value(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        query: Option<&str>,
+        owner_id: &str,
+    ) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let scope = parse_scope(&params, owner_id)?;
+
+        let body = read_body(req).await?;
+        let input: SetSettingRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        // Convert JSON value to SettingValue
+        let value = json_to_setting_value(input.value);
+
+        settings
+            .set(
+                key,
+                &scope,
+                value.clone(),
+                SettingsSetOptions::with_actor(owner_id),
+            )
+            .await
+            .map_err(settings_error)?;
+
+        info_!(key = %key, scope = %scope, actor = %owner_id, "setting updated");
+
+        let response = GetSettingResponse {
+            key: key.to_string(),
+            value: value.as_json(),
+            scope: scope_to_response(&scope),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    /// Delete a setting value at a specific scope.
+    async fn delete_setting_value(&self, query: Option<&str>, owner_id: &str) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let scope = parse_scope(&params, owner_id)?;
+
+        let deleted = settings
+            .delete(key, &scope, Some(owner_id))
+            .await
+            .map_err(settings_error)?;
+
+        if deleted {
+            info_!(key = %key, scope = %scope, actor = %owner_id, "setting deleted");
+            Ok(no_content_response())
+        } else {
+            Err((StatusCode::NOT_FOUND, ApiError::not_found("setting value")))
+        }
+    }
+
+    /// Batch get multiple settings.
+    async fn batch_get_settings(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        owner_id: &str,
+    ) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let body = read_body(req).await?;
+
+        #[derive(serde::Deserialize)]
+        struct BatchRequest {
+            keys: Vec<String>,
+            scope: Option<String>,
+            scope_id: Option<String>,
+        }
+
+        let input: BatchRequest =
+            serde_json::from_slice(&body).map_err(|e| bad_request(&e.to_string()))?;
+
+        let scope = match (input.scope.as_deref(), input.scope_id) {
+            (Some("tenant"), Some(id)) => Scope::Tenant(id),
+            (Some("tenant"), None) => Scope::Tenant(owner_id.to_string()),
+            _ => Scope::Global,
+        };
+
+        let keys: Vec<&str> = input.keys.iter().map(|s| s.as_str()).collect();
+        let values = settings
+            .get_batch(&keys, &scope)
+            .await
+            .map_err(settings_error)?;
+
+        let response = BatchGetSettingsResponse {
+            settings: values.into_iter().map(|(k, v)| (k, v.as_json())).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
+
+    /// List settings audit log.
+    async fn list_settings_audit_log(&self, query: Option<&str>) -> ApiResult {
+        let settings = self.require_settings()?;
+
+        let params = query.map(parse_query).unwrap_or_default();
+        let key = params.get("key").map(|s| s.as_str());
+        let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(100);
+
+        let entries = settings
+            .get_audit_log(key, None, None, None, limit)
+            .await
+            .map_err(settings_error)?;
+
+        let response = ListSettingsAuditLogResponse {
+            entries: entries.into_iter().map(Into::into).collect(),
+        };
+
+        Ok(json_response(StatusCode::OK, &response))
+    }
 }
 
 // ============================================================
@@ -1048,6 +1322,89 @@ fn storage_error(e: orthic_storage::StorageError) -> (StatusCode, ApiError) {
 
 fn bad_request(msg: &str) -> (StatusCode, ApiError) {
     (StatusCode::BAD_REQUEST, ApiError::bad_request(msg))
+}
+
+fn settings_error(e: orthic_settings::SettingsError) -> (StatusCode, ApiError) {
+    use orthic_settings::SettingsError;
+    match &e {
+        SettingsError::UnknownKey(key) => {
+            (StatusCode::NOT_FOUND, ApiError::not_found(&format!("setting '{}'", key)))
+        }
+        SettingsError::ScopeNotAllowed { key, scope, .. } => {
+            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
+                "scope '{}' not allowed for setting '{}'", scope, key
+            )))
+        }
+        SettingsError::TypeMismatch { key, expected, actual } => {
+            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
+                "type mismatch for '{}': expected {}, got {}", key, expected, actual
+            )))
+        }
+        SettingsError::ValidationFailed { key, reason } => {
+            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
+                "validation failed for '{}': {}", key, reason
+            )))
+        }
+        SettingsError::ReadOnly(key) => {
+            (StatusCode::FORBIDDEN, ApiError::forbidden(&format!(
+                "setting '{}' is read-only", key
+            )))
+        }
+        SettingsError::InvalidEnumValue { key, value, allowed } => {
+            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
+                "invalid value '{}' for '{}', allowed: {:?}", value, key, allowed
+            )))
+        }
+        _ => {
+            warn_!(error = %e, "settings error");
+            (StatusCode::INTERNAL_SERVER_ERROR, ApiError::internal(&e.to_string()))
+        }
+    }
+}
+
+/// Parse scope from query parameters.
+fn parse_scope(params: &HashMap<String, String>, owner_id: &str) -> Result<Scope, (StatusCode, ApiError)> {
+    let scope_type = params.get("scope").map(|s| s.as_str()).unwrap_or("global");
+    let scope_id = params.get("scope_id").map(|s| s.as_str());
+
+    match (scope_type, scope_id) {
+        ("global", _) => Ok(Scope::Global),
+        ("tenant", Some(id)) => Ok(Scope::Tenant(id.to_string())),
+        ("tenant", None) => Ok(Scope::Tenant(owner_id.to_string())),
+        _ => Err(bad_request(&format!("invalid scope type: {}", scope_type))),
+    }
+}
+
+/// Convert Scope to response format.
+fn scope_to_response(scope: &Scope) -> SettingScopeResponse {
+    match scope {
+        Scope::Global => SettingScopeResponse {
+            scope_type: "global".to_string(),
+            id: None,
+        },
+        Scope::Tenant(id) => SettingScopeResponse {
+            scope_type: "tenant".to_string(),
+            id: Some(id.clone()),
+        },
+    }
+}
+
+/// Convert JSON value to SettingValue.
+fn json_to_setting_value(value: serde_json::Value) -> SettingValue {
+    match value {
+        serde_json::Value::String(s) => SettingValue::String(s),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                SettingValue::Int(i)
+            } else if let Some(f) = n.as_f64() {
+                SettingValue::Float(f)
+            } else {
+                SettingValue::Json(serde_json::Value::Number(n))
+            }
+        }
+        serde_json::Value::Bool(b) => SettingValue::Bool(b),
+        other => SettingValue::Json(other),
+    }
 }
 
 /// Validate rate limit values.
@@ -1231,6 +1588,45 @@ impl From<PiiRule> for PiiRuleResponse {
             priority: r.priority,
             created_at: r.created_at,
             updated_at: r.updated_at,
+        }
+    }
+}
+
+impl From<SettingDefinition> for SettingDefinitionResponse {
+    fn from(d: SettingDefinition) -> Self {
+        Self {
+            id: d.id,
+            key: d.key,
+            display_name: d.display_name,
+            description: d.description,
+            category: d.category,
+            value_type: d.value_type.to_string(),
+            default_value: d.default_value.as_json(),
+            enum_values: d.enum_values,
+            allowed_scopes: d.allowed_scopes,
+            is_sensitive: d.is_sensitive,
+            is_readonly: d.is_readonly,
+            is_enabled: d.is_enabled,
+            created_at: d.created_at,
+            updated_at: d.updated_at,
+        }
+    }
+}
+
+impl From<orthic_settings::AuditLogEntry> for SettingsAuditLogEntryResponse {
+    fn from(e: orthic_settings::AuditLogEntry) -> Self {
+        Self {
+            id: e.id,
+            setting_key: e.setting_key,
+            scope: SettingScopeResponse {
+                scope_type: e.scope.clone(),
+                id: e.scope_id,
+            },
+            action: e.action.to_string(),
+            old_value: e.old_value,
+            new_value: e.new_value,
+            actor_id: e.actor_id,
+            created_at: e.created_at,
         }
     }
 }

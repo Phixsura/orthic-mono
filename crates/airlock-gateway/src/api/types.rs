@@ -456,3 +456,131 @@ impl ApiError {
         Self::new("internal_error", message)
     }
 }
+
+// ============================================================
+// Settings API Types
+// ============================================================
+
+/// List settings definitions response.
+#[derive(Debug, Serialize)]
+pub struct ListSettingsDefinitionsResponse {
+    pub definitions: Vec<SettingDefinitionResponse>,
+}
+
+/// Setting definition response.
+#[derive(Debug, Serialize)]
+pub struct SettingDefinitionResponse {
+    pub id: i32,
+    pub key: String,
+    pub display_name: String,
+    pub description: Option<String>,
+    pub category: String,
+    pub value_type: String,
+    pub default_value: serde_json::Value,
+    pub enum_values: Option<Vec<String>>,
+    pub allowed_scopes: Vec<String>,
+    pub is_sensitive: bool,
+    pub is_readonly: bool,
+    pub is_enabled: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Get setting value response.
+#[derive(Debug, Serialize)]
+pub struct GetSettingResponse {
+    pub key: String,
+    pub value: serde_json::Value,
+    pub scope: SettingScopeResponse,
+}
+
+/// Setting value with source information.
+#[derive(Debug, Serialize)]
+pub struct GetSettingWithSourceResponse {
+    pub key: String,
+    pub value: serde_json::Value,
+    pub effective_scope: SettingScopeResponse,
+    pub inheritance_chain: Vec<InheritanceEntryResponse>,
+}
+
+/// Scope response type.
+#[derive(Debug, Serialize)]
+pub struct SettingScopeResponse {
+    #[serde(rename = "type")]
+    pub scope_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+/// Inheritance chain entry.
+#[derive(Debug, Serialize)]
+pub struct InheritanceEntryResponse {
+    pub scope: SettingScopeResponse,
+    pub value: Option<serde_json::Value>,
+    pub is_source: bool,
+}
+
+/// List setting values response.
+#[derive(Debug, Serialize)]
+pub struct ListSettingValuesResponse {
+    pub values: Vec<SettingValueResponse>,
+}
+
+/// Setting value response.
+#[derive(Debug, Serialize)]
+pub struct SettingValueResponse {
+    pub id: i32,
+    pub setting_key: String,
+    pub scope: SettingScopeResponse,
+    pub value: serde_json::Value,
+    pub version: i32,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Batch get settings response.
+#[derive(Debug, Serialize)]
+pub struct BatchGetSettingsResponse {
+    pub settings: std::collections::HashMap<String, serde_json::Value>,
+}
+
+/// Set setting value request.
+#[derive(Debug, Deserialize)]
+pub struct SetSettingRequest {
+    pub value: serde_json::Value,
+}
+
+impl SetSettingRequest {
+    /// Validate the request fields.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        // Value can be any valid JSON
+        Ok(())
+    }
+}
+
+/// Batch set settings request.
+#[derive(Debug, Deserialize)]
+pub struct BatchSetSettingsRequest {
+    pub settings: std::collections::HashMap<String, serde_json::Value>,
+}
+
+/// Settings audit log response.
+#[derive(Debug, Serialize)]
+pub struct ListSettingsAuditLogResponse {
+    pub entries: Vec<SettingsAuditLogEntryResponse>,
+}
+
+/// Settings audit log entry.
+#[derive(Debug, Serialize)]
+pub struct SettingsAuditLogEntryResponse {
+    pub id: i64,
+    pub setting_key: String,
+    pub scope: SettingScopeResponse,
+    pub action: String,
+    pub old_value: Option<serde_json::Value>,
+    pub new_value: Option<serde_json::Value>,
+    pub actor_id: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
