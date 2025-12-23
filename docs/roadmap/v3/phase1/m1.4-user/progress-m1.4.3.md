@@ -2,7 +2,7 @@
 
 > Phase 1.4.3: Login Methods
 
-## 当前状态: **🔸 P0 功能已完成**
+## 当前状态: **🔸 P0 完成，P1 进行中 (50%)**
 
 ---
 
@@ -19,7 +19,7 @@
 
 | 任务 | 状态 | 说明 |
 |------|------|------|
-| 邮箱验证流程 | ⏳ | EmailVerificationService |
+| 邮箱验证流程 | ✅ | EmailVerificationService 完整实现 |
 | 手机验证码登录 | ⏳ | PhoneVerificationService + SMS |
 
 ### P2 优先级（可选功能）
@@ -154,15 +154,49 @@ CREATE TABLE password_reset_tokens (
 - ✅ `mark_as_used()` - 标记为已使用（单次使用）
 - ✅ `cleanup_expired()` - 清理过期和已使用的 token
 
+### 4. EmailVerificationService (邮箱验证) ✅
+
+**文件:** `crates/orthic-user/src/auth/verification.rs` (265 行)
+
+**功能特性:**
+- ✅ 完整的邮箱验证流程（请求→验证→激活）
+- ✅ 加密安全的 token 生成（32 字节随机）
+- ✅ SHA256 哈希存储（复用 password_reset_tokens 表）
+- ✅ URL-safe base64 编码
+- ✅ Token 过期机制（24 小时默认，可配置）
+- ✅ 单次使用强制（mark_as_used）
+- ✅ 邮箱激活（调用 UserStore::verify_email）
+- ✅ 重发验证邮件（resend_verification）
+
+**设计特点:**
+- 复用 password_reset_tokens 表（避免重复）
+- 复用 ResetTokenStore trait（DRY 原则）
+- 24 小时 TTL（相比密码重置的 1 小时更友好）
+- 明确的错误消息（与密码重置不同，不隐藏用户存在性）
+
+**安全特性:**
+- 检查邮箱是否已验证（防止重复 token）
+- Token SHA256 哈希存储（数据库泄露也安全）
+- 单次使用强制（used_at 字段）
+- 已删除用户无法请求验证
+
+**测试覆盖:**
+- Token 生成唯一性测试
+- SHA256 哈希一致性测试
+- Base64 URL-safe 编码测试
+- 序列化测试
+
+**新增错误码 (4 个):**
+- AUTH_EMAIL_ALREADY_VERIFIED (4020022)
+- AUTH_EMAIL_VERIFICATION_INVALID (4020023)
+- AUTH_EMAIL_VERIFICATION_EXPIRED (4020024)
+- AUTH_EMAIL_VERIFICATION_USED (4020025)
+
 ---
 
 ## 待开发
 
-### 3. EmailVerificationService
-
-**文件:** `crates/orthic-user/src/auth/verification.rs`
-
-### 4. PhoneVerificationService
+### PhoneVerificationService
 
 **文件:** `crates/orthic-user/src/auth/phone.rs`
 
