@@ -17,6 +17,8 @@
 //! - 200-299: Helix (Agent Framework) - reserved
 //! - 300-399: Nexus (Orchestration) - reserved
 //! - 888_xxxx: System/infrastructure errors (shared)
+//! - 900-999: Orthic Common Components
+//!   - 900_xxxx: Settings errors
 
 use http::StatusCode;
 use serde::Serialize;
@@ -110,6 +112,25 @@ impl ErrorCode {
     pub const INSUFFICIENT_CREDITS: ErrorCode = ErrorCode(1030003, StatusCode::PAYMENT_REQUIRED);
     /// Budget exceeded.
     pub const BUDGET_EXCEEDED: ErrorCode = ErrorCode(1030004, StatusCode::PAYMENT_REQUIRED);
+}
+
+// ============================================================================
+// Settings 900_xxxx: Configuration management errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Setting key not found in definitions.
+    pub const SETTINGS_UNKNOWN_KEY: ErrorCode = ErrorCode(9000001, StatusCode::NOT_FOUND);
+    /// Scope not allowed for this setting.
+    pub const SETTINGS_SCOPE_NOT_ALLOWED: ErrorCode = ErrorCode(9000003, StatusCode::BAD_REQUEST);
+    /// Type mismatch between value and definition.
+    pub const SETTINGS_TYPE_MISMATCH: ErrorCode = ErrorCode(9000004, StatusCode::BAD_REQUEST);
+    /// Value validation failed.
+    pub const SETTINGS_VALIDATION_FAILED: ErrorCode = ErrorCode(9000005, StatusCode::BAD_REQUEST);
+    /// Setting is read-only and cannot be modified.
+    pub const SETTINGS_READ_ONLY: ErrorCode = ErrorCode(9000006, StatusCode::FORBIDDEN);
+    /// Enum value not in allowed list.
+    pub const SETTINGS_INVALID_ENUM: ErrorCode = ErrorCode(9000007, StatusCode::BAD_REQUEST);
 }
 
 // ============================================================================
