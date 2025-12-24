@@ -2504,6 +2504,30 @@ impl IdentityProviderStore for PgIdentityProviderStore {
             None => Ok(None),
         }
     }
+
+    async fn set_client_secret(&self, id: &str, encrypted: Vec<u8>, nonce: Vec<u8>) -> Result<(), AuthError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE identity_providers
+            SET oidc_client_secret = $2,
+                oidc_client_secret_nonce = $3,
+                updated_at = NOW()
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .bind(&encrypted)
+        .bind(&nonce)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to set client secret: {}", e)))?;
+
+        if result.rows_affected() == 0 {
+            return Err(AuthError::SsoFailed("Identity provider not found".into()));
+        }
+
+        Ok(())
+    }
 }
 
 // ============================================================

@@ -968,7 +968,12 @@ pub trait IdentityProviderStore: Send + Sync {
     async fn delete(&self, id: &str) -> Result<(), AuthError>;
 
     /// Get the encrypted client secret.
+    /// Returns (encrypted_data, nonce) for AES-256-GCM decryption.
     async fn get_client_secret(&self, id: &str) -> Result<Option<(Vec<u8>, Vec<u8>)>, AuthError>;
+
+    /// Set the encrypted client secret.
+    /// Stores (encrypted_data, nonce) from AES-256-GCM encryption.
+    async fn set_client_secret(&self, id: &str, encrypted: Vec<u8>, nonce: Vec<u8>) -> Result<(), AuthError>;
 }
 
 // ============================================================
