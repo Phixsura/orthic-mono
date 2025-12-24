@@ -126,6 +126,10 @@ impl IdentityProviderStore for MockIdpStore {
     async fn get_client_secret(&self, _id: &str) -> Result<Option<(Vec<u8>, Vec<u8>)>, AuthError> {
         Ok(None)
     }
+
+    async fn set_client_secret(&self, _id: &str, _encrypted: Vec<u8>, _nonce: Vec<u8>) -> Result<(), AuthError> {
+        Ok(())
+    }
 }
 
 /// Mock UserStore for testing.

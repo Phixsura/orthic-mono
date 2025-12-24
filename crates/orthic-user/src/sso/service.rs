@@ -80,9 +80,7 @@ where
     state_store: Arc<S>,
     config: SsoServiceConfig,
 
-    /// Encryption key for decrypting client secrets (32 bytes).
-    /// TODO: Integrate with OIDC/SAML providers for encrypted client secret retrieval.
-    #[allow(dead_code)]
+    /// Encryption key for client secrets (32 bytes, AES-256-GCM).
     encryption_key: [u8; 32],
 }
 
@@ -312,9 +310,43 @@ where
         }
     }
 
+    /// Encrypt and store a client secret for an IdP.
+    ///
+    /// Uses AES-256-GCM for encryption with a random nonce.
+    /// Call this when creating or updating an IdP with a client secret.
+    pub async fn encrypt_and_store_client_secret(
+        &self,
+        idp_id: &str,
+        plaintext_secret: &str,
+    ) -> Result<(), AuthError> {
+        use aes_gcm::{
+            aead::{Aead, KeyInit, OsRng},
+            Aes256Gcm, AeadCore,
+        };
+
+        let cipher = Aes256Gcm::new_from_slice(&self.encryption_key)
+            .map_err(|e| AuthError::Internal(format!("Failed to create cipher: {}", e)))?;
+
+        // Generate random nonce
+        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+
+        // Encrypt
+        let ciphertext = cipher
+            .encrypt(&nonce, plaintext_secret.as_bytes())
+            .map_err(|e| AuthError::Internal(format!("Failed to encrypt secret: {}", e)))?;
+
+        // Store encrypted secret and nonce
+        self.idp_store
+            .set_client_secret(idp_id, ciphertext, nonce.to_vec())
+            .await?;
+
+        Ok(())
+    }
+
     /// Decrypt the client secret for an IdP.
-    /// TODO: Wire up to OIDC provider when fetching tokens.
-    #[allow(dead_code)]
+    ///
+    /// Used internally during OIDC token exchange.
+    #[cfg(feature = "oidc")]
     async fn decrypt_client_secret(&self, idp_id: &str) -> Result<String, AuthError> {
         let (encrypted, nonce) = self
             .idp_store
