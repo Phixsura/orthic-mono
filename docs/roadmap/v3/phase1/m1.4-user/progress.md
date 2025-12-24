@@ -101,7 +101,8 @@
 | Refresh Token 轮换 | ✅ | P0 | access_token + refresh_token |
 | Session 管理 | ✅ | P0 | SessionService + 多设备支持 |
 | JWKS 端点 | ✅ | P1 | RFC 7517 标准实现 |
-| JWKS 密钥轮换 | 🔸 | P2 | 结构已支持，轮换逻辑待实现 |
+| JWKS 密钥轮换集成 | ⏳ | P3 | KeyRotationService 代码已完成，待集成到 JwtService |
+| 直接 JWT 签发 (无 Session) | ⏳ | P3 | LoginService.jwt_service 待实现，用于 API-only 认证 |
 
 **详细进度:** [progress-m1.4.2.md](./progress-m1.4.2.md)
 
@@ -115,6 +116,7 @@
 | 手机验证码登录 | ✅ | P1 | PhoneVerificationService + PgPhoneCodeStore |
 | MFA (TOTP) | ✅ | P2 | MfaService 完整实现 |
 | MFA 恢复码 | ✅ | P2 | 10 个恢复码 + SHA256 哈希 |
+| MFA 禁用 API 处理 | ⏳ | P3 | MfaDisableRequest 结构已定义，待实现 handler |
 
 **详细进度:** [progress-m1.4.3.md](./progress-m1.4.3.md)
 
@@ -491,6 +493,35 @@ orthic-user
   **测试统计:** 167 passed, 0 failed
   - 单元测试: 136 个
   - 集成测试: 31 个 (Login 9 + Reset 10 + Phone 12)
+
+### 2025-12-24 (代码审查)
+- **M1.4.1-M1.4.5 代码质量改进**:
+
+  **FromStr trait 迁移:**
+  - ✅ 7 个枚举类型改用标准 `FromStr` trait:
+    - UserStatus, OrganizationType, AuthMethod, SsoProtocol, IdpStatus, SocialProvider (types.rs)
+    - RoleType (rbac/mod.rs)
+  - ✅ 调用方式从 `Type::from_str(s)` 改为 `s.parse::<Type>().ok()`
+
+  **Dead Code 处理:**
+  - ✅ 添加 `#[allow(dead_code)]` 标注到计划中但尚未集成的代码:
+    - jwks.rs: KeyRotationService 系列 (待集成到 JwtService)
+    - login.rs: jwt_service 字段 (待实现 API-only 认证)
+    - mfa.rs: MfaDisableRequest (待实现 handler)
+    - sms.rs/wechat.rs/jwks_verifier.rs: API 响应字段
+  - ✅ 将需要实现的功能排入 roadmap (3 项 P3 任务)
+
+  **SAML 证书验证增强:**
+  - ✅ 新增证书有效期检查 (not_before/not_after)
+  - ✅ CertificateMetadata 结构体
+  - ✅ verify_certificate_validity() 函数
+
+  **Clippy 警告修复:**
+  - ✅ 移除不必要的类型转换 (blacklist.rs: `as u64`)
+  - ✅ 移除无用的 format! (sms.rs)
+  - ✅ 使用 `#[derive(Default)]` + `#[default]` 属性
+
+  **提交:** `09145c6 refactor(user): improve code quality for M1.4.1-M1.4.5`
 
 ### 2025-12-24
 - **M1.4.4 社交登录完成 (P0 + P1 + P2 全部完成)**:

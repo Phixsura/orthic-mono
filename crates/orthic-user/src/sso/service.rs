@@ -81,6 +81,8 @@ where
     config: SsoServiceConfig,
 
     /// Encryption key for decrypting client secrets (32 bytes).
+    /// TODO: Integrate with OIDC/SAML providers for encrypted client secret retrieval.
+    #[allow(dead_code)]
     encryption_key: [u8; 32],
 }
 
@@ -311,6 +313,8 @@ where
     }
 
     /// Decrypt the client secret for an IdP.
+    /// TODO: Wire up to OIDC provider when fetching tokens.
+    #[allow(dead_code)]
     async fn decrypt_client_secret(&self, idp_id: &str) -> Result<String, AuthError> {
         let (encrypted, nonce) = self
             .idp_store
