@@ -14,6 +14,7 @@
 
 use async_trait::async_trait;
 use std::collections::HashSet;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::error::RbacError;
@@ -52,21 +53,25 @@ impl RoleType {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s {
-            "super_admin" => Some(RoleType::SuperAdmin),
-            "owner" => Some(RoleType::Owner),
-            "admin" => Some(RoleType::Admin),
-            "member" => Some(RoleType::Member),
-            "viewer" => Some(RoleType::Viewer),
-            "custom" => Some(RoleType::Custom),
-            _ => None,
-        }
-    }
-
     /// Check if this is a built-in role.
     pub fn is_builtin(&self) -> bool {
         !matches!(self, RoleType::Custom)
+    }
+}
+
+impl FromStr for RoleType {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "super_admin" => Ok(RoleType::SuperAdmin),
+            "owner" => Ok(RoleType::Owner),
+            "admin" => Ok(RoleType::Admin),
+            "member" => Ok(RoleType::Member),
+            "viewer" => Ok(RoleType::Viewer),
+            "custom" => Ok(RoleType::Custom),
+            _ => Err(()),
+        }
     }
 }
 
@@ -409,7 +414,7 @@ mod tests {
     #[test]
     fn test_role_type_conversion() {
         assert_eq!(RoleType::Admin.as_str(), "admin");
-        assert_eq!(RoleType::from_str("owner"), Some(RoleType::Owner));
+        assert_eq!("owner".parse::<RoleType>().ok(), Some(RoleType::Owner));
         assert!(RoleType::SuperAdmin.is_builtin());
         assert!(!RoleType::Custom.is_builtin());
     }
@@ -541,13 +546,13 @@ mod tests {
 
     #[test]
     fn test_role_type_from_str_all_variants() {
-        assert_eq!(RoleType::from_str("super_admin"), Some(RoleType::SuperAdmin));
-        assert_eq!(RoleType::from_str("owner"), Some(RoleType::Owner));
-        assert_eq!(RoleType::from_str("admin"), Some(RoleType::Admin));
-        assert_eq!(RoleType::from_str("member"), Some(RoleType::Member));
-        assert_eq!(RoleType::from_str("viewer"), Some(RoleType::Viewer));
-        assert_eq!(RoleType::from_str("custom"), Some(RoleType::Custom));
-        assert_eq!(RoleType::from_str("invalid"), None);
+        assert_eq!("super_admin".parse::<RoleType>().ok(), Some(RoleType::SuperAdmin));
+        assert_eq!("owner".parse::<RoleType>().ok(), Some(RoleType::Owner));
+        assert_eq!("admin".parse::<RoleType>().ok(), Some(RoleType::Admin));
+        assert_eq!("member".parse::<RoleType>().ok(), Some(RoleType::Member));
+        assert_eq!("viewer".parse::<RoleType>().ok(), Some(RoleType::Viewer));
+        assert_eq!("custom".parse::<RoleType>().ok(), Some(RoleType::Custom));
+        assert_eq!("invalid".parse::<RoleType>().ok(), None);
     }
 
     #[test]

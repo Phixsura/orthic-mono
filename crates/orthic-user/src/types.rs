@@ -6,6 +6,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
+use std::str::FromStr;
 
 // ============================================================
 // ID Prefixes (consistent with orthic-common conventions)
@@ -37,10 +38,11 @@ pub mod id_prefix {
 // ============================================================
 
 /// User status in the system.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserStatus {
     /// Email verification pending.
+    #[default]
     Pending,
     /// Active user.
     Active,
@@ -60,27 +62,26 @@ impl UserStatus {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s {
-            "pending" => Some(UserStatus::Pending),
-            "active" => Some(UserStatus::Active),
-            "suspended" => Some(UserStatus::Suspended),
-            "locked" => Some(UserStatus::Locked),
-            _ => None,
-        }
-    }
-
     /// Returns true if the user can authenticate.
     pub fn can_authenticate(&self) -> bool {
         matches!(self, UserStatus::Active)
     }
 }
 
-impl Default for UserStatus {
-    fn default() -> Self {
-        UserStatus::Pending
+impl FromStr for UserStatus {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "pending" => Ok(UserStatus::Pending),
+            "active" => Ok(UserStatus::Active),
+            "suspended" => Ok(UserStatus::Suspended),
+            "locked" => Ok(UserStatus::Locked),
+            _ => Err(()),
+        }
     }
 }
+
 
 /// A user in the system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -184,11 +185,13 @@ pub struct UpdateUser {
 
 /// Type of organization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 #[serde(rename_all = "snake_case")]
 pub enum OrganizationType {
     /// Personal workspace (auto-created on registration).
     Personal,
     /// Team/group organization.
+    #[default]
     Team,
     /// Enterprise organization with SSO.
     Enterprise,
@@ -202,22 +205,21 @@ impl OrganizationType {
             OrganizationType::Enterprise => "enterprise",
         }
     }
+}
 
-    pub fn from_str(s: &str) -> Option<Self> {
+impl FromStr for OrganizationType {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "personal" => Some(OrganizationType::Personal),
-            "team" => Some(OrganizationType::Team),
-            "enterprise" => Some(OrganizationType::Enterprise),
-            _ => None,
+            "personal" => Ok(OrganizationType::Personal),
+            "team" => Ok(OrganizationType::Team),
+            "enterprise" => Ok(OrganizationType::Enterprise),
+            _ => Err(()),
         }
     }
 }
 
-impl Default for OrganizationType {
-    fn default() -> Self {
-        OrganizationType::Team
-    }
-}
 
 /// An organization (tenant) in the system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -424,14 +426,18 @@ impl AuthMethod {
             AuthMethod::Social => "social",
         }
     }
+}
 
-    pub fn from_str(s: &str) -> Option<Self> {
+impl FromStr for AuthMethod {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "password" => Some(AuthMethod::Password),
-            "sso" => Some(AuthMethod::Sso),
-            "phone" => Some(AuthMethod::Phone),
-            "social" => Some(AuthMethod::Social),
-            _ => None,
+            "password" => Ok(AuthMethod::Password),
+            "sso" => Ok(AuthMethod::Sso),
+            "phone" => Ok(AuthMethod::Phone),
+            "social" => Ok(AuthMethod::Social),
+            _ => Err(()),
         }
     }
 }
@@ -504,12 +510,16 @@ impl SsoProtocol {
             SsoProtocol::Saml => "saml",
         }
     }
+}
 
-    pub fn from_str(s: &str) -> Option<Self> {
+impl FromStr for SsoProtocol {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "oidc" => Some(SsoProtocol::Oidc),
-            "saml" => Some(SsoProtocol::Saml),
-            _ => None,
+            "oidc" => Ok(SsoProtocol::Oidc),
+            "saml" => Ok(SsoProtocol::Saml),
+            _ => Err(()),
         }
     }
 }
@@ -534,13 +544,17 @@ impl IdpStatus {
             IdpStatus::Disabled => "disabled",
         }
     }
+}
 
-    pub fn from_str(s: &str) -> Option<Self> {
+impl FromStr for IdpStatus {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "inactive" => Some(IdpStatus::Inactive),
-            "active" => Some(IdpStatus::Active),
-            "disabled" => Some(IdpStatus::Disabled),
-            _ => None,
+            "inactive" => Ok(IdpStatus::Inactive),
+            "active" => Ok(IdpStatus::Active),
+            "disabled" => Ok(IdpStatus::Disabled),
+            _ => Err(()),
         }
     }
 }
@@ -811,14 +825,18 @@ impl SocialProvider {
             SocialProvider::Apple => "apple",
         }
     }
+}
 
-    pub fn from_str(s: &str) -> Option<Self> {
+impl FromStr for SocialProvider {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "google" => Some(SocialProvider::Google),
-            "github" => Some(SocialProvider::GitHub),
-            "wechat" => Some(SocialProvider::WeChat),
-            "apple" => Some(SocialProvider::Apple),
-            _ => None,
+            "google" => Ok(SocialProvider::Google),
+            "github" => Ok(SocialProvider::GitHub),
+            "wechat" => Ok(SocialProvider::WeChat),
+            "apple" => Ok(SocialProvider::Apple),
+            _ => Err(()),
         }
     }
 }
@@ -947,15 +965,15 @@ mod tests {
     #[test]
     fn test_user_status_conversion() {
         assert_eq!(UserStatus::Active.as_str(), "active");
-        assert_eq!(UserStatus::from_str("locked"), Some(UserStatus::Locked));
-        assert_eq!(UserStatus::from_str("invalid"), None);
+        assert_eq!("locked".parse::<UserStatus>().ok(), Some(UserStatus::Locked));
+        assert_eq!("invalid".parse::<UserStatus>().ok(), None);
     }
 
     #[test]
     fn test_organization_type_conversion() {
         assert_eq!(OrganizationType::Personal.as_str(), "personal");
         assert_eq!(
-            OrganizationType::from_str("enterprise"),
+            "enterprise".parse::<OrganizationType>().ok(),
             Some(OrganizationType::Enterprise)
         );
     }
@@ -963,7 +981,7 @@ mod tests {
     #[test]
     fn test_auth_method_conversion() {
         assert_eq!(AuthMethod::Password.as_str(), "password");
-        assert_eq!(AuthMethod::from_str("sso"), Some(AuthMethod::Sso));
+        assert_eq!("sso".parse::<AuthMethod>().ok(), Some(AuthMethod::Sso));
     }
 
     #[test]
@@ -1225,9 +1243,9 @@ mod tests {
         assert_eq!(SocialProvider::WeChat.as_str(), "wechat");
         assert_eq!(SocialProvider::Apple.as_str(), "apple");
 
-        assert_eq!(SocialProvider::from_str("google"), Some(SocialProvider::Google));
-        assert_eq!(SocialProvider::from_str("github"), Some(SocialProvider::GitHub));
-        assert_eq!(SocialProvider::from_str("invalid"), None);
+        assert_eq!("google".parse::<SocialProvider>().ok(), Some(SocialProvider::Google));
+        assert_eq!("github".parse::<SocialProvider>().ok(), Some(SocialProvider::GitHub));
+        assert_eq!("invalid".parse::<SocialProvider>().ok(), None);
     }
 
     #[test]
@@ -1235,9 +1253,9 @@ mod tests {
         assert_eq!(SsoProtocol::Oidc.as_str(), "oidc");
         assert_eq!(SsoProtocol::Saml.as_str(), "saml");
 
-        assert_eq!(SsoProtocol::from_str("oidc"), Some(SsoProtocol::Oidc));
-        assert_eq!(SsoProtocol::from_str("saml"), Some(SsoProtocol::Saml));
-        assert_eq!(SsoProtocol::from_str("invalid"), None);
+        assert_eq!("oidc".parse::<SsoProtocol>().ok(), Some(SsoProtocol::Oidc));
+        assert_eq!("saml".parse::<SsoProtocol>().ok(), Some(SsoProtocol::Saml));
+        assert_eq!("invalid".parse::<SsoProtocol>().ok(), None);
     }
 
     #[test]
@@ -1246,9 +1264,9 @@ mod tests {
         assert_eq!(IdpStatus::Inactive.as_str(), "inactive");
         assert_eq!(IdpStatus::Disabled.as_str(), "disabled");
 
-        assert_eq!(IdpStatus::from_str("active"), Some(IdpStatus::Active));
-        assert_eq!(IdpStatus::from_str("inactive"), Some(IdpStatus::Inactive));
-        assert_eq!(IdpStatus::from_str("invalid"), None);
+        assert_eq!("active".parse::<IdpStatus>().ok(), Some(IdpStatus::Active));
+        assert_eq!("inactive".parse::<IdpStatus>().ok(), Some(IdpStatus::Inactive));
+        assert_eq!("invalid".parse::<IdpStatus>().ok(), None);
     }
 
     #[test]

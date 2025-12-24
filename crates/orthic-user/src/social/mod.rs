@@ -201,10 +201,11 @@ pub trait SocialLoginProvider: Send + Sync {
 // ============================================================
 
 /// Account merge policy when social account maps to existing user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MergePolicy {
     /// Prompt user to confirm merge (most secure).
+    #[default]
     Prompt,
 
     /// Automatically link if email matches and is verified.
@@ -215,12 +216,6 @@ pub enum MergePolicy {
 
     /// Reject login if account with same email exists.
     Reject,
-}
-
-impl Default for MergePolicy {
-    fn default() -> Self {
-        MergePolicy::Prompt
-    }
 }
 
 /// Result of attempting to link a social account.

@@ -80,6 +80,7 @@ mod twilio {
     }
 
     /// Twilio API response.
+    #[allow(dead_code)]
     #[derive(Debug, Deserialize)]
     struct TwilioResponse {
         sid: Option<String>,
@@ -276,11 +277,11 @@ mod aliyun {
             let signature = self.sign(&params);
             params.insert("Signature".to_string(), signature);
 
-            let url = format!("https://dysmsapi.aliyuncs.com/");
+            let url = "https://dysmsapi.aliyuncs.com/";
 
             let response = self
                 .client
-                .post(&url)
+                .post(url)
                 .form(&params)
                 .send()
                 .await

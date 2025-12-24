@@ -161,6 +161,8 @@ pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: 
     org_store: Arc<O>,
     mfa_token_store: Arc<M>,
     password_hasher: Arc<PasswordHasher>,
+    /// JWT service for token generation (planned: direct JWT issuance without session).
+    #[allow(dead_code)]
     jwt_service: Arc<JwtService>,
     config: LoginConfig,
 }

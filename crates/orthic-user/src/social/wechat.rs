@@ -60,6 +60,7 @@ impl WeChatProvider {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct WeChatTokenResponse {
     access_token: Option<String>,
@@ -72,6 +73,7 @@ struct WeChatTokenResponse {
     errmsg: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct WeChatUserInfo {
     openid: String,
