@@ -283,11 +283,25 @@ where
     async fn create_provider(&self, idp: &IdentityProvider) -> Result<Box<dyn SsoProvider>, AuthError> {
         match idp.protocol {
             SsoProtocol::Oidc => {
-                // OIDC provider requires async HTTP client setup
-                // For now, return an error until we enable the oidc feature
-                Err(AuthError::SsoFailed(
-                    "OIDC callback handling requires the 'oidc' feature".to_string()
-                ))
+                #[cfg(feature = "oidc")]
+                {
+                    // Decrypt client secret
+                    let client_secret = self.decrypt_client_secret(&idp.id).await?;
+                    let redirect_uri = format!("{}/callback", self.config.callback_base_url);
+
+                    let provider = super::OidcProvider::new(
+                        idp.clone(),
+                        client_secret,
+                        redirect_uri,
+                    );
+                    Ok(Box::new(provider))
+                }
+                #[cfg(not(feature = "oidc"))]
+                {
+                    Err(AuthError::SsoFailed(
+                        "OIDC callback handling requires the 'oidc' feature".to_string()
+                    ))
+                }
             }
             SsoProtocol::Saml => {
                 let provider = self.create_saml_provider(idp)?;

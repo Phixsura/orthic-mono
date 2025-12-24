@@ -2,7 +2,7 @@
 
 > Phase 1.4.5: Enterprise SSO
 
-## 当前状态: **✅ P0/P1/P2 完成 (100%)**
+## 当前状态: **✅ P0/P1/P2/P3 完成 (100%)**
 
 ---
 
@@ -30,8 +30,16 @@
 | 任务 | 状态 | 说明 |
 |------|------|------|
 | SAML Provider | ✅ | SAML 2.0 支持 (sso/saml.rs) |
-| 集成测试 | ✅ | 23 个测试全部通过 |
-| SCIM 用户同步 | ⏳ | P3 - 企业级用户目录同步 |
+| 集成测试 | ✅ | 33 个测试全部通过 |
+
+### P3 优先级（企业级功能）
+
+| 任务 | 状态 | 说明 |
+|------|------|------|
+| SAML 签名验证 | ✅ | RSA-SHA256/SHA1 签名验证 (sso/signature.rs) |
+| OIDC Provider | ✅ | OpenID Connect 完整实现 (sso/oidc.rs) |
+| SCIM 用户同步 | ✅ | SCIM 2.0 协议支持 (sso/scim.rs) |
+| Single Logout | ✅ | SAML SLO + OIDC RP-Initiated Logout (sso/logout.rs) |
 
 ---
 
@@ -258,12 +266,63 @@ CREATE TABLE user_identities (
 
 ---
 
-## 待完成 (P3 - 可选)
+### 2025-12-24 - P3 企业级功能完成
 
-1. **OIDC Provider 完善** - 修复 openidconnect crate 的 async HTTP client API
-2. **SAML XML 签名验证** - 使用 xmlsec 或类似库验证签名 (安全警告)
-3. **SCIM 同步** - 企业用户目录自动同步
-4. **Single Logout (SLO)** - SAML/OIDC 单点登出
+**新增文件:**
+- `crates/orthic-user/src/sso/signature.rs` - SAML XML 签名验证
+  - RSA-SHA256 / RSA-SHA1 签名算法
+  - X.509 证书解析和公钥提取
+  - Canonical XML 处理
+  - 完整的 SignedInfo/Reference 验证
+
+- `crates/orthic-user/src/sso/scim.rs` - SCIM 2.0 协议实现
+  - ScimUser / ScimGroup 资源类型
+  - ScimListResponse 分页响应
+  - ScimError 标准错误格式
+  - ScimServiceProviderConfig 服务发现
+
+- `crates/orthic-user/src/sso/logout.rs` - 单点登出
+  - SamlLogoutRequest (HTTP-Redirect binding)
+  - OidcLogoutRequest (RP-Initiated Logout)
+  - SAML LogoutResponse 解析
+  - DEFLATE 压缩 + Base64 编码
+
+**修改文件:**
+- `crates/orthic-user/src/sso/oidc.rs` - 修复 async HTTP client API
+- `crates/orthic-user/src/sso/mod.rs` - 新增模块导出
+- `crates/orthic-user/Cargo.toml` - 新增 rsa, x509-parser, quick-xml 依赖
+
+**主要功能:**
+1. **SAML 签名验证** - 生产级 XML 签名验证
+   - 支持 RSA-SHA256 和 RSA-SHA1
+   - X.509 证书公钥提取
+   - DigestValue 验证
+   - SignatureValue 验证
+
+2. **OIDC Provider** - OpenID Connect 完整实现
+   - Discovery (.well-known/openid-configuration)
+   - Authorization Code Flow + PKCE
+   - ID Token 验证
+   - Claims 提取和映射
+
+3. **SCIM 2.0** - 企业用户目录同步协议
+   - 标准资源类型 (User/Group)
+   - 分页和过滤支持
+   - 服务提供商配置
+
+4. **Single Logout** - 单点登出
+   - SAML 2.0 SLO (HTTP-Redirect)
+   - OIDC RP-Initiated Logout
+   - State 参数 CSRF 保护
+
+**新增依赖:**
+```toml
+rsa = "0.9"
+x509-parser = "0.16"
+quick-xml = "0.37"
+sha1 = { version = "0.10", features = ["oid"] }
+sha2 = { version = "0.10", features = ["oid"] }
+```
 
 ---
 

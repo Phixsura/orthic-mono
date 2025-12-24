@@ -26,7 +26,6 @@ use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce,
     OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
 };
-use reqwest::Client as HttpClient;
 use tokio::sync::RwLock;
 
 use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
@@ -47,9 +46,6 @@ pub struct OidcProvider {
     /// OIDC client (lazily initialized after discovery).
     client: Arc<RwLock<Option<CoreClient>>>,
 
-    /// HTTP client for API calls.
-    http_client: HttpClient,
-
     /// Redirect URI for callbacks.
     redirect_uri: String,
 
@@ -68,7 +64,6 @@ impl OidcProvider {
         Self {
             idp,
             client: Arc::new(RwLock::new(None)),
-            http_client: HttpClient::new(),
             redirect_uri,
             client_secret,
         }
@@ -98,18 +93,10 @@ impl OidcProvider {
         })?;
 
         // Fetch provider metadata using the async HTTP client
-        let http_client = self.http_client.clone();
         let provider_metadata =
-            CoreProviderMetadata::discover_async(issuer, move |request| {
-                let http_client = http_client.clone();
-                Box::pin(async move {
-                    openidconnect::reqwest::async_http_client(request)
-                        .await
-                        .map_err(|e| openidconnect::DiscoveryError::Request(e))
-                })
-            })
-            .await
-            .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
+            CoreProviderMetadata::discover_async(issuer, openidconnect::reqwest::async_http_client)
+                .await
+                .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
 
         // Build client
         let redirect_url = RedirectUrl::new(self.redirect_uri.clone()).map_err(|e| {
@@ -147,13 +134,7 @@ impl OidcProvider {
         }
 
         let token_response = token_request
-            .request_async(|request| {
-                Box::pin(async move {
-                    openidconnect::reqwest::async_http_client(request)
-                        .await
-                        .map_err(|e| openidconnect::RequestTokenError::Request(e))
-                })
-            })
+            .request_async(openidconnect::reqwest::async_http_client)
             .await
             .map_err(|e| AuthError::SsoFailed(format!("Token exchange failed: {}", e)))?;
 

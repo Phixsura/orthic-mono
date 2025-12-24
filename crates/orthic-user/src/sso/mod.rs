@@ -13,18 +13,22 @@
 //!
 //! - `oidc`: Enable OIDC provider support (requires `openidconnect` crate)
 
-// OIDC provider implementation (requires complex async HTTP client setup)
-// Temporarily disabled while we finalize the API
-// #[cfg(feature = "oidc")]
-// mod oidc;
+// OIDC provider implementation (requires openidconnect crate)
+#[cfg(feature = "oidc")]
+mod oidc;
 mod saml;
 mod service;
 mod handlers;
+pub mod signature;
+pub mod scim;
+pub mod logout;
 
-// #[cfg(feature = "oidc")]
-// pub use oidc::{OidcProvider, OidcAuthState};
+#[cfg(feature = "oidc")]
+pub use oidc::{OidcProvider, OidcAuthState};
 pub use saml::{SamlProvider, SamlAssertion};
 pub use service::{SsoService, SsoServiceConfig};
+pub use signature::{verify_saml_signature, SignatureVerificationResult};
+pub use scim::{ScimUser, ScimGroup, ScimListResponse, ScimError, ScimServiceProviderConfig};
 pub use handlers::{
     SsoHandler, SsoHandlerConfig,
     InitiateSsoRequest, InitiateSsoResponse,
