@@ -38,6 +38,9 @@ sha2 = "0.10"
 base64 = "0.22"
 data-encoding = "2"
 urlencoding = "2"
+aes-gcm = "0.10"
+hex = "0.4"
+flate2 = "1.0"
 
 # Error handling
 thiserror = "2"
@@ -58,6 +61,9 @@ reqwest = { version = "0.12", features = ["json"], optional = true }
 # OAuth (optional)
 oauth2 = { version = "4", optional = true }
 
+# OpenID Connect (optional, for enterprise SSO)
+openidconnect = { version = "3", optional = true }
+
 # Email (optional)
 lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-transport"], optional = true }
 
@@ -65,9 +71,10 @@ lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-t
 default = []
 redis = ["dep:redis"]
 oauth = ["dep:oauth2", "dep:reqwest"]
+oidc = ["dep:openidconnect", "dep:reqwest"]
 email = ["dep:lettre"]
 sms = ["dep:reqwest"]
-full = ["redis", "oauth", "email", "sms"]
+full = ["redis", "oauth", "oidc", "email", "sms"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

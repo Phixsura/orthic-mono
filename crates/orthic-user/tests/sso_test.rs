@@ -1,0 +1,876 @@
+//! Integration tests for SSO (OIDC and SAML).
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use orthic_user::error::AuthError;
+use orthic_user::sso::{
+    CallbackParams, JitProvisioningOptions, SamlAssertion, SamlProvider, SsoAuthResult,
+    SsoProvider, SsoService, SsoServiceConfig, SsoUserInfo,
+};
+use orthic_user::store::{
+    CreateIdentityProvider, CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore,
+    UpdateIdentityProvider, UserIdentityStore,
+};
+use orthic_user::types::{
+    CreateUser, IdentityProvider, IdpStatus, SsoProtocol, UpdateUser, User, UserIdentity,
+    UserStatus,
+};
+
+// ============================================================
+// Mock Stores
+// ============================================================
+
+/// Mock IdentityProviderStore for testing.
+#[derive(Clone, Default)]
+struct MockIdpStore {
+    providers: Arc<RwLock<HashMap<String, IdentityProvider>>>,
+}
+
+impl MockIdpStore {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn add_provider(&self, provider: IdentityProvider) {
+        let mut providers = self.providers.write().unwrap();
+        providers.insert(provider.id.clone(), provider);
+    }
+}
+
+#[async_trait]
+impl IdentityProviderStore for MockIdpStore {
+    async fn get_by_id(&self, id: &str) -> Result<Option<IdentityProvider>, AuthError> {
+        let providers = self.providers.read().unwrap();
+        Ok(providers.get(id).cloned())
+    }
+
+    async fn get_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError> {
+        let providers = self.providers.read().unwrap();
+        Ok(providers
+            .values()
+            .filter(|p| p.organization_id == organization_id)
+            .cloned()
+            .collect())
+    }
+
+    async fn get_active_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError> {
+        let providers = self.providers.read().unwrap();
+        Ok(providers
+            .values()
+            .filter(|p| p.organization_id == organization_id && p.status == IdpStatus::Active)
+            .cloned()
+            .collect())
+    }
+
+    async fn create(&self, idp: CreateIdentityProvider) -> Result<IdentityProvider, AuthError> {
+        let provider = IdentityProvider {
+            id: format!("idp_{}", uuid::Uuid::new_v4()),
+            organization_id: idp.organization_id,
+            name: idp.name,
+            protocol: SsoProtocol::from_str(&idp.protocol).unwrap_or(SsoProtocol::Oidc),
+            status: IdpStatus::Inactive,
+            oidc_issuer_url: idp.oidc_issuer_url,
+            oidc_client_id: idp.oidc_client_id,
+            oidc_scopes: idp.oidc_scopes,
+            saml_entity_id: idp.saml_entity_id,
+            saml_sso_url: idp.saml_sso_url,
+            saml_certificate: idp.saml_certificate,
+            saml_nameid_format: "emailAddress".to_string(),
+            saml_sign_requests: false,
+            auto_provision_users: idp.auto_provision_users,
+            default_role_id: idp.default_role_id,
+            email_domains: idp.email_domains,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        self.add_provider(provider.clone());
+        Ok(provider)
+    }
+
+    async fn update(
+        &self,
+        id: &str,
+        update: UpdateIdentityProvider,
+    ) -> Result<IdentityProvider, AuthError> {
+        let mut providers = self.providers.write().unwrap();
+        if let Some(provider) = providers.get_mut(id) {
+            if let Some(name) = update.name {
+                provider.name = name;
+            }
+            if let Some(status) = update.status {
+                provider.status = status;
+            }
+            provider.updated_at = chrono::Utc::now();
+            Ok(provider.clone())
+        } else {
+            Err(AuthError::SsoFailed("IdP not found".to_string()))
+        }
+    }
+
+    async fn delete(&self, id: &str) -> Result<(), AuthError> {
+        let mut providers = self.providers.write().unwrap();
+        providers.remove(id);
+        Ok(())
+    }
+
+    async fn get_client_secret(&self, _id: &str) -> Result<Option<(Vec<u8>, Vec<u8>)>, AuthError> {
+        Ok(None)
+    }
+}
+
+/// Mock UserStore for testing.
+#[derive(Clone, Default)]
+struct MockUserStore {
+    users: Arc<RwLock<HashMap<String, User>>>,
+}
+
+impl MockUserStore {
+    fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[async_trait]
+impl orthic_user::store::UserStore for MockUserStore {
+    async fn get_by_id(&self, id: &str) -> Result<Option<User>, orthic_user::error::UserError> {
+        let users = self.users.read().unwrap();
+        Ok(users.get(id).cloned())
+    }
+
+    async fn get_by_email(
+        &self,
+        email: &str,
+    ) -> Result<Option<User>, orthic_user::error::UserError> {
+        let users = self.users.read().unwrap();
+        Ok(users.values().find(|u| u.email == email).cloned())
+    }
+
+    async fn get_by_phone(
+        &self,
+        _phone: &str,
+    ) -> Result<Option<User>, orthic_user::error::UserError> {
+        Ok(None)
+    }
+
+    async fn create(&self, user: CreateUser) -> Result<User, orthic_user::error::UserError> {
+        let new_user = User {
+            id: format!("usr_{}", uuid::Uuid::new_v4()),
+            email: user.email,
+            display_name: user.display_name,
+            avatar_url: None,
+            phone: user.phone,
+            locale: user.locale.unwrap_or_else(|| "en-US".to_string()),
+            status: UserStatus::Active,
+            email_verified: false,
+            phone_verified: false,
+            mfa_enabled: false,
+            failed_login_count: 0,
+            last_login_at: None,
+            last_login_ip: None,
+            locked_until: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            deleted_at: None,
+        };
+
+        let mut users = self.users.write().unwrap();
+        users.insert(new_user.id.clone(), new_user.clone());
+        Ok(new_user)
+    }
+
+    async fn update(
+        &self,
+        id: &str,
+        _update: UpdateUser,
+    ) -> Result<User, orthic_user::error::UserError> {
+        let users = self.users.read().unwrap();
+        users
+            .get(id)
+            .cloned()
+            .ok_or(orthic_user::error::UserError::NotFound(id.to_string()))
+    }
+
+    async fn delete(&self, _id: &str) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn list(
+        &self,
+        _options: orthic_user::store::ListUsersOptions,
+    ) -> Result<Vec<User>, orthic_user::error::UserError> {
+        Ok(vec![])
+    }
+
+    async fn count(
+        &self,
+        _options: orthic_user::store::ListUsersOptions,
+    ) -> Result<u64, orthic_user::error::UserError> {
+        Ok(0)
+    }
+
+    async fn get_password_hash(
+        &self,
+        _id: &str,
+    ) -> Result<Option<String>, orthic_user::error::UserError> {
+        Ok(None)
+    }
+
+    async fn update_password(
+        &self,
+        _id: &str,
+        _password_hash: &str,
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn update_status(
+        &self,
+        _id: &str,
+        _status: UserStatus,
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn increment_failed_logins(
+        &self,
+        _id: &str,
+    ) -> Result<i32, orthic_user::error::UserError> {
+        Ok(0)
+    }
+
+    async fn record_successful_login(
+        &self,
+        _id: &str,
+        _ip: Option<std::net::IpAddr>,
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn lock_until(
+        &self,
+        _id: &str,
+        _until: chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn unlock(&self, _id: &str) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn verify_email(&self, _id: &str) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn verify_phone(&self, _id: &str) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn enable_mfa(
+        &self,
+        _id: &str,
+        _secret: &str,
+        _recovery_code_hashes: &[String],
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn get_mfa_secret(
+        &self,
+        _id: &str,
+    ) -> Result<Option<String>, orthic_user::error::UserError> {
+        Ok(None)
+    }
+
+    async fn disable_mfa(&self, _id: &str) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+
+    async fn use_recovery_code(
+        &self,
+        _user_id: &str,
+        _code_hash: &str,
+    ) -> Result<bool, orthic_user::error::UserError> {
+        Ok(false)
+    }
+
+    async fn count_recovery_codes(
+        &self,
+        _user_id: &str,
+    ) -> Result<usize, orthic_user::error::UserError> {
+        Ok(0)
+    }
+
+    async fn replace_recovery_codes(
+        &self,
+        _user_id: &str,
+        _code_hashes: &[String],
+    ) -> Result<(), orthic_user::error::UserError> {
+        Ok(())
+    }
+}
+
+/// Mock UserIdentityStore for testing.
+#[derive(Clone, Default)]
+struct MockUserIdentityStore {
+    identities: Arc<RwLock<HashMap<String, UserIdentity>>>,
+}
+
+impl MockUserIdentityStore {
+    fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[async_trait]
+impl UserIdentityStore for MockUserIdentityStore {
+    async fn find_by_provider_subject(
+        &self,
+        provider_id: &str,
+        subject: &str,
+    ) -> Result<Option<UserIdentity>, AuthError> {
+        let identities = self.identities.read().unwrap();
+        Ok(identities
+            .values()
+            .find(|i| i.provider_id == provider_id && i.subject == subject)
+            .cloned())
+    }
+
+    async fn find_by_user_id(&self, user_id: &str) -> Result<Vec<UserIdentity>, AuthError> {
+        let identities = self.identities.read().unwrap();
+        Ok(identities
+            .values()
+            .filter(|i| i.user_id == user_id)
+            .cloned()
+            .collect())
+    }
+
+    async fn create(&self, identity: CreateUserIdentity) -> Result<UserIdentity, AuthError> {
+        let new_identity = UserIdentity {
+            id: format!("uid_{}", uuid::Uuid::new_v4()),
+            user_id: identity.user_id,
+            provider_id: identity.provider_id,
+            subject: identity.subject,
+            email: identity.email,
+            raw_profile: Some(identity.raw_profile),
+            last_login_at: None,
+            created_at: chrono::Utc::now(),
+        };
+
+        let mut identities = self.identities.write().unwrap();
+        identities.insert(new_identity.id.clone(), new_identity.clone());
+        Ok(new_identity)
+    }
+
+    async fn update_last_login(&self, id: &str) -> Result<(), AuthError> {
+        let mut identities = self.identities.write().unwrap();
+        if let Some(identity) = identities.get_mut(id) {
+            identity.last_login_at = Some(chrono::Utc::now());
+        }
+        Ok(())
+    }
+
+    async fn update_profile(
+        &self,
+        id: &str,
+        raw_profile: serde_json::Value,
+    ) -> Result<(), AuthError> {
+        let mut identities = self.identities.write().unwrap();
+        if let Some(identity) = identities.get_mut(id) {
+            identity.raw_profile = Some(raw_profile);
+        }
+        Ok(())
+    }
+
+    async fn delete(&self, id: &str) -> Result<(), AuthError> {
+        let mut identities = self.identities.write().unwrap();
+        identities.remove(id);
+        Ok(())
+    }
+
+    async fn delete_by_user_id(&self, user_id: &str) -> Result<u64, AuthError> {
+        let mut identities = self.identities.write().unwrap();
+        let before = identities.len();
+        identities.retain(|_, i| i.user_id != user_id);
+        Ok((before - identities.len()) as u64)
+    }
+}
+
+/// Mock SsoStateStore for testing.
+#[derive(Clone, Default)]
+struct MockSsoStateStore {
+    states: Arc<RwLock<HashMap<String, SsoStateData>>>,
+}
+
+impl MockSsoStateStore {
+    fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[async_trait]
+impl SsoStateStore for MockSsoStateStore {
+    async fn store(&self, state: &str, data: SsoStateData) -> Result<(), AuthError> {
+        let mut states = self.states.write().unwrap();
+        states.insert(state.to_string(), data);
+        Ok(())
+    }
+
+    async fn get_and_remove(&self, state: &str) -> Result<Option<SsoStateData>, AuthError> {
+        let mut states = self.states.write().unwrap();
+        Ok(states.remove(state))
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let mut states = self.states.write().unwrap();
+        let before = states.len();
+        states.retain(|_, d| !d.is_expired());
+        Ok((before - states.len()) as u64)
+    }
+}
+
+// ============================================================
+// Test Helpers
+// ============================================================
+
+fn create_test_oidc_provider() -> IdentityProvider {
+    IdentityProvider {
+        id: "idp_oidc_test".to_string(),
+        organization_id: "org_test".to_string(),
+        name: "Test OIDC IdP".to_string(),
+        protocol: SsoProtocol::Oidc,
+        status: IdpStatus::Active,
+        oidc_issuer_url: Some("https://idp.example.com".to_string()),
+        oidc_client_id: Some("test_client_id".to_string()),
+        oidc_scopes: vec!["openid".to_string(), "email".to_string(), "profile".to_string()],
+        saml_entity_id: None,
+        saml_sso_url: None,
+        saml_certificate: None,
+        saml_nameid_format: "emailAddress".to_string(),
+        saml_sign_requests: false,
+        auto_provision_users: true,
+        default_role_id: None,
+        email_domains: Some(vec!["example.com".to_string()]),
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+    }
+}
+
+fn create_test_saml_provider() -> IdentityProvider {
+    IdentityProvider {
+        id: "idp_saml_test".to_string(),
+        organization_id: "org_test".to_string(),
+        name: "Test SAML IdP".to_string(),
+        protocol: SsoProtocol::Saml,
+        status: IdpStatus::Active,
+        oidc_issuer_url: None,
+        oidc_client_id: None,
+        oidc_scopes: vec![],
+        saml_entity_id: Some("https://idp.example.com".to_string()),
+        saml_sso_url: Some("https://idp.example.com/sso".to_string()),
+        saml_certificate: Some("MIIC...".to_string()),
+        saml_nameid_format: "emailAddress".to_string(),
+        saml_sign_requests: false,
+        auto_provision_users: true,
+        default_role_id: None,
+        email_domains: None,
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+    }
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+#[tokio::test]
+async fn test_sso_service_get_providers() {
+    let idp_store = MockIdpStore::new();
+    let user_store = MockUserStore::new();
+    let identity_store = MockUserIdentityStore::new();
+    let state_store = MockSsoStateStore::new();
+
+    // Add test providers
+    idp_store.add_provider(create_test_oidc_provider());
+    idp_store.add_provider(create_test_saml_provider());
+
+    let config = SsoServiceConfig::default();
+    let encryption_key = [0u8; 32];
+
+    let service = SsoService::new(
+        Arc::new(idp_store),
+        Arc::new(user_store),
+        Arc::new(identity_store),
+        Arc::new(state_store),
+        config,
+        encryption_key,
+    );
+
+    let providers = service.get_providers("org_test").await.unwrap();
+    assert_eq!(providers.len(), 2);
+}
+
+#[tokio::test]
+async fn test_sso_service_get_provider_by_id() {
+    let idp_store = MockIdpStore::new();
+    let user_store = MockUserStore::new();
+    let identity_store = MockUserIdentityStore::new();
+    let state_store = MockSsoStateStore::new();
+
+    idp_store.add_provider(create_test_oidc_provider());
+
+    let config = SsoServiceConfig::default();
+    let encryption_key = [0u8; 32];
+
+    let service = SsoService::new(
+        Arc::new(idp_store),
+        Arc::new(user_store),
+        Arc::new(identity_store),
+        Arc::new(state_store),
+        config,
+        encryption_key,
+    );
+
+    let provider = service.get_provider("idp_oidc_test").await.unwrap();
+    assert!(provider.is_some());
+    assert_eq!(provider.unwrap().name, "Test OIDC IdP");
+
+    let not_found = service.get_provider("idp_nonexistent").await.unwrap();
+    assert!(not_found.is_none());
+}
+
+#[tokio::test]
+async fn test_sso_service_initiate_login() {
+    let idp_store = MockIdpStore::new();
+    let user_store = MockUserStore::new();
+    let identity_store = MockUserIdentityStore::new();
+    let state_store = MockSsoStateStore::new();
+
+    idp_store.add_provider(create_test_oidc_provider());
+
+    let config = SsoServiceConfig {
+        callback_base_url: "https://app.example.com/auth/sso".to_string(),
+        state_ttl: Duration::from_secs(600),
+        jit_options: JitProvisioningOptions::default(),
+        allow_new_users: true,
+        default_locale: "en-US".to_string(),
+    };
+    let encryption_key = [0u8; 32];
+
+    let service = SsoService::new(
+        Arc::new(idp_store),
+        Arc::new(user_store),
+        Arc::new(identity_store),
+        Arc::new(state_store.clone()),
+        config,
+        encryption_key,
+    );
+
+    let result = service
+        .initiate_login("idp_oidc_test", Some("/dashboard".to_string()))
+        .await
+        .unwrap();
+
+    // Should return authorization URL
+    assert!(result.authorization_url.contains("https://idp.example.com"));
+    assert!(result.authorization_url.contains("client_id=test_client_id"));
+
+    // State should be stored
+    assert!(!result.state.is_empty());
+}
+
+#[tokio::test]
+async fn test_sso_service_initiate_login_inactive_idp() {
+    let idp_store = MockIdpStore::new();
+    let user_store = MockUserStore::new();
+    let identity_store = MockUserIdentityStore::new();
+    let state_store = MockSsoStateStore::new();
+
+    let mut inactive_provider = create_test_oidc_provider();
+    inactive_provider.status = IdpStatus::Inactive;
+    idp_store.add_provider(inactive_provider);
+
+    let config = SsoServiceConfig::default();
+    let encryption_key = [0u8; 32];
+
+    let service = SsoService::new(
+        Arc::new(idp_store),
+        Arc::new(user_store),
+        Arc::new(identity_store),
+        Arc::new(state_store),
+        config,
+        encryption_key,
+    );
+
+    let result = service
+        .initiate_login("idp_oidc_test", None)
+        .await;
+
+    assert!(result.is_err());
+    assert!(result.unwrap_err().to_string().contains("not active"));
+}
+
+#[tokio::test]
+async fn test_sso_service_initiate_login_not_found() {
+    let idp_store = MockIdpStore::new();
+    let user_store = MockUserStore::new();
+    let identity_store = MockUserIdentityStore::new();
+    let state_store = MockSsoStateStore::new();
+
+    let config = SsoServiceConfig::default();
+    let encryption_key = [0u8; 32];
+
+    let service = SsoService::new(
+        Arc::new(idp_store),
+        Arc::new(user_store),
+        Arc::new(identity_store),
+        Arc::new(state_store),
+        config,
+        encryption_key,
+    );
+
+    let result = service
+        .initiate_login("idp_nonexistent", None)
+        .await;
+
+    assert!(result.is_err());
+    assert!(result.unwrap_err().to_string().contains("not found"));
+}
+
+#[tokio::test]
+async fn test_saml_provider_login_url() {
+    let idp = create_test_saml_provider();
+    let provider = SamlProvider::new(
+        idp,
+        "https://sp.example.com".to_string(),
+        "https://sp.example.com/auth/saml/acs".to_string(),
+    );
+
+    let url = provider
+        .login_url("test_state_123", "https://sp.example.com/auth/saml/acs")
+        .await
+        .unwrap();
+
+    // Should contain IdP SSO URL
+    assert!(url.starts_with("https://idp.example.com/sso?SAMLRequest="));
+}
+
+#[tokio::test]
+async fn test_saml_provider_protocol() {
+    let idp = create_test_saml_provider();
+    let provider = SamlProvider::new(
+        idp.clone(),
+        "https://sp.example.com".to_string(),
+        "https://sp.example.com/auth/saml/acs".to_string(),
+    );
+
+    assert_eq!(provider.protocol(), SsoProtocol::Saml);
+    assert_eq!(provider.idp().id, "idp_saml_test");
+}
+
+#[tokio::test]
+async fn test_idp_store_crud() {
+    let store = MockIdpStore::new();
+
+    // Create
+    let created = store
+        .create(CreateIdentityProvider {
+            organization_id: "org_123".to_string(),
+            name: "New IdP".to_string(),
+            protocol: "oidc".to_string(),
+            oidc_issuer_url: Some("https://new-idp.example.com".to_string()),
+            oidc_client_id: Some("new_client".to_string()),
+            oidc_client_secret_encrypted: None,
+            oidc_client_secret_nonce: None,
+            oidc_scopes: vec!["openid".to_string()],
+            saml_entity_id: None,
+            saml_sso_url: None,
+            saml_certificate: None,
+            auto_provision_users: true,
+            default_role_id: None,
+            email_domains: None,
+        })
+        .await
+        .unwrap();
+
+    assert!(created.id.starts_with("idp_"));
+    assert_eq!(created.name, "New IdP");
+    assert_eq!(created.status, IdpStatus::Inactive);
+
+    // Read
+    let fetched = store.get_by_id(&created.id).await.unwrap();
+    assert!(fetched.is_some());
+    assert_eq!(fetched.unwrap().name, "New IdP");
+
+    // Update
+    let updated = store
+        .update(
+            &created.id,
+            UpdateIdentityProvider {
+                status: Some(IdpStatus::Active),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.status, IdpStatus::Active);
+
+    // Delete
+    store.delete(&created.id).await.unwrap();
+    let deleted = store.get_by_id(&created.id).await.unwrap();
+    assert!(deleted.is_none());
+}
+
+#[tokio::test]
+async fn test_user_identity_store_crud() {
+    let store = MockUserIdentityStore::new();
+
+    // Create
+    let created = store
+        .create(CreateUserIdentity {
+            user_id: "usr_123".to_string(),
+            provider_id: "idp_456".to_string(),
+            subject: "sub_789".to_string(),
+            email: Some("user@example.com".to_string()),
+            raw_profile: serde_json::json!({"name": "Test User"}),
+        })
+        .await
+        .unwrap();
+
+    assert!(created.id.starts_with("uid_"));
+    assert_eq!(created.user_id, "usr_123");
+
+    // Find by provider + subject
+    let found = store
+        .find_by_provider_subject("idp_456", "sub_789")
+        .await
+        .unwrap();
+    assert!(found.is_some());
+
+    // Find by user
+    let user_identities = store.find_by_user_id("usr_123").await.unwrap();
+    assert_eq!(user_identities.len(), 1);
+
+    // Update last login
+    store.update_last_login(&created.id).await.unwrap();
+
+    // Delete
+    store.delete(&created.id).await.unwrap();
+    let deleted = store
+        .find_by_provider_subject("idp_456", "sub_789")
+        .await
+        .unwrap();
+    assert!(deleted.is_none());
+}
+
+#[tokio::test]
+async fn test_sso_state_store() {
+    let store = MockSsoStateStore::new();
+
+    let state_data = SsoStateData {
+        idp_id: "idp_123".to_string(),
+        organization_id: "org_456".to_string(),
+        pkce_verifier: Some("verifier".to_string()),
+        nonce: Some("nonce".to_string()),
+        redirect_url: Some("/dashboard".to_string()),
+        created_at: Instant::now(),
+        ttl: Duration::from_secs(600),
+    };
+
+    // Store
+    store.store("state_token", state_data.clone()).await.unwrap();
+
+    // Get and remove
+    let retrieved = store.get_and_remove("state_token").await.unwrap();
+    assert!(retrieved.is_some());
+    assert_eq!(retrieved.unwrap().idp_id, "idp_123");
+
+    // Should be removed
+    let not_found = store.get_and_remove("state_token").await.unwrap();
+    assert!(not_found.is_none());
+}
+
+#[tokio::test]
+async fn test_jit_provisioning_options() {
+    let options = JitProvisioningOptions {
+        create_user: true,
+        update_profile: true,
+        default_role: Some("member".to_string()),
+        sync_groups: true,
+        group_role_mapping: {
+            let mut map = std::collections::HashMap::new();
+            map.insert("admins".to_string(), "admin".to_string());
+            map
+        },
+    };
+
+    assert!(options.create_user);
+    assert!(options.update_profile);
+    assert_eq!(options.default_role, Some("member".to_string()));
+    assert!(options.sync_groups);
+    assert_eq!(options.group_role_mapping.get("admins"), Some(&"admin".to_string()));
+}
+
+#[tokio::test]
+async fn test_sso_service_config_default() {
+    let config = SsoServiceConfig::default();
+
+    assert_eq!(config.state_ttl, Duration::from_secs(600));
+    assert!(config.allow_new_users);
+    assert_eq!(config.default_locale, "en-US");
+}
+
+#[tokio::test]
+async fn test_callback_params() {
+    // OIDC callback
+    let oidc_params = CallbackParams {
+        code: Some("auth_code_123".to_string()),
+        state: Some("state_token".to_string()),
+        saml_response: None,
+        relay_state: None,
+        error: None,
+        error_description: None,
+    };
+
+    assert!(!oidc_params.has_error());
+    assert!(oidc_params.code.is_some());
+
+    // SAML callback
+    let saml_params = CallbackParams {
+        code: None,
+        state: None,
+        saml_response: Some("PHA+U0FNTC...</saml_response>".to_string()),
+        relay_state: Some("state_token".to_string()),
+        error: None,
+        error_description: None,
+    };
+
+    assert!(!saml_params.has_error());
+    assert!(saml_params.saml_response.is_some());
+
+    // Error callback
+    let error_params = CallbackParams {
+        code: None,
+        state: Some("state_token".to_string()),
+        saml_response: None,
+        relay_state: None,
+        error: Some("access_denied".to_string()),
+        error_description: Some("User cancelled".to_string()),
+    };
+
+    assert!(error_params.has_error());
+    assert_eq!(
+        error_params.error_message(),
+        Some("access_denied: User cancelled".to_string())
+    );
+}

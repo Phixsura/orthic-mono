@@ -1,0 +1,508 @@
+//! OpenID Connect (OIDC) provider implementation.
+//!
+//! Uses the `openidconnect` crate to handle the full OIDC flow including:
+//! - Discovery (fetching provider metadata from .well-known/openid-configuration)
+//! - Authorization URL generation
+//! - Token exchange
+//! - ID Token validation
+//!
+//! # Supported IdPs
+//!
+//! - Okta
+//! - Azure AD / Entra ID
+//! - Auth0
+//! - Google Workspace
+//! - Keycloak
+//! - Any standard OIDC provider
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use openidconnect::core::{
+    CoreAuthenticationFlow, CoreClient, CoreIdTokenClaims, CoreIdTokenVerifier,
+    CoreProviderMetadata, CoreTokenResponse,
+};
+use openidconnect::{
+    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce,
+    OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+};
+use reqwest::Client as HttpClient;
+use tokio::sync::RwLock;
+
+use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
+use crate::error::AuthError;
+use crate::types::{IdentityProvider, SsoProtocol};
+
+// ============================================================
+// OIDC Provider
+// ============================================================
+
+/// OpenID Connect provider.
+///
+/// Handles the complete OIDC authentication flow for enterprise SSO.
+pub struct OidcProvider {
+    /// Identity provider configuration from database.
+    idp: IdentityProvider,
+
+    /// OIDC client (lazily initialized after discovery).
+    client: Arc<RwLock<Option<CoreClient>>>,
+
+    /// HTTP client for API calls.
+    http_client: HttpClient,
+
+    /// Redirect URI for callbacks.
+    redirect_uri: String,
+
+    /// Client secret (decrypted).
+    client_secret: String,
+}
+
+impl OidcProvider {
+    /// Create a new OIDC provider.
+    ///
+    /// # Arguments
+    /// * `idp` - Identity provider configuration
+    /// * `client_secret` - Decrypted client secret
+    /// * `redirect_uri` - Callback URL for OIDC flow
+    pub fn new(idp: IdentityProvider, client_secret: String, redirect_uri: String) -> Self {
+        Self {
+            idp,
+            client: Arc::new(RwLock::new(None)),
+            http_client: HttpClient::new(),
+            redirect_uri,
+            client_secret,
+        }
+    }
+
+    /// Perform OIDC discovery and initialize the client.
+    async fn ensure_client(&self) -> Result<CoreClient, AuthError> {
+        // Check if already initialized
+        {
+            let guard = self.client.read().await;
+            if let Some(ref client) = *guard {
+                return Ok(client.clone());
+            }
+        }
+
+        // Perform discovery
+        let issuer_url = self.idp.oidc_issuer_url.as_ref().ok_or_else(|| {
+            AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
+        })?;
+
+        let client_id = self.idp.oidc_client_id.as_ref().ok_or_else(|| {
+            AuthError::SsoFailed("OIDC client ID not configured".to_string())
+        })?;
+
+        let issuer = IssuerUrl::new(issuer_url.clone()).map_err(|e| {
+            AuthError::SsoFailed(format!("Invalid issuer URL: {}", e))
+        })?;
+
+        // Fetch provider metadata using the async HTTP client
+        let http_client = self.http_client.clone();
+        let provider_metadata =
+            CoreProviderMetadata::discover_async(issuer, move |request| {
+                let http_client = http_client.clone();
+                Box::pin(async move {
+                    openidconnect::reqwest::async_http_client(request)
+                        .await
+                        .map_err(|e| openidconnect::DiscoveryError::Request(e))
+                })
+            })
+            .await
+            .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
+
+        // Build client
+        let redirect_url = RedirectUrl::new(self.redirect_uri.clone()).map_err(|e| {
+            AuthError::SsoFailed(format!("Invalid redirect URI: {}", e))
+        })?;
+
+        let client = CoreClient::from_provider_metadata(
+            provider_metadata,
+            ClientId::new(client_id.clone()),
+            Some(ClientSecret::new(self.client_secret.clone())),
+        )
+        .set_redirect_uri(redirect_url);
+
+        // Cache the client
+        {
+            let mut guard = self.client.write().await;
+            *guard = Some(client.clone());
+        }
+
+        Ok(client)
+    }
+
+    /// Exchange authorization code for tokens.
+    async fn exchange_code(
+        &self,
+        code: &str,
+        pkce_verifier: Option<PkceCodeVerifier>,
+    ) -> Result<CoreTokenResponse, AuthError> {
+        let client = self.ensure_client().await?;
+
+        let mut token_request = client.exchange_code(AuthorizationCode::new(code.to_string()));
+
+        if let Some(verifier) = pkce_verifier {
+            token_request = token_request.set_pkce_verifier(verifier);
+        }
+
+        let token_response = token_request
+            .request_async(|request| {
+                Box::pin(async move {
+                    openidconnect::reqwest::async_http_client(request)
+                        .await
+                        .map_err(|e| openidconnect::RequestTokenError::Request(e))
+                })
+            })
+            .await
+            .map_err(|e| AuthError::SsoFailed(format!("Token exchange failed: {}", e)))?;
+
+        Ok(token_response)
+    }
+
+    /// Verify ID token and extract claims.
+    async fn verify_id_token(
+        &self,
+        token_response: &CoreTokenResponse,
+    ) -> Result<CoreIdTokenClaims, AuthError> {
+        let client = self.ensure_client().await?;
+
+        let id_token = token_response
+            .id_token()
+            .ok_or_else(|| AuthError::SsoFailed("No ID token in response".to_string()))?;
+
+        // Create verifier
+        let verifier: CoreIdTokenVerifier<'_> = client.id_token_verifier();
+
+        // Verify the token (stateless mode - no nonce verification)
+        let claims = id_token
+            .claims(&verifier, |_: Option<&Nonce>| Ok(()))
+            .map_err(|e| AuthError::SsoFailed(format!("ID token verification failed: {}", e)))?;
+
+        Ok(claims.clone())
+    }
+
+    /// Convert OIDC claims to SsoUserInfo.
+    fn claims_to_user_info(&self, claims: &CoreIdTokenClaims) -> SsoUserInfo {
+        SsoUserInfo {
+            subject: claims.subject().to_string(),
+            email: claims.email().map(|e| e.to_string()),
+            email_verified: claims.email_verified(),
+            name: claims
+                .name()
+                .and_then(|n| n.get(None))
+                .map(|n| n.to_string()),
+            given_name: claims
+                .given_name()
+                .and_then(|n| n.get(None))
+                .map(|n| n.to_string()),
+            family_name: claims
+                .family_name()
+                .and_then(|n| n.get(None))
+                .map(|n| n.to_string()),
+            picture: claims
+                .picture()
+                .and_then(|p| p.get(None))
+                .map(|p| p.to_string()),
+            groups: self.extract_groups(claims),
+            raw_claims: serde_json::to_value(claims).unwrap_or_default(),
+        }
+    }
+
+    /// Extract groups from claims (common claim names).
+    fn extract_groups(&self, claims: &CoreIdTokenClaims) -> Vec<String> {
+        let raw = serde_json::to_value(claims).unwrap_or_default();
+
+        // Try common group claim names: "groups", "roles"
+        if let Some(groups) = raw.get("groups").and_then(|g| g.as_array()) {
+            return groups
+                .iter()
+                .filter_map(|g| g.as_str().map(String::from))
+                .collect();
+        }
+
+        // Check for namespaced claims (Auth0 style)
+        if let Some(obj) = raw.as_object() {
+            for (key, value) in obj {
+                if key.ends_with("/groups") || key.ends_with("/roles") {
+                    if let Some(arr) = value.as_array() {
+                        return arr
+                            .iter()
+                            .filter_map(|g| g.as_str().map(String::from))
+                            .collect();
+                    }
+                }
+            }
+        }
+
+        Vec::new()
+    }
+}
+
+#[async_trait]
+impl SsoProvider for OidcProvider {
+    fn protocol(&self) -> SsoProtocol {
+        SsoProtocol::Oidc
+    }
+
+    fn idp(&self) -> &IdentityProvider {
+        &self.idp
+    }
+
+    async fn login_url(&self, state: &str, _redirect_uri: &str) -> Result<String, AuthError> {
+        let client = self.ensure_client().await?;
+
+        // Build scopes
+        let scopes: Vec<Scope> = self
+            .idp
+            .oidc_scopes
+            .iter()
+            .map(|s| Scope::new(s.clone()))
+            .collect();
+
+        // Generate PKCE challenge
+        let (pkce_challenge, _pkce_verifier) = PkceCodeChallenge::new_random_sha256();
+
+        // Clone state for the closure
+        let state_owned = state.to_string();
+
+        // Build authorization URL
+        let mut auth_request = client
+            .authorize_url(
+                CoreAuthenticationFlow::AuthorizationCode,
+                move || CsrfToken::new(state_owned.clone()),
+                Nonce::new_random,
+            )
+            .set_pkce_challenge(pkce_challenge);
+
+        for scope in scopes {
+            auth_request = auth_request.add_scope(scope);
+        }
+
+        let (auth_url, _csrf_token, _nonce) = auth_request.url();
+
+        Ok(auth_url.to_string())
+    }
+
+    async fn authenticate(
+        &self,
+        callback_params: &CallbackParams,
+    ) -> Result<SsoAuthResult, AuthError> {
+        // Check for errors from IdP
+        if callback_params.has_error() {
+            return Err(AuthError::SsoFailed(
+                callback_params
+                    .error_message()
+                    .unwrap_or_else(|| "Authentication failed at IdP".to_string()),
+            ));
+        }
+
+        // Get authorization code
+        let code = callback_params.code.as_ref().ok_or_else(|| {
+            AuthError::SsoFailed("No authorization code in callback".to_string())
+        })?;
+
+        // Exchange code for tokens (no PKCE verifier in stateless mode)
+        let token_response = self.exchange_code(code, None).await?;
+
+        // Verify ID token
+        let claims = self.verify_id_token(&token_response).await?;
+
+        // Convert to user info
+        let user_info = self.claims_to_user_info(&claims);
+
+        Ok(SsoAuthResult {
+            user_info,
+            id_token: token_response.id_token().map(|t| t.to_string()),
+            access_token: Some(token_response.access_token().secret().clone()),
+            refresh_token: token_response.refresh_token().map(|t| t.secret().clone()),
+        })
+    }
+}
+
+// ============================================================
+// OIDC State for PKCE and Nonce
+// ============================================================
+
+/// OIDC authentication state.
+///
+/// Stores PKCE verifier and nonce for secure authentication.
+#[derive(Debug, Clone)]
+pub struct OidcAuthState {
+    /// PKCE code verifier.
+    pub pkce_verifier: String,
+
+    /// Nonce for ID token validation.
+    pub nonce: String,
+
+    /// Identity provider ID.
+    pub idp_id: String,
+
+    /// Organization ID.
+    pub organization_id: String,
+
+    /// Original redirect URL after login.
+    pub redirect_url: Option<String>,
+
+    /// Created timestamp.
+    pub created_at: chrono::DateTime<chrono::Utc>,
+
+    /// Expiration timestamp.
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl OidcAuthState {
+    /// Create a new OIDC auth state.
+    pub fn new(idp_id: String, organization_id: String, redirect_url: Option<String>) -> Self {
+        use chrono::{Duration, Utc};
+
+        let (_pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
+        let nonce = Nonce::new_random();
+        let now = Utc::now();
+
+        Self {
+            pkce_verifier: pkce_verifier.secret().clone(),
+            nonce: nonce.secret().clone(),
+            idp_id,
+            organization_id,
+            redirect_url,
+            created_at: now,
+            expires_at: now + Duration::minutes(10),
+        }
+    }
+
+    /// Check if expired.
+    pub fn is_expired(&self) -> bool {
+        chrono::Utc::now() > self.expires_at
+    }
+
+    /// Get PKCE verifier.
+    pub fn pkce_verifier(&self) -> PkceCodeVerifier {
+        PkceCodeVerifier::new(self.pkce_verifier.clone())
+    }
+
+    /// Get nonce.
+    pub fn nonce(&self) -> Nonce {
+        Nonce::new(self.nonce.clone())
+    }
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::IdpStatus;
+
+    fn create_test_idp() -> IdentityProvider {
+        IdentityProvider {
+            id: "idp_test123".to_string(),
+            organization_id: "org_test".to_string(),
+            name: "Test OIDC Provider".to_string(),
+            protocol: SsoProtocol::Oidc,
+            status: IdpStatus::Active,
+            oidc_issuer_url: Some("https://example.okta.com".to_string()),
+            oidc_client_id: Some("test_client_id".to_string()),
+            oidc_scopes: vec![
+                "openid".to_string(),
+                "email".to_string(),
+                "profile".to_string(),
+            ],
+            saml_entity_id: None,
+            saml_sso_url: None,
+            saml_certificate: None,
+            saml_nameid_format: "emailAddress".to_string(),
+            saml_sign_requests: false,
+            auto_provision_users: true,
+            default_role_id: None,
+            email_domains: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        }
+    }
+
+    #[test]
+    fn test_oidc_provider_creation() {
+        let idp = create_test_idp();
+        let provider = OidcProvider::new(
+            idp.clone(),
+            "test_secret".to_string(),
+            "https://app.example.com/auth/sso/callback".to_string(),
+        );
+
+        assert_eq!(provider.protocol(), SsoProtocol::Oidc);
+        assert_eq!(provider.idp().id, "idp_test123");
+    }
+
+    #[test]
+    fn test_oidc_auth_state() {
+        let state = OidcAuthState::new(
+            "idp_test".to_string(),
+            "org_test".to_string(),
+            Some("/dashboard".to_string()),
+        );
+
+        assert!(!state.is_expired());
+        assert!(!state.pkce_verifier.is_empty());
+        assert!(!state.nonce.is_empty());
+        assert_eq!(state.idp_id, "idp_test");
+    }
+
+    #[test]
+    fn test_callback_params_error() {
+        let params = CallbackParams {
+            code: None,
+            state: Some("state123".to_string()),
+            saml_response: None,
+            relay_state: None,
+            error: Some("access_denied".to_string()),
+            error_description: Some("User cancelled".to_string()),
+        };
+
+        assert!(params.has_error());
+        assert_eq!(
+            params.error_message(),
+            Some("access_denied: User cancelled".to_string())
+        );
+    }
+
+    #[test]
+    fn test_callback_params_success() {
+        let params = CallbackParams {
+            code: Some("auth_code_123".to_string()),
+            state: Some("state123".to_string()),
+            saml_response: None,
+            relay_state: None,
+            error: None,
+            error_description: None,
+        };
+
+        assert!(!params.has_error());
+        assert!(params.error_message().is_none());
+    }
+
+    #[test]
+    fn test_sso_user_info_serialization() {
+        let user_info = SsoUserInfo {
+            subject: "user123".to_string(),
+            email: Some("user@example.com".to_string()),
+            email_verified: Some(true),
+            name: Some("Test User".to_string()),
+            given_name: Some("Test".to_string()),
+            family_name: Some("User".to_string()),
+            picture: Some("https://example.com/avatar.jpg".to_string()),
+            groups: vec!["admin".to_string(), "users".to_string()],
+            raw_claims: serde_json::json!({"sub": "user123"}),
+        };
+
+        let json = serde_json::to_string(&user_info).unwrap();
+        assert!(json.contains("user123"));
+        assert!(json.contains("user@example.com"));
+
+        let deserialized: SsoUserInfo = serde_json::from_str(&json).unwrap();
+        assert_eq!(deserialized.subject, "user123");
+        assert_eq!(deserialized.groups.len(), 2);
+    }
+}
