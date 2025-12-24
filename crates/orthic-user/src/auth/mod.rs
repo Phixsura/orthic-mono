@@ -14,7 +14,9 @@ mod blacklist;
 mod jwt;
 mod jwks;
 mod login;
+mod mfa;
 mod password;
+pub mod phone;
 mod reset;
 mod session;
 mod verification;
@@ -24,13 +26,15 @@ pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
 pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair};
 pub use jwks::{Jwk, Jwks, JwksError};
 pub use login::{LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo, UserInfo};
+pub use mfa::{MfaConfig, MfaEnableRequest, MfaService, MfaSetupResponse, MfaVerifyRequest};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
 pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService};
 pub use verification::{EmailVerificationConfig, EmailVerificationConfirmRequest, EmailVerificationRequest, EmailVerificationService};
+pub use phone::{PhoneCode, PhoneVerificationConfig, PhoneVerificationService, SendCodeRequest, VerifyCodeRequest};
 
 // Re-export ResetToken type for use in stores
 pub use reset::ResetToken;
-pub use session::{SessionConfig, SessionService};
+pub use session::{hash_token, SessionConfig, SessionService};
 
 #[cfg(feature = "redis")]
 pub use blacklist::RedisTokenBlacklist;

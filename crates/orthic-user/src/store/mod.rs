@@ -5,13 +5,26 @@
 
 pub mod postgres;
 
+#[cfg(feature = "redis")]
+pub mod redis;
+
 pub use async_trait::async_trait;
-pub use postgres::{PgOrganizationStore, PgProjectStore, PgResetTokenStore, PgSessionStore, PgUserStore};
+pub use postgres::{
+    PgOrganizationStore, PgPhoneCodeStore, PgProjectStore, PgResetTokenStore, PgSessionStore,
+    PgSocialAccountStore, PgSocialMergeTokenStore, PgUserStore,
+};
+
+#[cfg(feature = "redis")]
+pub use redis::RedisOAuthStateStore;
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 
 use crate::error::{AuthError, UserError};
 use crate::types::{
     CreateUser, Organization, OrganizationInvitation, OrganizationMember, OrganizationType,
-    Project, ProjectMember, Session, UpdateUser, User, UserStatus,
+    Project, ProjectMember, Session, SocialAccount, SocialProvider, UpdateUser, User, UserStatus,
 };
 
 // ============================================================
@@ -98,6 +111,35 @@ pub trait UserStore: Send + Sync {
 
     /// Verify user's phone.
     async fn verify_phone(&self, id: &str) -> Result<(), UserError>;
+
+    // MFA methods
+
+    /// Enable MFA for user with secret and recovery codes.
+    async fn enable_mfa(
+        &self,
+        id: &str,
+        secret: &str,
+        recovery_code_hashes: &[String],
+    ) -> Result<(), UserError>;
+
+    /// Get MFA secret for user.
+    async fn get_mfa_secret(&self, id: &str) -> Result<Option<String>, UserError>;
+
+    /// Disable MFA for user.
+    async fn disable_mfa(&self, id: &str) -> Result<(), UserError>;
+
+    /// Use a recovery code (returns true if code was valid and used).
+    async fn use_recovery_code(&self, user_id: &str, code_hash: &str) -> Result<bool, UserError>;
+
+    /// Count remaining recovery codes.
+    async fn count_recovery_codes(&self, user_id: &str) -> Result<usize, UserError>;
+
+    /// Replace all recovery codes with new ones.
+    async fn replace_recovery_codes(
+        &self,
+        user_id: &str,
+        code_hashes: &[String],
+    ) -> Result<(), UserError>;
 }
 
 // ============================================================
@@ -369,6 +411,189 @@ pub trait ResetTokenStore: Send + Sync {
 }
 
 // ============================================================
+// PhoneCodeStore
+// ============================================================
+
+/// Data for creating a phone verification code.
+#[derive(Debug, Clone)]
+pub struct CreatePhoneCode {
+    pub phone: String,
+    pub code_hash: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Phone verification code storage trait.
+#[async_trait]
+pub trait PhoneCodeStore: Send + Sync {
+    /// Create a new verification code.
+    async fn create(&self, code: CreatePhoneCode) -> Result<String, AuthError>;
+
+    /// Find most recent code for a phone number.
+    async fn find_recent(&self, phone: &str) -> Result<Option<crate::auth::phone::PhoneCode>, AuthError>;
+
+    /// Increment failed verification attempts.
+    async fn increment_attempts(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Mark code as verified.
+    async fn mark_as_verified(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Clean up expired/verified codes.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+}
+
+// ============================================================
+// SocialAccountStore
+// ============================================================
+
+/// Data for creating a social account link.
+#[derive(Debug, Clone)]
+pub struct CreateSocialAccount {
+    /// Local user ID to link to.
+    pub user_id: String,
+
+    /// Social provider.
+    pub provider: SocialProvider,
+
+    /// Provider's user ID.
+    pub provider_user_id: String,
+
+    /// Email from provider.
+    pub email: Option<String>,
+
+    /// Display name from provider.
+    pub display_name: Option<String>,
+
+    /// Avatar URL from provider.
+    pub avatar_url: Option<String>,
+
+    /// Raw profile data (JSON).
+    pub raw_profile: Option<serde_json::Value>,
+
+    /// WeChat-specific: UnionID for cross-app identity.
+    pub wechat_union_id: Option<String>,
+}
+
+/// Social account storage trait.
+#[async_trait]
+pub trait SocialAccountStore: Send + Sync {
+    /// Find a social account by provider and provider user ID.
+    async fn find_by_provider_id(
+        &self,
+        provider: SocialProvider,
+        provider_user_id: &str,
+    ) -> Result<Option<SocialAccount>, AuthError>;
+
+    /// Find social accounts for a user.
+    async fn find_by_user_id(&self, user_id: &str) -> Result<Vec<SocialAccount>, AuthError>;
+
+    /// Find by WeChat UnionID (for cross-app WeChat login).
+    async fn find_by_wechat_union_id(
+        &self,
+        union_id: &str,
+    ) -> Result<Option<SocialAccount>, AuthError>;
+
+    /// Link a social account to a user.
+    async fn link(&self, account: CreateSocialAccount) -> Result<SocialAccount, AuthError>;
+
+    /// Unlink a social account from a user.
+    async fn unlink(&self, user_id: &str, provider: SocialProvider) -> Result<(), AuthError>;
+
+    /// Update last login time for a social account.
+    async fn update_last_login(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Update social account profile data.
+    async fn update_profile(
+        &self,
+        id: &str,
+        display_name: Option<String>,
+        avatar_url: Option<String>,
+        raw_profile: Option<serde_json::Value>,
+    ) -> Result<(), AuthError>;
+}
+
+// ============================================================
+// SocialMergeTokenStore
+// ============================================================
+
+/// Data for creating a social merge token.
+#[derive(Debug, Clone)]
+pub struct CreateSocialMergeToken {
+    /// Existing user ID to merge into.
+    pub existing_user_id: String,
+
+    /// Social provider.
+    pub provider: SocialProvider,
+
+    /// Provider's user ID.
+    pub provider_user_id: String,
+
+    /// Cached social profile (serialized JSON).
+    pub profile_json: serde_json::Value,
+
+    /// Token hash (SHA256).
+    pub token_hash: String,
+
+    /// Expiration time.
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Social merge token data.
+#[derive(Debug, Clone)]
+pub struct SocialMergeToken {
+    /// Token ID.
+    pub id: String,
+
+    /// Existing user ID to merge into.
+    pub existing_user_id: String,
+
+    /// Social provider.
+    pub provider: SocialProvider,
+
+    /// Provider's user ID.
+    pub provider_user_id: String,
+
+    /// Cached social profile (serialized JSON).
+    pub profile_json: serde_json::Value,
+
+    /// Expiration time.
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+
+    /// When the token was used.
+    pub used_at: Option<chrono::DateTime<chrono::Utc>>,
+
+    /// Created timestamp.
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl SocialMergeToken {
+    /// Check if token is expired.
+    pub fn is_expired(&self) -> bool {
+        chrono::Utc::now() > self.expires_at
+    }
+
+    /// Check if token is used.
+    pub fn is_used(&self) -> bool {
+        self.used_at.is_some()
+    }
+}
+
+/// Social merge token storage trait.
+#[async_trait]
+pub trait SocialMergeTokenStore: Send + Sync {
+    /// Create a new merge token.
+    async fn create(&self, token: CreateSocialMergeToken) -> Result<String, AuthError>;
+
+    /// Find a merge token by hash.
+    async fn find_by_hash(&self, hash: &str) -> Result<Option<SocialMergeToken>, AuthError>;
+
+    /// Mark token as used.
+    async fn mark_as_used(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Clean up expired tokens.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+}
+
+// ============================================================
 // Extension traits
 // ============================================================
 
@@ -406,3 +631,230 @@ pub trait OrganizationStoreExt: OrganizationStore {
 
 // Blanket implementation
 impl<T: OrganizationStore> OrganizationStoreExt for T {}
+
+// ============================================================
+// MfaTokenStore - Temporary MFA Token Storage
+// ============================================================
+
+/// Temporary MFA token data.
+#[derive(Debug, Clone)]
+pub struct MfaTokenData {
+    /// User ID associated with the token.
+    pub user_id: String,
+
+    /// User email for session creation.
+    pub email: String,
+
+    /// Available MFA methods.
+    pub methods: Vec<String>,
+
+    /// Token creation time.
+    pub created_at: Instant,
+
+    /// Token TTL.
+    pub ttl: Duration,
+}
+
+impl MfaTokenData {
+    /// Check if the token is expired.
+    pub fn is_expired(&self) -> bool {
+        self.created_at.elapsed() > self.ttl
+    }
+}
+
+/// Trait for temporary MFA token storage.
+///
+/// MFA tokens are short-lived (typically 5 minutes) and are used
+/// to track the MFA verification state between the initial login
+/// and the MFA code submission.
+#[async_trait]
+pub trait MfaTokenStore: Send + Sync {
+    /// Store an MFA token.
+    async fn store(&self, token: &str, data: MfaTokenData) -> Result<(), AuthError>;
+
+    /// Get MFA token data.
+    async fn get(&self, token: &str) -> Result<Option<MfaTokenData>, AuthError>;
+
+    /// Remove an MFA token (after successful verification or expiration).
+    async fn remove(&self, token: &str) -> Result<(), AuthError>;
+
+    /// Cleanup expired tokens.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+}
+
+/// In-memory MFA token store.
+///
+/// Suitable for single-instance deployments. For distributed systems,
+/// use a Redis-backed implementation instead.
+#[derive(Clone)]
+pub struct InMemoryMfaTokenStore {
+    tokens: Arc<RwLock<HashMap<String, MfaTokenData>>>,
+}
+
+// ============================================================
+// OAuthStateStore - OAuth State Token Storage
+// ============================================================
+
+/// OAuth state data for CSRF protection.
+#[derive(Debug, Clone)]
+pub struct OAuthStateData {
+    /// Provider being used.
+    pub provider: SocialProvider,
+
+    /// Nonce for OIDC (prevents replay attacks).
+    pub nonce: Option<String>,
+
+    /// Original redirect URL after login.
+    pub redirect_url: Option<String>,
+
+    /// Token creation time.
+    pub created_at: Instant,
+
+    /// Token TTL (typically 10 minutes).
+    pub ttl: Duration,
+}
+
+impl OAuthStateData {
+    /// Check if the state is expired.
+    pub fn is_expired(&self) -> bool {
+        self.created_at.elapsed() > self.ttl
+    }
+}
+
+/// Trait for OAuth state token storage.
+///
+/// OAuth state tokens are used for CSRF protection during the OAuth flow.
+/// They should be short-lived (typically 10 minutes).
+#[async_trait]
+pub trait OAuthStateStore: Send + Sync {
+    /// Store an OAuth state.
+    async fn store(&self, state: &str, data: OAuthStateData) -> Result<(), AuthError>;
+
+    /// Get OAuth state data and remove it (single use).
+    async fn get_and_remove(&self, state: &str) -> Result<Option<OAuthStateData>, AuthError>;
+
+    /// Cleanup expired states.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+}
+
+/// In-memory OAuth state store.
+///
+/// Suitable for single-instance deployments. For distributed systems,
+/// use a Redis-backed implementation instead.
+#[derive(Clone)]
+pub struct InMemoryOAuthStateStore {
+    states: Arc<RwLock<HashMap<String, OAuthStateData>>>,
+}
+
+impl Default for InMemoryMfaTokenStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl InMemoryMfaTokenStore {
+    /// Create a new in-memory MFA token store.
+    pub fn new() -> Self {
+        Self {
+            tokens: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+}
+
+#[async_trait]
+impl MfaTokenStore for InMemoryMfaTokenStore {
+    async fn store(&self, token: &str, data: MfaTokenData) -> Result<(), AuthError> {
+        let mut tokens = self
+            .tokens
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+        tokens.insert(token.to_string(), data);
+        Ok(())
+    }
+
+    async fn get(&self, token: &str) -> Result<Option<MfaTokenData>, AuthError> {
+        let tokens = self
+            .tokens
+            .read()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        match tokens.get(token) {
+            Some(data) if !data.is_expired() => Ok(Some(data.clone())),
+            _ => Ok(None),
+        }
+    }
+
+    async fn remove(&self, token: &str) -> Result<(), AuthError> {
+        let mut tokens = self
+            .tokens
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+        tokens.remove(token);
+        Ok(())
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let mut tokens = self
+            .tokens
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        let before = tokens.len();
+        tokens.retain(|_, data| !data.is_expired());
+        Ok((before - tokens.len()) as u64)
+    }
+}
+
+// ============================================================
+// InMemoryOAuthStateStore Implementation
+// ============================================================
+
+impl Default for InMemoryOAuthStateStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl InMemoryOAuthStateStore {
+    /// Create a new in-memory OAuth state store.
+    pub fn new() -> Self {
+        Self {
+            states: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+}
+
+#[async_trait]
+impl OAuthStateStore for InMemoryOAuthStateStore {
+    async fn store(&self, state: &str, data: OAuthStateData) -> Result<(), AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+        states.insert(state.to_string(), data);
+        Ok(())
+    }
+
+    async fn get_and_remove(&self, state: &str) -> Result<Option<OAuthStateData>, AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        match states.remove(state) {
+            Some(data) if !data.is_expired() => Ok(Some(data)),
+            _ => Ok(None),
+        }
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        let before = states.len();
+        states.retain(|_, data| !data.is_expired());
+        Ok((before - states.len()) as u64)
+    }
+}

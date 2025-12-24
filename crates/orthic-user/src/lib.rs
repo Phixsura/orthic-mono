@@ -22,10 +22,13 @@
 //!
 //! - `redis` - Enable Redis-based token blacklist
 //! - `oauth` - Enable OAuth 2.0 social login providers
+//! - `email` - Enable SMTP email sending
+//! - `sms` - Enable SMS providers (Twilio, Aliyun)
 //! - `full` - Enable all optional features
 
 pub mod auth;
 pub mod error;
+pub mod notify;
 pub mod rbac;
 pub mod social;
 pub mod sso;
@@ -46,4 +49,25 @@ pub use auth::{AccessToken, Claims, RefreshToken, TokenPair};
 pub use rbac::{PermissionChecker, RoleType};
 
 // Re-export store traits
-pub use store::{OrganizationStore, SessionStore, UserStore};
+pub use store::{
+    OrganizationStore, SessionStore, UserStore,
+    OAuthStateStore, OAuthStateData, InMemoryOAuthStateStore,
+    SocialAccountStore, SocialMergeTokenStore,
+};
+
+// Re-export notification types
+pub use notify::{EmailMessage, EmailSender, EmailTemplate, MockEmailSender, MockSmsSender, SmsMessage, SmsSender};
+
+// Re-export social login types
+pub use social::{
+    SocialLoginService, SocialLoginConfig, AccountLinkResult,
+    SocialLoginHandler, SocialHandlerConfig,
+    CallbackParams, CallbackResponse,
+    LinkedAccountInfo, MergePolicy, SocialProfile, OAuthState,
+};
+
+#[cfg(feature = "email")]
+pub use notify::SmtpEmailSender;
+
+#[cfg(feature = "sms")]
+pub use notify::{AliyunSmsSender, TwilioSmsSender};

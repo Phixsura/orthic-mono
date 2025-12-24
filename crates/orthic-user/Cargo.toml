@@ -36,6 +36,8 @@ chrono = { version = "0.4", features = ["serde"] }
 rand = "0.8"
 sha2 = "0.10"
 base64 = "0.22"
+data-encoding = "2"
+urlencoding = "2"
 
 # Error handling
 thiserror = "2"
@@ -50,17 +52,22 @@ orthic-telemetry = { path = "../orthic-telemetry" }
 # Redis (optional, for token blacklist)
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"], optional = true }
 
-# HTTP client (for OAuth)
+# HTTP client (for OAuth and SMS providers)
 reqwest = { version = "0.12", features = ["json"], optional = true }
 
 # OAuth (optional)
 oauth2 = { version = "4", optional = true }
 
+# Email (optional)
+lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-transport"], optional = true }
+
 [features]
 default = []
 redis = ["dep:redis"]
 oauth = ["dep:oauth2", "dep:reqwest"]
-full = ["redis", "oauth"]
+email = ["dep:lettre"]
+sms = ["dep:reqwest"]
+full = ["redis", "oauth", "email", "sms"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

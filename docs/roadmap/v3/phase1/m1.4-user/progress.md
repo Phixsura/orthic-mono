@@ -2,7 +2,7 @@
 
 > Phase 1 / Milestone 1.4 / 用户认证与权限管理
 
-## 当前状态: **✅ M1.4.1/M1.4.2 已完成，进入 M1.4.3**
+## 当前状态: **✅ M1.4.1/M1.4.2/M1.4.3/M1.4.4 已完成，进入 M1.4.5**
 
 ---
 
@@ -105,29 +105,31 @@
 
 **详细进度:** [progress-m1.4.2.md](./progress-m1.4.2.md)
 
-### Phase 1.4.3: 登录方式 (Login Methods) 🔸
+### Phase 1.4.3: 登录方式 (Login Methods) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 邮箱+密码登录 | 🔸 | P0 | LoginService 骨架完成 |
-| 密码重置流程 | 🔸 | P0 | PasswordResetService 骨架完成 |
-| 手机验证码登录 | ⏳ | P1 | 阿里云 SMS / Twilio |
-| 邮箱验证流程 | ⏳ | P1 | 注册验证 |
-| MFA (TOTP) | ⏳ | P2 | 可选启用 |
-| MFA 恢复码 | ⏳ | P2 | 备用恢复方式 |
+| 邮箱+密码登录 | ✅ | P0 | LoginService 完整实现 |
+| 密码重置流程 | ✅ | P0 | PasswordResetService + ResetTokenStore |
+| 邮箱验证流程 | ✅ | P1 | EmailVerificationService |
+| 手机验证码登录 | ✅ | P1 | PhoneVerificationService + PgPhoneCodeStore |
+| MFA (TOTP) | ✅ | P2 | MfaService 完整实现 |
+| MFA 恢复码 | ✅ | P2 | 10 个恢复码 + SHA256 哈希 |
 
 **详细进度:** [progress-m1.4.3.md](./progress-m1.4.3.md)
 
-### Phase 1.4.4: 社交登录 (Social Login)
+### Phase 1.4.4: 社交登录 (Social Login) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| OAuth 2.0 通用框架 | ⏳ | P0 | 抽象 trait |
-| Google OAuth | ⏳ | P1 | 海外用户 |
-| GitHub OAuth | ⏳ | P1 | 开发者用户 |
-| 微信扫码登录 | ⏳ | P2 | 国内 C 端 |
-| Apple Sign In | ⏳ | P2 | iOS 用户 |
-| 账号合并策略 | ⏳ | P1 | Prompt / AutoLink |
+| OAuth 2.0 通用框架 | ✅ | P0 | SocialLoginProvider trait |
+| Google OAuth | ✅ | P1 | OIDC + ID Token 解码 |
+| GitHub OAuth | ✅ | P1 | 标准 OAuth + Emails API |
+| 微信扫码登录 | ✅ | P2 | appid/openid/unionid 支持 |
+| Apple Sign In | ✅ | P2 | JWT client_secret + form_post |
+| 账号合并策略 | ✅ | P1 | SocialLoginService + 4 种策略 |
+
+**详细进度:** [progress-m1.4.4.md](./progress-m1.4.4.md)
 
 ### Phase 1.4.5: 企业 SSO (Enterprise SSO)
 
@@ -365,10 +367,11 @@ orthic-user
 |--------|------|------|
 | M1.4.1 | 基础设施 (类型 + Store + 迁移) | ✅ |
 | M1.4.2 | 认证系统 (JWT + 密码 + Session + 黑名单 + JWKS) | ✅ |
-| M1.4.3 | 登录方式 (邮箱 + 手机 + 社交) | 🔸 |
-| M1.4.4 | 企业 SSO (OIDC) | ⏳ |
-| M1.4.5 | RBAC + 组织管理 | ⏳ |
-| M1.4.6 | HTTP API + gRPC + 生产就绪 | ⏳ |
+| M1.4.3 | 登录方式 (邮箱 + 手机 + 验证) | ✅ |
+| M1.4.4 | 社交登录 (OAuth 2.0 + 4 个提供者) | ✅ |
+| M1.4.5 | 企业 SSO (OIDC) | ⏳ |
+| M1.4.6 | RBAC + 组织管理 | ⏳ |
+| M1.4.7 | HTTP API + gRPC + 生产就绪 | ⏳ |
 
 ---
 
@@ -460,13 +463,63 @@ orthic-user
   - PasswordResetService 骨架测试 (token gen, hash, serialization)
 
   **待实现 (Full Implementation):**
-  - [ ] Password reset token storage table (password_reset_tokens)
-  - [ ] Email verification service (P1)
-  - [ ] Phone verification login (P1)
+  - [x] Password reset token storage table (password_reset_tokens)
+  - [x] Email verification service (P1)
+  - [x] Phone verification login (P1)
   - [ ] MFA TOTP implementation (P2)
   - [ ] Organization selection flow
-  - [ ] Integration tests with mocks
+  - [x] Integration tests with mocks
+
+### 2024-12-24
+- **M1.4.3 完成 (P0 + P1 全部完成)**:
+
+  **PhoneVerificationService:**
+  - ✅ phone_verification_codes 迁移 (009_phone_verification_codes.sql)
+  - ✅ PhoneCodeStore trait 定义 (store/mod.rs)
+  - ✅ PgPhoneCodeStore 实现 (+122 行)
+  - ✅ PhoneVerificationService 完整功能 (302 行)
+  - ✅ 4 个新错误码 (4020026-4020029)
+  - ✅ 12 个集成测试全部通过
+
+  **安全特性:**
+  - E.164 格式验证
+  - 频率限制（60 秒间隔）
+  - 6 位验证码 SHA256 哈希存储
+  - 尝试次数限制（3 次）
+  - 5 分钟过期
+
+  **测试统计:** 167 passed, 0 failed
+  - 单元测试: 136 个
+  - 集成测试: 31 个 (Login 9 + Reset 10 + Phone 12)
+
+### 2025-12-24
+- **M1.4.4 社交登录完成 (P0 + P1 + P2 全部完成)**:
+
+  **OAuth 2.0 通用框架:**
+  - ✅ SocialLoginProvider trait 定义
+  - ✅ SocialProfile 统一用户资料格式
+  - ✅ OAuthTokens / OAuthConfig / OAuthState 类型
+  - ✅ MergePolicy 账号合并策略枚举
+
+  **4 个社交登录提供者:**
+  - ✅ GoogleProvider (OIDC + ID Token 解码)
+  - ✅ GitHubProvider (标准 OAuth + Emails API)
+  - ✅ WeChatProvider (appid/openid/unionid)
+  - ✅ AppleProvider (JWT client_secret + form_post)
+
+  **SocialLoginService (账号合并):**
+  - ✅ 4 种合并策略 (AutoLinkByEmail, Prompt, CreateNew, Reject)
+  - ✅ 信任邮箱提供者配置
+  - ✅ 合并确认 Token 生成
+  - ✅ 新用户自动创建
+
+  **错误码扩展:**
+  - ✅ AUTH_SOCIAL_LOGIN_FAILED (4020034)
+
+  **测试统计:** 208 passed, 0 failed
+  - 单元测试: 173 个
+  - 集成测试: 35 个 (Login 9 + Reset 10 + Phone 16)
 
 ---
 
-*最后更新: 2024-12-23*
+*最后更新: 2025-12-24*

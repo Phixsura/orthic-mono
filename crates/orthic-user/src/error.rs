@@ -191,11 +191,38 @@ pub enum AuthError {
     /// Phone verification code expired.
     PhoneCodeExpired,
 
+    /// Invalid phone number format.
+    InvalidPhoneFormat,
+
+    /// Phone verification code rate limited.
+    PhoneCodeRateLimited,
+
+    /// Phone verification code already used.
+    PhoneCodeAlreadyUsed,
+
+    /// Phone verification code max attempts exceeded.
+    PhoneCodeMaxAttemptsExceeded,
+
+    /// MFA is already enabled for this user.
+    MfaAlreadyEnabled,
+
+    /// MFA is not enabled for this user.
+    MfaNotEnabled,
+
+    /// Invalid MFA secret format.
+    MfaInvalidSecret,
+
+    /// No recovery codes remaining.
+    MfaNoRecoveryCodes,
+
     /// SSO is required for this organization.
     SsoRequired(String),
 
     /// SSO authentication failed.
     SsoFailed(String),
+
+    /// Social login failed.
+    SocialLoginFailed(String),
 
     /// Account is locked due to too many failed attempts.
     AccountLocked(chrono::DateTime<chrono::Utc>),
@@ -253,8 +280,17 @@ impl AuthError {
             AuthError::PasswordResetExpired => ErrorCode::AUTH_PASSWORD_RESET_EXPIRED,
             AuthError::PhoneCodeInvalid => ErrorCode::AUTH_PHONE_CODE_INVALID,
             AuthError::PhoneCodeExpired => ErrorCode::AUTH_PHONE_CODE_EXPIRED,
+            AuthError::InvalidPhoneFormat => ErrorCode::AUTH_PHONE_FORMAT_INVALID,
+            AuthError::PhoneCodeRateLimited => ErrorCode::AUTH_PHONE_CODE_RATE_LIMITED,
+            AuthError::PhoneCodeAlreadyUsed => ErrorCode::AUTH_PHONE_CODE_ALREADY_USED,
+            AuthError::PhoneCodeMaxAttemptsExceeded => ErrorCode::AUTH_PHONE_CODE_MAX_ATTEMPTS,
+            AuthError::MfaAlreadyEnabled => ErrorCode::AUTH_MFA_ALREADY_ENABLED,
+            AuthError::MfaNotEnabled => ErrorCode::AUTH_MFA_NOT_ENABLED,
+            AuthError::MfaInvalidSecret => ErrorCode::AUTH_MFA_INVALID_SECRET,
+            AuthError::MfaNoRecoveryCodes => ErrorCode::AUTH_MFA_NO_RECOVERY_CODES,
             AuthError::SsoRequired(_) => ErrorCode::AUTH_SSO_REQUIRED,
             AuthError::SsoFailed(_) => ErrorCode::AUTH_SSO_FAILED,
+            AuthError::SocialLoginFailed(_) => ErrorCode::AUTH_SOCIAL_LOGIN_FAILED,
             AuthError::AccountLocked(_) => ErrorCode::AUTH_ACCOUNT_LOCKED,
             AuthError::AccountSuspended => ErrorCode::AUTH_ACCOUNT_SUSPENDED,
             AuthError::AccountNotActivated(_) => ErrorCode::AUTH_ACCOUNT_NOT_ACTIVATED,
@@ -300,8 +336,17 @@ impl fmt::Display for AuthError {
             AuthError::PasswordResetExpired => write!(f, "password reset link expired"),
             AuthError::PhoneCodeInvalid => write!(f, "invalid verification code"),
             AuthError::PhoneCodeExpired => write!(f, "verification code expired"),
+            AuthError::InvalidPhoneFormat => write!(f, "invalid phone number format"),
+            AuthError::PhoneCodeRateLimited => write!(f, "please wait before requesting another code"),
+            AuthError::PhoneCodeAlreadyUsed => write!(f, "verification code already used"),
+            AuthError::PhoneCodeMaxAttemptsExceeded => write!(f, "too many failed attempts"),
+            AuthError::MfaAlreadyEnabled => write!(f, "MFA is already enabled"),
+            AuthError::MfaNotEnabled => write!(f, "MFA is not enabled"),
+            AuthError::MfaInvalidSecret => write!(f, "invalid MFA secret format"),
+            AuthError::MfaNoRecoveryCodes => write!(f, "no recovery codes remaining"),
             AuthError::SsoRequired(org) => write!(f, "SSO required for organization: {}", org),
             AuthError::SsoFailed(reason) => write!(f, "SSO authentication failed: {}", reason),
+            AuthError::SocialLoginFailed(reason) => write!(f, "social login failed: {}", reason),
             AuthError::AccountLocked(until) => write!(f, "account locked until {}", until),
             AuthError::AccountSuspended => write!(f, "account suspended"),
             AuthError::AccountNotActivated(msg) => write!(f, "account not activated: {}", msg),
