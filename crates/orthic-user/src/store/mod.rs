@@ -10,8 +10,9 @@ pub mod redis;
 
 pub use async_trait::async_trait;
 pub use postgres::{
-    PgOrganizationStore, PgPhoneCodeStore, PgProjectStore, PgResetTokenStore, PgSessionStore,
-    PgSocialAccountStore, PgSocialMergeTokenStore, PgUserStore,
+    PgIdentityProviderStore, PgOrganizationStore, PgPhoneCodeStore, PgProjectStore,
+    PgResetTokenStore, PgSessionStore, PgSocialAccountStore, PgSocialMergeTokenStore,
+    PgUserIdentityStore, PgUserStore,
 };
 
 #[cfg(feature = "redis")]
@@ -836,6 +837,273 @@ impl OAuthStateStore for InMemoryOAuthStateStore {
     }
 
     async fn get_and_remove(&self, state: &str) -> Result<Option<OAuthStateData>, AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        match states.remove(state) {
+            Some(data) if !data.is_expired() => Ok(Some(data)),
+            _ => Ok(None),
+        }
+    }
+
+    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+
+        let before = states.len();
+        states.retain(|_, data| !data.is_expired());
+        Ok((before - states.len()) as u64)
+    }
+}
+
+// ============================================================
+// IdentityProviderStore (Enterprise SSO)
+// ============================================================
+
+use crate::types::{IdentityProvider, IdpStatus, UserIdentity};
+
+/// Parameters for creating an identity provider.
+#[derive(Debug, Clone)]
+pub struct CreateIdentityProvider {
+    /// Organization ID.
+    pub organization_id: String,
+
+    /// Display name.
+    pub name: String,
+
+    /// SSO protocol (oidc or saml).
+    pub protocol: String,
+
+    /// OIDC: Issuer URL.
+    pub oidc_issuer_url: Option<String>,
+
+    /// OIDC: Client ID.
+    pub oidc_client_id: Option<String>,
+
+    /// OIDC: Client secret (encrypted).
+    pub oidc_client_secret_encrypted: Option<Vec<u8>>,
+
+    /// OIDC: Client secret nonce.
+    pub oidc_client_secret_nonce: Option<Vec<u8>>,
+
+    /// OIDC: Requested scopes.
+    pub oidc_scopes: Vec<String>,
+
+    /// SAML: SP Entity ID.
+    pub saml_entity_id: Option<String>,
+
+    /// SAML: IdP SSO URL.
+    pub saml_sso_url: Option<String>,
+
+    /// SAML: IdP certificate (PEM).
+    pub saml_certificate: Option<String>,
+
+    /// Auto-provision users on first login.
+    pub auto_provision_users: bool,
+
+    /// Default role for auto-provisioned users.
+    pub default_role_id: Option<String>,
+
+    /// Restrict to specific email domains.
+    pub email_domains: Option<Vec<String>>,
+}
+
+/// Parameters for updating an identity provider.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateIdentityProvider {
+    /// Display name.
+    pub name: Option<String>,
+
+    /// Status.
+    pub status: Option<IdpStatus>,
+
+    /// OIDC: Issuer URL.
+    pub oidc_issuer_url: Option<String>,
+
+    /// OIDC: Client ID.
+    pub oidc_client_id: Option<String>,
+
+    /// OIDC: Client secret (encrypted).
+    pub oidc_client_secret_encrypted: Option<Vec<u8>>,
+
+    /// OIDC: Client secret nonce.
+    pub oidc_client_secret_nonce: Option<Vec<u8>>,
+
+    /// OIDC: Requested scopes.
+    pub oidc_scopes: Option<Vec<String>>,
+
+    /// Auto-provision users on first login.
+    pub auto_provision_users: Option<bool>,
+
+    /// Default role for auto-provisioned users.
+    pub default_role_id: Option<Option<String>>,
+
+    /// Restrict to specific email domains.
+    pub email_domains: Option<Option<Vec<String>>>,
+}
+
+/// Identity provider storage trait.
+#[async_trait]
+pub trait IdentityProviderStore: Send + Sync {
+    /// Get an identity provider by ID.
+    async fn get_by_id(&self, id: &str) -> Result<Option<IdentityProvider>, AuthError>;
+
+    /// Get identity providers for an organization.
+    async fn get_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError>;
+
+    /// Get active identity providers for an organization.
+    async fn get_active_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError>;
+
+    /// Create a new identity provider.
+    async fn create(&self, idp: CreateIdentityProvider) -> Result<IdentityProvider, AuthError>;
+
+    /// Update an identity provider.
+    async fn update(&self, id: &str, update: UpdateIdentityProvider) -> Result<IdentityProvider, AuthError>;
+
+    /// Delete an identity provider.
+    async fn delete(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Get the encrypted client secret.
+    async fn get_client_secret(&self, id: &str) -> Result<Option<(Vec<u8>, Vec<u8>)>, AuthError>;
+}
+
+// ============================================================
+// UserIdentityStore (SSO User Linking)
+// ============================================================
+
+/// Parameters for creating a user identity (SSO link).
+#[derive(Debug, Clone)]
+pub struct CreateUserIdentity {
+    /// Local user ID.
+    pub user_id: String,
+
+    /// Identity provider ID.
+    pub provider_id: String,
+
+    /// Subject identifier from the IdP.
+    pub subject: String,
+
+    /// User's email from the IdP.
+    pub email: Option<String>,
+
+    /// Raw profile data from the IdP.
+    pub raw_profile: serde_json::Value,
+}
+
+/// User identity storage trait.
+#[async_trait]
+pub trait UserIdentityStore: Send + Sync {
+    /// Find a user identity by provider and subject.
+    async fn find_by_provider_subject(
+        &self,
+        provider_id: &str,
+        subject: &str,
+    ) -> Result<Option<UserIdentity>, AuthError>;
+
+    /// Find all identities for a user.
+    async fn find_by_user_id(&self, user_id: &str) -> Result<Vec<UserIdentity>, AuthError>;
+
+    /// Create a new user identity.
+    async fn create(&self, identity: CreateUserIdentity) -> Result<UserIdentity, AuthError>;
+
+    /// Update last login time.
+    async fn update_last_login(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Update profile data.
+    async fn update_profile(&self, id: &str, raw_profile: serde_json::Value) -> Result<(), AuthError>;
+
+    /// Delete a user identity.
+    async fn delete(&self, id: &str) -> Result<(), AuthError>;
+
+    /// Delete all identities for a user.
+    async fn delete_by_user_id(&self, user_id: &str) -> Result<u64, AuthError>;
+}
+
+// ============================================================
+// SsoStateStore (SSO CSRF/PKCE State)
+// ============================================================
+
+/// SSO state data for CSRF and PKCE protection.
+#[derive(Debug, Clone)]
+pub struct SsoStateData {
+    /// Identity provider ID.
+    pub idp_id: String,
+
+    /// Organization ID.
+    pub organization_id: String,
+
+    /// PKCE code verifier.
+    pub pkce_verifier: Option<String>,
+
+    /// Nonce for ID token validation.
+    pub nonce: Option<String>,
+
+    /// Original redirect URL after login.
+    pub redirect_url: Option<String>,
+
+    /// Created timestamp.
+    pub created_at: Instant,
+
+    /// Time-to-live.
+    pub ttl: Duration,
+}
+
+impl SsoStateData {
+    /// Check if the state has expired.
+    pub fn is_expired(&self) -> bool {
+        self.created_at.elapsed() > self.ttl
+    }
+}
+
+/// SSO state storage trait.
+#[async_trait]
+pub trait SsoStateStore: Send + Sync {
+    /// Store SSO state.
+    async fn store(&self, state: &str, data: SsoStateData) -> Result<(), AuthError>;
+
+    /// Get and remove SSO state (single use).
+    async fn get_and_remove(&self, state: &str) -> Result<Option<SsoStateData>, AuthError>;
+
+    /// Clean up expired states.
+    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+}
+
+/// In-memory SSO state store.
+pub struct InMemorySsoStateStore {
+    states: Arc<RwLock<HashMap<String, SsoStateData>>>,
+}
+
+impl Default for InMemorySsoStateStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl InMemorySsoStateStore {
+    /// Create a new in-memory SSO state store.
+    pub fn new() -> Self {
+        Self {
+            states: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+}
+
+#[async_trait]
+impl SsoStateStore for InMemorySsoStateStore {
+    async fn store(&self, state: &str, data: SsoStateData) -> Result<(), AuthError> {
+        let mut states = self
+            .states
+            .write()
+            .map_err(|_| AuthError::Internal("Lock poisoned".into()))?;
+        states.insert(state.to_string(), data);
+        Ok(())
+    }
+
+    async fn get_and_remove(&self, state: &str) -> Result<Option<SsoStateData>, AuthError> {
         let mut states = self
             .states
             .write()

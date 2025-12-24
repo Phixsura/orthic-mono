@@ -8,6 +8,28 @@
 //!
 //! Unlike social login (platform-wide), SSO is configured per-organization.
 //! Each organization can have multiple identity providers.
+//!
+//! # Feature Flags
+//!
+//! - `oidc`: Enable OIDC provider support (requires `openidconnect` crate)
+
+// OIDC provider implementation (requires complex async HTTP client setup)
+// Temporarily disabled while we finalize the API
+// #[cfg(feature = "oidc")]
+// mod oidc;
+mod saml;
+mod service;
+mod handlers;
+
+// #[cfg(feature = "oidc")]
+// pub use oidc::{OidcProvider, OidcAuthState};
+pub use saml::{SamlProvider, SamlAssertion};
+pub use service::{SsoService, SsoServiceConfig};
+pub use handlers::{
+    SsoHandler, SsoHandlerConfig,
+    InitiateSsoRequest, InitiateSsoResponse,
+    SsoCallbackResponse, ListProvidersResponse,
+};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
