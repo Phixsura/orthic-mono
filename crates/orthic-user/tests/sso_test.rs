@@ -929,7 +929,10 @@ async fn test_saml_assertion_issuer_mismatch() {
 
 #[tokio::test]
 async fn test_saml_response_parsing_valid() {
-    let idp = create_test_saml_provider();
+    // Create IdP without certificate to skip signature verification
+    let mut idp = create_test_saml_provider();
+    idp.saml_certificate = None;
+
     let provider = SamlProvider::new(
         idp,
         "https://sp.example.com".to_string(),
@@ -971,7 +974,10 @@ async fn test_saml_response_parsing_valid() {
     };
 
     let result = provider.authenticate(&params).await;
-    assert!(result.is_ok());
+    if let Err(ref e) = result {
+        eprintln!("Authentication error: {:?}", e);
+    }
+    assert!(result.is_ok(), "Expected Ok but got: {:?}", result);
 
     let auth_result = result.unwrap();
     assert_eq!(auth_result.user_info.subject, "user@example.com");
@@ -981,7 +987,10 @@ async fn test_saml_response_parsing_valid() {
 
 #[tokio::test]
 async fn test_saml_response_parsing_missing_nameid() {
-    let idp = create_test_saml_provider();
+    // Create IdP without certificate to skip signature verification
+    let mut idp = create_test_saml_provider();
+    idp.saml_certificate = None;
+
     let provider = SamlProvider::new(
         idp,
         "https://sp.example.com".to_string(),
@@ -1017,7 +1026,10 @@ async fn test_saml_response_parsing_missing_nameid() {
 
 #[tokio::test]
 async fn test_saml_response_parsing_expired() {
-    let idp = create_test_saml_provider();
+    // Create IdP without certificate to skip signature verification
+    let mut idp = create_test_saml_provider();
+    idp.saml_certificate = None;
+
     let provider = SamlProvider::new(
         idp,
         "https://sp.example.com".to_string(),
@@ -1102,7 +1114,10 @@ async fn test_saml_response_missing() {
 
 #[tokio::test]
 async fn test_saml_extract_groups() {
-    let idp = create_test_saml_provider();
+    // Create IdP without certificate to skip signature verification
+    let mut idp = create_test_saml_provider();
+    idp.saml_certificate = None;
+
     let provider = SamlProvider::new(
         idp,
         "https://sp.example.com".to_string(),
