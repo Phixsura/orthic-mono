@@ -1,7 +1,12 @@
 use orthic_user::auth::{LoginConfig, LoginRequest, LoginResponse, LoginService, PasswordHasher};
 use orthic_user::error::{AuthError, UserError};
-use orthic_user::store::{CreateSession, ListUsersOptions, SessionStore, UserStore};
-use orthic_user::types::{AuthMethod, Session, UpdateUser, User, UserStatus};
+use orthic_user::store::{
+    CreateOrganization, CreateSession, InMemoryMfaTokenStore, ListOrgsOptions, ListUsersOptions,
+    OrganizationStore, SessionStore, UserStore,
+};
+use orthic_user::types::{
+    AuthMethod, Organization, OrganizationMember, Session, UpdateUser, User, UserStatus,
+};
 use orthic_user::auth::{JwtService, JwtConfig, SessionService, SessionConfig};
 
 use async_trait::async_trait;
@@ -133,6 +138,30 @@ impl UserStore for MockUserStore {
     async fn verify_phone(&self, _id: &str) -> Result<(), UserError> {
         unimplemented!()
     }
+
+    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn get_mfa_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    async fn disable_mfa(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn use_recovery_code(&self, _user_id: &str, _code_hash: &str) -> Result<bool, UserError> {
+        Ok(false)
+    }
+
+    async fn count_recovery_codes(&self, _user_id: &str) -> Result<usize, UserError> {
+        Ok(0)
+    }
+
+    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), UserError> {
+        unimplemented!()
+    }
 }
 
 // ============================================================
@@ -236,6 +265,179 @@ impl SessionStore for MockSessionStore {
 }
 
 // ============================================================
+// Mock OrganizationStore
+// ============================================================
+
+#[derive(Clone)]
+struct MockOrganizationStore {
+    orgs: Arc<Mutex<HashMap<String, Organization>>>,
+    members: Arc<Mutex<HashMap<String, Vec<OrganizationMember>>>>,
+}
+
+impl MockOrganizationStore {
+    fn new() -> Self {
+        Self {
+            orgs: Arc::new(Mutex::new(HashMap::new())),
+            members: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[allow(dead_code)]
+    fn add_org_with_member(&self, org: Organization, user_id: &str, role: &str) {
+        let org_id = org.id.clone();
+        self.orgs.lock().unwrap().insert(org_id.clone(), org);
+        let member = OrganizationMember {
+            id: format!("mem_{}", uuid::Uuid::new_v4()),
+            organization_id: org_id.clone(),
+            user_id: user_id.to_string(),
+            role: role.to_string(),
+            invited_by: None,
+            joined_at: Utc::now(),
+        };
+        self.members
+            .lock()
+            .unwrap()
+            .entry(org_id)
+            .or_insert_with(Vec::new)
+            .push(member);
+    }
+}
+
+#[async_trait]
+impl OrganizationStore for MockOrganizationStore {
+    async fn get_by_id(&self, id: &str) -> Result<Option<Organization>, UserError> {
+        Ok(self.orgs.lock().unwrap().get(id).cloned())
+    }
+
+    async fn create(&self, _org: CreateOrganization) -> Result<Organization, UserError> {
+        unimplemented!()
+    }
+
+    async fn update(
+        &self,
+        _id: &str,
+        _update: orthic_user::store::UpdateOrganization,
+    ) -> Result<Organization, UserError> {
+        unimplemented!()
+    }
+
+    async fn delete(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn list(&self, options: ListOrgsOptions) -> Result<Vec<Organization>, UserError> {
+        let orgs = self.orgs.lock().unwrap();
+        let members = self.members.lock().unwrap();
+
+        if let Some(ref user_id) = options.user_id {
+            // Filter by user membership
+            let user_org_ids: Vec<String> = members
+                .iter()
+                .filter_map(|(org_id, mems)| {
+                    if mems.iter().any(|m| m.user_id == *user_id) {
+                        Some(org_id.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+
+            Ok(orgs
+                .values()
+                .filter(|o| user_org_ids.contains(&o.id))
+                .cloned()
+                .collect())
+        } else {
+            Ok(orgs.values().cloned().collect())
+        }
+    }
+
+    async fn get_personal_workspace(&self, _user_id: &str) -> Result<Option<Organization>, UserError> {
+        Ok(None)
+    }
+
+    async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
+        Ok(self
+            .members
+            .lock()
+            .unwrap()
+            .get(org_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn add_member(
+        &self,
+        _org_id: &str,
+        _user_id: &str,
+        _role: &str,
+        _invited_by: Option<&str>,
+    ) -> Result<OrganizationMember, UserError> {
+        unimplemented!()
+    }
+
+    async fn remove_member(&self, _org_id: &str, _user_id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn update_member_role(
+        &self,
+        _org_id: &str,
+        _user_id: &str,
+        _role: &str,
+    ) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn is_member(&self, org_id: &str, user_id: &str) -> Result<bool, UserError> {
+        let members = self.members.lock().unwrap();
+        Ok(members
+            .get(org_id)
+            .map(|mems| mems.iter().any(|m| m.user_id == user_id))
+            .unwrap_or(false))
+    }
+
+    async fn get_member_role(
+        &self,
+        org_id: &str,
+        user_id: &str,
+    ) -> Result<Option<String>, UserError> {
+        let members = self.members.lock().unwrap();
+        Ok(members
+            .get(org_id)
+            .and_then(|mems| mems.iter().find(|m| m.user_id == user_id))
+            .map(|m| m.role.clone()))
+    }
+
+    async fn create_invitation(
+        &self,
+        _org_id: &str,
+        _role: &str,
+        _email: Option<&str>,
+        _max_uses: Option<i32>,
+        _expires_at: Option<DateTime<Utc>>,
+        _created_by: &str,
+    ) -> Result<orthic_user::types::OrganizationInvitation, UserError> {
+        unimplemented!()
+    }
+
+    async fn get_invitation_by_code(
+        &self,
+        _code: &str,
+    ) -> Result<Option<orthic_user::types::OrganizationInvitation>, UserError> {
+        Ok(None)
+    }
+
+    async fn use_invitation(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn delete_invitation(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+}
+
+// ============================================================
 // Helper functions
 // ============================================================
 
@@ -261,9 +463,15 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
     }
 }
 
-async fn create_test_login_service() -> (LoginService<MockUserStore, MockSessionStore>, Arc<MockUserStore>, Arc<PasswordHasher>) {
+async fn create_test_login_service() -> (
+    LoginService<MockUserStore, MockSessionStore, MockOrganizationStore, InMemoryMfaTokenStore>,
+    Arc<MockUserStore>,
+    Arc<PasswordHasher>,
+) {
     let user_store = Arc::new(MockUserStore::new());
     let session_store = Arc::new(MockSessionStore::new());
+    let org_store = Arc::new(MockOrganizationStore::new());
+    let mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
 
     // Load test RSA keys
     let private_key = include_bytes!("../tests/test_rsa_private.pem");
@@ -306,6 +514,8 @@ async fn create_test_login_service() -> (LoginService<MockUserStore, MockSession
     let login_service = LoginService::new(
         user_store.clone(),
         session_service,
+        org_store,
+        mfa_token_store,
         password_hasher.clone(),
         jwt_service,
         LoginConfig::default(),

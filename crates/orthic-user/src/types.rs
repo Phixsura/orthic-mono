@@ -793,7 +793,7 @@ pub struct ResourcePermission {
 // ============================================================
 
 /// Social login provider type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SocialProvider {
     Google,
@@ -820,6 +820,12 @@ impl SocialProvider {
             "apple" => Some(SocialProvider::Apple),
             _ => None,
         }
+    }
+}
+
+impl std::fmt::Display for SocialProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
     }
 }
 

@@ -213,6 +213,24 @@ impl ErrorCode {
     pub const AUTH_EMAIL_VERIFICATION_EXPIRED: ErrorCode = ErrorCode(4020024, StatusCode::GONE);
     /// Email verification token already used.
     pub const AUTH_EMAIL_VERIFICATION_USED: ErrorCode = ErrorCode(4020025, StatusCode::GONE);
+    /// Invalid phone number format.
+    pub const AUTH_PHONE_FORMAT_INVALID: ErrorCode = ErrorCode(4020026, StatusCode::BAD_REQUEST);
+    /// Phone verification code rate limited.
+    pub const AUTH_PHONE_CODE_RATE_LIMITED: ErrorCode = ErrorCode(4020027, StatusCode::TOO_MANY_REQUESTS);
+    /// Phone verification code already used.
+    pub const AUTH_PHONE_CODE_ALREADY_USED: ErrorCode = ErrorCode(4020028, StatusCode::GONE);
+    /// Phone verification code max attempts exceeded.
+    pub const AUTH_PHONE_CODE_MAX_ATTEMPTS: ErrorCode = ErrorCode(4020029, StatusCode::TOO_MANY_REQUESTS);
+    /// MFA is already enabled.
+    pub const AUTH_MFA_ALREADY_ENABLED: ErrorCode = ErrorCode(4020030, StatusCode::CONFLICT);
+    /// MFA is not enabled.
+    pub const AUTH_MFA_NOT_ENABLED: ErrorCode = ErrorCode(4020031, StatusCode::BAD_REQUEST);
+    /// Invalid MFA secret format.
+    pub const AUTH_MFA_INVALID_SECRET: ErrorCode = ErrorCode(4020032, StatusCode::BAD_REQUEST);
+    /// No recovery codes remaining.
+    pub const AUTH_MFA_NO_RECOVERY_CODES: ErrorCode = ErrorCode(4020033, StatusCode::FORBIDDEN);
+    /// Social login failed.
+    pub const AUTH_SOCIAL_LOGIN_FAILED: ErrorCode = ErrorCode(4020034, StatusCode::UNAUTHORIZED);
 }
 
 // ============================================================================

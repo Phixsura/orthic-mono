@@ -299,7 +299,7 @@ impl<S: SessionStore> SessionService<S> {
 /// Hash a token for secure storage.
 ///
 /// Uses SHA-256 to create a one-way hash of the token.
-fn hash_token(token: &str) -> String {
+pub fn hash_token(token: &str) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 

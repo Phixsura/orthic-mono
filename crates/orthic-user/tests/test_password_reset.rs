@@ -99,6 +99,30 @@ impl UserStore for MockUserStore {
     async fn verify_phone(&self, _id: &str) -> Result<(), UserError> {
         unimplemented!()
     }
+
+    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn get_mfa_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
+        Ok(None)
+    }
+
+    async fn disable_mfa(&self, _id: &str) -> Result<(), UserError> {
+        unimplemented!()
+    }
+
+    async fn use_recovery_code(&self, _user_id: &str, _code_hash: &str) -> Result<bool, UserError> {
+        Ok(false)
+    }
+
+    async fn count_recovery_codes(&self, _user_id: &str) -> Result<usize, UserError> {
+        Ok(0)
+    }
+
+    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), UserError> {
+        unimplemented!()
+    }
 }
 
 #[derive(Clone)]

@@ -10,12 +10,15 @@
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::auth::jwt::JwtService;
 use crate::auth::password::PasswordHasher;
 use crate::auth::session::SessionService;
 use crate::error::AuthError;
-use crate::store::{SessionStore, UserStore};
+use crate::store::{
+    ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, SessionStore, UserStore,
+};
 use crate::types::{AuthMethod, User, UserStatus};
 
 /// Login request.
@@ -150,20 +153,27 @@ impl Default for LoginConfig {
 /// - Password verification
 /// - Failed attempt tracking
 /// - MFA detection
+/// - Organization selection
 /// - Session creation
-pub struct LoginService<U: UserStore, S: SessionStore> {
+pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore> {
     user_store: Arc<U>,
     session_service: Arc<SessionService<S>>,
+    org_store: Arc<O>,
+    mfa_token_store: Arc<M>,
     password_hasher: Arc<PasswordHasher>,
     jwt_service: Arc<JwtService>,
     config: LoginConfig,
 }
 
-impl<U: UserStore, S: SessionStore> LoginService<U, S> {
+impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
+    LoginService<U, S, O, M>
+{
     /// Create a new login service.
     pub fn new(
         user_store: Arc<U>,
         session_service: Arc<SessionService<S>>,
+        org_store: Arc<O>,
+        mfa_token_store: Arc<M>,
         password_hasher: Arc<PasswordHasher>,
         jwt_service: Arc<JwtService>,
         config: LoginConfig,
@@ -171,6 +181,8 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
         Self {
             user_store,
             session_service,
+            org_store,
+            mfa_token_store,
             password_hasher,
             jwt_service,
             config,
@@ -278,9 +290,10 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
         if new_count >= self.config.max_failed_attempts as i32 {
             let locked_until = Utc::now() + self.config.lockout_duration;
 
-            // Update status to Locked
+            // Lock account until the specified time
+            // This sets both locked_until and status=Locked
             self.user_store
-                .update_status(&user.id, UserStatus::Locked)
+                .lock_until(&user.id, locked_until)
                 .await
                 .map_err(|_| AuthError::Internal("Failed to lock account".into()))?;
 
@@ -301,8 +314,16 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
             methods.push("totp".to_string());
         }
 
-        // TODO: Store MFA token temporarily (Redis or short-lived session)
-        // For now, just return it
+        // Store MFA token temporarily
+        let ttl = std::time::Duration::from_secs(self.config.mfa_token_ttl.num_seconds() as u64);
+        let token_data = MfaTokenData {
+            user_id: user.id.clone(),
+            email: user.email.clone(),
+            methods: methods.clone(),
+            created_at: Instant::now(),
+            ttl,
+        };
+        self.mfa_token_store.store(&mfa_token, token_data).await?;
 
         Ok(LoginResponse::MfaRequired {
             mfa_token,
@@ -319,8 +340,112 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
         ip_address: Option<String>,
         user_agent: Option<String>,
     ) -> Result<LoginResponse, AuthError> {
-        // TODO: Handle organization selection if user belongs to multiple orgs
-        // For now, use provided org_id or None
+        // Get user's organizations
+        let user_orgs = self
+            .org_store
+            .list(ListOrgsOptions {
+                user_id: Some(user.id.clone()),
+                limit: 100,
+                ..Default::default()
+            })
+            .await
+            .map_err(|_| AuthError::Internal("Failed to load organizations".into()))?;
+
+        // Determine which organization to use
+        let (selected_org_id, org_info) = if let Some(ref org_id) = organization_id {
+            // User specified an organization
+            let org = user_orgs
+                .iter()
+                .find(|o| o.id == *org_id)
+                .ok_or_else(|| AuthError::Internal("Organization not found".into()))?;
+
+            // Get user's role in this organization
+            let members = self
+                .org_store
+                .get_members(&org.id)
+                .await
+                .map_err(|_| AuthError::Internal("Failed to load members".into()))?;
+            let member = members
+                .iter()
+                .find(|m| m.user_id == user.id)
+                .ok_or_else(|| AuthError::Internal("User not member of org".into()))?;
+
+            (
+                Some(org.id.clone()),
+                Some(OrganizationInfo {
+                    id: org.id.clone(),
+                    name: org.name.clone(),
+                    role: member.role.clone(),
+                }),
+            )
+        } else if user_orgs.len() == 1 {
+            // User belongs to exactly one organization - use it automatically
+            let org = &user_orgs[0];
+            let members = self
+                .org_store
+                .get_members(&org.id)
+                .await
+                .map_err(|_| AuthError::Internal("Failed to load members".into()))?;
+            let member = members
+                .iter()
+                .find(|m| m.user_id == user.id)
+                .ok_or_else(|| AuthError::Internal("User not member of org".into()))?;
+
+            (
+                Some(org.id.clone()),
+                Some(OrganizationInfo {
+                    id: org.id.clone(),
+                    name: org.name.clone(),
+                    role: member.role.clone(),
+                }),
+            )
+        } else if user_orgs.len() > 1 {
+            // User belongs to multiple organizations - require selection
+            let org_infos: Vec<OrganizationInfo> = {
+                let mut infos = Vec::new();
+                for org in &user_orgs {
+                    let members = self
+                        .org_store
+                        .get_members(&org.id)
+                        .await
+                        .unwrap_or_default();
+                    let role = members
+                        .iter()
+                        .find(|m| m.user_id == user.id)
+                        .map(|m| m.role.clone())
+                        .unwrap_or_else(|| "member".to_string());
+                    infos.push(OrganizationInfo {
+                        id: org.id.clone(),
+                        name: org.name.clone(),
+                        role,
+                    });
+                }
+                infos
+            };
+
+            // Generate selection token and return
+            let selection_token = format!("sel_{}", uuid::Uuid::new_v4());
+            return Ok(LoginResponse::OrgSelectionRequired {
+                selection_token,
+                organizations: org_infos,
+                expires_at: (Utc::now() + self.config.mfa_token_ttl).timestamp(),
+            });
+        } else {
+            // User has no organizations
+            (None, None)
+        };
+
+        // Get user roles for the selected organization
+        let roles = if let Some(ref org_id) = selected_org_id {
+            let members = self.org_store.get_members(org_id).await.unwrap_or_default();
+            members
+                .iter()
+                .find(|m| m.user_id == user.id)
+                .map(|m| vec![m.role.clone()])
+                .unwrap_or_default()
+        } else {
+            vec![]
+        };
 
         // Create session
         let (_session, token_pair) = self
@@ -328,8 +453,8 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
             .create_session(
                 &user.id,
                 &user.email,
-                organization_id.as_deref(),
-                vec![], // TODO: Load user roles
+                selected_org_id.as_deref(),
+                roles,
                 AuthMethod::Password,
                 ip_address.as_deref().and_then(|ip| ip.parse().ok()),
                 user_agent,
@@ -341,7 +466,7 @@ impl<U: UserStore, S: SessionStore> LoginService<U, S> {
             refresh_token: token_pair.refresh_token.token,
             expires_at: token_pair.access_token.expires_at,
             user: UserInfo::from(&user),
-            organization: None, // TODO: Load organization info
+            organization: org_info,
         })
     }
 }
@@ -403,5 +528,5 @@ mod tests {
         assert!(json.contains("password123"));
     }
 
-    // TODO: Add integration tests with MockUserStore
+    // Integration tests are in tests/test_login_service.rs
 }

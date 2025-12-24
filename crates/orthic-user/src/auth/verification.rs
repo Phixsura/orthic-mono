@@ -2,15 +2,17 @@
 //!
 //! Provides email verification functionality:
 //! - Generate verification tokens with expiration
-//! - Send verification emails (integration point for email service)
+//! - Send verification emails via configured EmailSender
 //! - Verify tokens and activate accounts
 //! - Resend verification emails
 
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::error::AuthError;
+use crate::notify::{EmailSender, EmailTemplate};
 use crate::store::{CreateResetToken, ResetTokenStore, UserStore};
 
 /// Email verification request.
@@ -32,13 +34,36 @@ pub struct EmailVerificationConfirmRequest {
 pub struct EmailVerificationConfig {
     /// Token expiration duration (default: 24 hours).
     pub token_ttl: Duration,
+
+    /// Base URL for verification links (e.g., "https://app.example.com").
+    pub base_url: String,
+
+    /// Verification endpoint path (default: "/verify-email").
+    pub verify_path: String,
 }
 
 impl Default for EmailVerificationConfig {
     fn default() -> Self {
         Self {
             token_ttl: Duration::hours(24),
+            base_url: "http://localhost:3000".to_string(),
+            verify_path: "/verify-email".to_string(),
         }
+    }
+}
+
+impl EmailVerificationConfig {
+    /// Create config with custom base URL.
+    pub fn with_base_url(base_url: impl Into<String>) -> Self {
+        Self {
+            base_url: base_url.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Build verification link from token.
+    pub fn build_verification_link(&self, token: &str) -> String {
+        format!("{}{}?token={}", self.base_url, self.verify_path, token)
     }
 }
 
@@ -48,22 +73,25 @@ impl Default for EmailVerificationConfig {
 /// 1. User registers → verification email sent with token
 /// 2. User clicks link → token verified
 /// 3. Account activated (email_verified = true)
-pub struct EmailVerificationService<U: UserStore, R: ResetTokenStore> {
+pub struct EmailVerificationService<U: UserStore, R: ResetTokenStore, E: EmailSender> {
     user_store: Arc<U>,
     token_store: Arc<R>,
+    email_sender: Arc<E>,
     config: EmailVerificationConfig,
 }
 
-impl<U: UserStore, R: ResetTokenStore> EmailVerificationService<U, R> {
+impl<U: UserStore, R: ResetTokenStore, E: EmailSender> EmailVerificationService<U, R, E> {
     /// Create a new email verification service.
     pub fn new(
         user_store: Arc<U>,
         token_store: Arc<R>,
+        email_sender: Arc<E>,
         config: EmailVerificationConfig,
     ) -> Self {
         Self {
             user_store,
             token_store,
+            email_sender,
             config,
         }
     }
@@ -74,13 +102,13 @@ impl<U: UserStore, R: ResetTokenStore> EmailVerificationService<U, R> {
     /// 1. Finds user by email
     /// 2. Generates a secure verification token
     /// 3. Stores token hash in database
-    /// 4. Returns token for email sending
+    /// 4. Sends verification email
     ///
     /// **Note**: Returns error if user not found or already verified.
     pub async fn request_verification(
         &self,
         request: EmailVerificationRequest,
-    ) -> Result<String, AuthError> {
+    ) -> Result<(), AuthError> {
         // Find user by email
         let user = self
             .user_store
@@ -113,8 +141,20 @@ impl<U: UserStore, R: ResetTokenStore> EmailVerificationService<U, R> {
             })
             .await?;
 
-        // Return the actual token (not the hash) for email sending
-        Ok(token)
+        // Build verification link and send email
+        let verification_link = self.config.build_verification_link(&token);
+        let expires_in = format!("{} hours", self.config.token_ttl.num_hours());
+
+        let mut vars = HashMap::new();
+        vars.insert("verification_link".to_string(), verification_link);
+        vars.insert("expires_in".to_string(), expires_in);
+
+        self.email_sender
+            .send_template(&user.email, EmailTemplate::EmailVerification, vars)
+            .await
+            .map_err(|e| AuthError::Internal(format!("Failed to send verification email: {}", e)))?;
+
+        Ok(())
     }
 
     /// Verify email with token.
@@ -167,7 +207,7 @@ impl<U: UserStore, R: ResetTokenStore> EmailVerificationService<U, R> {
     pub async fn resend_verification(
         &self,
         request: EmailVerificationRequest,
-    ) -> Result<String, AuthError> {
+    ) -> Result<(), AuthError> {
         self.request_verification(request).await
     }
 
@@ -199,23 +239,40 @@ fn base64_url_encode(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notify::MockEmailSender;
+
+    type TestService = EmailVerificationService<
+        crate::store::PgUserStore,
+        crate::store::PgResetTokenStore,
+        MockEmailSender,
+    >;
 
     #[test]
     fn test_email_verification_config_default() {
         let config = EmailVerificationConfig::default();
         assert_eq!(config.token_ttl.num_hours(), 24);
+        assert_eq!(config.base_url, "http://localhost:3000");
+        assert_eq!(config.verify_path, "/verify-email");
+    }
+
+    #[test]
+    fn test_email_verification_config_with_base_url() {
+        let config = EmailVerificationConfig::with_base_url("https://app.example.com");
+        assert_eq!(config.base_url, "https://app.example.com");
+        assert_eq!(config.token_ttl.num_hours(), 24);
+    }
+
+    #[test]
+    fn test_build_verification_link() {
+        let config = EmailVerificationConfig::with_base_url("https://app.example.com");
+        let link = config.build_verification_link("abc123");
+        assert_eq!(link, "https://app.example.com/verify-email?token=abc123");
     }
 
     #[test]
     fn test_generate_token() {
-        let token1 = EmailVerificationService::<
-            crate::store::PgUserStore,
-            crate::store::PgResetTokenStore,
-        >::generate_token();
-        let token2 = EmailVerificationService::<
-            crate::store::PgUserStore,
-            crate::store::PgResetTokenStore,
-        >::generate_token();
+        let token1 = TestService::generate_token();
+        let token2 = TestService::generate_token();
 
         // Tokens should be unique
         assert_ne!(token1, token2);
@@ -226,8 +283,6 @@ mod tests {
 
     #[test]
     fn test_hash_token() {
-        type TestService =
-            EmailVerificationService<crate::store::PgUserStore, crate::store::PgResetTokenStore>;
         let token = "test_token_123";
         let hash1 = TestService::hash_token(token);
         let hash2 = TestService::hash_token(token);
