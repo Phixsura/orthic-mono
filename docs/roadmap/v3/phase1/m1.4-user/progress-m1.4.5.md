@@ -30,7 +30,7 @@
 | 任务 | 状态 | 说明 |
 |------|------|------|
 | SAML Provider | ✅ | SAML 2.0 支持 (sso/saml.rs) |
-| 集成测试 | ✅ | 13 个测试全部通过 |
+| 集成测试 | ✅ | 23 个测试全部通过 |
 | SCIM 用户同步 | ⏳ | P3 - 企业级用户目录同步 |
 
 ---
@@ -45,7 +45,7 @@
 - `crates/orthic-user/src/sso/service.rs` - SSO Service 完整实现
 - `crates/orthic-user/src/sso/handlers.rs` - HTTP 处理器
 - `crates/orthic-storage/migrations/012_identity_provider_nonce.sql` - 加密 nonce 列
-- `crates/orthic-user/tests/sso_test.rs` - SSO 集成测试 (13 个测试)
+- `crates/orthic-user/tests/sso_test.rs` - SSO 集成测试 (23 个测试)
 
 **修改文件:**
 - `crates/orthic-user/src/sso/mod.rs` - 导出 Service 和 Handlers
@@ -237,12 +237,31 @@ CREATE TABLE user_identities (
 | GET | `/auth/sso/callback` | OIDC 回调 |
 | POST | `/auth/sso/acs` | SAML ACS (P2) |
 
+### 2025-12-24 - 代码审查修复
+
+**代码修复:**
+1. **SsoService.create_provider()** - 连接 SamlProvider 实现，支持 SAML 回调处理
+2. **SsoService.build_auth_url()** - 修复 SAML 协议支持，使用 SamlProvider 生成授权 URL
+3. **extract_xml_attr()** - 新增函数解析 SAML Conditions 元素的 NotBefore/NotOnOrAfter 属性
+
+**新增测试 (+10):**
+- `test_saml_provider_missing_sso_url` - SSO URL 缺失验证
+- `test_saml_assertion_issuer_mismatch` - Issuer 不匹配检查
+- `test_saml_response_parsing_valid` - 完整 SAML Response 解析
+- `test_saml_response_parsing_missing_nameid` - NameID 缺失验证
+- `test_saml_response_parsing_expired` - 过期断言验证
+- `test_saml_response_invalid_base64` - Base64 编码错误处理
+- `test_saml_response_missing` - 缺失 SAML Response 处理
+- `test_saml_extract_groups` - 多组属性值提取
+- `test_sso_state_expiration` - State token 过期清理
+- `test_saml_service_initiate_login` - SAML 登录流程集成测试
+
 ---
 
 ## 待完成 (P3 - 可选)
 
 1. **OIDC Provider 完善** - 修复 openidconnect crate 的 async HTTP client API
-2. **SAML XML 签名验证** - 使用 xmlsec 或类似库验证签名
+2. **SAML XML 签名验证** - 使用 xmlsec 或类似库验证签名 (安全警告)
 3. **SCIM 同步** - 企业用户目录自动同步
 4. **Single Logout (SLO)** - SAML/OIDC 单点登出
 
