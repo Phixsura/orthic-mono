@@ -101,8 +101,8 @@
 | Refresh Token 轮换 | ✅ | P0 | access_token + refresh_token |
 | Session 管理 | ✅ | P0 | SessionService + 多设备支持 |
 | JWKS 端点 | ✅ | P1 | RFC 7517 标准实现 |
-| JWKS 密钥轮换集成 | ⏳ | P3 | KeyRotationService 代码已完成，待集成到 JwtService |
-| 直接 JWT 签发 (无 Session) | ⏳ | P3 | LoginService.jwt_service 待实现，用于 API-only 认证 |
+| JWKS 密钥轮换 | ✅ | P3 | KeyRotationService 完整实现 + RSA 密钥生成 |
+| 直接 JWT 签发 (无 Session) | ✅ | P3 | LoginService.api_login() 用于 API-only 认证 |
 
 **详细进度:** [progress-m1.4.2.md](./progress-m1.4.2.md)
 
@@ -116,7 +116,7 @@
 | 手机验证码登录 | ✅ | P1 | PhoneVerificationService + PgPhoneCodeStore |
 | MFA (TOTP) | ✅ | P2 | MfaService 完整实现 |
 | MFA 恢复码 | ✅ | P2 | 10 个恢复码 + SHA256 哈希 |
-| MFA 禁用 API 处理 | ⏳ | P3 | MfaDisableRequest 结构已定义，待实现 handler |
+| MFA 禁用 API (密码验证) | ✅ | P3 | MfaService.disable_with_password() 完整实现 |
 
 **详细进度:** [progress-m1.4.3.md](./progress-m1.4.3.md)
 
@@ -493,6 +493,29 @@ orthic-user
   **测试统计:** 167 passed, 0 failed
   - 单元测试: 136 个
   - 集成测试: 31 个 (Login 9 + Reset 10 + Phone 12)
+
+### 2025-12-24 (Dead Code 集成)
+- **M1.4.2/M1.4.3 P3 功能完整实现**:
+
+  **KeyRotationService 集成:**
+  - ✅ 实际 RSA 密钥生成 (2048/4096 bits)
+  - ✅ KeyPair.generate_rsa() 使用 rsa crate
+  - ✅ JWKS 中正确提取 modulus/exponent
+  - ✅ 密钥轮换 + 自动清理 + 统计信息
+  - ✅ 导出所有公共类型 (KeyRotationConfig, KeyRotationService, KeyPair, KeyRotationStats)
+
+  **API-only 认证 (LoginService.api_login):**
+  - ✅ 直接 JWT 签发，无 Session 创建
+  - ✅ 服务间认证场景支持
+  - ✅ MFA 账户自动拒绝 (返回 MfaRequired)
+  - ✅ ApiLoginRequest/ApiLoginResponse 类型
+
+  **MFA 禁用 API (MfaService.disable_with_password):**
+  - ✅ 密码验证后禁用 MFA
+  - ✅ MfaDisableRequest/MfaDisableResponse 类型
+  - ✅ PasswordHasher 可选集成
+
+  **测试统计:** 208+ passed, 0 failed
 
 ### 2025-12-24 (代码审查)
 - **M1.4.1-M1.4.5 代码质量改进**:

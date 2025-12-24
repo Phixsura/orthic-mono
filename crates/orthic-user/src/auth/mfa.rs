@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use totp_lite::{totp_custom, Sha1, DEFAULT_STEP};
 
+use crate::auth::password::PasswordHasher;
 use crate::error::AuthError;
 use crate::store::UserStore;
 
@@ -82,7 +83,6 @@ pub struct MfaVerifyRequest {
 }
 
 /// MFA disable request.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MfaDisableRequest {
     /// User ID.
@@ -90,6 +90,16 @@ pub struct MfaDisableRequest {
 
     /// Current password for confirmation.
     pub password: String,
+}
+
+/// MFA disable response.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MfaDisableResponse {
+    /// Whether MFA was successfully disabled.
+    pub success: bool,
+
+    /// Message describing the result.
+    pub message: String,
 }
 
 /// MFA service.
@@ -101,13 +111,31 @@ pub struct MfaDisableRequest {
 /// 4. Disable: Remove MFA with password confirmation
 pub struct MfaService<U: UserStore> {
     user_store: Arc<U>,
+    password_hasher: Option<Arc<PasswordHasher>>,
     config: MfaConfig,
 }
 
 impl<U: UserStore> MfaService<U> {
     /// Create a new MFA service.
     pub fn new(user_store: Arc<U>, config: MfaConfig) -> Self {
-        Self { user_store, config }
+        Self {
+            user_store,
+            password_hasher: None,
+            config,
+        }
+    }
+
+    /// Create a new MFA service with password verification support.
+    pub fn with_password_hasher(
+        user_store: Arc<U>,
+        password_hasher: Arc<PasswordHasher>,
+        config: MfaConfig,
+    ) -> Self {
+        Self {
+            user_store,
+            password_hasher: Some(password_hasher),
+            config,
+        }
     }
 
     /// Start MFA setup - generate secret and QR code URI.
@@ -241,9 +269,9 @@ impl<U: UserStore> MfaService<U> {
         Err(AuthError::MfaInvalidCode)
     }
 
-    /// Disable MFA for a user.
+    /// Disable MFA for a user (internal use, no password verification).
     ///
-    /// Requires password confirmation for security.
+    /// For user-facing API, use `disable_with_password` instead.
     pub async fn disable(&self, user_id: &str) -> Result<(), AuthError> {
         // Verify user exists and MFA is enabled
         let user = self
@@ -264,6 +292,67 @@ impl<U: UserStore> MfaService<U> {
             .map_err(|_| AuthError::Internal("Failed to disable MFA".into()))?;
 
         Ok(())
+    }
+
+    /// Disable MFA for a user with password confirmation.
+    ///
+    /// This is the secure, user-facing method for disabling MFA.
+    /// Requires the user's current password for security.
+    ///
+    /// # Arguments
+    /// * `request` - Contains user_id and password for verification
+    ///
+    /// # Errors
+    /// * `AuthError::InvalidCredentials` - Password is incorrect
+    /// * `AuthError::MfaNotEnabled` - User doesn't have MFA enabled
+    /// * `AuthError::Internal` - Password hasher not configured
+    pub async fn disable_with_password(
+        &self,
+        request: MfaDisableRequest,
+    ) -> Result<MfaDisableResponse, AuthError> {
+        // Verify password hasher is configured
+        let password_hasher = self.password_hasher.as_ref().ok_or_else(|| {
+            AuthError::Internal("Password verification not configured".into())
+        })?;
+
+        // Verify user exists and MFA is enabled
+        let user = self
+            .user_store
+            .get_by_id(&request.user_id)
+            .await
+            .map_err(|_| AuthError::Internal("Database error".into()))?
+            .ok_or_else(|| AuthError::UserNotFound(request.user_id.clone()))?;
+
+        if !user.mfa_enabled {
+            return Err(AuthError::MfaNotEnabled);
+        }
+
+        // Get password hash and verify
+        let password_hash = self
+            .user_store
+            .get_password_hash(&request.user_id)
+            .await
+            .map_err(|_| AuthError::Internal("Database error".into()))?
+            .ok_or(AuthError::InvalidCredentials)?;
+
+        let password_valid = password_hasher
+            .verify(&request.password, &password_hash)
+            .map_err(|_| AuthError::InvalidCredentials)?;
+
+        if !password_valid {
+            return Err(AuthError::InvalidCredentials);
+        }
+
+        // Disable MFA
+        self.user_store
+            .disable_mfa(&request.user_id)
+            .await
+            .map_err(|_| AuthError::Internal("Failed to disable MFA".into()))?;
+
+        Ok(MfaDisableResponse {
+            success: true,
+            message: "MFA has been disabled successfully".to_string(),
+        })
     }
 
     /// Get remaining recovery codes count.

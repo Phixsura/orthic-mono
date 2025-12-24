@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::auth::jwt::JwtService;
+use crate::auth::jwt::{JwtService, TokenPair};
 use crate::auth::password::PasswordHasher;
 use crate::auth::session::SessionService;
 use crate::error::AuthError;
@@ -146,6 +146,49 @@ impl Default for LoginConfig {
     }
 }
 
+/// API-only login request (no session creation).
+///
+/// Used for service-to-service authentication or API clients
+/// that only need JWT tokens without session tracking.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiLoginRequest {
+    /// User email address.
+    pub email: String,
+
+    /// User password.
+    pub password: String,
+
+    /// Optional organization ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
+}
+
+/// API-only login response.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiLoginResponse {
+    /// Access token (short-lived).
+    pub access_token: String,
+
+    /// Refresh token (long-lived).
+    pub refresh_token: String,
+
+    /// Access token expiration (Unix timestamp).
+    pub expires_at: i64,
+
+    /// Refresh token expiration (Unix timestamp).
+    pub refresh_expires_at: i64,
+
+    /// Token type (always "Bearer").
+    pub token_type: String,
+
+    /// User ID.
+    pub user_id: String,
+
+    /// Organization ID (if applicable).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<String>,
+}
+
 /// Login service.
 ///
 /// Handles email/password authentication with:
@@ -161,8 +204,7 @@ pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: 
     org_store: Arc<O>,
     mfa_token_store: Arc<M>,
     password_hasher: Arc<PasswordHasher>,
-    /// JWT service for token generation (planned: direct JWT issuance without session).
-    #[allow(dead_code)]
+    /// JWT service for direct token generation (API-only authentication).
     jwt_service: Arc<JwtService>,
     config: LoginConfig,
 }
@@ -243,6 +285,130 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
         // 6. Create session and return tokens
         self.create_session_and_tokens(user, request.organization_id, request.ip_address, request.user_agent)
             .await
+    }
+
+    /// API-only authentication (direct JWT issuance without session).
+    ///
+    /// This method issues JWT tokens directly without creating a session.
+    /// Use cases:
+    /// - Service-to-service authentication
+    /// - API clients that manage their own token lifecycle
+    /// - Lightweight authentication without session tracking
+    ///
+    /// Note: MFA is NOT supported for API login. Users with MFA enabled
+    /// must use the regular `login` method.
+    ///
+    /// # Returns
+    /// - `Ok(ApiLoginResponse)` with tokens on success
+    /// - `Err(AuthError::MfaRequired)` if user has MFA enabled
+    /// - `Err(AuthError::InvalidCredentials)` on authentication failure
+    pub async fn api_login(&self, request: ApiLoginRequest) -> Result<ApiLoginResponse, AuthError> {
+        // 1. Find user by email
+        let user = self
+            .user_store
+            .get_by_email(&request.email)
+            .await
+            .map_err(|_| AuthError::InvalidCredentials)?
+            .ok_or(AuthError::InvalidCredentials)?;
+
+        // 2. Check account status
+        self.check_account_status(&user)?;
+
+        // 3. Reject if MFA is enabled (API login doesn't support MFA)
+        if user.mfa_enabled {
+            // API login cannot handle MFA - users must use the standard login flow
+            return Err(AuthError::MfaRequired);
+        }
+
+        // 4. Verify password
+        let password_hash = self
+            .user_store
+            .get_password_hash(&user.id)
+            .await
+            .map_err(|_| AuthError::InvalidCredentials)?
+            .ok_or(AuthError::InvalidCredentials)?;
+
+        let password_valid = self
+            .password_hasher
+            .verify(&request.password, &password_hash)
+            .map_err(|_| AuthError::InvalidCredentials)?;
+
+        if !password_valid {
+            // Increment failed login count but return generic error
+            let _ = self.user_store.increment_failed_logins(&user.id).await;
+            return Err(AuthError::InvalidCredentials);
+        }
+
+        // 5. Record successful login
+        self.user_store
+            .record_successful_login(&user.id, None)
+            .await
+            .map_err(|_| AuthError::Internal("Failed to record login".into()))?;
+
+        // 6. Determine organization and roles
+        let (org_id, roles) = if let Some(ref org_id) = request.organization_id {
+            // Verify user is member of the organization
+            let members = self
+                .org_store
+                .get_members(org_id)
+                .await
+                .map_err(|_| AuthError::Internal("Failed to load members".into()))?;
+
+            let member = members
+                .iter()
+                .find(|m| m.user_id == user.id)
+                .ok_or_else(|| AuthError::Internal("User not member of organization".into()))?;
+
+            (Some(org_id.clone()), vec![member.role.clone()])
+        } else {
+            // Check if user has exactly one organization
+            let user_orgs = self
+                .org_store
+                .list(ListOrgsOptions {
+                    user_id: Some(user.id.clone()),
+                    limit: 2,
+                    ..Default::default()
+                })
+                .await
+                .unwrap_or_default();
+
+            if user_orgs.len() == 1 {
+                let org = &user_orgs[0];
+                let members = self.org_store.get_members(&org.id).await.unwrap_or_default();
+                let role = members
+                    .iter()
+                    .find(|m| m.user_id == user.id)
+                    .map(|m| m.role.clone())
+                    .unwrap_or_else(|| "member".to_string());
+                (Some(org.id.clone()), vec![role])
+            } else {
+                (None, vec![])
+            }
+        };
+
+        // 7. Generate tokens directly (no session)
+        // Use a synthetic session ID for token generation
+        let synthetic_session_id = format!("api_{}", uuid::Uuid::new_v4());
+        let token_pair: TokenPair = self
+            .jwt_service
+            .generate_token_pair(
+                &user.id,
+                &user.email,
+                org_id.as_deref(),
+                roles,
+                &synthetic_session_id,
+            )
+            .map_err(|e| AuthError::Internal(format!("Token generation failed: {}", e)))?;
+
+        Ok(ApiLoginResponse {
+            access_token: token_pair.access_token.token,
+            refresh_token: token_pair.refresh_token.token,
+            expires_at: token_pair.access_token.expires_at,
+            refresh_expires_at: token_pair.refresh_token.expires_at,
+            token_type: "Bearer".to_string(),
+            user_id: user.id,
+            organization_id: org_id,
+        })
     }
 
     /// Check if account is in valid state for login.

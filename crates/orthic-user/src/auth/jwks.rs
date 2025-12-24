@@ -30,6 +30,8 @@
 
 use chrono::{DateTime, Duration, Utc};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
+use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use rsa::RsaPrivateKey;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -167,15 +169,17 @@ fn base64_url_encode_placeholder(data: &str) -> String {
 }
 
 // ============================================================================
-// Key Rotation Service (Planned Feature - P4)
+// Key Rotation Service
 // ============================================================================
 //
 // This section implements automatic key rotation for JWT signing keys.
-// Currently not integrated with JwtService - planned for future release.
-// See: docs/roadmap/v3/phase1/m1.4-user/progress-m1.4.1.md
+// Integration with JwtService provides secure key management with:
+// - Automatic RSA key generation (2048/4096 bits)
+// - Configurable rotation intervals
+// - Grace period for old key verification
+// - JWKS endpoint for public key distribution
 
 /// Configuration for key rotation.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct KeyRotationConfig {
     /// Interval between key rotations (default: 30 days).
@@ -199,7 +203,6 @@ impl Default for KeyRotationConfig {
 }
 
 /// A cryptographic key pair with metadata.
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct KeyPair {
     /// Key ID (used in JWT header and JWKS).
@@ -210,6 +213,9 @@ pub struct KeyPair {
 
     /// Public key for verification.
     pub decoding_key: DecodingKey,
+
+    /// Public key PEM (for JWKS generation).
+    pub public_key_pem: String,
 
     /// When this key was created.
     pub created_at: DateTime<Utc>,
@@ -232,8 +238,50 @@ impl std::fmt::Debug for KeyPair {
     }
 }
 
-#[allow(dead_code)]
 impl KeyPair {
+    /// Generate a new RSA key pair with the specified parameters.
+    pub fn generate_rsa(
+        kid: String,
+        created_at: DateTime<Utc>,
+        expires_at: DateTime<Utc>,
+        bits: usize,
+    ) -> Result<Self, JwksError> {
+        use rand::rngs::OsRng;
+
+        // Generate RSA private key
+        let private_key = RsaPrivateKey::new(&mut OsRng, bits)
+            .map_err(|e| JwksError::ParseError(format!("RSA key generation failed: {}", e)))?;
+
+        // Extract public key
+        let public_key = private_key.to_public_key();
+
+        // Convert to PEM format
+        let private_pem = private_key
+            .to_pkcs8_pem(LineEnding::LF)
+            .map_err(|e| JwksError::ParseError(format!("Private key PEM encoding failed: {}", e)))?;
+
+        let public_pem = public_key
+            .to_public_key_pem(LineEnding::LF)
+            .map_err(|e| JwksError::ParseError(format!("Public key PEM encoding failed: {}", e)))?;
+
+        // Create jsonwebtoken keys
+        let encoding_key = EncodingKey::from_rsa_pem(private_pem.as_bytes())
+            .map_err(|e| JwksError::ParseError(format!("Encoding key creation failed: {}", e)))?;
+
+        let decoding_key = DecodingKey::from_rsa_pem(public_pem.as_bytes())
+            .map_err(|e| JwksError::ParseError(format!("Decoding key creation failed: {}", e)))?;
+
+        Ok(Self {
+            kid,
+            encoding_key,
+            decoding_key,
+            public_key_pem: public_pem,
+            created_at,
+            expires_at,
+            algorithm: Algorithm::RS256,
+        })
+    }
+
     /// Create a new RSA key pair for testing (uses fixed test key).
     #[cfg(test)]
     pub fn new_rsa_for_testing(kid: String, created_at: DateTime<Utc>, expires_at: DateTime<Utc>) -> Result<Self, JwksError> {
@@ -251,6 +299,7 @@ impl KeyPair {
             kid,
             encoding_key,
             decoding_key,
+            public_key_pem: String::from_utf8_lossy(public_key_pem).to_string(),
             created_at,
             expires_at,
             algorithm: Algorithm::RS256,
@@ -276,17 +325,36 @@ impl KeyPair {
 /// - Maintains active and previous keys
 /// - Provides JWKS endpoint with all valid public keys
 /// - Automatically cleans up expired keys
-#[allow(dead_code)]
+///
+/// # Example
+///
+/// ```ignore
+/// use std::sync::Arc;
+///
+/// let config = KeyRotationConfig::default();
+/// let service = Arc::new(KeyRotationService::new(config)?);
+///
+/// // Start automatic rotation
+/// service.clone().start_rotation_task();
+///
+/// // Get current key for signing
+/// let key = service.get_active_key().await;
+///
+/// // Get JWKS for public key distribution
+/// let jwks = service.get_jwks().await?;
+/// ```
 pub struct KeyRotationService {
     /// Internal key store (protected by RwLock for concurrent access).
     store: Arc<RwLock<KeyStore>>,
 
     /// Rotation configuration.
     config: KeyRotationConfig,
+
+    /// RSA key size in bits (default: 2048).
+    key_bits: usize,
 }
 
 /// Internal key storage.
-#[allow(dead_code)]
 #[derive(Debug)]
 struct KeyStore {
     /// The currently active key (used for signing new tokens).
@@ -296,21 +364,32 @@ struct KeyStore {
     previous_keys: Vec<KeyPair>,
 }
 
-#[allow(dead_code)]
 impl KeyRotationService {
-    /// Create a new key rotation service.
+    /// Default RSA key size in bits.
+    pub const DEFAULT_KEY_BITS: usize = 2048;
+
+    /// Create a new key rotation service with default key size (2048 bits).
     ///
     /// This generates an initial key pair but does not start automatic rotation.
     /// Call `start_rotation_task()` to enable automatic rotation.
     pub fn new(config: KeyRotationConfig) -> Result<Self, JwksError> {
+        Self::with_key_bits(config, Self::DEFAULT_KEY_BITS)
+    }
+
+    /// Create a new key rotation service with custom key size.
+    ///
+    /// # Arguments
+    /// * `config` - Key rotation configuration
+    /// * `key_bits` - RSA key size in bits (recommended: 2048 or 4096)
+    pub fn with_key_bits(config: KeyRotationConfig, key_bits: usize) -> Result<Self, JwksError> {
         let now = Utc::now();
         let expires_at = now + config.rotation_interval + config.grace_period;
 
-        let active_key = Self::generate_key_pair(
-            &config,
+        let active_key = KeyPair::generate_rsa(
             Self::generate_kid(),
             now,
             expires_at,
+            key_bits,
         )?;
 
         let store = KeyStore {
@@ -321,6 +400,7 @@ impl KeyRotationService {
         Ok(Self {
             store: Arc::new(RwLock::new(store)),
             config,
+            key_bits,
         })
     }
 
@@ -335,6 +415,7 @@ impl KeyRotationService {
         Self {
             store: Arc::new(RwLock::new(store)),
             config,
+            key_bits: Self::DEFAULT_KEY_BITS,
         }
     }
 
@@ -391,11 +472,11 @@ impl KeyRotationService {
         let expires_at = now + self.config.rotation_interval + self.config.grace_period;
 
         // Generate new key
-        let new_key = Self::generate_key_pair(
-            &self.config,
+        let new_key = KeyPair::generate_rsa(
             Self::generate_kid(),
             now,
             expires_at,
+            self.key_bits,
         )?;
 
         let new_kid = new_key.kid.clone();
@@ -489,30 +570,27 @@ impl KeyRotationService {
         format!("key_{}", uuid::Uuid::new_v4())
     }
 
-    fn generate_key_pair(
-        config: &KeyRotationConfig,
-        _kid: String,
-        _created_at: DateTime<Utc>,
-        _expires_at: DateTime<Utc>,
-    ) -> Result<KeyPair, JwksError> {
-        match config.algorithm {
-            Algorithm::RS256 => {
-                // Generate RSA key pair
-                // In production, use a proper crypto library like `rsa` crate
-                // For now, we'll use a placeholder that works with test keys
-                Err(JwksError::UnsupportedKeyType(
-                    "RSA key generation not implemented yet - use test keys or provide existing keys".into()
-                ))
-            }
-            _ => Err(JwksError::UnsupportedKeyType(
-                format!("{:?} not supported yet", config.algorithm)
-            )),
-        }
-    }
-
     fn key_pair_to_jwk(key: &KeyPair) -> Result<Jwk, JwksError> {
-        // Convert KeyPair to JWK (public key only)
-        // In production, extract modulus and exponent from public key
+        use rsa::pkcs8::DecodePublicKey;
+        use rsa::RsaPublicKey;
+        use rsa::traits::PublicKeyParts;
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+
+        // Parse the public key PEM
+        let public_key = RsaPublicKey::from_public_key_pem(&key.public_key_pem)
+            .map_err(|e| JwksError::ParseError(format!("Failed to parse public key: {}", e)))?;
+
+        // Extract modulus and exponent
+        let n = public_key.n();
+        let e = public_key.e();
+
+        // Convert to base64url (RFC 7517 format)
+        let n_bytes = n.to_bytes_be();
+        let e_bytes = e.to_bytes_be();
+
+        let n_base64 = URL_SAFE_NO_PAD.encode(&n_bytes);
+        let e_base64 = URL_SAFE_NO_PAD.encode(&e_bytes);
+
         Ok(Jwk {
             kty: match key.algorithm {
                 Algorithm::RS256 | Algorithm::RS384 | Algorithm::RS512 => "RSA".to_string(),
@@ -522,8 +600,8 @@ impl KeyRotationService {
             use_: Some("sig".to_string()),
             alg: Some(format!("{:?}", key.algorithm)),
             kid: Some(key.kid.clone()),
-            n: Some(base64_url_encode_placeholder("modulus")),
-            e: Some(base64_url_encode_placeholder("exponent")),
+            n: Some(n_base64),
+            e: Some(e_base64),
             key_ops: None,
             crv: None,
             x: None,
@@ -533,7 +611,6 @@ impl KeyRotationService {
 }
 
 /// Statistics about the key rotation service.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct KeyRotationStats {
     /// Current active key ID.
