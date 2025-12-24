@@ -82,6 +82,7 @@ pub struct MfaVerifyRequest {
 }
 
 /// MFA disable request.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MfaDisableRequest {
     /// User ID.

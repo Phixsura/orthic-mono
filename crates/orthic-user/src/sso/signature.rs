@@ -12,9 +12,10 @@
 //! This implementation verifies:
 //! 1. The signature value matches the signed content
 //! 2. The certificate is the expected IdP certificate
+//! 3. The certificate is currently valid (not expired, not before valid date)
 //!
 //! It does NOT verify certificate chains or revocation status.
-//! In production, consider additional validation.
+//! In production, consider additional validation for high-security environments.
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use rsa::{
@@ -49,6 +50,10 @@ pub struct SignatureVerificationResult {
     pub certificate_subject: Option<String>,
     /// Certificate issuer (if available).
     pub certificate_issuer: Option<String>,
+    /// Certificate not-before time (if available).
+    pub certificate_not_before: Option<chrono::DateTime<chrono::Utc>>,
+    /// Certificate not-after time (if available).
+    pub certificate_not_after: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Verify SAML Response signature.
@@ -64,7 +69,11 @@ pub fn verify_saml_signature(
     xml: &str,
     expected_cert_pem: &str,
 ) -> Result<SignatureVerificationResult, AuthError> {
-    // Parse the expected certificate
+    // Parse the expected certificate and check validity
+    let cert_metadata = parse_certificate_metadata(expected_cert_pem)?;
+    verify_certificate_validity(&cert_metadata)?;
+
+    // Parse public key for signature verification
     let expected_public_key = parse_certificate_public_key(expected_cert_pem)?;
 
     // Extract signature elements from XML
@@ -86,14 +95,13 @@ pub fn verify_saml_signature(
     // Verify the signature
     verify_signature_value(&sig_info, &expected_public_key)?;
 
-    // Parse certificate for metadata
-    let (subject, issuer) = parse_certificate_metadata(expected_cert_pem)?;
-
     Ok(SignatureVerificationResult {
         is_valid: true,
         algorithm: sig_info.signature_algorithm,
-        certificate_subject: Some(subject),
-        certificate_issuer: Some(issuer),
+        certificate_subject: Some(cert_metadata.subject),
+        certificate_issuer: Some(cert_metadata.issuer),
+        certificate_not_before: Some(cert_metadata.not_before),
+        certificate_not_after: Some(cert_metadata.not_after),
     })
 }
 
@@ -313,8 +321,16 @@ fn public_keys_equal(a: &RsaPublicKey, b: &RsaPublicKey) -> bool {
     a.n() == b.n() && a.e() == b.e()
 }
 
-/// Parse certificate metadata.
-fn parse_certificate_metadata(pem: &str) -> Result<(String, String), AuthError> {
+/// Certificate metadata extracted from X.509 certificate.
+struct CertificateMetadata {
+    subject: String,
+    issuer: String,
+    not_before: chrono::DateTime<chrono::Utc>,
+    not_after: chrono::DateTime<chrono::Utc>,
+}
+
+/// Parse certificate metadata including validity period.
+fn parse_certificate_metadata(pem: &str) -> Result<CertificateMetadata, AuthError> {
     let der = pem_to_der(pem)?;
 
     let (_, cert) = X509Certificate::from_der(&der)
@@ -323,7 +339,40 @@ fn parse_certificate_metadata(pem: &str) -> Result<(String, String), AuthError> 
     let subject = cert.subject().to_string();
     let issuer = cert.issuer().to_string();
 
-    Ok((subject, issuer))
+    // Extract validity period
+    let validity = cert.validity();
+    let not_before = chrono::DateTime::from_timestamp(validity.not_before.timestamp(), 0)
+        .unwrap_or_else(chrono::Utc::now);
+    let not_after = chrono::DateTime::from_timestamp(validity.not_after.timestamp(), 0)
+        .unwrap_or_else(chrono::Utc::now);
+
+    Ok(CertificateMetadata {
+        subject,
+        issuer,
+        not_before,
+        not_after,
+    })
+}
+
+/// Check if certificate is currently valid (not expired, not before valid date).
+fn verify_certificate_validity(metadata: &CertificateMetadata) -> Result<(), AuthError> {
+    let now = chrono::Utc::now();
+
+    if now < metadata.not_before {
+        return Err(AuthError::SsoFailed(format!(
+            "Certificate is not yet valid (valid from {})",
+            metadata.not_before.format("%Y-%m-%d %H:%M:%S UTC")
+        )));
+    }
+
+    if now > metadata.not_after {
+        return Err(AuthError::SsoFailed(format!(
+            "Certificate has expired (expired on {})",
+            metadata.not_after.format("%Y-%m-%d %H:%M:%S UTC")
+        )));
+    }
+
+    Ok(())
 }
 
 /// Verify the digest value.

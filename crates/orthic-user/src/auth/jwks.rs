@@ -167,10 +167,15 @@ fn base64_url_encode_placeholder(data: &str) -> String {
 }
 
 // ============================================================================
-// Key Rotation Service
+// Key Rotation Service (Planned Feature - P4)
 // ============================================================================
+//
+// This section implements automatic key rotation for JWT signing keys.
+// Currently not integrated with JwtService - planned for future release.
+// See: docs/roadmap/v3/phase1/m1.4-user/progress-m1.4.1.md
 
 /// Configuration for key rotation.
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct KeyRotationConfig {
     /// Interval between key rotations (default: 30 days).
@@ -194,6 +199,7 @@ impl Default for KeyRotationConfig {
 }
 
 /// A cryptographic key pair with metadata.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct KeyPair {
     /// Key ID (used in JWT header and JWKS).
@@ -226,6 +232,7 @@ impl std::fmt::Debug for KeyPair {
     }
 }
 
+#[allow(dead_code)]
 impl KeyPair {
     /// Create a new RSA key pair for testing (uses fixed test key).
     #[cfg(test)]
@@ -269,6 +276,7 @@ impl KeyPair {
 /// - Maintains active and previous keys
 /// - Provides JWKS endpoint with all valid public keys
 /// - Automatically cleans up expired keys
+#[allow(dead_code)]
 pub struct KeyRotationService {
     /// Internal key store (protected by RwLock for concurrent access).
     store: Arc<RwLock<KeyStore>>,
@@ -278,6 +286,7 @@ pub struct KeyRotationService {
 }
 
 /// Internal key storage.
+#[allow(dead_code)]
 #[derive(Debug)]
 struct KeyStore {
     /// The currently active key (used for signing new tokens).
@@ -287,6 +296,7 @@ struct KeyStore {
     previous_keys: Vec<KeyPair>,
 }
 
+#[allow(dead_code)]
 impl KeyRotationService {
     /// Create a new key rotation service.
     ///
@@ -523,6 +533,7 @@ impl KeyRotationService {
 }
 
 /// Statistics about the key rotation service.
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct KeyRotationStats {
     /// Current active key ID.

@@ -76,7 +76,7 @@ impl IdentityProviderStore for MockIdpStore {
             id: format!("idp_{}", uuid::Uuid::new_v4()),
             organization_id: idp.organization_id,
             name: idp.name,
-            protocol: SsoProtocol::from_str(&idp.protocol).unwrap_or(SsoProtocol::Oidc),
+            protocol: idp.protocol.parse().unwrap_or(SsoProtocol::Oidc),
             status: IdpStatus::Inactive,
             oidc_issuer_url: idp.oidc_issuer_url,
             oidc_client_id: idp.oidc_client_id,

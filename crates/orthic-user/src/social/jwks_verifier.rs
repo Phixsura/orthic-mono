@@ -33,6 +33,7 @@ use crate::types::SocialProvider;
 // ============================================================
 
 /// A JSON Web Key from a provider's JWKS endpoint.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProviderJwk {
     /// Key type (RSA, EC, etc.)

@@ -129,7 +129,7 @@ impl TokenBlacklist for RedisTokenBlacklist {
 
         let key = keys::user_revoke_before(user_id);
         let now = chrono::Utc::now().timestamp();
-        let ttl_secs = ttl.as_secs().max(1) as u64;
+        let ttl_secs = ttl.as_secs().max(1);
 
         let mut conn = self.conn.clone();
         conn.set_ex::<_, _, ()>(&key, now, ttl_secs)
