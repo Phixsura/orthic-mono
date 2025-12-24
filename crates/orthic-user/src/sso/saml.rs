@@ -174,12 +174,12 @@ impl SamlProvider {
             .or_else(|| extract_attribute_values(xml, "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"))
             .unwrap_or_default();
 
-        // Parse timestamps
-        let not_before = extract_xml_value(xml, "NotBefore")
+        // Parse timestamps (these are attributes on the Conditions element)
+        let not_before = extract_xml_attr(xml, "Conditions", "NotBefore")
             .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
             .map(|dt| dt.with_timezone(&Utc));
 
-        let not_on_or_after = extract_xml_value(xml, "NotOnOrAfter")
+        let not_on_or_after = extract_xml_attr(xml, "Conditions", "NotOnOrAfter")
             .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
             .map(|dt| dt.with_timezone(&Utc));
 
@@ -383,6 +383,33 @@ fn extract_xml_value(xml: &str, tag: &str) -> Option<String> {
                     let value = xml[content_start..content_start + end].trim();
                     if !value.is_empty() {
                         return Some(value.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Extract an XML element's attribute value.
+fn extract_xml_attr(xml: &str, element: &str, attr: &str) -> Option<String> {
+    // Try with namespace prefix
+    for prefix in &["saml:", "samlp:", ""] {
+        let open_tag = format!("<{}{}", prefix, element);
+        if let Some(start) = xml.find(&open_tag) {
+            let after_open = &xml[start..];
+            // Find the closing > of this element
+            if let Some(gt) = after_open.find('>') {
+                let tag_content = &after_open[..gt];
+                // Look for the attribute
+                let attr_pattern = format!("{}=\"", attr);
+                if let Some(attr_start) = tag_content.find(&attr_pattern) {
+                    let value_start = attr_start + attr_pattern.len();
+                    if let Some(quote_end) = tag_content[value_start..].find('"') {
+                        let value = &tag_content[value_start..value_start + quote_end];
+                        if !value.is_empty() {
+                            return Some(value.to_string());
+                        }
                     }
                 }
             }

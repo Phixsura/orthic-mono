@@ -235,7 +235,7 @@ where
         match idp.protocol {
             SsoProtocol::Oidc => {
                 // Build a simple OIDC authorization URL
-                // In production, this would use the full OidcProvider
+                // In production, this would use the full OidcProvider with discovery
                 let issuer_url = idp.oidc_issuer_url.as_ref().ok_or_else(|| {
                     AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
                 })?;
@@ -259,16 +259,41 @@ where
                 Ok(auth_url)
             }
             SsoProtocol::Saml => {
-                // SAML implementation would go here
-                Err(AuthError::SsoFailed("SAML not yet implemented".to_string()))
+                // Use SamlProvider to generate the authorization URL
+                let provider = self.create_saml_provider(idp)?;
+                provider.login_url(state, &callback_url).await
             }
         }
     }
 
+    /// Create a SAML provider for the IdP.
+    fn create_saml_provider(&self, idp: &IdentityProvider) -> Result<super::SamlProvider, AuthError> {
+        // Validate SAML configuration
+        if idp.saml_sso_url.is_none() {
+            return Err(AuthError::SsoFailed("SAML SSO URL not configured".to_string()));
+        }
+
+        let sp_entity_id = format!("{}/metadata", self.config.callback_base_url);
+        let acs_url = format!("{}/acs", self.config.callback_base_url);
+
+        Ok(super::SamlProvider::new(idp.clone(), sp_entity_id, acs_url))
+    }
+
     /// Create an SSO provider for the IdP.
-    async fn create_provider(&self, _idp: &IdentityProvider) -> Result<Box<dyn SsoProvider>, AuthError> {
-        // Placeholder - would create OidcProvider or SamlProvider
-        Err(AuthError::SsoFailed("SSO provider creation not yet implemented".to_string()))
+    async fn create_provider(&self, idp: &IdentityProvider) -> Result<Box<dyn SsoProvider>, AuthError> {
+        match idp.protocol {
+            SsoProtocol::Oidc => {
+                // OIDC provider requires async HTTP client setup
+                // For now, return an error until we enable the oidc feature
+                Err(AuthError::SsoFailed(
+                    "OIDC callback handling requires the 'oidc' feature".to_string()
+                ))
+            }
+            SsoProtocol::Saml => {
+                let provider = self.create_saml_provider(idp)?;
+                Ok(Box::new(provider))
+            }
+        }
     }
 
     /// Decrypt the client secret for an IdP.
