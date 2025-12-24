@@ -133,16 +133,23 @@
 
 **详细进度:** [progress-m1.4.4.md](./progress-m1.4.4.md)
 
-### Phase 1.4.5: 企业 SSO (Enterprise SSO)
+### Phase 1.4.5: 企业 SSO (Enterprise SSO) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| OIDC Provider 抽象 | ⏳ | P1 | OpenID Connect |
-| SAML Provider 抽象 | ⏳ | P2 | SAML 2.0 |
-| IdP 配置存储 | ⏳ | P1 | identity_providers 表 |
-| SSO 登录流程 | ⏳ | P1 | 重定向 + 回调 |
-| 用户自动创建 (JIT) | ⏳ | P1 | Just-in-Time Provisioning |
-| SCIM 用户同步 | ⏳ | P3 | 可选，企业级 |
+| OIDC Provider | ✅ | P0 | OpenID Connect 完整实现 (sso/oidc.rs) |
+| IdP 存储层 | ✅ | P0 | IdentityProviderStore trait + Postgres |
+| SSO 登录流程 | ✅ | P0 | SsoService + SsoHandler |
+| UserIdentity 存储 | ✅ | P1 | UserIdentityStore trait + Postgres |
+| JIT Provisioning | ✅ | P1 | 首次登录自动创建用户 |
+| SSO Handlers | ✅ | P1 | HTTP 端点处理器 |
+| SAML Provider | ✅ | P2 | SAML 2.0 支持 (sso/saml.rs) |
+| SAML 签名验证 | ✅ | P3 | RSA-SHA256/SHA1 (sso/signature.rs) |
+| SCIM 用户同步 | ✅ | P3 | SCIM 2.0 协议 (sso/scim.rs) |
+| Single Logout | ✅ | P3 | SAML SLO + OIDC RP-Initiated (sso/logout.rs) |
+| Client Secret 加密 | ✅ | P3 | AES-256-GCM 加密存储 |
+
+**详细进度:** [progress-m1.4.5.md](./progress-m1.4.5.md)
 
 ### Phase 1.4.6: 权限系统 (RBAC)
 

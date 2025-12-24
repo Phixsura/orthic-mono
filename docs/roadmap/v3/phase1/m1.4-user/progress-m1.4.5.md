@@ -326,6 +326,34 @@ sha2 = { version = "0.10", features = ["oid"] }
 
 ---
 
+### 2025-12-24 - Client Secret 加密集成
+
+**修改文件:**
+- `crates/orthic-user/src/sso/service.rs` - 新增加密方法
+  - `encrypt_and_store_client_secret()` - AES-256-GCM 加密并存储
+  - 移除 `encryption_key` 和 `decrypt_client_secret` 的 dead_code 注解
+  - `decrypt_client_secret()` 添加 `#[cfg(feature = "oidc")]` feature gate
+
+- `crates/orthic-user/src/store/mod.rs` - 新增 trait 方法
+  - `set_client_secret(id, encrypted, nonce)` - 存储加密后的 secret
+
+- `crates/orthic-user/src/store/postgres.rs` - Postgres 实现
+  - `set_client_secret()` - 更新 identity_providers 表
+
+**使用流程:**
+```rust
+// 1. 创建 IdP
+let idp = idp_store.create(CreateIdentityProvider { ... }).await?;
+
+// 2. 加密并存储 client secret
+sso_service.encrypt_and_store_client_secret(&idp.id, "my-secret").await?;
+
+// 3. OIDC 登录时自动解密
+// (在 SsoService::create_provider 中调用 decrypt_client_secret)
+```
+
+---
+
 ## 下一步工作
 
 **M1.4.6 权限系统 (RBAC):**
