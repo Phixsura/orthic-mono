@@ -2,6 +2,7 @@
 
 use tonic::{Request, Response, Status};
 
+use super::auth::{authenticate, authenticate_self};
 use super::proto::*;
 use super::GrpcState;
 use crate::auth::{
@@ -19,7 +20,6 @@ use crate::error::{AuthError, UserError};
 use crate::store::{
     AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
 };
-use crate::types::User;
 
 /// UserService gRPC implementation.
 pub struct UserServiceImpl<U, S, O, MT, RT, A>
@@ -66,9 +66,22 @@ where
         }
     }
 
-    /// Convert internal User to proto UserInfo.
-    fn user_to_proto(user: &User) -> UserInfo {
-        Self::dto_to_proto(UserInfoDto::from(user))
+    /// Convert login UserInfo to proto UserInfo.
+    fn login_user_to_proto(user: &crate::auth::UserInfo) -> UserInfo {
+        UserInfo {
+            id: user.id.clone(),
+            email: user.email.clone(),
+            email_verified: user.email_verified,
+            display_name: user.display_name.clone(),
+            avatar_url: user.avatar_url.clone(),
+            phone: user.phone.clone(),
+            phone_verified: user.phone_verified,
+            mfa_enabled: user.mfa_enabled,
+            locale: user.locale.clone(),
+            status: user.status.clone(),
+            created_at: user.created_at,
+            updated_at: user.updated_at,
+        }
     }
 
     /// Convert AuthError to tonic::Status.
@@ -142,15 +155,6 @@ where
                 user,
                 ..
             }) => {
-                // Get full user for proto conversion
-                let full_user = self
-                    .state
-                    .user_store
-                    .get_by_id(&user.id)
-                    .await
-                    .map_err(|e| Status::internal(e.to_string()))?
-                    .ok_or_else(|| Status::not_found("User not found"))?;
-
                 let response = LoginResponse {
                     result: Some(login_response::Result::Success(LoginSuccess {
                         tokens: Some(TokenPair {
@@ -159,7 +163,7 @@ where
                             refresh_token,
                             refresh_token_expires_at: expires_at + 7 * 24 * 60 * 60,
                         }),
-                        user: Some(Self::user_to_proto(&full_user)),
+                        user: Some(Self::login_user_to_proto(&user)),
                     })),
                 };
                 Ok(Response::new(response))
@@ -277,7 +281,10 @@ where
         &self,
         request: Request<EnableMfaRequest>,
     ) -> Result<Response<EnableMfaResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let result = self
             .state
@@ -297,11 +304,14 @@ where
         &self,
         request: Request<DisableMfaRequest>,
     ) -> Result<Response<DisableMfaResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let disable_request = crate::auth::MfaDisableRequest {
-            user_id: req.user_id,
-            password: req.password,
+            user_id: req.user_id.clone(),
+            password: req.password.clone(),
         };
 
         self.state
@@ -354,10 +364,13 @@ where
         &self,
         request: Request<GetProfileRequest>,
     ) -> Result<Response<GetProfileResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let dto = GetProfileDto {
-            user_id: req.user_id,
+            user_id: req.user_id.clone(),
         };
 
         let result = self
@@ -376,13 +389,16 @@ where
         &self,
         request: Request<UpdateProfileRequest>,
     ) -> Result<Response<UpdateProfileResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let dto = UpdateProfileDto {
-            user_id: req.user_id,
-            display_name: req.display_name,
-            avatar_url: req.avatar_url,
-            locale: req.locale,
+            user_id: req.user_id.clone(),
+            display_name: req.display_name.clone(),
+            avatar_url: req.avatar_url.clone(),
+            locale: req.locale.clone(),
         };
 
         let result = self
@@ -401,12 +417,15 @@ where
         &self,
         request: Request<ChangePasswordRequest>,
     ) -> Result<Response<ChangePasswordResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let dto = ChangePasswordDto {
-            user_id: req.user_id,
-            current_password: req.current_password,
-            new_password: req.new_password,
+            user_id: req.user_id.clone(),
+            current_password: req.current_password.clone(),
+            new_password: req.new_password.clone(),
         };
 
         self.state
@@ -424,11 +443,14 @@ where
         &self,
         request: Request<ListSessionsRequest>,
     ) -> Result<Response<ListSessionsResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let dto = ListSessionsDto {
-            user_id: req.user_id,
-            current_session_id: req.current_session_id,
+            user_id: req.user_id.clone(),
+            current_session_id: req.current_session_id.clone(),
         };
 
         let result = self
@@ -460,11 +482,14 @@ where
         &self,
         request: Request<RevokeSessionRequest>,
     ) -> Result<Response<RevokeSessionResponse>, Status> {
-        let req = request.into_inner();
+        let req = request.get_ref();
+
+        // Authenticate and verify self-access
+        authenticate_self(&self.state.jwt_service, &request, &req.user_id)?;
 
         let dto = RevokeSessionDto {
-            user_id: req.user_id,
-            session_id: req.session_id,
+            user_id: req.user_id.clone(),
+            session_id: req.session_id.clone(),
         };
 
         self.state
@@ -477,11 +502,15 @@ where
     }
 
     // ========== Admin operations using UserAdminService ==========
+    // Note: These require authentication. Admin role check should be added via RBAC.
 
     async fn get_user(
         &self,
         request: Request<GetUserRequest>,
     ) -> Result<Response<GetUserResponse>, Status> {
+        // Authenticate (admin check can be added later via RBAC)
+        authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
         let dto = GetUserDto {
@@ -504,6 +533,9 @@ where
         &self,
         request: Request<ListUsersRequest>,
     ) -> Result<Response<ListUsersResponse>, Status> {
+        // Authenticate (admin check can be added later via RBAC)
+        authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
         let dto = ListUsersDto {
@@ -535,6 +567,9 @@ where
         &self,
         request: Request<CreateUserRequest>,
     ) -> Result<Response<CreateUserResponse>, Status> {
+        // Authenticate (admin check can be added later via RBAC)
+        authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
         let dto = CreateUserDto {
@@ -560,6 +595,9 @@ where
         &self,
         request: Request<UpdateUserRequest>,
     ) -> Result<Response<UpdateUserResponse>, Status> {
+        // Authenticate (admin check can be added later via RBAC)
+        authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
         let dto = UpdateUserDto {
@@ -586,6 +624,9 @@ where
         &self,
         request: Request<DeleteUserRequest>,
     ) -> Result<Response<DeleteUserResponse>, Status> {
+        // Authenticate (admin check can be added later via RBAC)
+        authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
         let dto = DeleteUserDto {
