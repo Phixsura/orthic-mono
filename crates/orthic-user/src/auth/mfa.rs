@@ -363,10 +363,11 @@ impl<U: UserStore> MfaService<U> {
             .map_err(|_| AuthError::Internal("Database error".into()))
     }
 
-    /// Regenerate recovery codes.
+    /// Regenerate recovery codes (internal use only).
     ///
     /// Generates new recovery codes and invalidates old ones.
-    pub async fn regenerate_recovery_codes(
+    /// For user-facing API, use `regenerate_recovery_codes_with_password` instead.
+    pub(crate) async fn regenerate_recovery_codes(
         &self,
         user_id: &str,
     ) -> Result<Vec<String>, AuthError> {
@@ -393,6 +394,50 @@ impl<U: UserStore> MfaService<U> {
             .map_err(|_| AuthError::Internal("Failed to regenerate codes".into()))?;
 
         Ok(codes)
+    }
+
+    /// Regenerate recovery codes with password verification.
+    ///
+    /// This is the secure, user-facing method for regenerating recovery codes.
+    /// Requires the user's current password for security to prevent unauthorized
+    /// regeneration by an attacker with session access.
+    ///
+    /// # Arguments
+    /// * `user_id` - The user's ID
+    /// * `password` - Current password for verification
+    ///
+    /// # Errors
+    /// * `AuthError::InvalidCredentials` - Password is incorrect
+    /// * `AuthError::MfaNotEnabled` - User doesn't have MFA enabled
+    /// * `AuthError::Internal` - Password hasher not configured
+    pub async fn regenerate_recovery_codes_with_password(
+        &self,
+        user_id: &str,
+        password: &str,
+    ) -> Result<Vec<String>, AuthError> {
+        // Verify password hasher is configured
+        let password_hasher = self.password_hasher.as_ref().ok_or_else(|| {
+            AuthError::Internal("Password verification not configured".into())
+        })?;
+
+        // Get password hash and verify before regenerating
+        let password_hash = self
+            .user_store
+            .get_password_hash(user_id)
+            .await
+            .map_err(|_| AuthError::Internal("Database error".into()))?
+            .ok_or(AuthError::InvalidCredentials)?;
+
+        let password_valid = password_hasher
+            .verify(password, &password_hash)
+            .map_err(|_| AuthError::InvalidCredentials)?;
+
+        if !password_valid {
+            return Err(AuthError::InvalidCredentials);
+        }
+
+        // Delegate to internal method
+        self.regenerate_recovery_codes(user_id).await
     }
 
     // ============================================================
@@ -431,15 +476,20 @@ impl<U: UserStore> MfaService<U> {
         )
     }
 
-    /// Verify TOTP code.
+    /// Verify TOTP code using constant-time comparison.
+    ///
+    /// Uses `subtle::ConstantTimeEq` to prevent timing attacks.
     fn verify_totp(&self, secret: &[u8], code: &str) -> bool {
+        use subtle::ConstantTimeEq;
+
         let now = Utc::now().timestamp() as u64;
 
         // Allow 1 step before and after for clock skew
         for offset in [-1i64, 0, 1] {
             let time = ((now as i64) + (offset * self.config.period as i64)) as u64;
             let expected = totp_custom::<Sha1>(self.config.period, self.config.digits as u32, secret, time);
-            if expected == code {
+            // Constant-time comparison to prevent timing attacks
+            if expected.as_bytes().ct_eq(code.as_bytes()).into() {
                 return true;
             }
         }
@@ -607,12 +657,14 @@ mod tests {
     }
 
     fn verify_totp_standalone(config: &MfaConfig, secret: &[u8], code: &str) -> bool {
+        use subtle::ConstantTimeEq;
+
         let now = Utc::now().timestamp() as u64;
 
         for offset in [-1i64, 0, 1] {
             let time = ((now as i64) + (offset * config.period as i64)) as u64;
             let expected = totp_custom::<Sha1>(config.period, config.digits as u32, secret, time);
-            if expected == code {
+            if expected.as_bytes().ct_eq(code.as_bytes()).into() {
                 return true;
             }
         }

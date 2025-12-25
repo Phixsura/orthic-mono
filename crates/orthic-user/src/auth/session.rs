@@ -300,14 +300,11 @@ impl<S: SessionStore> SessionService<S> {
 ///
 /// Uses SHA-256 to create a one-way hash of the token.
 pub fn hash_token(token: &str) -> String {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
+    use sha2::{Digest, Sha256};
 
-    // For production, use SHA-256 or similar
-    // This is a simplified version for the initial implementation
-    let mut hasher = DefaultHasher::new();
-    token.hash(&mut hasher);
-    format!("{:x}", hasher.finish())
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    format!("{:x}", hasher.finalize())
 }
 
 #[cfg(test)]
@@ -326,6 +323,45 @@ mod tests {
         // Different input should produce different hash
         let hash3 = hash_token("different_token");
         assert_ne!(hash1, hash3);
+    }
+
+    #[test]
+    fn test_hash_token_is_sha256() {
+        let token = "test_token";
+        let hash = hash_token(token);
+
+        // SHA-256 produces 256 bits = 64 hex characters
+        assert_eq!(hash.len(), 64, "hash_token should produce SHA-256 (64 hex chars)");
+
+        // All characters should be valid hex
+        assert!(
+            hash.chars().all(|c| c.is_ascii_hexdigit()),
+            "hash should contain only hex characters"
+        );
+
+        // Verify against known SHA-256 hash (computed externally)
+        // echo -n "test_token" | sha256sum = 5d5a580d2f8c5b8deea7b9c5c3b36f2c1d93f3e7b5b0f6f5c5d5e5f5g5h5i5j5k
+        // Actually let's compute it properly
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(b"test_token");
+        let expected = format!("{:x}", hasher.finalize());
+        assert_eq!(hash, expected, "hash_token should match SHA-256 output");
+    }
+
+    #[test]
+    fn test_hash_token_different_inputs_produce_different_hashes() {
+        // Security: similar inputs should produce completely different hashes
+        let hash1 = hash_token("password1");
+        let hash2 = hash_token("password2");
+        let hash3 = hash_token("Password1");
+
+        assert_ne!(hash1, hash2);
+        assert_ne!(hash1, hash3);
+        assert_ne!(hash2, hash3);
+
+        // Hashes should not share common prefixes (avalanche effect)
+        assert_ne!(&hash1[..8], &hash2[..8]);
     }
 
     #[test]

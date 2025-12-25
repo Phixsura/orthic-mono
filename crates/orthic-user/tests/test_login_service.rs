@@ -1,11 +1,13 @@
 use orthic_user::auth::{LoginConfig, LoginRequest, LoginResponse, LoginService, PasswordHasher};
 use orthic_user::error::{AuthError, UserError};
 use orthic_user::store::{
-    CreateOrganization, CreateSession, InMemoryMfaTokenStore, ListOrgsOptions, ListUsersOptions,
-    OrganizationStore, SessionStore, UserStore,
+    AuthAuditStore, CreateAuditLog, CreateOrganization, CreateSession, InMemoryMfaTokenStore,
+    ListAuditLogsOptions, ListOrgsOptions, ListUsersOptions, OrganizationStore, SessionStore,
+    UserStore,
 };
 use orthic_user::types::{
-    AuthMethod, Organization, OrganizationMember, Session, UpdateUser, User, UserStatus,
+    AuthAuditEvent, AuthAuditLog, AuthMethod, Organization, OrganizationInvitation,
+    OrganizationMember, Session, UpdateUser, User, UserStatus,
 };
 use orthic_user::auth::{JwtService, JwtConfig, SessionService, SessionConfig};
 
@@ -435,6 +437,65 @@ impl OrganizationStore for MockOrganizationStore {
     async fn delete_invitation(&self, _id: &str) -> Result<(), UserError> {
         unimplemented!()
     }
+
+    async fn list_invitations(&self, _org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError> {
+        Ok(vec![])
+    }
+}
+
+// ============================================================
+// Mock AuthAuditStore
+// ============================================================
+
+#[derive(Clone)]
+struct MockAuthAuditStore;
+
+#[async_trait]
+impl AuthAuditStore for MockAuthAuditStore {
+    async fn create(&self, log: CreateAuditLog) -> Result<AuthAuditLog, AuthError> {
+        Ok(AuthAuditLog {
+            id: format!("aal_{}", uuid::Uuid::new_v4()),
+            event_type: log.event_type,
+            user_id: log.user_id,
+            organization_id: log.organization_id,
+            details: log.details,
+            ip_address: log.ip_address,
+            user_agent: log.user_agent,
+            created_at: Utc::now(),
+        })
+    }
+
+    async fn get_by_id(&self, _id: &str) -> Result<Option<AuthAuditLog>, AuthError> {
+        Ok(None)
+    }
+
+    async fn list(&self, _options: ListAuditLogsOptions) -> Result<Vec<AuthAuditLog>, AuthError> {
+        Ok(vec![])
+    }
+
+    async fn count(&self, _options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+        Ok(0)
+    }
+
+    async fn count_recent_failed_logins(
+        &self,
+        _user_id: &str,
+        _since: DateTime<Utc>,
+    ) -> Result<u64, AuthError> {
+        Ok(0)
+    }
+
+    async fn count_recent_failed_logins_by_ip(
+        &self,
+        _ip_address: std::net::IpAddr,
+        _since: DateTime<Utc>,
+    ) -> Result<u64, AuthError> {
+        Ok(0)
+    }
+
+    async fn delete_older_than(&self, _before: DateTime<Utc>) -> Result<u64, AuthError> {
+        Ok(0)
+    }
 }
 
 // ============================================================
@@ -464,7 +525,7 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
 }
 
 async fn create_test_login_service() -> (
-    LoginService<MockUserStore, MockSessionStore, MockOrganizationStore, InMemoryMfaTokenStore>,
+    LoginService<MockUserStore, MockSessionStore, MockOrganizationStore, InMemoryMfaTokenStore, MockAuthAuditStore>,
     Arc<MockUserStore>,
     Arc<PasswordHasher>,
 ) {

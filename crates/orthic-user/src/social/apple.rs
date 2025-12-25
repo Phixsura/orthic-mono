@@ -264,10 +264,11 @@ impl SocialLoginProvider for AppleProvider {
         let claims: AppleIdTokenClaims = serde_json::from_slice(&decoded)
             .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse ID token: {}", e)))?;
 
-        // Verify nonce to prevent replay attacks
+        // Verify nonce to prevent replay attacks (use constant-time comparison)
         if let Some(expected) = expected_nonce {
+            use subtle::ConstantTimeEq;
             match &claims.nonce {
-                Some(token_nonce) if token_nonce == expected => {
+                Some(token_nonce) if token_nonce.as_bytes().ct_eq(expected.as_bytes()).into() => {
                     // Nonce matches - OK
                 }
                 Some(_) => {

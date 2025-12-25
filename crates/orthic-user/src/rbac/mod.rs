@@ -12,6 +12,27 @@
 //! - `member`: Standard user, basic usage permissions
 //! - `viewer`: Read-only access
 
+mod cache;
+mod handlers;
+mod rls;
+mod service;
+
+pub use cache::{CacheStats, CachedRbacService, PermissionCacheConfig};
+pub use handlers::{
+    AddPermissionRequest, AddPermissionResponse, AssignRoleRequest, AssignRoleResponse,
+    CheckPermissionInheritanceRequest, CheckPermissionRequest, CheckPermissionResponse,
+    CreateRoleRequest, CreateRoleResponse, DeleteRoleRequest, DeleteRoleResponse, GetRoleRequest,
+    GetRoleResponse, GetUserRolesRequest, GetUserRolesResponse, ListRolesRequest, ListRolesResponse,
+    PermissionInfo, RbacHandler, RemovePermissionRequest, RemovePermissionResponse,
+    RevokeRoleRequest, RevokeRoleResponse, RoleAssignmentInfo, RoleInfo, UpdateRoleRequest,
+    UpdateRoleResponse,
+};
+pub use rls::{check_is_super_admin, check_org_access, get_rls_info, with_rls_context, RlsContext, RlsPolicyInfo};
+pub use service::{RbacService, SharedRbacService};
+
+#[cfg(feature = "redis")]
+pub use cache::redis_invalidation;
+
 use async_trait::async_trait;
 use std::collections::HashSet;
 use std::str::FromStr;
@@ -124,6 +145,25 @@ pub mod permissions {
     // Settings
     pub const SETTINGS_READ: &str = "settings.read";
     pub const SETTINGS_UPDATE: &str = "settings.update";
+}
+
+// ============================================================
+// Scope Types
+// ============================================================
+
+/// Well-known scope type names for role assignments.
+pub mod scope_types {
+    /// System-wide scope (no scope_id required).
+    pub const SYSTEM: &str = "system";
+
+    /// Organization scope (requires org_id).
+    pub const ORGANIZATION: &str = "organization";
+
+    /// Project scope (requires project_id).
+    pub const PROJECT: &str = "project";
+
+    /// Resource-level scope (requires resource_id).
+    pub const RESOURCE: &str = "resource";
 }
 
 // ============================================================
@@ -259,6 +299,30 @@ pub type SharedPermissionChecker = Arc<dyn PermissionChecker>;
 // RoleStore
 // ============================================================
 
+/// Input for creating a custom role.
+#[derive(Debug, Clone)]
+pub struct CreateRoleInput {
+    /// Organization ID (None for system-wide role, requires super_admin).
+    pub organization_id: Option<String>,
+    /// Role name (must be unique within org scope).
+    pub name: String,
+    /// Display name.
+    pub display_name: Option<String>,
+    /// Description.
+    pub description: Option<String>,
+}
+
+/// Input for updating a custom role.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateRoleInput {
+    /// New display name.
+    pub display_name: Option<String>,
+    /// New description.
+    pub description: Option<String>,
+    /// Enable or disable the role.
+    pub is_enabled: Option<bool>,
+}
+
 /// Role storage trait.
 #[async_trait]
 pub trait RoleStore: Send + Sync {
@@ -303,6 +367,50 @@ pub trait RoleStore: Send + Sync {
         &self,
         user_id: &str,
         org_id: Option<&str>,
+        permission: &str,
+    ) -> Result<bool, RbacError>;
+
+    // ========================================================
+    // Custom Role CRUD (P2)
+    // ========================================================
+
+    /// Create a custom role.
+    async fn create_role(&self, input: CreateRoleInput) -> Result<Role, RbacError>;
+
+    /// Update a custom role.
+    async fn update_role(&self, role_id: &str, input: UpdateRoleInput) -> Result<Role, RbacError>;
+
+    /// Delete a custom role.
+    async fn delete_role(&self, role_id: &str) -> Result<(), RbacError>;
+
+    /// Add a permission to a role.
+    async fn add_permission_to_role(
+        &self,
+        role_id: &str,
+        permission_id: &str,
+    ) -> Result<(), RbacError>;
+
+    /// Remove a permission from a role.
+    async fn remove_permission_from_role(
+        &self,
+        role_id: &str,
+        permission_id: &str,
+    ) -> Result<(), RbacError>;
+
+    /// Get permission by name.
+    async fn get_permission_by_name(&self, name: &str) -> Result<Option<Permission>, RbacError>;
+
+    // ========================================================
+    // Permission Inheritance (P2)
+    // ========================================================
+
+    /// Check if user has permission with inheritance.
+    /// For project scope, also checks organization-level permissions.
+    async fn has_permission_with_inheritance(
+        &self,
+        user_id: &str,
+        org_id: Option<&str>,
+        project_id: Option<&str>,
         permission: &str,
     ) -> Result<bool, RbacError>;
 }

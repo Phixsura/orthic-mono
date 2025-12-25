@@ -201,9 +201,14 @@ where
             .await?
             .ok_or_else(|| AuthError::SsoFailed("Identity provider not found".to_string()))?;
 
+        // Populate PKCE verifier and nonce from state
+        let mut params_with_state = params.clone();
+        params_with_state.pkce_verifier = state_data.pkce_verifier;
+        params_with_state.nonce = state_data.nonce;
+
         // Create provider and authenticate
         let provider = self.create_provider(&idp).await?;
-        let auth_result = provider.authenticate(params).await?;
+        let auth_result = provider.authenticate(&params_with_state).await?;
 
         // Find or create user
         let (user, is_new_user) = self

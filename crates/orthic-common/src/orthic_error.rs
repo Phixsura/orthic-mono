@@ -156,6 +156,16 @@ impl ErrorCode {
     pub const ORG_INVITATION_EXPIRED: ErrorCode = ErrorCode(4011007, StatusCode::GONE);
     /// Cannot remove last owner.
     pub const ORG_LAST_OWNER: ErrorCode = ErrorCode(4011008, StatusCode::FORBIDDEN);
+    /// Not authorized for organization operation.
+    pub const ORG_NOT_AUTHORIZED: ErrorCode = ErrorCode(4011009, StatusCode::FORBIDDEN);
+    /// Organization limit exceeded.
+    pub const ORG_LIMIT_EXCEEDED: ErrorCode = ErrorCode(4011010, StatusCode::BAD_REQUEST);
+    /// Invalid organization data.
+    pub const ORG_INVALID_DATA: ErrorCode = ErrorCode(4011011, StatusCode::BAD_REQUEST);
+    /// Invitation not found.
+    pub const ORG_INVITATION_NOT_FOUND: ErrorCode = ErrorCode(4011012, StatusCode::NOT_FOUND);
+    /// Invitation email mismatch.
+    pub const ORG_INVITATION_EMAIL_MISMATCH: ErrorCode = ErrorCode(4011013, StatusCode::FORBIDDEN);
 }
 
 // ============================================================================
@@ -250,6 +260,10 @@ impl ErrorCode {
     pub const RBAC_INVALID_SCOPE: ErrorCode = ErrorCode(4030005, StatusCode::BAD_REQUEST);
     /// Permission not found.
     pub const RBAC_PERMISSION_NOT_FOUND: ErrorCode = ErrorCode(4030006, StatusCode::NOT_FOUND);
+    /// Role name already exists.
+    pub const RBAC_ROLE_DUPLICATE: ErrorCode = ErrorCode(4030007, StatusCode::CONFLICT);
+    /// Role is still in use (has active assignments).
+    pub const RBAC_ROLE_IN_USE: ErrorCode = ErrorCode(4030008, StatusCode::CONFLICT);
 }
 
 // ============================================================================

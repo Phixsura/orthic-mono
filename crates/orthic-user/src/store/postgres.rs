@@ -1430,6 +1430,40 @@ impl OrganizationStore for PgOrganizationStore {
 
         Ok(())
     }
+
+    async fn list_invitations(&self, org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, organization_id, code, role, email, max_uses, use_count,
+                   created_by, expires_at, created_at
+            FROM organization_invitations
+            WHERE organization_id = $1
+              AND (expires_at IS NULL OR expires_at > NOW())
+              AND (max_uses IS NULL OR use_count < max_uses)
+            ORDER BY created_at DESC
+            "#,
+        )
+        .bind(org_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| UserError::Internal(e.to_string()))?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| OrganizationInvitation {
+                id: r.get("id"),
+                organization_id: r.get("organization_id"),
+                code: r.get("code"),
+                role: r.get("role"),
+                email: r.get("email"),
+                max_uses: r.get("max_uses"),
+                use_count: r.get("use_count"),
+                created_by: r.get("created_by"),
+                expires_at: r.get("expires_at"),
+                created_at: r.get("created_at"),
+            })
+            .collect())
+    }
 }
 
 // ============================================================
@@ -2259,6 +2293,7 @@ fn row_to_identity_provider(row: &sqlx::postgres::PgRow) -> IdentityProvider {
         saml_nameid_format: row.get::<Option<String>, _>("saml_nameid_format")
             .unwrap_or_else(|| "emailAddress".into()),
         saml_sign_requests: row.get::<Option<bool>, _>("saml_sign_requests").unwrap_or(false),
+        saml_require_signed_response: row.get::<Option<bool>, _>("saml_require_signed_response").unwrap_or(true),
         auto_provision_users: row.get::<Option<bool>, _>("auto_provision_users").unwrap_or(true),
         default_role_id: row.get("default_role_id"),
         email_domains,
@@ -2690,5 +2725,948 @@ impl UserIdentityStore for PgUserIdentityStore {
         .map_err(|e| AuthError::Internal(format!("Failed to delete identities: {}", e)))?;
 
         Ok(result.rows_affected())
+    }
+}
+
+// ============================================================
+// PostgreSQL RoleStore
+// ============================================================
+
+use crate::error::RbacError;
+use crate::rbac::{CreateRoleInput, RoleStore, UpdateRoleInput};
+use crate::types::{Permission, Role, RoleAssignment};
+
+/// PostgreSQL implementation of RoleStore.
+#[derive(Clone)]
+pub struct PgRoleStore {
+    pool: PgPool,
+}
+
+impl PgRoleStore {
+    /// Create a new PostgreSQL role store.
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+fn row_to_role(row: &sqlx::postgres::PgRow) -> Role {
+    Role {
+        id: row.get("id"),
+        organization_id: row.get("organization_id"),
+        name: row.get("name"),
+        display_name: row.get("display_name"),
+        description: row.get("description"),
+        role_type: row.get("role_type"),
+        is_enabled: row.get("is_enabled"),
+        created_at: row.get("created_at"),
+        updated_at: row.get("updated_at"),
+    }
+}
+
+fn row_to_permission(row: &sqlx::postgres::PgRow) -> Permission {
+    Permission {
+        id: row.get("id"),
+        resource_type: row.get("resource_type"),
+        action: row.get("action"),
+        name: row.get("name"),
+        display_name: row.get("display_name"),
+        category: row.get("category"),
+        created_at: row.get("created_at"),
+    }
+}
+
+fn row_to_role_assignment(row: &sqlx::postgres::PgRow) -> RoleAssignment {
+    RoleAssignment {
+        id: row.get("id"),
+        user_id: row.get("user_id"),
+        role_id: row.get("role_id"),
+        scope_type: row.get("scope_type"),
+        scope_id: row.get("scope_id"),
+        assigned_by: row.get("assigned_by"),
+        valid_from: row.get("valid_from"),
+        valid_until: row.get("valid_until"),
+        is_active: row.get("is_active"),
+        created_at: row.get("created_at"),
+    }
+}
+
+#[async_trait]
+impl RoleStore for PgRoleStore {
+    async fn get_role_by_id(&self, id: &str) -> Result<Option<Role>, RbacError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, organization_id, name, display_name, description,
+                   role_type, is_enabled, created_at, updated_at
+            FROM roles
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row.map(|r| row_to_role(&r)))
+    }
+
+    async fn get_role_by_name(
+        &self,
+        org_id: Option<&str>,
+        name: &str,
+    ) -> Result<Option<Role>, RbacError> {
+        let row = match org_id {
+            Some(oid) => {
+                sqlx::query(
+                    r#"
+                    SELECT id, organization_id, name, display_name, description,
+                           role_type, is_enabled, created_at, updated_at
+                    FROM roles
+                    WHERE (organization_id = $1 OR organization_id IS NULL)
+                          AND name = $2
+                    ORDER BY organization_id NULLS LAST
+                    LIMIT 1
+                    "#,
+                )
+                .bind(oid)
+                .bind(name)
+                .fetch_optional(&self.pool)
+                .await
+            }
+            None => {
+                sqlx::query(
+                    r#"
+                    SELECT id, organization_id, name, display_name, description,
+                           role_type, is_enabled, created_at, updated_at
+                    FROM roles
+                    WHERE organization_id IS NULL AND name = $1
+                    "#,
+                )
+                .bind(name)
+                .fetch_optional(&self.pool)
+                .await
+            }
+        }
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row.map(|r| row_to_role(&r)))
+    }
+
+    async fn list_roles(&self, org_id: Option<&str>) -> Result<Vec<Role>, RbacError> {
+        let rows = match org_id {
+            Some(oid) => {
+                sqlx::query(
+                    r#"
+                    SELECT id, organization_id, name, display_name, description,
+                           role_type, is_enabled, created_at, updated_at
+                    FROM roles
+                    WHERE organization_id = $1 OR organization_id IS NULL
+                    ORDER BY role_type, name
+                    "#,
+                )
+                .bind(oid)
+                .fetch_all(&self.pool)
+                .await
+            }
+            None => {
+                sqlx::query(
+                    r#"
+                    SELECT id, organization_id, name, display_name, description,
+                           role_type, is_enabled, created_at, updated_at
+                    FROM roles
+                    WHERE organization_id IS NULL
+                    ORDER BY role_type, name
+                    "#,
+                )
+                .fetch_all(&self.pool)
+                .await
+            }
+        }
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(rows.iter().map(row_to_role).collect())
+    }
+
+    async fn get_role_permissions(&self, role_id: &str) -> Result<Vec<Permission>, RbacError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT p.id, p.resource_type, p.action, p.name, p.display_name,
+                   p.category, p.created_at
+            FROM permissions p
+            INNER JOIN role_permissions rp ON rp.permission_id = p.id
+            WHERE rp.role_id = $1
+            ORDER BY p.category, p.name
+            "#,
+        )
+        .bind(role_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(rows.iter().map(row_to_permission).collect())
+    }
+
+    async fn get_user_roles(
+        &self,
+        user_id: &str,
+        org_id: Option<&str>,
+    ) -> Result<Vec<RoleAssignment>, RbacError> {
+        let rows = match org_id {
+            Some(oid) => {
+                sqlx::query(
+                    r#"
+                    SELECT ra.id, ra.user_id, ra.role_id, ra.scope_type, ra.scope_id,
+                           ra.assigned_by, ra.valid_from, ra.valid_until, ra.is_active,
+                           ra.created_at
+                    FROM role_assignments ra
+                    WHERE ra.user_id = $1
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                          AND (ra.scope_id = $2 OR ra.scope_type = 'system')
+                    ORDER BY ra.created_at
+                    "#,
+                )
+                .bind(user_id)
+                .bind(oid)
+                .fetch_all(&self.pool)
+                .await
+            }
+            None => {
+                sqlx::query(
+                    r#"
+                    SELECT ra.id, ra.user_id, ra.role_id, ra.scope_type, ra.scope_id,
+                           ra.assigned_by, ra.valid_from, ra.valid_until, ra.is_active,
+                           ra.created_at
+                    FROM role_assignments ra
+                    WHERE ra.user_id = $1
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                    ORDER BY ra.created_at
+                    "#,
+                )
+                .bind(user_id)
+                .fetch_all(&self.pool)
+                .await
+            }
+        }
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(rows.iter().map(row_to_role_assignment).collect())
+    }
+
+    async fn assign_role(
+        &self,
+        user_id: &str,
+        role_id: &str,
+        scope_type: &str,
+        scope_id: Option<&str>,
+        assigned_by: Option<&str>,
+    ) -> Result<RoleAssignment, RbacError> {
+        let id = format!("ra_{}", uuid::Uuid::new_v4());
+
+        let row = sqlx::query(
+            r#"
+            INSERT INTO role_assignments (id, user_id, role_id, scope_type, scope_id, assigned_by, valid_from, is_active)
+            VALUES ($1, $2, $3, $4, $5, $6, NOW(), TRUE)
+            RETURNING id, user_id, role_id, scope_type, scope_id, assigned_by, valid_from, valid_until, is_active, created_at
+            "#,
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(role_id)
+        .bind(scope_type)
+        .bind(scope_id)
+        .bind(assigned_by)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| {
+            if e.to_string().contains("duplicate key") {
+                RbacError::RoleAlreadyAssigned {
+                    user_id: user_id.to_string(),
+                    role_id: role_id.to_string(),
+                }
+            } else {
+                RbacError::Database(e.to_string())
+            }
+        })?;
+
+        Ok(row_to_role_assignment(&row))
+    }
+
+    async fn revoke_role(&self, assignment_id: &str) -> Result<(), RbacError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE role_assignments
+            SET is_active = FALSE
+            WHERE id = $1
+            "#,
+        )
+        .bind(assignment_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        if result.rows_affected() == 0 {
+            return Err(RbacError::RoleNotFound(assignment_id.to_string()));
+        }
+
+        Ok(())
+    }
+
+    async fn has_permission(
+        &self,
+        user_id: &str,
+        org_id: Option<&str>,
+        permission: &str,
+    ) -> Result<bool, RbacError> {
+        // Check if user has the permission through any of their roles
+        let row = match org_id {
+            Some(oid) => {
+                sqlx::query(
+                    r#"
+                    SELECT 1 as has_perm
+                    FROM role_assignments ra
+                    INNER JOIN role_permissions rp ON rp.role_id = ra.role_id
+                    INNER JOIN permissions p ON p.id = rp.permission_id
+                    WHERE ra.user_id = $1
+                          AND p.name = $2
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                          AND (ra.scope_id = $3 OR ra.scope_type = 'system')
+                    LIMIT 1
+                    "#,
+                )
+                .bind(user_id)
+                .bind(permission)
+                .bind(oid)
+                .fetch_optional(&self.pool)
+                .await
+            }
+            None => {
+                sqlx::query(
+                    r#"
+                    SELECT 1 as has_perm
+                    FROM role_assignments ra
+                    INNER JOIN role_permissions rp ON rp.role_id = ra.role_id
+                    INNER JOIN permissions p ON p.id = rp.permission_id
+                    WHERE ra.user_id = $1
+                          AND p.name = $2
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                    LIMIT 1
+                    "#,
+                )
+                .bind(user_id)
+                .bind(permission)
+                .fetch_optional(&self.pool)
+                .await
+            }
+        }
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row.is_some())
+    }
+
+    // ========================================================
+    // Custom Role CRUD (P2)
+    // ========================================================
+
+    async fn create_role(&self, input: CreateRoleInput) -> Result<Role, RbacError> {
+        // Check for duplicate name within org scope
+        if let Some(existing) = self
+            .get_role_by_name(input.organization_id.as_deref(), &input.name)
+            .await?
+        {
+            // Only conflict if same org scope
+            if existing.organization_id == input.organization_id {
+                return Err(RbacError::RoleDuplicate {
+                    name: input.name,
+                    org_id: input.organization_id,
+                });
+            }
+        }
+
+        let id = format!("role_{}", uuid::Uuid::new_v4());
+
+        let row = sqlx::query(
+            r#"
+            INSERT INTO roles (id, organization_id, name, display_name, description, role_type, is_enabled)
+            VALUES ($1, $2, $3, $4, $5, 'custom', TRUE)
+            RETURNING id, organization_id, name, display_name, description, role_type, is_enabled, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&input.organization_id)
+        .bind(&input.name)
+        .bind(&input.display_name)
+        .bind(&input.description)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| {
+            if e.to_string().contains("duplicate key") {
+                RbacError::RoleDuplicate {
+                    name: input.name.clone(),
+                    org_id: input.organization_id.clone(),
+                }
+            } else {
+                RbacError::Database(e.to_string())
+            }
+        })?;
+
+        Ok(row_to_role(&row))
+    }
+
+    async fn update_role(&self, role_id: &str, input: UpdateRoleInput) -> Result<Role, RbacError> {
+        // First check if role exists and is not built-in
+        let role = self
+            .get_role_by_id(role_id)
+            .await?
+            .ok_or_else(|| RbacError::RoleNotFound(role_id.to_string()))?;
+
+        if role.is_builtin() {
+            return Err(RbacError::CannotModifyBuiltin(role_id.to_string()));
+        }
+
+        let row = sqlx::query(
+            r#"
+            UPDATE roles
+            SET display_name = COALESCE($2, display_name),
+                description = COALESCE($3, description),
+                is_enabled = COALESCE($4, is_enabled),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, organization_id, name, display_name, description, role_type, is_enabled, created_at, updated_at
+            "#,
+        )
+        .bind(role_id)
+        .bind(&input.display_name)
+        .bind(&input.description)
+        .bind(input.is_enabled)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row_to_role(&row))
+    }
+
+    async fn delete_role(&self, role_id: &str) -> Result<(), RbacError> {
+        // First check if role exists and is not built-in
+        let role = self
+            .get_role_by_id(role_id)
+            .await?
+            .ok_or_else(|| RbacError::RoleNotFound(role_id.to_string()))?;
+
+        if role.is_builtin() {
+            return Err(RbacError::CannotModifyBuiltin(role_id.to_string()));
+        }
+
+        // Check if role has active assignments
+        let count: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COUNT(*) as count
+            FROM role_assignments
+            WHERE role_id = $1 AND is_active = TRUE
+            "#,
+        )
+        .bind(role_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        if count.0 > 0 {
+            return Err(RbacError::RoleInUse(role_id.to_string()));
+        }
+
+        // Delete role permissions first
+        sqlx::query("DELETE FROM role_permissions WHERE role_id = $1")
+            .bind(role_id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        // Delete the role
+        let result = sqlx::query("DELETE FROM roles WHERE id = $1")
+            .bind(role_id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        if result.rows_affected() == 0 {
+            return Err(RbacError::RoleNotFound(role_id.to_string()));
+        }
+
+        Ok(())
+    }
+
+    async fn add_permission_to_role(
+        &self,
+        role_id: &str,
+        permission_id: &str,
+    ) -> Result<(), RbacError> {
+        // Check if role is not built-in
+        let role = self
+            .get_role_by_id(role_id)
+            .await?
+            .ok_or_else(|| RbacError::RoleNotFound(role_id.to_string()))?;
+
+        if role.is_builtin() {
+            return Err(RbacError::CannotModifyBuiltin(role_id.to_string()));
+        }
+
+        sqlx::query(
+            r#"
+            INSERT INTO role_permissions (role_id, permission_id)
+            VALUES ($1, $2)
+            ON CONFLICT (role_id, permission_id) DO NOTHING
+            "#,
+        )
+        .bind(role_id)
+        .bind(permission_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(())
+    }
+
+    async fn remove_permission_from_role(
+        &self,
+        role_id: &str,
+        permission_id: &str,
+    ) -> Result<(), RbacError> {
+        // Check if role is not built-in
+        let role = self
+            .get_role_by_id(role_id)
+            .await?
+            .ok_or_else(|| RbacError::RoleNotFound(role_id.to_string()))?;
+
+        if role.is_builtin() {
+            return Err(RbacError::CannotModifyBuiltin(role_id.to_string()));
+        }
+
+        sqlx::query(
+            r#"
+            DELETE FROM role_permissions
+            WHERE role_id = $1 AND permission_id = $2
+            "#,
+        )
+        .bind(role_id)
+        .bind(permission_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(())
+    }
+
+    async fn get_permission_by_name(&self, name: &str) -> Result<Option<Permission>, RbacError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, resource_type, action, name, display_name, category, created_at
+            FROM permissions
+            WHERE name = $1
+            "#,
+        )
+        .bind(name)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row.map(|r| row_to_permission(&r)))
+    }
+
+    // ========================================================
+    // Permission Inheritance (P2)
+    // ========================================================
+
+    async fn has_permission_with_inheritance(
+        &self,
+        user_id: &str,
+        org_id: Option<&str>,
+        project_id: Option<&str>,
+        permission: &str,
+    ) -> Result<bool, RbacError> {
+        // For project scope, check both project-level and org-level permissions
+        // This implements the inheritance: organization → project
+        let row = match (org_id, project_id) {
+            (Some(oid), Some(pid)) => {
+                // Project context: check project scope, org scope, and system scope
+                sqlx::query(
+                    r#"
+                    SELECT 1 as has_perm
+                    FROM role_assignments ra
+                    INNER JOIN role_permissions rp ON rp.role_id = ra.role_id
+                    INNER JOIN permissions p ON p.id = rp.permission_id
+                    WHERE ra.user_id = $1
+                          AND p.name = $2
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                          AND (
+                              ra.scope_type = 'system'
+                              OR (ra.scope_type = 'organization' AND ra.scope_id = $3)
+                              OR (ra.scope_type = 'project' AND ra.scope_id = $4)
+                          )
+                    LIMIT 1
+                    "#,
+                )
+                .bind(user_id)
+                .bind(permission)
+                .bind(oid)
+                .bind(pid)
+                .fetch_optional(&self.pool)
+                .await
+            }
+            (Some(oid), None) => {
+                // Org context: check org scope and system scope
+                sqlx::query(
+                    r#"
+                    SELECT 1 as has_perm
+                    FROM role_assignments ra
+                    INNER JOIN role_permissions rp ON rp.role_id = ra.role_id
+                    INNER JOIN permissions p ON p.id = rp.permission_id
+                    WHERE ra.user_id = $1
+                          AND p.name = $2
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                          AND (ra.scope_type = 'system' OR ra.scope_id = $3)
+                    LIMIT 1
+                    "#,
+                )
+                .bind(user_id)
+                .bind(permission)
+                .bind(oid)
+                .fetch_optional(&self.pool)
+                .await
+            }
+            _ => {
+                // No org context: only system scope
+                sqlx::query(
+                    r#"
+                    SELECT 1 as has_perm
+                    FROM role_assignments ra
+                    INNER JOIN role_permissions rp ON rp.role_id = ra.role_id
+                    INNER JOIN permissions p ON p.id = rp.permission_id
+                    WHERE ra.user_id = $1
+                          AND p.name = $2
+                          AND ra.is_active = TRUE
+                          AND (ra.valid_until IS NULL OR ra.valid_until > NOW())
+                          AND ra.valid_from <= NOW()
+                          AND ra.scope_type = 'system'
+                    LIMIT 1
+                    "#,
+                )
+                .bind(user_id)
+                .bind(permission)
+                .fetch_optional(&self.pool)
+                .await
+            }
+        }
+        .map_err(|e| RbacError::Database(e.to_string()))?;
+
+        Ok(row.is_some())
+    }
+}
+
+// ============================================================
+// PostgreSQL AuthAuditStore
+// ============================================================
+
+use super::{AuthAuditStore, CreateAuditLog, ListAuditLogsOptions};
+use crate::types::{id_prefix, AuthAuditEvent, AuthAuditLog};
+
+/// PostgreSQL implementation of AuthAuditStore.
+#[derive(Clone)]
+pub struct PgAuthAuditStore {
+    pool: PgPool,
+}
+
+impl PgAuthAuditStore {
+    /// Create a new PostgreSQL audit store.
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl AuthAuditStore for PgAuthAuditStore {
+    async fn create(&self, log: CreateAuditLog) -> Result<AuthAuditLog, AuthError> {
+        let id = format!("{}{}", id_prefix::AUTH_AUDIT_LOG, uuid::Uuid::new_v4());
+        let event_type_str = log.event_type.as_str();
+        let ip_str = log.ip_address.map(|ip| ip.to_string());
+
+        let row = sqlx::query(
+            r#"
+            INSERT INTO auth_audit_logs (id, event_type, user_id, organization_id, details, ip_address, user_agent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING id, event_type, user_id, organization_id, details, ip_address, user_agent, created_at
+            "#,
+        )
+        .bind(&id)
+        .bind(event_type_str)
+        .bind(&log.user_id)
+        .bind(&log.organization_id)
+        .bind(&log.details)
+        .bind(&ip_str)
+        .bind(&log.user_agent)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to create audit log: {}", e)))?;
+
+        Ok(row_to_auth_audit_log(&row))
+    }
+
+    async fn get_by_id(&self, id: &str) -> Result<Option<AuthAuditLog>, AuthError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, event_type, user_id, organization_id, details, ip_address, user_agent, created_at
+            FROM auth_audit_logs
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to get audit log: {}", e)))?;
+
+        Ok(row.map(|r| row_to_auth_audit_log(&r)))
+    }
+
+    async fn list(&self, options: ListAuditLogsOptions) -> Result<Vec<AuthAuditLog>, AuthError> {
+        let mut query = String::from(
+            r#"
+            SELECT id, event_type, user_id, organization_id, details, ip_address, user_agent, created_at
+            FROM auth_audit_logs
+            WHERE 1=1
+            "#,
+        );
+
+        let mut param_idx = 1;
+        let mut bindings: Vec<String> = Vec::new();
+
+        if let Some(ref event_type) = options.event_type {
+            query.push_str(&format!(" AND event_type = ${}", param_idx));
+            bindings.push(event_type.as_str().to_string());
+            param_idx += 1;
+        }
+
+        if let Some(ref user_id) = options.user_id {
+            query.push_str(&format!(" AND user_id = ${}", param_idx));
+            bindings.push(user_id.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref org_id) = options.organization_id {
+            query.push_str(&format!(" AND organization_id = ${}", param_idx));
+            bindings.push(org_id.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref ip) = options.ip_address {
+            query.push_str(&format!(" AND ip_address = ${}", param_idx));
+            bindings.push(ip.to_string());
+            param_idx += 1;
+        }
+
+        if let Some(ref ua) = options.user_agent {
+            query.push_str(&format!(" AND user_agent = ${}", param_idx));
+            bindings.push(ua.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref start) = options.start_time {
+            query.push_str(&format!(" AND created_at >= ${}", param_idx));
+            bindings.push(start.to_rfc3339());
+            param_idx += 1;
+        }
+
+        if let Some(ref end) = options.end_time {
+            query.push_str(&format!(" AND created_at < ${}", param_idx));
+            bindings.push(end.to_rfc3339());
+            param_idx += 1;
+        }
+
+        query.push_str(" ORDER BY created_at DESC");
+        query.push_str(&format!(" LIMIT ${}", param_idx));
+        param_idx += 1;
+        query.push_str(&format!(" OFFSET ${}", param_idx));
+
+        // Build the query dynamically
+        let mut sql_query = sqlx::query(&query);
+        for binding in &bindings {
+            sql_query = sql_query.bind(binding);
+        }
+        sql_query = sql_query.bind(options.limit as i64).bind(options.offset as i64);
+
+        let rows = sql_query
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| AuthError::Internal(format!("Failed to list audit logs: {}", e)))?;
+
+        Ok(rows.iter().map(row_to_auth_audit_log).collect())
+    }
+
+    async fn count(&self, options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+        let mut query = String::from("SELECT COUNT(*) as count FROM auth_audit_logs WHERE 1=1");
+        let mut bindings: Vec<String> = Vec::new();
+        let mut param_idx = 1;
+
+        if let Some(ref event_type) = options.event_type {
+            query.push_str(&format!(" AND event_type = ${}", param_idx));
+            bindings.push(event_type.as_str().to_string());
+            param_idx += 1;
+        }
+
+        if let Some(ref user_id) = options.user_id {
+            query.push_str(&format!(" AND user_id = ${}", param_idx));
+            bindings.push(user_id.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref org_id) = options.organization_id {
+            query.push_str(&format!(" AND organization_id = ${}", param_idx));
+            bindings.push(org_id.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref ip) = options.ip_address {
+            query.push_str(&format!(" AND ip_address = ${}", param_idx));
+            bindings.push(ip.to_string());
+            param_idx += 1;
+        }
+
+        if let Some(ref ua) = options.user_agent {
+            query.push_str(&format!(" AND user_agent = ${}", param_idx));
+            bindings.push(ua.clone());
+            param_idx += 1;
+        }
+
+        if let Some(ref start) = options.start_time {
+            query.push_str(&format!(" AND created_at >= ${}", param_idx));
+            bindings.push(start.to_rfc3339());
+            param_idx += 1;
+        }
+
+        if let Some(ref end) = options.end_time {
+            query.push_str(&format!(" AND created_at < ${}", param_idx));
+            bindings.push(end.to_rfc3339());
+        }
+
+        // Suppress unused variable warning - param_idx tracks position but last increment not needed
+        let _ = param_idx;
+
+        let mut sql_query = sqlx::query(&query);
+        for binding in &bindings {
+            sql_query = sql_query.bind(binding);
+        }
+
+        let row = sql_query
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| AuthError::Internal(format!("Failed to count audit logs: {}", e)))?;
+
+        let count: i64 = row.get("count");
+        Ok(count as u64)
+    }
+
+    async fn count_recent_failed_logins(
+        &self,
+        user_id: &str,
+        since: DateTime<Utc>,
+    ) -> Result<u64, AuthError> {
+        let row = sqlx::query(
+            r#"
+            SELECT COUNT(*) as count
+            FROM auth_audit_logs
+            WHERE user_id = $1
+              AND event_type = 'login_failed'
+              AND created_at >= $2
+            "#,
+        )
+        .bind(user_id)
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to count failed logins: {}", e)))?;
+
+        let count: i64 = row.get("count");
+        Ok(count as u64)
+    }
+
+    async fn count_recent_failed_logins_by_ip(
+        &self,
+        ip_address: IpAddr,
+        since: DateTime<Utc>,
+    ) -> Result<u64, AuthError> {
+        let row = sqlx::query(
+            r#"
+            SELECT COUNT(*) as count
+            FROM auth_audit_logs
+            WHERE ip_address = $1
+              AND event_type = 'login_failed'
+              AND created_at >= $2
+            "#,
+        )
+        .bind(ip_address.to_string())
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|e| AuthError::Internal(format!("Failed to count failed logins by IP: {}", e)))?;
+
+        let count: i64 = row.get("count");
+        Ok(count as u64)
+    }
+
+    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<u64, AuthError> {
+        let result = sqlx::query("DELETE FROM auth_audit_logs WHERE created_at < $1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| AuthError::Internal(format!("Failed to delete old audit logs: {}", e)))?;
+
+        Ok(result.rows_affected())
+    }
+}
+
+fn row_to_auth_audit_log(row: &sqlx::postgres::PgRow) -> AuthAuditLog {
+    let event_type_str: String = row.get("event_type");
+    let ip_str: Option<String> = row.get("ip_address");
+
+    AuthAuditLog {
+        id: row.get("id"),
+        event_type: parse_auth_audit_event(&event_type_str),
+        user_id: row.get("user_id"),
+        organization_id: row.get("organization_id"),
+        details: row.get("details"),
+        ip_address: ip_str.and_then(|s| s.parse().ok()),
+        user_agent: row.get("user_agent"),
+        created_at: row.get("created_at"),
+    }
+}
+
+fn parse_auth_audit_event(s: &str) -> AuthAuditEvent {
+    match s {
+        "login_success" => AuthAuditEvent::LoginSuccess,
+        "login_failed" => AuthAuditEvent::LoginFailed,
+        "logout" => AuthAuditEvent::Logout,
+        "token_refresh" => AuthAuditEvent::TokenRefresh,
+        "password_change" => AuthAuditEvent::PasswordChange,
+        "password_reset" => AuthAuditEvent::PasswordReset,
+        "mfa_enabled" => AuthAuditEvent::MfaEnabled,
+        "mfa_disabled" => AuthAuditEvent::MfaDisabled,
+        "session_revoked" => AuthAuditEvent::SessionRevoked,
+        "user_locked" => AuthAuditEvent::UserLocked,
+        "user_unlocked" => AuthAuditEvent::UserUnlocked,
+        "sso_login" => AuthAuditEvent::SsoLogin,
+        "social_login" => AuthAuditEvent::SocialLogin,
+        "unknown" => AuthAuditEvent::Unknown,
+        unknown => {
+            tracing::warn!(event_type = %unknown, "Unknown auth audit event type in database");
+            AuthAuditEvent::Unknown
+        }
     }
 }

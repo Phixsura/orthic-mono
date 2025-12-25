@@ -45,9 +45,13 @@ flate2 = "1.0"
 rsa = "0.9"
 x509-parser = "0.16"
 quick-xml = "0.37"
+subtle = "2.5"  # Constant-time comparison for security-sensitive code
 
 # Error handling
 thiserror = "2"
+
+# Cache
+moka = { version = "0.12", features = ["future"] }
 
 # Tracing
 tracing = "0.1"
@@ -62,6 +66,14 @@ redis = { version = "0.27", features = ["tokio-comp", "connection-manager"], opt
 # HTTP client (for OAuth and SMS providers)
 reqwest = { version = "0.12", features = ["json"], optional = true }
 
+# HTTP server
+axum = { version = "0.8", optional = true }
+tower = { version = "0.5", optional = true }
+tower-http = { version = "0.6", features = ["cors", "trace"], optional = true }
+http = { version = "1.0", optional = true }
+metrics = { version = "0.24", optional = true }
+metrics-exporter-prometheus = { version = "0.16", optional = true }
+
 # OAuth (optional)
 oauth2 = { version = "4", optional = true }
 
@@ -71,6 +83,14 @@ openidconnect = { version = "3", optional = true }
 # Email (optional)
 lettre = { version = "0.11", features = ["tokio1-native-tls", "builder", "smtp-transport"], optional = true }
 
+# gRPC (optional)
+tonic = { version = "0.12", optional = true }
+prost = { version = "0.13", optional = true }
+prost-types = { version = "0.13", optional = true }
+
+[build-dependencies]
+tonic-build = { version = "0.12", optional = true }
+
 [features]
 default = []
 redis = ["dep:redis"]
@@ -78,7 +98,9 @@ oauth = ["dep:oauth2", "dep:reqwest"]
 oidc = ["dep:openidconnect", "dep:reqwest"]
 email = ["dep:lettre"]
 sms = ["dep:reqwest"]
-full = ["redis", "oauth", "oidc", "email", "sms"]
+http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:http", "dep:metrics", "dep:metrics-exporter-prometheus"]
+grpc = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tonic-build"]
+full = ["redis", "oauth", "oidc", "email", "sms", "http", "grpc"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

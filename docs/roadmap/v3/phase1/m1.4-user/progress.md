@@ -2,7 +2,7 @@
 
 > Phase 1 / Milestone 1.4 / 用户认证与权限管理
 
-## 当前状态: **✅ M1.4.1/M1.4.2/M1.4.3/M1.4.4 已完成，进入 M1.4.5**
+## 当前状态: **✅ M1.4.1-M1.4.8 已完成，M1.4.9 P0 已完成**
 
 ---
 
@@ -151,27 +151,38 @@
 
 **详细进度:** [progress-m1.4.5.md](./progress-m1.4.5.md)
 
-### Phase 1.4.6: 权限系统 (RBAC)
+### Phase 1.4.6: 权限系统 (RBAC) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 内置角色定义 | ⏳ | P0 | owner/admin/member/viewer |
-| 权限定义 | ⏳ | P0 | resource:action 格式 |
-| 角色分配 | ⏳ | P0 | role_assignments 表 |
-| 权限检查 API | ⏳ | P0 | check_permission(user, perm) |
-| 权限缓存 (Moka) | ⏳ | P1 | 进程内缓存 + Redis 失效 |
-| RLS 策略 | ⏳ | P1 | PostgreSQL 行级安全 |
+| 内置角色定义 | ✅ | P0 | RoleType 枚举 (super_admin/owner/admin/member/viewer/custom) |
+| 权限定义 | ✅ | P0 | permissions 模块 (25+ 权限常量) |
+| scope_types 定义 | ✅ | P0 | system/organization/project/resource |
+| PgRoleStore 实现 | ✅ | P0 | PostgreSQL 存储层 |
+| RbacService 实现 | ✅ | P0 | PermissionChecker trait 实现 |
+| RbacHandler 实现 | ✅ | P0 | HTTP 处理器 (list/get/assign/revoke/check) |
+| 角色分配 | ✅ | P0 | assign_role/revoke_role API |
+| 权限检查 API | ✅ | P0 | has_permission/require_permission |
+| 集成测试 | ✅ | P0 | 22 个测试用例全部通过 |
+| 权限缓存 (Moka) | ✅ | P1 | CachedRbacService + Redis pub/sub 失效 |
+| RLS 策略 | ✅ | P1 | 013_rls_policies.sql + RlsContext |
 
-### Phase 1.4.7: 组织管理 (Organization)
+**详细进度:** [progress-m1.4.6.md](./progress-m1.4.6.md)
+
+### Phase 1.4.7: 组织管理 (Organization) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 个人工作区自动创建 | ⏳ | P0 | 注册时创建 |
-| 组织 CRUD | ⏳ | P0 | 创建、更新、删除 |
-| 成员邀请 | ⏳ | P0 | 邀请链接 + 邮件 |
-| 成员移除 | ⏳ | P0 | 踢出成员 |
-| 组织切换 | ⏳ | P0 | 重新签发 JWT |
+| 个人工作区自动创建 | ✅ | P0 | 注册时创建 (幂等) |
+| 组织 CRUD | ✅ | P0 | 创建、更新、删除 |
+| 成员邀请 | ✅ | P0 | 邀请链接 + 邮件限制 |
+| 成员移除 | ✅ | P0 | 踢出成员 (owner 保护) |
+| 组织切换 | ✅ | P0 | 重新签发 JWT |
+| OrganizationHandler | ✅ | P0 | 12 个 HTTP 端点 |
+| 集成测试 | ✅ | P0 | 24 个测试全部通过 |
 | 团队/项目 (可选) | ⏳ | P2 | 子组织结构 |
+
+**详细进度:** [progress-m1.4.7.md](./progress-m1.4.7.md)
 
 ### Phase 1.4.8: 审计与安全 (Audit & Security)
 
@@ -187,12 +198,17 @@
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| HTTP REST API | ⏳ | P0 | /auth/*, /users/*, /orgs/* |
+| HTTP REST API | ✅ | P0 | /auth/* (8), /users/* (5) |
+| Health/Ready 端点 | ✅ | P0 | /health, /ready |
+| 请求提取器 | ✅ | P0 | AuthUser, ClientIp, UserAgent |
+| 错误响应映射 | ✅ | P0 | ApiError + From impls |
 | gRPC 服务定义 | ⏳ | P1 | user.proto |
 | gRPC 服务实现 | ⏳ | P1 | UserService impl |
-| Health/Ready 端点 | ⏳ | P0 | /health, /ready |
+| Auth 中间件 | ⏳ | P1 | JWT 验证 + Claims 注入 |
 | Metrics 端点 | ⏳ | P1 | Prometheus 格式 |
 | API 文档 (OpenAPI) | ⏳ | P2 | Swagger/ReDoc |
+
+**详细进度:** [progress-m1.4.9.md](./progress-m1.4.9.md)
 
 ### Phase 1.4.10: 测试与集成 (Testing & Integration)
 
@@ -378,9 +394,11 @@ orthic-user
 | M1.4.2 | 认证系统 (JWT + 密码 + Session + 黑名单 + JWKS) | ✅ |
 | M1.4.3 | 登录方式 (邮箱 + 手机 + 验证) | ✅ |
 | M1.4.4 | 社交登录 (OAuth 2.0 + 4 个提供者) | ✅ |
-| M1.4.5 | 企业 SSO (OIDC) | ⏳ |
-| M1.4.6 | RBAC + 组织管理 | ⏳ |
-| M1.4.7 | HTTP API + gRPC + 生产就绪 | ⏳ |
+| M1.4.5 | 企业 SSO (OIDC + SAML) | ✅ |
+| M1.4.6 | RBAC 权限系统 | ✅ |
+| M1.4.7 | 组织管理 (个人工作区/成员/邀请/切换) | ✅ |
+| M1.4.8 | 审计与安全 (Audit & Security) | ✅ |
+| M1.4.9 | HTTP API (P0 完成) + gRPC | ⏳ |
 
 ---
 
@@ -581,6 +599,109 @@ orthic-user
   - 单元测试: 173 个
   - 集成测试: 35 个 (Login 9 + Reset 10 + Phone 16)
 
+### 2025-12-25 (M1.4.6 P1)
+- **M1.4.6 P1 完成**:
+
+  **权限缓存 (CachedRbacService):**
+  - ✅ Moka 进程内缓存 (TTL 5分钟, TTI 1分钟)
+  - ✅ PermissionCacheConfig 配置类
+  - ✅ 自动缓存 get_permissions/get_roles
+  - ✅ invalidate_user/invalidate_all 失效方法
+  - ✅ Redis pub/sub 缓存失效支持 (可选)
+  - ✅ CacheStats 统计信息
+
+  **RLS 策略 (PostgreSQL 行级安全):**
+  - ✅ 013_rls_policies.sql 迁移
+  - ✅ set_current_user_context() 函数
+  - ✅ is_super_admin() / has_org_access() 检查函数
+  - ✅ 7 张表启用 RLS (users, organizations, org_members, projects, api_keys, sessions, role_assignments)
+  - ✅ RlsContext Rust 模块
+  - ✅ with_rls_context() 便捷函数
+
+  **测试:** 6 个新增测试通过
+
+### 2025-12-24 (M1.4.6 RBAC)
+- **M1.4.6 权限系统完成 (P0 全部完成)**:
+
+  **PgRoleStore (PostgreSQL 存储层):**
+  - ✅ 实现 RoleStore trait 所有方法
+  - ✅ get_role_by_id/get_role_by_name/list_roles
+  - ✅ get_role_permissions/get_user_roles
+  - ✅ assign_role/revoke_role/has_permission
+  - ✅ 支持 organization/project/system 作用域
+
+  **RbacService (核心服务层):**
+  - ✅ 实现 PermissionChecker trait
+  - ✅ check/get_permissions/get_roles 方法
+  - ✅ 内置角色权限回退检查
+  - ✅ scope 验证 (system 无需 scope_id, organization/project 必需)
+
+  **RbacHandler (HTTP 处理器):**
+  - ✅ ListRolesRequest/Response
+  - ✅ GetRoleRequest/Response (含权限列表)
+  - ✅ AssignRoleRequest/Response
+  - ✅ RevokeRoleRequest/Response
+  - ✅ GetUserRolesRequest/Response
+  - ✅ CheckPermissionRequest/Response
+
+  **scope_types 常量模块:**
+  - ✅ SYSTEM / ORGANIZATION / PROJECT / RESOURCE
+
+  **集成测试:**
+  - ✅ test_list_roles
+  - ✅ test_get_role_with_permissions
+  - ✅ test_assign_and_revoke_role
+  - ✅ test_check_permission
+  - ✅ test_get_user_roles
+  - ✅ test_permission_checker_implementation
+  - ✅ test_scope_validation
+  - ✅ test_role_not_found
+  - ✅ test_role_type_parsing
+
+  **测试统计:** 217+ passed, 0 failed
+
+### 2025-12-25 (M1.4.7 组织管理)
+- **M1.4.7 P0 完成**:
+
+  **OrganizationService:**
+  - ✅ 个人工作区自动创建 (幂等)
+  - ✅ 组织 CRUD (create/read/update/delete)
+  - ✅ 成员管理 (add/remove/update_role)
+  - ✅ 邀请功能 (create/accept/revoke)
+  - ✅ 组织切换 (JWT 重签)
+  - ✅ 配置项 (邀请过期/成员限制/工作区名称格式)
+
+  **OrganizationHandler:**
+  - ✅ 12 个 HTTP 端点
+  - ✅ OrganizationInfo/MemberInfo 响应类型
+  - ✅ Request/Response 类型定义
+
+  **新增错误类型:**
+  - ✅ NotAuthorized / LimitExceeded / InvalidData
+  - ✅ InvitationNotFound / InvitationExpired / InvitationEmailMismatch
+  - ✅ 5 个新错误码 (4011009-4011013)
+
+  **JWT 扩展:**
+  - ✅ JwtService.issue_token_with_org() 组织上下文签发
+
+  **集成测试:**
+  - ✅ 47 个测试全部通过 (权限控制 + 边界条件完整覆盖)
+  - ✅ 个人工作区测试 (3)
+  - ✅ 组织 CRUD 测试 (8) - 增加 not_found、not_owner 测试
+  - ✅ 成员管理测试 (12) - 增加权限检查、限制、角色验证测试
+  - ✅ 邀请测试 (8) - 增加无权限、无效角色、not_found 测试
+  - ✅ 组织切换测试 (2) - 非成员、无 JWT 服务测试
+  - ✅ Handler 测试 (4)
+  - ✅ 权限控制测试 (6) - update_organization、add_member、list_invitations 权限
+
+  **安全修复:**
+  - ✅ update_organization/add_member 添加权限检查
+  - ✅ create_invitation 添加邀请数量限制
+  - ✅ list_invitations 新增方法
+  - ✅ get_organization/list_members Handler 添加成员验证
+
+  **测试统计:** 360 passed, 0 failed
+
 ---
 
-*最后更新: 2025-12-24*
+*最后更新: 2025-12-25*

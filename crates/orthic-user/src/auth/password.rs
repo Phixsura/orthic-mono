@@ -89,15 +89,16 @@ impl PasswordPolicy {
 
     /// Validate a password against this policy.
     pub fn validate(&self, password: &str) -> Result<(), AuthError> {
-        // Length checks
-        if password.len() < self.min_length {
+        // Length checks (use chars().count() for proper Unicode handling)
+        let char_count = password.chars().count();
+        if char_count < self.min_length {
             return Err(AuthError::PasswordTooWeak(format!(
                 "password must be at least {} characters",
                 self.min_length
             )));
         }
 
-        if password.len() > self.max_length {
+        if char_count > self.max_length {
             return Err(AuthError::PasswordTooWeak(format!(
                 "password must be at most {} characters",
                 self.max_length
@@ -545,5 +546,116 @@ mod tests {
 
         // Trailing/leading spaces matter
         assert!(!hasher.verify("password with spaces", &hash).unwrap());
+    }
+
+    #[test]
+    fn test_unicode_character_count_for_length() {
+        // This test verifies that password length is measured in characters, not bytes
+        // 中文 is 2 characters but 6 bytes in UTF-8
+        let policy = PasswordPolicy {
+            min_length: 8,
+            max_length: 128,
+            require_uppercase: false,
+            require_lowercase: false,
+            require_digit: false,
+            require_special: false,
+            min_strength: PasswordStrength::VeryWeak,
+        };
+
+        // "密码密码密码密码" is 8 Chinese characters (24 bytes)
+        // With byte-based counting, this would pass min_length=8
+        // With char-based counting, this also passes (8 chars >= 8)
+        let chinese_8_chars = "密码密码密码密码";
+        assert_eq!(chinese_8_chars.len(), 24, "8 Chinese chars = 24 bytes");
+        assert_eq!(chinese_8_chars.chars().count(), 8, "8 Chinese chars");
+        assert!(policy.validate(chinese_8_chars).is_ok());
+
+        // "密码密码密" is 5 Chinese characters (15 bytes)
+        // With byte-based counting (wrong), this would pass min_length=8
+        // With char-based counting (correct), this should fail (5 chars < 8)
+        let chinese_5_chars = "密码密码密";
+        assert_eq!(chinese_5_chars.len(), 15, "5 Chinese chars = 15 bytes");
+        assert_eq!(chinese_5_chars.chars().count(), 5, "5 Chinese chars");
+        assert!(
+            policy.validate(chinese_5_chars).is_err(),
+            "5-char password should fail min_length=8 check"
+        );
+    }
+
+    #[test]
+    fn test_unicode_max_length_check() {
+        // Verify max_length uses character count, not byte count
+        let policy = PasswordPolicy {
+            min_length: 1,
+            max_length: 10,
+            require_uppercase: false,
+            require_lowercase: false,
+            require_digit: false,
+            require_special: false,
+            min_strength: PasswordStrength::VeryWeak,
+        };
+
+        // "密码密码密码密码密码" is 10 Chinese characters (30 bytes)
+        let chinese_10_chars = "密码密码密码密码密码";
+        assert_eq!(chinese_10_chars.chars().count(), 10);
+        assert!(policy.validate(chinese_10_chars).is_ok(), "10 chars should be <= max_length=10");
+
+        // "密码密码密码密码密码密" is 11 Chinese characters (33 bytes)
+        let chinese_11_chars = "密码密码密码密码密码密";
+        assert_eq!(chinese_11_chars.chars().count(), 11);
+        assert!(
+            policy.validate(chinese_11_chars).is_err(),
+            "11 chars should exceed max_length=10"
+        );
+    }
+
+    #[test]
+    fn test_emoji_character_count() {
+        // Emojis are typically 4 bytes each in UTF-8 but count as 1 character
+        let policy = PasswordPolicy {
+            min_length: 5,
+            max_length: 128,
+            require_uppercase: false,
+            require_lowercase: false,
+            require_digit: false,
+            require_special: false,
+            min_strength: PasswordStrength::VeryWeak,
+        };
+
+        // "😀😀😀😀😀" is 5 emojis (20 bytes but 5 characters)
+        let emojis_5 = "😀😀😀😀😀";
+        assert_eq!(emojis_5.chars().count(), 5);
+        assert!(policy.validate(emojis_5).is_ok(), "5 emojis should pass min_length=5");
+
+        // "😀😀😀😀" is 4 emojis (16 bytes but 4 characters)
+        let emojis_4 = "😀😀😀😀";
+        assert_eq!(emojis_4.chars().count(), 4);
+        assert!(
+            policy.validate(emojis_4).is_err(),
+            "4 emojis should fail min_length=5"
+        );
+    }
+
+    #[test]
+    fn test_mixed_unicode_ascii_length() {
+        let policy = PasswordPolicy {
+            min_length: 8,
+            max_length: 128,
+            require_uppercase: false,
+            require_lowercase: false,
+            require_digit: false,
+            require_special: false,
+            min_strength: PasswordStrength::VeryWeak,
+        };
+
+        // Mix of ASCII and Unicode: "abc中文def" = 8 characters
+        let mixed = "abc中文def";
+        assert_eq!(mixed.chars().count(), 8);
+        assert!(policy.validate(mixed).is_ok());
+
+        // "abc中d" = 5 characters
+        let mixed_short = "abc中d";
+        assert_eq!(mixed_short.chars().count(), 5);
+        assert!(policy.validate(mixed_short).is_err());
     }
 }
