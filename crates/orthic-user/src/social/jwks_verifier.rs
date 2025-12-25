@@ -293,10 +293,11 @@ impl JwksVerifier {
 
         let claims = token_data.claims;
 
-        // Verify nonce if provided
+        // Verify nonce if provided (use constant-time comparison)
         if let Some(expected) = expected_nonce {
+            use subtle::ConstantTimeEq;
             match &claims.nonce {
-                Some(nonce) if nonce == expected => {}
+                Some(nonce) if nonce.as_bytes().ct_eq(expected.as_bytes()).into() => {}
                 Some(_) => {
                     return Err(AuthError::SocialLoginFailed(
                         "ID token nonce mismatch".to_string(),

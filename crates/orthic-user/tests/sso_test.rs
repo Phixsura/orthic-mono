@@ -86,6 +86,7 @@ impl IdentityProviderStore for MockIdpStore {
             saml_certificate: idp.saml_certificate,
             saml_nameid_format: "emailAddress".to_string(),
             saml_sign_requests: false,
+            saml_require_signed_response: false,
             auto_provision_users: idp.auto_provision_users,
             default_role_id: idp.default_role_id,
             email_domains: idp.email_domains,
@@ -462,6 +463,7 @@ fn create_test_oidc_provider() -> IdentityProvider {
         saml_certificate: None,
         saml_nameid_format: "emailAddress".to_string(),
         saml_sign_requests: false,
+        saml_require_signed_response: true,
         auto_provision_users: true,
         default_role_id: None,
         email_domains: Some(vec!["example.com".to_string()]),
@@ -485,6 +487,7 @@ fn create_test_saml_provider() -> IdentityProvider {
         saml_certificate: Some("MIIC...".to_string()),
         saml_nameid_format: "emailAddress".to_string(),
         saml_sign_requests: false,
+        saml_require_signed_response: false,  // Disable for tests
         auto_provision_users: true,
         default_role_id: None,
         email_domains: None,
@@ -840,10 +843,7 @@ async fn test_callback_params() {
     let oidc_params = CallbackParams {
         code: Some("auth_code_123".to_string()),
         state: Some("state_token".to_string()),
-        saml_response: None,
-        relay_state: None,
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     assert!(!oidc_params.has_error());
@@ -851,12 +851,9 @@ async fn test_callback_params() {
 
     // SAML callback
     let saml_params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some("PHA+U0FNTC...</saml_response>".to_string()),
         relay_state: Some("state_token".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     assert!(!saml_params.has_error());
@@ -864,12 +861,10 @@ async fn test_callback_params() {
 
     // Error callback
     let error_params = CallbackParams {
-        code: None,
         state: Some("state_token".to_string()),
-        saml_response: None,
-        relay_state: None,
         error: Some("access_denied".to_string()),
         error_description: Some("User cancelled".to_string()),
+        ..Default::default()
     };
 
     assert!(error_params.has_error());
@@ -969,12 +964,9 @@ async fn test_saml_response_parsing_valid() {
     let encoded = BASE64.encode(saml_response.as_bytes());
 
     let params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some(encoded),
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;
@@ -1015,12 +1007,9 @@ async fn test_saml_response_parsing_missing_nameid() {
     let encoded = BASE64.encode(saml_response.as_bytes());
 
     let params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some(encoded),
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;
@@ -1057,12 +1046,9 @@ async fn test_saml_response_parsing_expired() {
     let encoded = BASE64.encode(saml_response.as_bytes());
 
     let params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some(encoded),
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;
@@ -1080,12 +1066,9 @@ async fn test_saml_response_invalid_base64() {
     );
 
     let params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some("not-valid-base64!!!".to_string()),
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;
@@ -1103,12 +1086,8 @@ async fn test_saml_response_missing() {
     );
 
     let params = CallbackParams {
-        code: None,
-        state: None,
-        saml_response: None, // Missing SAML response
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;
@@ -1152,12 +1131,9 @@ async fn test_saml_extract_groups() {
     let encoded = BASE64.encode(saml_response.as_bytes());
 
     let params = CallbackParams {
-        code: None,
-        state: None,
         saml_response: Some(encoded),
         relay_state: Some("test_state".to_string()),
-        error: None,
-        error_description: None,
+        ..Default::default()
     };
 
     let result = provider.authenticate(&params).await;

@@ -12,12 +12,14 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::auth::audit::{AuditContext, AuditService};
 use crate::auth::jwt::{JwtService, TokenPair};
 use crate::auth::password::PasswordHasher;
 use crate::auth::session::SessionService;
 use crate::error::AuthError;
 use crate::store::{
-    ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, SessionStore, UserStore,
+    AuthAuditStore, ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, SessionStore,
+    UserStore,
 };
 use crate::types::{AuthMethod, User, UserStatus};
 
@@ -198,7 +200,8 @@ pub struct ApiLoginResponse {
 /// - MFA detection
 /// - Organization selection
 /// - Session creation
-pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore> {
+/// - Audit logging (optional)
+pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: AuthAuditStore> {
     user_store: Arc<U>,
     session_service: Arc<SessionService<S>>,
     org_store: Arc<O>,
@@ -206,11 +209,13 @@ pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: 
     password_hasher: Arc<PasswordHasher>,
     /// JWT service for direct token generation (API-only authentication).
     jwt_service: Arc<JwtService>,
+    /// Optional audit service for logging authentication events.
+    audit_service: Option<Arc<AuditService<A>>>,
     config: LoginConfig,
 }
 
-impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
-    LoginService<U, S, O, M>
+impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: AuthAuditStore>
+    LoginService<U, S, O, M, A>
 {
     /// Create a new login service.
     pub fn new(
@@ -229,6 +234,30 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
             mfa_token_store,
             password_hasher,
             jwt_service,
+            audit_service: None,
+            config,
+        }
+    }
+
+    /// Create a new login service with audit logging.
+    pub fn with_audit(
+        user_store: Arc<U>,
+        session_service: Arc<SessionService<S>>,
+        org_store: Arc<O>,
+        mfa_token_store: Arc<M>,
+        password_hasher: Arc<PasswordHasher>,
+        jwt_service: Arc<JwtService>,
+        audit_service: Arc<AuditService<A>>,
+        config: LoginConfig,
+    ) -> Self {
+        Self {
+            user_store,
+            session_service,
+            org_store,
+            mfa_token_store,
+            password_hasher,
+            jwt_service,
+            audit_service: Some(audit_service),
             config,
         }
     }
@@ -242,15 +271,35 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
     /// - `Err` if authentication fails
     pub async fn login(&self, request: LoginRequest) -> Result<LoginResponse, AuthError> {
         // 1. Find user by email
-        let user = self
-            .user_store
-            .get_by_email(&request.email)
-            .await
-            .map_err(|_| AuthError::InvalidCredentials)?
-            .ok_or(AuthError::InvalidCredentials)?; // Don't leak user existence
+        let user = match self.user_store.get_by_email(&request.email).await {
+            Ok(Some(u)) => u,
+            Ok(None) => {
+                // Log failed login for non-existent user
+                self.log_login_failed(
+                    None,
+                    &request.email,
+                    &request.ip_address,
+                    &request.user_agent,
+                    "user_not_found",
+                )
+                .await;
+                return Err(AuthError::InvalidCredentials);
+            }
+            Err(_) => return Err(AuthError::InvalidCredentials),
+        };
 
         // 2. Check account status
-        self.check_account_status(&user)?;
+        if let Err(e) = self.check_account_status(&user) {
+            self.log_login_failed(
+                Some(&user.id),
+                &request.email,
+                &request.ip_address,
+                &request.user_agent,
+                &format!("account_status: {:?}", e),
+            )
+            .await;
+            return Err(e);
+        }
 
         // 3. Get password hash and verify
         let password_hash = self
@@ -266,8 +315,10 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
             .map_err(|_| AuthError::InvalidCredentials)?;
 
         if !password_valid {
-            // Increment failed login count
-            return self.handle_failed_login(&user).await;
+            // Increment failed login count and log
+            return self
+                .handle_failed_login(&user, &request.ip_address, &request.user_agent)
+                .await;
         }
 
         // 4. Reset failed login count on success and record login
@@ -283,8 +334,13 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
         }
 
         // 6. Create session and return tokens
-        self.create_session_and_tokens(user, request.organization_id, request.ip_address, request.user_agent)
-            .await
+        self.create_session_and_tokens(
+            user,
+            request.organization_id,
+            request.ip_address,
+            request.user_agent,
+        )
+        .await
     }
 
     /// API-only authentication (direct JWT issuance without session).
@@ -446,7 +502,22 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
     }
 
     /// Handle failed login attempt.
-    async fn handle_failed_login(&self, user: &User) -> Result<LoginResponse, AuthError> {
+    async fn handle_failed_login(
+        &self,
+        user: &User,
+        ip_address: &Option<String>,
+        user_agent: &Option<String>,
+    ) -> Result<LoginResponse, AuthError> {
+        // Log failed login attempt
+        self.log_login_failed(
+            Some(&user.id),
+            &user.email,
+            ip_address,
+            user_agent,
+            "invalid_password",
+        )
+        .await;
+
         // Increment failed login count
         let new_count = self
             .user_store
@@ -464,6 +535,10 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
                 .lock_until(&user.id, locked_until)
                 .await
                 .map_err(|_| AuthError::Internal("Failed to lock account".into()))?;
+
+            // Log account locked event
+            self.log_account_locked(&user.id, ip_address, user_agent)
+                .await;
 
             return Err(AuthError::AccountLocked(locked_until));
         }
@@ -625,9 +700,13 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
                 roles,
                 AuthMethod::Password,
                 ip_address.as_deref().and_then(|ip| ip.parse().ok()),
-                user_agent,
+                user_agent.clone(),
             )
             .await?;
+
+        // Log successful login (best effort, don't fail on audit error)
+        self.log_login_success(&user.id, &ip_address, &user_agent, &org_info)
+            .await;
 
         Ok(LoginResponse::Success {
             access_token: token_pair.access_token.token,
@@ -636,6 +715,75 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore>
             user: UserInfo::from(&user),
             organization: org_info,
         })
+    }
+
+    // =========================================================================
+    // Audit Logging Helpers
+    // =========================================================================
+
+    /// Log a successful login event (best effort).
+    async fn log_login_success(
+        &self,
+        user_id: &str,
+        ip_address: &Option<String>,
+        user_agent: &Option<String>,
+        organization: &Option<OrganizationInfo>,
+    ) {
+        if let Some(ref audit) = self.audit_service {
+            let ctx = AuditContext::new()
+                .with_ip_str(ip_address.as_deref())
+                .with_user_agent(user_agent.clone())
+                .with_org(organization.as_ref().map(|o| o.id.clone()));
+
+            let details = serde_json::json!({
+                "method": "password",
+                "organization_id": organization.as_ref().map(|o| &o.id),
+            });
+
+            let _ = audit.log_login_success(user_id, &ctx, details).await;
+        }
+    }
+
+    /// Log a failed login event (best effort).
+    async fn log_login_failed(
+        &self,
+        user_id: Option<&str>,
+        email: &str,
+        ip_address: &Option<String>,
+        user_agent: &Option<String>,
+        reason: &str,
+    ) {
+        if let Some(ref audit) = self.audit_service {
+            let ctx = AuditContext::new()
+                .with_ip_str(ip_address.as_deref())
+                .with_user_agent(user_agent.clone());
+
+            let details = serde_json::json!({
+                "method": "password",
+                "email": email,
+                "reason": reason,
+            });
+
+            let _ = audit.log_login_failed(user_id, &ctx, details).await;
+        }
+    }
+
+    /// Log account locked event (best effort).
+    async fn log_account_locked(
+        &self,
+        user_id: &str,
+        ip_address: &Option<String>,
+        user_agent: &Option<String>,
+    ) {
+        if let Some(ref audit) = self.audit_service {
+            let ctx = AuditContext::new()
+                .with_ip_str(ip_address.as_deref())
+                .with_user_agent(user_agent.clone());
+
+            let _ = audit
+                .log_user_locked(user_id, &ctx, "max_failed_attempts", None)
+                .await;
+        }
     }
 }
 

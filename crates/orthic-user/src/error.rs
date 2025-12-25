@@ -62,6 +62,24 @@ pub enum UserError {
     /// Cannot remove the last owner.
     LastOwner(String),
 
+    /// Not authorized for operation.
+    NotAuthorized(String),
+
+    /// Limit exceeded.
+    LimitExceeded(String),
+
+    /// Invalid data.
+    InvalidData(String),
+
+    /// Invitation not found.
+    InvitationNotFound(String),
+
+    /// Invitation expired.
+    InvitationExpired(String),
+
+    /// Invitation email mismatch.
+    InvitationEmailMismatch { expected: String, actual: String },
+
     /// Database error.
     Database(String),
 
@@ -88,6 +106,12 @@ impl UserError {
             UserError::AlreadyMember { .. } => ErrorCode::ORG_MEMBER_ALREADY_EXISTS,
             UserError::InvalidInvitation(_) => ErrorCode::ORG_INVITATION_INVALID,
             UserError::LastOwner(_) => ErrorCode::ORG_LAST_OWNER,
+            UserError::NotAuthorized(_) => ErrorCode::ORG_NOT_AUTHORIZED,
+            UserError::LimitExceeded(_) => ErrorCode::ORG_LIMIT_EXCEEDED,
+            UserError::InvalidData(_) => ErrorCode::ORG_INVALID_DATA,
+            UserError::InvitationNotFound(_) => ErrorCode::ORG_INVITATION_NOT_FOUND,
+            UserError::InvitationExpired(_) => ErrorCode::ORG_INVITATION_EXPIRED,
+            UserError::InvitationEmailMismatch { .. } => ErrorCode::ORG_INVITATION_EMAIL_MISMATCH,
             UserError::Database(_) => ErrorCode::DATABASE,
             UserError::Internal(_) => ErrorCode::INTERNAL,
         }
@@ -128,6 +152,15 @@ impl fmt::Display for UserError {
             }
             UserError::InvalidInvitation(code) => write!(f, "invalid invitation: {}", code),
             UserError::LastOwner(org_id) => write!(f, "cannot remove last owner: {}", org_id),
+            UserError::NotAuthorized(msg) => write!(f, "not authorized: {}", msg),
+            UserError::LimitExceeded(msg) => write!(f, "limit exceeded: {}", msg),
+            UserError::InvalidData(msg) => write!(f, "invalid data: {}", msg),
+            UserError::InvitationNotFound(code) => write!(f, "invitation not found: {}", code),
+            UserError::InvitationExpired(code) => write!(f, "invitation expired: {}", code),
+            UserError::InvitationEmailMismatch { .. } => {
+                // Don't leak email addresses in error messages
+                write!(f, "invitation email does not match the invited address")
+            }
             UserError::Database(msg) => write!(f, "database error: {}", msg),
             UserError::Internal(msg) => write!(f, "internal error: {}", msg),
         }
@@ -409,6 +442,12 @@ pub enum RbacError {
     /// Permission not found.
     PermissionNotFound(String),
 
+    /// Role name already exists.
+    RoleDuplicate { name: String, org_id: Option<String> },
+
+    /// Role is still in use (has active assignments).
+    RoleInUse(String),
+
     /// Database error.
     Database(String),
 
@@ -426,6 +465,8 @@ impl RbacError {
             RbacError::CannotModifyBuiltin(_) => ErrorCode::RBAC_CANNOT_MODIFY_BUILTIN,
             RbacError::InvalidScope { .. } => ErrorCode::RBAC_INVALID_SCOPE,
             RbacError::PermissionNotFound(_) => ErrorCode::RBAC_PERMISSION_NOT_FOUND,
+            RbacError::RoleDuplicate { .. } => ErrorCode::RBAC_ROLE_DUPLICATE,
+            RbacError::RoleInUse(_) => ErrorCode::RBAC_ROLE_IN_USE,
             RbacError::Database(_) => ErrorCode::DATABASE,
             RbacError::Internal(_) => ErrorCode::INTERNAL,
         }
@@ -465,6 +506,14 @@ impl fmt::Display for RbacError {
                 write!(f, "invalid scope: type={} id={}", scope_type, scope_id)
             }
             RbacError::PermissionNotFound(name) => write!(f, "permission not found: {}", name),
+            RbacError::RoleDuplicate { name, org_id } => {
+                if let Some(oid) = org_id {
+                    write!(f, "role name already exists: {} in org={}", name, oid)
+                } else {
+                    write!(f, "role name already exists: {}", name)
+                }
+            }
+            RbacError::RoleInUse(id) => write!(f, "role is still in use: {}", id),
             RbacError::Database(msg) => write!(f, "database error: {}", msg),
             RbacError::Internal(msg) => write!(f, "internal error: {}", msg),
         }

@@ -10,6 +10,8 @@
 //! - **Algorithm**: RS256 (RSA with SHA-256)
 //! - **Blacklist**: Redis-based jti blacklist for emergency revocation
 
+mod admin;
+mod audit;
 mod blacklist;
 mod jwt;
 mod jwks;
@@ -22,6 +24,11 @@ mod session;
 mod verification;
 
 // Re-export types
+pub use admin::AdminService;
+pub use audit::{
+    AlertHandler, AlertSeverity, AlertType, AuditConfig, AuditContext, AuditService,
+    BruteForceStatus, LoginHistoryEntry, NoopAlertHandler, SecurityAlert,
+};
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
 pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair};
 pub use jwks::{Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig, KeyRotationService, KeyRotationStats};

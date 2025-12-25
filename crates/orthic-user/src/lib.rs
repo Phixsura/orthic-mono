@@ -24,11 +24,25 @@
 //! - `oauth` - Enable OAuth 2.0 social login providers
 //! - `email` - Enable SMTP email sending
 //! - `sms` - Enable SMS providers (Twilio, Aliyun)
+//! - `http` - Enable HTTP/REST API server (axum)
+//! - `grpc` - Enable gRPC service (tonic)
 //! - `full` - Enable all optional features
 
 pub mod auth;
+pub mod dto;
+pub mod service;
+
+pub mod adapter;
+
+#[cfg(feature = "http")]
+pub use adapter::http;
+
+#[cfg(feature = "grpc")]
+pub use adapter::grpc;
+
 pub mod error;
 pub mod notify;
+pub mod org;
 pub mod rbac;
 pub mod social;
 pub mod sso;
@@ -47,6 +61,24 @@ pub use auth::{AccessToken, Claims, RefreshToken, TokenPair};
 
 // Re-export RBAC types
 pub use rbac::{PermissionChecker, RoleType};
+
+// Re-export organization types
+pub use org::{
+    OrganizationHandler, OrganizationService, OrganizationServiceConfig,
+    OrganizationInfo, MemberInfo,
+    CreateOrganizationRequest, CreateOrganizationResponse,
+    GetOrganizationRequest, GetOrganizationResponse,
+    ListOrganizationsRequest, ListOrganizationsResponse,
+    UpdateOrganizationRequest, UpdateOrganizationResponse,
+    DeleteOrganizationRequest, DeleteOrganizationResponse,
+    ListMembersRequest, ListMembersResponse,
+    AddMemberRequest, AddMemberResponse,
+    RemoveMemberRequest, RemoveMemberResponse,
+    UpdateMemberRoleRequest, UpdateMemberRoleResponse,
+    CreateInvitationRequest, CreateInvitationResponse,
+    AcceptInvitationRequest, AcceptInvitationResponse,
+    SwitchOrganizationRequest, SwitchOrganizationResponse,
+};
 
 // Re-export store traits
 pub use store::{
@@ -71,3 +103,10 @@ pub use notify::SmtpEmailSender;
 
 #[cfg(feature = "sms")]
 pub use notify::{AliyunSmsSender, TwilioSmsSender};
+
+// Re-export HTTP types
+#[cfg(feature = "http")]
+pub use http::{
+    build_router, health_routes, ApiError, AppState, AuthUser, ClientIp, HealthStatus, HttpConfig,
+    OptionalAuthUser, ReadyStatus, UserAgent,
+};

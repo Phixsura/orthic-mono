@@ -145,6 +145,7 @@ impl OidcProvider {
     async fn verify_id_token(
         &self,
         token_response: &CoreTokenResponse,
+        expected_nonce: Option<&Nonce>,
     ) -> Result<CoreIdTokenClaims, AuthError> {
         let client = self.ensure_client().await?;
 
@@ -155,9 +156,17 @@ impl OidcProvider {
         // Create verifier
         let verifier: CoreIdTokenVerifier<'_> = client.id_token_verifier();
 
-        // Verify the token (stateless mode - no nonce verification)
+        // Verify the token with nonce validation
         let claims = id_token
-            .claims(&verifier, |_: Option<&Nonce>| Ok(()))
+            .claims(&verifier, |actual_nonce: Option<&Nonce>| {
+                // If we have an expected nonce, verify it matches
+                match (expected_nonce, actual_nonce) {
+                    (Some(expected), Some(actual)) if expected.secret() == actual.secret() => Ok(()),
+                    (Some(_), Some(_)) => Err("Nonce mismatch".to_string()),
+                    (Some(_), None) => Err("Missing nonce in ID token".to_string()),
+                    (None, _) => Ok(()), // No nonce expected, skip validation
+                }
+            })
             .map_err(|e| AuthError::SsoFailed(format!("ID token verification failed: {}", e)))?;
 
         Ok(claims.clone())
@@ -283,11 +292,20 @@ impl SsoProvider for OidcProvider {
             AuthError::SsoFailed("No authorization code in callback".to_string())
         })?;
 
-        // Exchange code for tokens (no PKCE verifier in stateless mode)
-        let token_response = self.exchange_code(code, None).await?;
+        // Get PKCE verifier from callback params (populated from state store)
+        let pkce_verifier = callback_params
+            .pkce_verifier
+            .as_ref()
+            .map(|v| PkceCodeVerifier::new(v.clone()));
 
-        // Verify ID token
-        let claims = self.verify_id_token(&token_response).await?;
+        // Exchange code for tokens with PKCE verifier
+        let token_response = self.exchange_code(code, pkce_verifier).await?;
+
+        // Get expected nonce from callback params (populated from state store)
+        let expected_nonce = callback_params.nonce.as_ref().map(|n| Nonce::new(n.clone()));
+
+        // Verify ID token with nonce
+        let claims = self.verify_id_token(&token_response, expected_nonce.as_ref()).await?;
 
         // Convert to user info
         let user_info = self.claims_to_user_info(&claims);
@@ -396,6 +414,7 @@ mod tests {
             saml_certificate: None,
             saml_nameid_format: "emailAddress".to_string(),
             saml_sign_requests: false,
+            saml_require_signed_response: true,
             auto_provision_users: true,
             default_role_id: None,
             email_domains: None,
@@ -434,12 +453,10 @@ mod tests {
     #[test]
     fn test_callback_params_error() {
         let params = CallbackParams {
-            code: None,
             state: Some("state123".to_string()),
-            saml_response: None,
-            relay_state: None,
             error: Some("access_denied".to_string()),
             error_description: Some("User cancelled".to_string()),
+            ..Default::default()
         };
 
         assert!(params.has_error());
@@ -454,14 +471,75 @@ mod tests {
         let params = CallbackParams {
             code: Some("auth_code_123".to_string()),
             state: Some("state123".to_string()),
-            saml_response: None,
-            relay_state: None,
-            error: None,
-            error_description: None,
+            ..Default::default()
         };
 
         assert!(!params.has_error());
         assert!(params.error_message().is_none());
+    }
+
+    #[test]
+    fn test_callback_params_with_pkce_and_nonce() {
+        // Test that PKCE verifier and nonce can be set
+        let params = CallbackParams {
+            code: Some("auth_code".to_string()),
+            state: Some("state_token".to_string()),
+            pkce_verifier: Some("pkce_verifier_value".to_string()),
+            nonce: Some("nonce_value".to_string()),
+            ..Default::default()
+        };
+
+        assert_eq!(params.pkce_verifier, Some("pkce_verifier_value".to_string()));
+        assert_eq!(params.nonce, Some("nonce_value".to_string()));
+    }
+
+    #[test]
+    fn test_callback_params_default() {
+        // Default should have all None values
+        let params = CallbackParams::default();
+
+        assert!(params.code.is_none());
+        assert!(params.state.is_none());
+        assert!(params.saml_response.is_none());
+        assert!(params.relay_state.is_none());
+        assert!(params.error.is_none());
+        assert!(params.error_description.is_none());
+        assert!(params.pkce_verifier.is_none());
+        assert!(params.nonce.is_none());
+    }
+
+    #[test]
+    fn test_oidc_auth_state_pkce_and_nonce() {
+        let state = OidcAuthState::new(
+            "idp_test".to_string(),
+            "org_test".to_string(),
+            None,
+        );
+
+        // PKCE verifier should be non-empty and reasonable length
+        assert!(!state.pkce_verifier.is_empty());
+        assert!(state.pkce_verifier.len() >= 32, "PKCE verifier should be at least 32 chars");
+
+        // Nonce should be non-empty
+        assert!(!state.nonce.is_empty());
+        assert!(state.nonce.len() >= 16, "Nonce should be at least 16 chars");
+
+        // Can convert to openidconnect types
+        let pkce = state.pkce_verifier();
+        assert!(!pkce.secret().is_empty());
+
+        let nonce = state.nonce();
+        assert!(!nonce.secret().is_empty());
+    }
+
+    #[test]
+    fn test_oidc_auth_state_uniqueness() {
+        // Each state should have unique PKCE and nonce
+        let state1 = OidcAuthState::new("idp".to_string(), "org".to_string(), None);
+        let state2 = OidcAuthState::new("idp".to_string(), "org".to_string(), None);
+
+        assert_ne!(state1.pkce_verifier, state2.pkce_verifier, "PKCE verifiers should be unique");
+        assert_ne!(state1.nonce, state2.nonce, "Nonces should be unique");
     }
 
     #[test]

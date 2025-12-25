@@ -130,7 +130,7 @@ pub trait SsoProvider: Send + Sync {
 }
 
 /// Callback parameters from SSO redirect.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CallbackParams {
     /// Authorization code (OIDC).
     pub code: Option<String>,
@@ -149,6 +149,14 @@ pub struct CallbackParams {
 
     /// Error description.
     pub error_description: Option<String>,
+
+    /// PKCE code verifier (populated from state store, not from HTTP params).
+    #[serde(skip)]
+    pub pkce_verifier: Option<String>,
+
+    /// Nonce for ID token validation (populated from state store, not from HTTP params).
+    #[serde(skip)]
+    pub nonce: Option<String>,
 }
 
 impl CallbackParams {

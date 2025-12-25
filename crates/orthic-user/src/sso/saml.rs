@@ -145,12 +145,18 @@ impl SamlProvider {
                 }
                 Err(e) => {
                     let error_msg = e.to_string();
-                    // If no signature is present, we still allow the response for backwards compatibility
-                    // In production, this should be configurable per IdP
+                    // Check if signature is required (default: true for security)
                     if error_msg.contains("No signature found") {
-                        tracing::warn!(
-                            "SAML response has no signature - accepting for testing purposes only"
-                        );
+                        if self.idp.saml_require_signed_response {
+                            tracing::warn!("SAML response has no signature but signature is required");
+                            return Err(AuthError::SsoFailed(
+                                "Unsigned SAML response not allowed".to_string()
+                            ));
+                        } else {
+                            tracing::warn!(
+                                "SAML response has no signature - accepting because saml_require_signed_response=false"
+                            );
+                        }
                     } else {
                         tracing::warn!(error = %e, "SAML signature verification failed");
                         return Err(e);
@@ -158,6 +164,13 @@ impl SamlProvider {
                 }
             }
         } else {
+            // No certificate configured - check if we should require signatures
+            if self.idp.saml_require_signed_response {
+                tracing::warn!("No IdP certificate configured but signature is required");
+                return Err(AuthError::SsoFailed(
+                    "IdP certificate required for signature verification".to_string()
+                ));
+            }
             tracing::warn!("No IdP certificate configured - skipping signature verification");
         }
 
@@ -529,6 +542,7 @@ mod tests {
             saml_certificate: Some("MIIC...".to_string()),
             saml_nameid_format: "emailAddress".to_string(),
             saml_sign_requests: false,
+            saml_require_signed_response: false, // Disable for tests
             auto_provision_users: true,
             default_role_id: None,
             email_domains: None,

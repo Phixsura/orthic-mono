@@ -236,6 +236,29 @@ impl JwtService {
         })
     }
 
+    /// Issue an access token with organization context.
+    ///
+    /// Used for organization switching. Returns just an access token, not a full token pair.
+    pub fn issue_token_with_org(
+        &self,
+        user_id: &str,
+        email: Option<&str>,
+        org_id: &str,
+        role: Option<&str>,
+    ) -> Result<String, AuthError> {
+        let roles = role.map(|r| vec![r.to_string()]).unwrap_or_default();
+        let claims = Claims::new(
+            user_id,
+            email.unwrap_or(""),
+            &self.config,
+            Some(org_id),
+            roles,
+            None,
+        );
+        let access_token = self.encode_access_token(&claims)?;
+        Ok(access_token.token)
+    }
+
     /// Encode claims into an access token.
     fn encode_access_token(&self, claims: &Claims) -> Result<AccessToken, AuthError> {
         let header = Header::new(self.algorithm);

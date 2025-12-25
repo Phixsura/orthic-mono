@@ -9,6 +9,15 @@ use std::net::IpAddr;
 use std::str::FromStr;
 
 // ============================================================
+// Serde Helper Functions
+// ============================================================
+
+/// Serde default function that returns true.
+fn default_true() -> bool {
+    true
+}
+
+// ============================================================
 // ID Prefixes (consistent with orthic-common conventions)
 // ============================================================
 
@@ -601,6 +610,11 @@ pub struct IdentityProvider {
     /// SAML: Sign AuthnRequest.
     pub saml_sign_requests: bool,
 
+    /// SAML: Require signed responses (default: true for security).
+    /// Set to false only for testing or legacy IdPs that don't sign responses.
+    #[serde(default = "default_true")]
+    pub saml_require_signed_response: bool,
+
     /// Auto-provision users on first login.
     pub auto_provision_users: bool,
 
@@ -908,6 +922,9 @@ pub enum AuthAuditEvent {
     UserUnlocked,
     SsoLogin,
     SocialLogin,
+    /// Unknown event type (preserves original string for debugging).
+    #[serde(other)]
+    Unknown,
 }
 
 impl AuthAuditEvent {
@@ -926,6 +943,7 @@ impl AuthAuditEvent {
             AuthAuditEvent::UserUnlocked => "user_unlocked",
             AuthAuditEvent::SsoLogin => "sso_login",
             AuthAuditEvent::SocialLogin => "social_login",
+            AuthAuditEvent::Unknown => "unknown",
         }
     }
 }
