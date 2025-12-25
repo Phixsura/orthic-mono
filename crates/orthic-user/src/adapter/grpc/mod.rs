@@ -2,6 +2,13 @@
 //!
 //! Provides gRPC endpoints for user authentication and management.
 //!
+//! # Authentication
+//!
+//! Protected endpoints require JWT authentication via the `authorization` metadata key:
+//! ```text
+//! authorization: Bearer <jwt_token>
+//! ```
+//!
 //! # Feature Flag
 //!
 //! This module requires the `grpc` feature:
@@ -10,7 +17,10 @@
 //! orthic-user = { version = "0.1", features = ["grpc"] }
 //! ```
 
+mod auth;
 mod service;
+
+pub use auth::{authenticate, authenticate_self, verify_self_access, AUTHORIZATION_KEY};
 
 // Include generated protobuf code
 pub mod proto {

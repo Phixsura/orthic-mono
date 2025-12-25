@@ -102,8 +102,19 @@ pub enum LoginResponse {
 pub struct UserInfo {
     pub id: String,
     pub email: String,
+    pub email_verified: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    pub phone_verified: bool,
+    pub mfa_enabled: bool,
+    pub locale: String,
+    pub status: String,
+    pub created_at: i64,
+    pub updated_at: i64,
 }
 
 /// Organization information.
@@ -119,8 +130,16 @@ impl From<&User> for UserInfo {
         Self {
             id: user.id.clone(),
             email: user.email.clone(),
+            email_verified: user.email_verified,
             display_name: user.display_name.clone(),
             avatar_url: user.avatar_url.clone(),
+            phone: user.phone.clone(),
+            phone_verified: user.phone_verified,
+            mfa_enabled: user.mfa_enabled,
+            locale: user.locale.clone(),
+            status: user.status.as_str().to_string(),
+            created_at: user.created_at.timestamp(),
+            updated_at: user.updated_at.timestamp(),
         }
     }
 }
