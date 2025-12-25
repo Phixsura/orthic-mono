@@ -16,6 +16,7 @@ use crate::auth::audit::{AuditContext, AuditService};
 use crate::auth::jwt::{JwtService, TokenPair};
 use crate::auth::password::PasswordHasher;
 use crate::auth::session::SessionService;
+use crate::dto::UserInfoDto;
 use crate::error::AuthError;
 use crate::store::{
     AuthAuditStore, ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, SessionStore,
@@ -63,7 +64,7 @@ pub enum LoginResponse {
         expires_at: i64,
 
         /// User information.
-        user: UserInfo,
+        user: UserInfoDto,
 
         /// Selected organization (if applicable).
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,51 +98,12 @@ pub enum LoginResponse {
     },
 }
 
-/// User information returned in login response.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UserInfo {
-    pub id: String,
-    pub email: String,
-    pub email_verified: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub phone: Option<String>,
-    pub phone_verified: bool,
-    pub mfa_enabled: bool,
-    pub locale: String,
-    pub status: String,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
 /// Organization information.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OrganizationInfo {
     pub id: String,
     pub name: String,
     pub role: String,
-}
-
-impl From<&User> for UserInfo {
-    fn from(user: &User) -> Self {
-        Self {
-            id: user.id.clone(),
-            email: user.email.clone(),
-            email_verified: user.email_verified,
-            display_name: user.display_name.clone(),
-            avatar_url: user.avatar_url.clone(),
-            phone: user.phone.clone(),
-            phone_verified: user.phone_verified,
-            mfa_enabled: user.mfa_enabled,
-            locale: user.locale.clone(),
-            status: user.status.as_str().to_string(),
-            created_at: user.created_at.timestamp(),
-            updated_at: user.updated_at.timestamp(),
-        }
-    }
 }
 
 /// Login service configuration.
@@ -731,7 +693,7 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: A
             access_token: token_pair.access_token.token,
             refresh_token: token_pair.refresh_token.token,
             expires_at: token_pair.access_token.expires_at,
-            user: UserInfo::from(&user),
+            user: UserInfoDto::from(&user),
             organization: org_info,
         })
     }
@@ -841,7 +803,7 @@ mod tests {
             deleted_at: None,
         };
 
-        let info = UserInfo::from(&user);
+        let info = UserInfoDto::from(&user);
         assert_eq!(info.id, "usr_123");
         assert_eq!(info.email, "test@example.com");
         assert_eq!(info.display_name, Some("Test User".to_string()));

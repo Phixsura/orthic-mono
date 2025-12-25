@@ -66,24 +66,6 @@ where
         }
     }
 
-    /// Convert login UserInfo to proto UserInfo.
-    fn login_user_to_proto(user: &crate::auth::UserInfo) -> UserInfo {
-        UserInfo {
-            id: user.id.clone(),
-            email: user.email.clone(),
-            email_verified: user.email_verified,
-            display_name: user.display_name.clone(),
-            avatar_url: user.avatar_url.clone(),
-            phone: user.phone.clone(),
-            phone_verified: user.phone_verified,
-            mfa_enabled: user.mfa_enabled,
-            locale: user.locale.clone(),
-            status: user.status.clone(),
-            created_at: user.created_at,
-            updated_at: user.updated_at,
-        }
-    }
-
     /// Convert AuthError to tonic::Status.
     fn auth_error_to_status(err: AuthError) -> Status {
         match err {
@@ -163,7 +145,7 @@ where
                             refresh_token,
                             refresh_token_expires_at: expires_at + 7 * 24 * 60 * 60,
                         }),
-                        user: Some(Self::login_user_to_proto(&user)),
+                        user: Some(Self::dto_to_proto(user)),
                     })),
                 };
                 Ok(Response::new(response))

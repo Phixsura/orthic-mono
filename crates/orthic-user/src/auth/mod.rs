@@ -32,7 +32,7 @@ pub use audit::{
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
 pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair};
 pub use jwks::{Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig, KeyRotationService, KeyRotationStats};
-pub use login::{ApiLoginRequest, ApiLoginResponse, LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo, UserInfo};
+pub use login::{ApiLoginRequest, ApiLoginResponse, LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo};
 pub use mfa::{MfaConfig, MfaDisableRequest, MfaDisableResponse, MfaEnableRequest, MfaService, MfaSetupResponse, MfaVerifyRequest};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
 pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService};
