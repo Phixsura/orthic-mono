@@ -47,6 +47,7 @@ pub struct LoginRequest {
 /// Login response.
 #[derive(Debug, Serialize)]
 #[serde(tag = "status")]
+#[allow(clippy::large_enum_variant)]
 pub enum LoginResponse {
     /// Login successful.
     #[serde(rename = "success")]

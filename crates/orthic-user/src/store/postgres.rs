@@ -1043,7 +1043,7 @@ impl OrganizationStore for PgOrganizationStore {
         )
         .bind(&id)
         .bind(&org.name)
-        .bind(&org.description.clone().unwrap_or_else(|| org.name.to_lowercase().replace(' ', "-")))
+        .bind(org.description.clone().unwrap_or_else(|| org.name.to_lowercase().replace(' ', "-")))
         .bind(&org.owner_user_id)
         .execute(&mut *tx)
         .await
@@ -1763,7 +1763,7 @@ impl ResetTokenStore for PgResetTokenStore {
         .bind(&id)
         .bind(&token.user_id)
         .bind(&token.token_hash)
-        .bind(&token.expires_at)
+        .bind(token.expires_at)
         .execute(&self.pool)
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to create reset token: {}", e)))?;
@@ -1861,7 +1861,7 @@ impl PhoneCodeStore for PgPhoneCodeStore {
         .bind(&id)
         .bind(&code.phone)
         .bind(&code.code_hash)
-        .bind(&code.expires_at)
+        .bind(code.expires_at)
         .execute(&self.pool)
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to create phone code: {}", e)))?;
@@ -2200,7 +2200,7 @@ impl SocialMergeTokenStore for PgSocialMergeTokenStore {
         .bind(&token.provider_user_id)
         .bind(&token.profile_json)
         .bind(&token.token_hash)
-        .bind(&token.expires_at)
+        .bind(token.expires_at)
         .execute(&self.pool)
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to create merge token: {}", e)))?;
