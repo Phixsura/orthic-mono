@@ -26,7 +26,7 @@ use super::{CallbackParams, JitProvisioningOptions, SsoAuthResult, SsoProvider, 
 /// SSO service configuration.
 #[derive(Debug, Clone)]
 pub struct SsoServiceConfig {
-    /// Base URL for callback (e.g., "https://app.example.com/auth/sso")
+    /// Base URL for callback (e.g., `https://app.example.com/auth/sso`)
     pub callback_base_url: String,
 
     /// State token TTL.

@@ -35,7 +35,7 @@ pub struct EmailVerificationConfig {
     /// Token expiration duration (default: 24 hours).
     pub token_ttl: Duration,
 
-    /// Base URL for verification links (e.g., "https://app.example.com").
+    /// Base URL for verification links (e.g., `https://app.example.com`).
     pub base_url: String,
 
     /// Verification endpoint path (default: "/verify-email").
