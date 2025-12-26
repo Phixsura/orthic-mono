@@ -775,7 +775,6 @@ impl SessionStore for PgSessionStore {
     }
 
     async fn create(&self, session: CreateSession) -> Result<Session, AuthError> {
-        let id = format!("sess_{}", uuid::Uuid::new_v4());
         let ip_str = session.ip_address.map(|i| i.to_string());
 
         sqlx::query(
@@ -787,7 +786,7 @@ impl SessionStore for PgSessionStore {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
         )
-        .bind(&id)
+        .bind(&session.id)
         .bind(&session.user_id)
         .bind(&session.token_hash)
         .bind(&session.token_family)
@@ -800,7 +799,7 @@ impl SessionStore for PgSessionStore {
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
 
-        self.get_by_id(&id)
+        self.get_by_id(&session.id)
             .await?
             .ok_or_else(|| AuthError::Internal("failed to fetch created session".into()))
     }

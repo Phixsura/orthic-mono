@@ -206,6 +206,9 @@ impl JwtService {
 
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&[&config.issuer]);
+        if let Some(ref aud) = config.audience {
+            validation.set_audience(&[aud]);
+        }
 
         Self {
             config,

@@ -336,6 +336,7 @@ pub struct ListSessionsOptions {
 /// Data for creating a session.
 #[derive(Debug, Clone)]
 pub struct CreateSession {
+    pub id: String,
     pub user_id: String,
     pub token_hash: String,
     pub token_family: String,

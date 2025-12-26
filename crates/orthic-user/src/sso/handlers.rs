@@ -240,12 +240,14 @@ where
         };
 
         // Create session
+        let session_id = format!("sess_{}", uuid::Uuid::new_v4().simple());
         let expires_at = chrono::Utc::now()
             + chrono::Duration::seconds(self.config.session_ttl_secs as i64);
 
         let session = self
             .session_store
             .create(crate::store::CreateSession {
+                id: session_id,
                 user_id: result.user.id.clone(),
                 token_hash: generate_token_hash(),
                 token_family: generate_token_family(),
