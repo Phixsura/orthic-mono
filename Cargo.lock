@@ -3437,12 +3437,14 @@ name = "orthic-user"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "anyhow",
  "argon2",
  "async-trait",
  "axum 0.8.7",
  "base64 0.22.1",
  "chrono",
  "data-encoding",
+ "figment",
  "flate2",
  "hex",
  "http 1.4.0",
@@ -3464,6 +3466,7 @@ dependencies = [
  "rsa",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha1",
  "sha2",
  "sqlx",
