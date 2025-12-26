@@ -90,7 +90,6 @@ dependencies = [
  "hyper 1.8.1",
  "hyper-util",
  "orthic-common",
- "orthic-config",
  "orthic-telemetry",
  "serde",
  "serde_json",
@@ -115,6 +114,7 @@ dependencies = [
  "bytes",
  "chrono",
  "dashmap",
+ "figment",
  "futures",
  "futures-util",
  "hex",
@@ -126,7 +126,6 @@ dependencies = [
  "hyper-util",
  "once_cell",
  "orthic-common",
- "orthic-config",
  "orthic-pipeline",
  "orthic-settings",
  "orthic-storage",
@@ -138,6 +137,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2",
  "subtle",
  "thiserror 2.0.17",
@@ -3006,7 +3006,6 @@ version = "0.1.0"
 dependencies = [
  "axum 0.8.7",
  "orthic-common",
- "orthic-config",
  "orthic-telemetry",
  "serde",
  "serde_json",
@@ -3349,16 +3348,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "orthic-config"
-version = "0.1.0"
-dependencies = [
- "figment",
- "serde",
- "serde_yaml",
- "thiserror 2.0.17",
-]
-
-[[package]]
 name = "orthic-pipeline"
 version = "0.1.0"
 dependencies = [
@@ -3402,7 +3391,6 @@ dependencies = [
  "moka",
  "nanoid",
  "orthic-common",
- "orthic-config",
  "orthic-telemetry",
  "rand 0.8.5",
  "redis",

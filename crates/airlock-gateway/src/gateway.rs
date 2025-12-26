@@ -18,7 +18,7 @@ use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
-use orthic_config::HttpClientConfig;
+use crate::config::HttpClientConfig;
 use orthic_settings::{CachedSettingsStore, PgSettingsStore};
 use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore};
 use orthic_telemetry::{debug_, info_span_, warn_};

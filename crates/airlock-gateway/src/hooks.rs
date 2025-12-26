@@ -23,7 +23,7 @@ use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
-use orthic_config::HttpClientConfig;
+use crate::config::HttpClientConfig;
 use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
     BillingStore, CachedStore, Provider,

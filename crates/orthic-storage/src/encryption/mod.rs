@@ -24,18 +24,20 @@
 
 #[cfg(feature = "aws-kms")]
 mod aws_kms;
-#[cfg(feature = "gcp-kms")]
-mod gcp_kms;
+mod config;
 mod error;
 mod factory;
+#[cfg(feature = "gcp-kms")]
+mod gcp_kms;
 mod master_key;
 mod service;
 
 #[cfg(feature = "aws-kms")]
 pub use aws_kms::{AwsKmsConfig, AwsKmsMasterKeyProvider};
-#[cfg(feature = "gcp-kms")]
-pub use gcp_kms::{GcpKmsConfig, GcpKmsMasterKeyProvider};
+pub use config::{DekStrategy, EncryptionConfig, MasterKeySource};
 pub use error::EncryptionError;
 pub use factory::{create_encryption_service, create_master_key_provider};
+#[cfg(feature = "gcp-kms")]
+pub use gcp_kms::{GcpKmsConfig, GcpKmsMasterKeyProvider};
 pub use master_key::{EnvMasterKeyProvider, MasterKeyProvider, SecretBytes, NONCE_LENGTH};
 pub use service::{EncryptedData, EncryptionService};
