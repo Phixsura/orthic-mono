@@ -301,7 +301,7 @@ where
             get(list_sessions_handler::<U, S, O, MT, RT, A>),
         )
         .route(
-            "/me/sessions/:session_id",
+            "/me/sessions/{session_id}",
             delete(revoke_session_handler::<U, S, O, MT, RT, A>),
         )
         .with_state(state)

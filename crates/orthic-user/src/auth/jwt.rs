@@ -196,8 +196,10 @@ impl JwtService {
         })
     }
 
-    /// Create a new JWT service with HMAC secret (for testing).
-    #[cfg(test)]
+    /// Create a new JWT service with HMAC secret.
+    ///
+    /// This is suitable for development and testing. For production,
+    /// use `new()` with RSA keys for better security.
     pub fn new_hs256(secret: &[u8], config: JwtConfig) -> Self {
         let encoding_key = EncodingKey::from_secret(secret);
         let decoding_key = DecodingKey::from_secret(secret);
