@@ -75,6 +75,7 @@ impl GatewayService {
     }
 
     /// Create a new gateway service with all options including Redis, settings, and PII detector.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_all_options(
         cached_store: Arc<CachedStore>,
         quota: QuotaChecker,
