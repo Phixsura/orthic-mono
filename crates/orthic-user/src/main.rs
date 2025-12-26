@@ -3,11 +3,12 @@
 //! Runs the HTTP (and optionally gRPC) server for user authentication.
 
 use chrono::Duration;
-use orthic_telemetry::info_;
+use orthic_telemetry::{error_, info_};
 use orthic_user::auth::{
     JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher,
     PasswordResetConfig, PasswordResetService, SessionConfig, SessionService,
 };
+use orthic_user::config::{self, JwtAlgorithm};
 use orthic_user::http::{build_router, AppState};
 use orthic_user::store::{
     InMemoryMfaTokenStore, PgAuthAuditStore, PgOrganizationStore, PgResetTokenStore,
@@ -17,38 +18,40 @@ use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> anyhow::Result<()> {
     // Initialize telemetry
     orthic_telemetry::init();
 
     info_!("starting orthic-user server");
 
-    // Load configuration from environment
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://localhost:5432/airlock".to_string());
-    let listen_addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
-    let jwt_secret = match std::env::var("JWT_SECRET") {
-        Ok(secret) => secret,
-        Err(_) => {
-            // Generate a random secret for development
-            use rand::RngCore;
-            let mut secret = [0u8; 32];
-            rand::thread_rng().fill_bytes(&mut secret);
-            let generated = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, secret);
-            orthic_telemetry::warn_!(
-                "JWT_SECRET not set, using auto-generated secret. \
-                 This will break token validation across restarts and multi-instance deployments. \
-                 Set JWT_SECRET environment variable for production use."
-            );
-            generated
+    // Load configuration
+    let config = match config::load_from_args() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            error_!(error = %e, "failed to load configuration");
+            anyhow::bail!("failed to load configuration: {}", e);
         }
     };
 
+    info_!(env = %config.env, "loaded configuration");
+
+    // Validate JWT configuration
+    if let Err(e) = config.jwt.validate() {
+        error_!(error = %e, "invalid JWT configuration");
+        anyhow::bail!("invalid JWT configuration: {}", e);
+    }
+
     // Create database pool
-    info_!(database_url = %database_url, "connecting to database");
+    if config.database.url.is_empty() {
+        error_!("database.url is required");
+        anyhow::bail!("database.url is required");
+    }
+
+    info_!(database_url = %config.database.url, "connecting to database");
     let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(&database_url)
+        .max_connections(config.database.max_connections)
+        .min_connections(config.database.min_connections)
+        .connect(&config.database.url)
         .await?;
 
     // Run migrations (skip if already applied)
@@ -76,17 +79,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create password hasher
     let password_hasher = Arc::new(PasswordHasher::new());
 
-    // Create JWT service (using HS256 for development)
+    // Create JWT service from config
     let jwt_config = JwtConfig {
-        access_token_ttl: Duration::hours(1),
-        refresh_token_ttl: Duration::days(7),
-        issuer: "orthic-user".to_string(),
-        audience: Some("orthic".to_string()),
+        access_token_ttl: Duration::seconds(config.jwt.access_token_ttl_secs as i64),
+        refresh_token_ttl: Duration::seconds(config.jwt.refresh_token_ttl_secs as i64),
+        issuer: config.jwt.issuer.clone(),
+        audience: config.jwt.audience.clone(),
     };
-    let jwt_service = Arc::new(JwtService::new_hs256(jwt_secret.as_bytes(), jwt_config));
+
+    let jwt_service = match config.jwt.algorithm {
+        JwtAlgorithm::Hs256 => {
+            let secret = config.jwt.secret.as_ref().expect("JWT secret validated");
+            Arc::new(JwtService::new_hs256(secret.as_bytes(), jwt_config))
+        }
+        JwtAlgorithm::Rs256 => {
+            let private_key_path = config
+                .jwt
+                .private_key_path
+                .as_ref()
+                .expect("JWT private key path validated");
+            let public_key_path = config
+                .jwt
+                .public_key_path
+                .as_ref()
+                .expect("JWT public key path validated");
+
+            // Read key files
+            let private_key = std::fs::read(private_key_path).map_err(|e| {
+                anyhow::anyhow!("Failed to read private key from {}: {}", private_key_path, e)
+            })?;
+            let public_key = std::fs::read(public_key_path).map_err(|e| {
+                anyhow::anyhow!("Failed to read public key from {}: {}", public_key_path, e)
+            })?;
+
+            Arc::new(JwtService::new(&private_key, &public_key, jwt_config)?)
+        }
+    };
 
     // Create session service
-    let session_config = SessionConfig::default();
+    let session_config = SessionConfig {
+        max_sessions_per_user: config.session.max_sessions_per_user as u32,
+        refresh_token_ttl: Duration::seconds(config.session.ttl_secs as i64),
+        ..Default::default()
+    };
     let session_service = Arc::new(SessionService::new(
         session_store.clone(),
         jwt_service.clone(),
@@ -142,10 +177,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = build_router(state);
 
     // Start server
-    let addr: std::net::SocketAddr = listen_addr.parse()?;
+    let addr = config.server.addr();
     info_!(addr = %addr, "starting HTTP server");
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
 
     Ok(())

@@ -25,6 +25,10 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "uu
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_yaml = "0.9"
+
+# Configuration
+figment = { version = "0.10", features = ["yaml", "env"] }
 
 # JWT
 jsonwebtoken = "9"
@@ -58,6 +62,7 @@ subtle = "2.5"  # Constant-time comparison for security-sensitive code
 
 # Error handling
 thiserror = "2"
+anyhow = "1"
 
 # Cache
 moka = { version = "0.12", features = ["future"] }
