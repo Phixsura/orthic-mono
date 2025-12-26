@@ -7,7 +7,6 @@ publish = false
 
 [dependencies]
 orthic-common.workspace = true
-orthic-config.workspace = true
 orthic-telemetry.workspace = true
 
 tokio.workspace = true

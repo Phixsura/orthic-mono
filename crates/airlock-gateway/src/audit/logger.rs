@@ -2,7 +2,7 @@
 
 use super::writer::{AuditWriter, DatabaseWriter, FileWriter, StdoutWriter};
 use super::AuditEvent;
-use orthic_config::{AuditConfig, AuditOutput, AuditWriteMode};
+use crate::config::{AuditConfig, AuditOutput, AuditWriteMode};
 use orthic_storage::DbPool;
 use orthic_telemetry::{error_, info_, warn_};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

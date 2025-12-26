@@ -14,7 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 orthic-common.workspace = true
-orthic-config.workspace = true
 orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
 orthic-pipeline.workspace = true
@@ -31,6 +30,8 @@ parking_lot.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_yaml.workspace = true
+figment.workspace = true
 thiserror.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 aho-corasick.workspace = true

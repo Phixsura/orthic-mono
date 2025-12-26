@@ -26,6 +26,7 @@
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod config;
 pub mod context_store;
 pub mod error;
 pub mod filter;
@@ -39,6 +40,7 @@ pub mod retention;
 pub mod signature;
 
 pub use api::ManagementApi;
+pub use config::{load_from_args, Config, Mode};
 pub use retention::ChatLogRetention;
 pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;

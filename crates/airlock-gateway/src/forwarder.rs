@@ -22,7 +22,7 @@ use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
-use orthic_config::HttpClientConfig;
+use crate::config::HttpClientConfig;
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
 use std::error::Error;

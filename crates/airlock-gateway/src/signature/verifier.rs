@@ -3,7 +3,7 @@
 use super::{NonceCache, SignatureError};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
-use orthic_config::SignatureConfig;
+use crate::config::SignatureConfig;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 

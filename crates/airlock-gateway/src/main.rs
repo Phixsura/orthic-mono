@@ -17,8 +17,7 @@
 mod providers;
 
 use airlock_core::{ProxyService, Server};
-use airlock_gateway::{filter::{PiiDetection, PiiDetector}, quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
-use orthic_config::{Config, RateLimitAlgorithm};
+use airlock_gateway::{config::{Config, RateLimitAlgorithm}, filter::{PiiDetection, PiiDetector}, quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
 use orthic_settings::{CachedSettingsStore, CacheConfig as SettingsCacheConfig, PgSettingsStore};
 use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore, Store};
 use orthic_telemetry::{error_, info_, warn_};
@@ -34,7 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .expect("Failed to install rustls crypto provider");
 
     // Load config: embedded -> file -> env vars
-    let config = orthic_config::load_from_args().unwrap_or_else(|e| {
+    let config = airlock_gateway::config::load_from_args().unwrap_or_else(|e| {
         eprintln!("config error: {e}, using defaults");
         Config::default()
     });

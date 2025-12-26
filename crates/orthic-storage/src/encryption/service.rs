@@ -10,7 +10,7 @@ use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use orthic_config::DekStrategy;
+use super::config::DekStrategy;
 use orthic_telemetry::{debug_, info_};
 use secrecy::{ExposeSecret, SecretBox, SecretString};
 use sqlx::PgPool;

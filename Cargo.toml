@@ -84,7 +84,6 @@ redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 
 # Internal - Shared
 orthic-common = { path = "crates/orthic-common" }
-orthic-config = { path = "crates/orthic-config" }
 orthic-telemetry = { path = "crates/orthic-telemetry" }
 orthic-storage = { path = "crates/orthic-storage" }
 orthic-pipeline = { path = "crates/orthic-pipeline" }

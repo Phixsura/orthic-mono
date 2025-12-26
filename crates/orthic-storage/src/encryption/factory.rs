@@ -1,7 +1,6 @@
 //! Factory for creating MasterKeyProvider based on configuration.
 
-use super::{EnvMasterKeyProvider, EncryptionError, MasterKeyProvider};
-use orthic_config::{EncryptionConfig, MasterKeySource};
+use super::{EnvMasterKeyProvider, EncryptionConfig, EncryptionError, MasterKeyProvider, MasterKeySource};
 use orthic_telemetry::info_;
 use std::sync::Arc;
 
