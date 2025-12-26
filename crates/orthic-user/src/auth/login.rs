@@ -63,6 +63,9 @@ pub enum LoginResponse {
         /// Access token expiration (Unix timestamp).
         expires_at: i64,
 
+        /// Refresh token expiration (Unix timestamp).
+        refresh_expires_at: i64,
+
         /// User information.
         user: UserInfoDto,
 
@@ -693,6 +696,7 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: A
             access_token: token_pair.access_token.token,
             refresh_token: token_pair.refresh_token.token,
             expires_at: token_pair.access_token.expires_at,
+            refresh_expires_at: token_pair.refresh_token.expires_at,
             user: UserInfoDto::from(&user),
             organization: org_info,
         })

@@ -9,7 +9,7 @@ fn main() {
         tonic_build::configure()
             .build_server(true)
             .build_client(true)
-            .out_dir("src/grpc/gen")
+            .out_dir("src/adapter/grpc/gen")
             .compile_protos(&[proto_file], &["proto"])
             .expect("Failed to compile protos");
     }
