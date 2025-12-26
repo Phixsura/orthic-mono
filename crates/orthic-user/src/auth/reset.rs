@@ -79,20 +79,22 @@ impl Default for PasswordResetConfig {
 /// 1. User requests reset → email sent with token
 /// 2. User clicks link → token verified
 /// 3. User enters new password → password updated, sessions revoked
-pub struct PasswordResetService<U: UserStore, S: SessionStore, R: ResetTokenStore> {
-    user_store: Arc<U>,
-    session_store: Arc<S>,
-    reset_token_store: Arc<R>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct PasswordResetService {
+    user_store: Arc<dyn UserStore>,
+    session_store: Arc<dyn SessionStore>,
+    reset_token_store: Arc<dyn ResetTokenStore>,
     password_hasher: Arc<PasswordHasher>,
     config: PasswordResetConfig,
 }
 
-impl<U: UserStore, S: SessionStore, R: ResetTokenStore> PasswordResetService<U, S, R> {
+impl PasswordResetService {
     /// Create a new password reset service.
     pub fn new(
-        user_store: Arc<U>,
-        session_store: Arc<S>,
-        reset_token_store: Arc<R>,
+        user_store: Arc<dyn UserStore>,
+        session_store: Arc<dyn SessionStore>,
+        reset_token_store: Arc<dyn ResetTokenStore>,
         password_hasher: Arc<PasswordHasher>,
         config: PasswordResetConfig,
     ) -> Self {
@@ -261,9 +263,8 @@ mod tests {
 
     #[test]
     fn test_generate_token() {
-        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore, crate::store::PgResetTokenStore>;
-        let token1 = TestService::generate_token();
-        let token2 = TestService::generate_token();
+        let token1 = PasswordResetService::generate_token();
+        let token2 = PasswordResetService::generate_token();
 
         // Tokens should be unique
         assert_ne!(token1, token2);
@@ -274,16 +275,15 @@ mod tests {
 
     #[test]
     fn test_hash_token() {
-        type TestService = PasswordResetService<crate::store::PgUserStore, crate::store::PgSessionStore, crate::store::PgResetTokenStore>;
         let token = "test_token_123";
-        let hash1 = TestService::hash_token(token);
-        let hash2 = TestService::hash_token(token);
+        let hash1 = PasswordResetService::hash_token(token);
+        let hash2 = PasswordResetService::hash_token(token);
 
         // Same token should produce same hash
         assert_eq!(hash1, hash2);
 
         // Different token should produce different hash
-        let hash3 = TestService::hash_token("different_token");
+        let hash3 = PasswordResetService::hash_token("different_token");
         assert_ne!(hash1, hash3);
 
         // Hash should be hex string

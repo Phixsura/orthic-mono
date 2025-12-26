@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use super::OrganizationService;
 use crate::error::UserError;
-use crate::store::{OrganizationStore, UserStore};
 use crate::types::OrganizationMember;
 
 // ============================================================
@@ -320,13 +319,15 @@ pub struct SwitchOrganizationResponse {
 // ============================================================
 
 /// Handler for organization operations.
-pub struct OrganizationHandler<O: OrganizationStore, U: UserStore> {
-    service: Arc<OrganizationService<O, U>>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters.
+pub struct OrganizationHandler {
+    service: Arc<OrganizationService>,
 }
 
-impl<O: OrganizationStore, U: UserStore> OrganizationHandler<O, U> {
+impl OrganizationHandler {
     /// Create a new handler.
-    pub fn new(service: Arc<OrganizationService<O, U>>) -> Self {
+    pub fn new(service: Arc<OrganizationService>) -> Self {
         Self { service }
     }
 

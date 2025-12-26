@@ -393,6 +393,7 @@ mod tests {
             }
         }
 
+        #[allow(dead_code)]
         fn set_user_permissions(&self, user_id: &str, perms: HashSet<String>) {
             self.permissions
                 .lock()

@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use orthic_user::error::AuthError;
 use orthic_user::sso::{
-    CallbackParams, JitProvisioningOptions, SamlAssertion, SamlProvider, SsoAuthResult,
-    SsoProvider, SsoService, SsoServiceConfig, SsoUserInfo,
+    CallbackParams, JitProvisioningOptions, SamlProvider,
+    SsoProvider, SsoService, SsoServiceConfig,
 };
 use orthic_user::store::{
     CreateIdentityProvider, CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore,

@@ -50,15 +50,21 @@ impl Default for SessionConfig {
 }
 
 /// Session management service.
-pub struct SessionService<S: SessionStore> {
-    store: Arc<S>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct SessionService {
+    store: Arc<dyn SessionStore>,
     jwt_service: Arc<JwtService>,
     config: SessionConfig,
 }
 
-impl<S: SessionStore> SessionService<S> {
+impl SessionService {
     /// Create a new session service.
-    pub fn new(store: Arc<S>, jwt_service: Arc<JwtService>, config: SessionConfig) -> Self {
+    pub fn new(
+        store: Arc<dyn SessionStore>,
+        jwt_service: Arc<JwtService>,
+        config: SessionConfig,
+    ) -> Self {
         Self {
             store,
             jwt_service,
@@ -632,7 +638,7 @@ mod tests {
         use crate::auth::JwtConfig;
         use mock_store::MockSessionStore;
 
-        let store = Arc::new(MockSessionStore::new());
+        let store: Arc<dyn SessionStore> = Arc::new(MockSessionStore::new());
         let jwt_service = Arc::new(JwtService::new_hs256(
             b"test-secret-key-at-least-32-bytes",
             JwtConfig::default(),
@@ -669,7 +675,7 @@ mod tests {
         use crate::auth::JwtConfig;
         use mock_store::MockSessionStore;
 
-        let store = Arc::new(MockSessionStore::new());
+        let store: Arc<dyn SessionStore> = Arc::new(MockSessionStore::new());
         let jwt_service = Arc::new(JwtService::new_hs256(
             b"test-secret-key-at-least-32-bytes",
             JwtConfig::default(),

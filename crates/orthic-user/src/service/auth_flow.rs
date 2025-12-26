@@ -51,34 +51,26 @@ pub struct MfaVerifyResult {
 }
 
 /// Authentication flow service.
-pub struct AuthFlowService<U, S, MT>
-where
-    U: UserStore,
-    S: SessionStore,
-    MT: MfaTokenStore,
-{
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct AuthFlowService {
     jwt_service: Arc<JwtService>,
-    user_store: Arc<U>,
-    session_store: Arc<S>,
-    session_service: Arc<SessionService<S>>,
-    mfa_service: Arc<MfaService<U>>,
-    mfa_token_store: Arc<MT>,
+    user_store: Arc<dyn UserStore>,
+    session_store: Arc<dyn SessionStore>,
+    session_service: Arc<SessionService>,
+    mfa_service: Arc<MfaService>,
+    mfa_token_store: Arc<dyn MfaTokenStore>,
 }
 
-impl<U, S, MT> AuthFlowService<U, S, MT>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-{
+impl AuthFlowService {
     /// Create a new auth flow service.
     pub fn new(
         jwt_service: Arc<JwtService>,
-        user_store: Arc<U>,
-        session_store: Arc<S>,
-        session_service: Arc<SessionService<S>>,
-        mfa_service: Arc<MfaService<U>>,
-        mfa_token_store: Arc<MT>,
+        user_store: Arc<dyn UserStore>,
+        session_store: Arc<dyn SessionStore>,
+        session_service: Arc<SessionService>,
+        mfa_service: Arc<MfaService>,
+        mfa_token_store: Arc<dyn MfaTokenStore>,
     ) -> Self {
         Self {
             jwt_service,
@@ -210,12 +202,7 @@ where
     }
 }
 
-impl<U, S, MT> Clone for AuthFlowService<U, S, MT>
-where
-    U: UserStore + Clone,
-    S: SessionStore + Clone,
-    MT: MfaTokenStore + Clone,
-{
+impl Clone for AuthFlowService {
     fn clone(&self) -> Self {
         Self {
             jwt_service: self.jwt_service.clone(),

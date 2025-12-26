@@ -246,15 +246,17 @@ pub struct LoginHistoryEntry {
 /// Authentication audit service.
 ///
 /// Provides audit logging and security monitoring for authentication events.
-pub struct AuditService<A: AuthAuditStore, H: AlertHandler = NoopAlertHandler> {
-    store: Arc<A>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct AuditService {
+    store: Arc<dyn AuthAuditStore>,
     config: AuditConfig,
-    alert_handler: Arc<H>,
+    alert_handler: Arc<dyn AlertHandler>,
 }
 
-impl<A: AuthAuditStore> AuditService<A, NoopAlertHandler> {
+impl AuditService {
     /// Create a new audit service without alerts.
-    pub fn new(store: Arc<A>, config: AuditConfig) -> Self {
+    pub fn new(store: Arc<dyn AuthAuditStore>, config: AuditConfig) -> Self {
         Self {
             store,
             config,
@@ -263,14 +265,16 @@ impl<A: AuthAuditStore> AuditService<A, NoopAlertHandler> {
     }
 
     /// Create with default configuration.
-    pub fn with_defaults(store: Arc<A>) -> Self {
+    pub fn with_defaults(store: Arc<dyn AuthAuditStore>) -> Self {
         Self::new(store, AuditConfig::default())
     }
-}
 
-impl<A: AuthAuditStore, H: AlertHandler> AuditService<A, H> {
     /// Create a new audit service with a custom alert handler.
-    pub fn with_alert_handler(store: Arc<A>, config: AuditConfig, alert_handler: Arc<H>) -> Self {
+    pub fn with_alert_handler(
+        store: Arc<dyn AuthAuditStore>,
+        config: AuditConfig,
+        alert_handler: Arc<dyn AlertHandler>,
+    ) -> Self {
         Self {
             store,
             config,

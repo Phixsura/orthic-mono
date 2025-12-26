@@ -130,13 +130,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Create login service
     let login_config = LoginConfig::default();
-    let login_service = Arc::new(LoginService::<
-        PgUserStore,
-        PgSessionStore,
-        PgOrganizationStore,
-        InMemoryMfaTokenStore,
-        PgAuthAuditStore,
-    >::new(
+    let login_service = Arc::new(LoginService::new(
         user_store.clone(),
         session_service.clone(),
         org_store.clone(),

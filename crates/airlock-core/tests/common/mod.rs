@@ -2,6 +2,8 @@
 //!
 //! Provides a test harness that starts an in-process server for testing.
 
+#![allow(dead_code)]
+
 use airlock_core::{NoopHooks, ProxyService, Server};
 use airlock_providers::ProviderRegistry;
 use std::net::SocketAddr;

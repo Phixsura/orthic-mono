@@ -474,31 +474,24 @@ fn create_test_user(id: &str, email: &str) -> User {
     }
 }
 
-fn create_service() -> (
-    OrganizationService<MockOrganizationStore, MockUserStore>,
-    MockUserStore,
-) {
-    let org_store = Arc::new(MockOrganizationStore::new());
-    let user_store = Arc::new(MockUserStore::new());
+fn create_service() -> (OrganizationService, MockUserStore) {
+    let org_store: Arc<dyn OrganizationStore> = Arc::new(MockOrganizationStore::new());
+    let mock_user_store = Arc::new(MockUserStore::new());
+    let user_store: Arc<dyn UserStore> = mock_user_store.clone();
 
-    let service = OrganizationService::new(org_store, Arc::clone(&user_store));
+    let service = OrganizationService::new(org_store, user_store);
 
-    (service, (*user_store).clone())
+    (service, (*mock_user_store).clone())
 }
 
-fn create_service_with_config(
-    config: OrganizationServiceConfig,
-) -> (
-    OrganizationService<MockOrganizationStore, MockUserStore>,
-    MockUserStore,
-) {
-    let org_store = Arc::new(MockOrganizationStore::new());
-    let user_store = Arc::new(MockUserStore::new());
+fn create_service_with_config(config: OrganizationServiceConfig) -> (OrganizationService, MockUserStore) {
+    let org_store: Arc<dyn OrganizationStore> = Arc::new(MockOrganizationStore::new());
+    let mock_user_store = Arc::new(MockUserStore::new());
+    let user_store: Arc<dyn UserStore> = mock_user_store.clone();
 
-    let service =
-        OrganizationService::new(org_store, Arc::clone(&user_store)).with_config(config);
+    let service = OrganizationService::new(org_store, user_store).with_config(config);
 
-    (service, (*user_store).clone())
+    (service, (*mock_user_store).clone())
 }
 
 // ============================================================
@@ -1168,23 +1161,23 @@ async fn test_remove_member_no_permission() {
 
 #[tokio::test]
 async fn test_add_member_limit_exceeded() {
-    let org_store = Arc::new(MockOrganizationStore::new());
-    let user_store = Arc::new(MockUserStore::new());
+    let org_store: Arc<dyn OrganizationStore> = Arc::new(MockOrganizationStore::new());
+    let mock_user_store = Arc::new(MockUserStore::new());
+    let user_store: Arc<dyn UserStore> = mock_user_store.clone();
 
     // Configure with very low limit
     let config = OrganizationServiceConfig {
         max_members_per_org: 2,
         ..Default::default()
     };
-    let service = OrganizationService::new(org_store, Arc::clone(&user_store))
-        .with_config(config);
+    let service = OrganizationService::new(org_store, user_store).with_config(config);
 
     let owner = create_test_user("usr_001", "alice@example.com");
     let m1 = create_test_user("usr_002", "bob@example.com");
     let m2 = create_test_user("usr_003", "charlie@example.com");
-    user_store.add_user(owner.clone());
-    user_store.add_user(m1.clone());
-    user_store.add_user(m2.clone());
+    mock_user_store.add_user(owner.clone());
+    mock_user_store.add_user(m1.clone());
+    mock_user_store.add_user(m2.clone());
 
     let org = service
         .create_organization("usr_001", "Test Org", None)

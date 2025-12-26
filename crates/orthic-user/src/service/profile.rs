@@ -11,14 +11,16 @@ use crate::store::UserStore;
 use crate::types::UpdateUser;
 
 /// Profile service for user self-service operations.
-pub struct ProfileService<U: UserStore> {
-    user_store: Arc<U>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct ProfileService {
+    user_store: Arc<dyn UserStore>,
     hasher: PasswordHasher,
 }
 
-impl<U: UserStore> ProfileService<U> {
+impl ProfileService {
     /// Create a new profile service.
-    pub fn new(user_store: Arc<U>) -> Self {
+    pub fn new(user_store: Arc<dyn UserStore>) -> Self {
         Self {
             user_store,
             hasher: PasswordHasher::default(),
@@ -91,7 +93,7 @@ impl<U: UserStore> ProfileService<U> {
     }
 }
 
-impl<U: UserStore + Clone> Clone for ProfileService<U> {
+impl Clone for ProfileService {
     fn clone(&self) -> Self {
         Self {
             user_store: self.user_store.clone(),

@@ -171,7 +171,7 @@ mod chat_log_store {
         let test_key = format!("ak_cnt_{}", Utc::now().timestamp() % 100000000);
 
         // Insert some entries
-        for i in 0..3 {
+        for _ in 0..3 {
             let entry = ChatLogChangeset::new(&unique_request_id("count"), "success")
                 .api_key_id(&test_key)
                 .model("gpt-4o");
@@ -287,8 +287,8 @@ mod chat_log_store {
             .await
             .expect("delete should succeed");
 
-        // Result should be a valid count (0 or more)
-        assert!(deleted >= 0);
+        // Result should be a valid count (u64 is always >= 0)
+        let _ = deleted;
     }
 
     #[tokio::test]

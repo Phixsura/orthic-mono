@@ -19,7 +19,7 @@ use crate::auth::session::SessionService;
 use crate::dto::UserInfoDto;
 use crate::error::AuthError;
 use crate::store::{
-    AuthAuditStore, ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, SessionStore,
+    ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore,
     UserStore,
 };
 use crate::types::{AuthMethod, User, UserStatus};
@@ -186,28 +186,29 @@ pub struct ApiLoginResponse {
 /// - Organization selection
 /// - Session creation
 /// - Audit logging (optional)
-pub struct LoginService<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: AuthAuditStore> {
-    user_store: Arc<U>,
-    session_service: Arc<SessionService<S>>,
-    org_store: Arc<O>,
-    mfa_token_store: Arc<M>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct LoginService {
+    user_store: Arc<dyn UserStore>,
+    session_service: Arc<SessionService>,
+    org_store: Arc<dyn OrganizationStore>,
+    mfa_token_store: Arc<dyn MfaTokenStore>,
     password_hasher: Arc<PasswordHasher>,
     /// JWT service for direct token generation (API-only authentication).
     jwt_service: Arc<JwtService>,
     /// Optional audit service for logging authentication events.
-    audit_service: Option<Arc<AuditService<A>>>,
+    audit_service: Option<Arc<AuditService>>,
     config: LoginConfig,
 }
 
-impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: AuthAuditStore>
-    LoginService<U, S, O, M, A>
-{
+impl LoginService {
     /// Create a new login service.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        user_store: Arc<U>,
-        session_service: Arc<SessionService<S>>,
-        org_store: Arc<O>,
-        mfa_token_store: Arc<M>,
+        user_store: Arc<dyn UserStore>,
+        session_service: Arc<SessionService>,
+        org_store: Arc<dyn OrganizationStore>,
+        mfa_token_store: Arc<dyn MfaTokenStore>,
         password_hasher: Arc<PasswordHasher>,
         jwt_service: Arc<JwtService>,
         config: LoginConfig,
@@ -227,13 +228,13 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: A
     /// Create a new login service with audit logging.
     #[allow(clippy::too_many_arguments)]
     pub fn with_audit(
-        user_store: Arc<U>,
-        session_service: Arc<SessionService<S>>,
-        org_store: Arc<O>,
-        mfa_token_store: Arc<M>,
+        user_store: Arc<dyn UserStore>,
+        session_service: Arc<SessionService>,
+        org_store: Arc<dyn OrganizationStore>,
+        mfa_token_store: Arc<dyn MfaTokenStore>,
         password_hasher: Arc<PasswordHasher>,
         jwt_service: Arc<JwtService>,
-        audit_service: Arc<AuditService<A>>,
+        audit_service: Arc<AuditService>,
         config: LoginConfig,
     ) -> Self {
         Self {

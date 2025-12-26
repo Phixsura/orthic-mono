@@ -29,6 +29,7 @@ struct MockProvider {
     call_count: AtomicUsize,
 }
 
+#[allow(dead_code)]
 impl MockProvider {
     fn new(name: &str) -> Self {
         Self {
@@ -114,6 +115,7 @@ impl Provider for MockProvider {
 }
 
 /// Test server with mock provider.
+#[allow(dead_code)]
 async fn start_mock_server() -> (TestServer, Arc<MockProvider>) {
     let provider = Arc::new(MockProvider::new("mock"));
     let provider_clone = provider.clone();
@@ -148,6 +150,7 @@ impl Provider for MockProviderWrapper {
 }
 
 /// Test server with custom provider registry.
+#[allow(dead_code)]
 struct TestServerWithProvider {
     addr: std::net::SocketAddr,
     base_url: String,
@@ -155,6 +158,7 @@ struct TestServerWithProvider {
     _handle: tokio::task::JoinHandle<()>,
 }
 
+#[allow(dead_code)]
 impl TestServerWithProvider {
     async fn start(registry: ProviderRegistry) -> Self {
         use airlock_core::{NoopHooks, ProxyService, Server};

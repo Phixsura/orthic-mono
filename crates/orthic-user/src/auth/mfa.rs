@@ -109,15 +109,17 @@ pub struct MfaDisableResponse {
 /// 2. Enable: Verify first code and save secret
 /// 3. Verify: Check TOTP code during login
 /// 4. Disable: Remove MFA with password confirmation
-pub struct MfaService<U: UserStore> {
-    user_store: Arc<U>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct MfaService {
+    user_store: Arc<dyn UserStore>,
     password_hasher: Option<Arc<PasswordHasher>>,
     config: MfaConfig,
 }
 
-impl<U: UserStore> MfaService<U> {
+impl MfaService {
     /// Create a new MFA service.
-    pub fn new(user_store: Arc<U>, config: MfaConfig) -> Self {
+    pub fn new(user_store: Arc<dyn UserStore>, config: MfaConfig) -> Self {
         Self {
             user_store,
             password_hasher: None,
@@ -127,7 +129,7 @@ impl<U: UserStore> MfaService<U> {
 
     /// Create a new MFA service with password verification support.
     pub fn with_password_hasher(
-        user_store: Arc<U>,
+        user_store: Arc<dyn UserStore>,
         password_hasher: Arc<PasswordHasher>,
         config: MfaConfig,
     ) -> Self {
