@@ -91,7 +91,7 @@ impl UserStore for MockUserStore {
 
     async fn update_status(&self, id: &str, status: UserStatus) -> Result<(), UserError> {
         if let Some(user) = self.users.lock().unwrap().values_mut().find(|u| u.id == id) {
-            user.status = status;
+            user.status = status.to_string();
             Ok(())
         } else {
             Err(UserError::NotFound(id.to_string()))
@@ -126,7 +126,7 @@ impl UserStore for MockUserStore {
     async fn unlock(&self, id: &str) -> Result<(), UserError> {
         if let Some(user) = self.users.lock().unwrap().values_mut().find(|u| u.id == id) {
             user.locked_until = None;
-            user.status = UserStatus::Active;
+            user.status = UserStatus::Active.to_string();
             Ok(())
         } else {
             Err(UserError::NotFound(id.to_string()))
@@ -199,9 +199,9 @@ impl SessionStore for MockSessionStore {
             user_id: session.user_id.clone(),
             token_hash: session.token_hash,
             token_family: session.token_family,
-            auth_method: session.auth_method,
+            auth_method: session.auth_method.to_string(),
             organization_id: session.organization_id,
-            ip_address: session.ip_address,
+            ip_address: session.ip_address.map(|ip| ip.to_string()),
             user_agent: session.user_agent,
             expires_at: session.expires_at,
             last_active_at: Utc::now(),
@@ -295,6 +295,8 @@ impl MockOrganizationStore {
             role: role.to_string(),
             invited_by: None,
             joined_at: Utc::now(),
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
         };
         self.members
             .lock()
@@ -514,7 +516,8 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
         phone: None,
         phone_verified: false,
         mfa_enabled: false,
-        status,
+        mfa_secret: None,
+        status: status.to_string(),
         failed_login_count: 0,
         locked_until: None,
         last_login_at: None,

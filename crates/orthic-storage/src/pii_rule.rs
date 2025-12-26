@@ -111,7 +111,7 @@ impl PiiRuleStore {
         .bind(changeset.description.flatten())
         .bind(&pattern)
         .bind(changeset.validator_name.flatten())
-        .bind(changeset.confidence.unwrap_or(0.95))
+        .bind(changeset.confidence.as_deref().unwrap_or("0.95"))
         .bind(changeset.mask_mode.as_deref().unwrap_or("partial"))
         .bind(changeset.mask_pattern.flatten())
         .bind(&category)
@@ -240,7 +240,7 @@ mod tests {
             .display_name("Test Rule")
             .pattern(r"\d+")
             .category("test")
-            .confidence(0.95)
+            .confidence("0.95")
             .mask_mode("partial")
             .priority(50);
 
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(changeset.display_name, Some("Test Rule".to_string()));
         assert_eq!(changeset.pattern, Some(r"\d+".to_string()));
         assert_eq!(changeset.category, Some("test".to_string()));
-        assert_eq!(changeset.confidence, Some(0.95));
+        assert_eq!(changeset.confidence, Some("0.95".to_string()));
         assert_eq!(changeset.mask_mode, Some("partial".to_string()));
         assert_eq!(changeset.priority, Some(50));
     }

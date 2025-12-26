@@ -23,6 +23,7 @@ use chrono::{Duration, Utc};
 
 use crate::auth::{JwtService, TokenPair};
 use crate::error::AuthError;
+use crate::types::UserSessionExt;
 use crate::store::{CreateSession, SessionStore};
 use crate::types::{AuthMethod, Session};
 
@@ -486,9 +487,9 @@ mod tests {
                     user_id: session.user_id,
                     token_hash: session.token_hash.clone(),
                     token_family: session.token_family,
-                    auth_method: session.auth_method,
+                    auth_method: session.auth_method.to_string(),
                     organization_id: session.organization_id,
-                    ip_address: session.ip_address,
+                    ip_address: session.ip_address.map(|ip| ip.to_string()),
                     user_agent: session.user_agent,
                     expires_at: session.expires_at,
                     last_active_at: Utc::now(),
@@ -665,7 +666,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(session.user_id, "usr_123");
-        assert_eq!(session.auth_method, crate::types::AuthMethod::Password);
+        assert_eq!(session.auth_method, crate::types::AuthMethod::Password.as_str());
         assert!(!token_pair.access_token.token.is_empty());
         assert!(!token_pair.refresh_token.token.is_empty());
     }

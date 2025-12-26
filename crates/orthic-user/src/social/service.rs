@@ -17,7 +17,7 @@ use crate::store::{
     CreateSocialAccount, CreateSocialMergeToken, SocialAccountStore, SocialMergeTokenStore,
     UserStore,
 };
-use crate::types::{CreateUser, SocialProvider, User};
+use crate::types::{CreateUser, SocialProvider, User, UserExt};
 
 // ============================================================
 // Configuration
@@ -467,7 +467,7 @@ where
         let has_password = password_hash.is_some();
         let other_social_accounts = social_accounts
             .iter()
-            .filter(|a| a.provider != provider)
+            .filter(|a| a.provider != provider.as_str())
             .count();
 
         if !has_password && other_social_accounts == 0 {

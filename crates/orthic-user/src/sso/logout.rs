@@ -359,8 +359,8 @@ pub fn generate_logout_url(
     request: &LogoutRequest,
     sp_entity_id: &str,
 ) -> Result<String, AuthError> {
-    match idp.protocol {
-        SsoProtocol::Saml => {
+    match idp.protocol.as_str() {
+        s if s == SsoProtocol::Saml.as_str() => {
             let slo_url = idp
                 .saml_sso_url
                 .as_ref()
@@ -374,13 +374,13 @@ pub fn generate_logout_url(
                 sp_entity_id.to_string(),
                 slo_endpoint,
                 request.subject.clone(),
-                Some(idp.saml_nameid_format.clone()),
+                idp.saml_nameid_format.clone(),
                 request.session_index.clone(),
             );
 
             logout_request.to_url(request.state.as_deref())
         }
-        SsoProtocol::Oidc => {
+        s if s == SsoProtocol::Oidc.as_str() => {
             let issuer_url = idp.oidc_issuer_url.as_ref().ok_or_else(|| {
                 AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
             })?;
@@ -400,6 +400,10 @@ pub fn generate_logout_url(
 
             Ok(logout.to_url())
         }
+        other => Err(AuthError::SsoFailed(format!(
+            "Unsupported SSO protocol for logout: {}",
+            other
+        ))),
     }
 }
 

@@ -17,9 +17,8 @@ use super::{
 };
 use crate::error::{AuthError, UserError};
 use crate::types::{
-    AuthMethod, IdentityProvider, IdpStatus, Organization, OrganizationInvitation,
-    OrganizationMember, OrganizationType, Project, ProjectMember, Session, SocialAccount,
-    SocialProvider, SsoProtocol, User, UserIdentity, UserStatus,
+    IdentityProvider, Organization, OrganizationInvitation, OrganizationMember, Project,
+    ProjectMember, Session, SocialAccount, SocialProvider, User, UserIdentity, UserStatus,
 };
 
 // ============================================================
@@ -1193,6 +1192,8 @@ impl OrganizationStore for PgOrganizationStore {
                 role: r.get("role"),
                 invited_by: None,
                 joined_at: r.get("created_at"),
+                created_at: r.get("created_at"),
+                updated_at: r.get("updated_at"),
             })
             .collect())
     }
@@ -1226,13 +1227,16 @@ impl OrganizationStore for PgOrganizationStore {
             }
         })?;
 
+        let now = Utc::now();
         Ok(OrganizationMember {
             id,
             organization_id: org_id.into(),
             user_id: user_id.into(),
             role: role.into(),
             invited_by: invited_by.map(Into::into),
-            joined_at: Utc::now(),
+            joined_at: now,
+            created_at: now,
+            updated_at: now,
         })
     }
 
@@ -1673,9 +1677,6 @@ impl ProjectStore for PgProjectStore {
 // ============================================================
 
 fn row_to_user(row: &sqlx::postgres::PgRow) -> User {
-    let status_str: String = row.get("status");
-    let last_login_ip: Option<String> = row.get("last_login_ip");
-
     User {
         id: row.get("id"),
         email: row.get("email"),
@@ -1686,11 +1687,12 @@ fn row_to_user(row: &sqlx::postgres::PgRow) -> User {
         phone: row.get("phone"),
         phone_verified: row.get("phone_verified"),
         mfa_enabled: row.get("mfa_enabled"),
-        status: status_str.parse().unwrap_or_default(),
+        mfa_secret: row.get("mfa_secret"),
+        status: row.get("status"),
         failed_login_count: row.get("failed_login_count"),
         locked_until: row.get("locked_until"),
         last_login_at: row.get("last_login_at"),
-        last_login_ip: last_login_ip.and_then(|s| s.parse().ok()),
+        last_login_ip: row.get("last_login_ip"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
         deleted_at: row.get("deleted_at"),
@@ -1698,17 +1700,14 @@ fn row_to_user(row: &sqlx::postgres::PgRow) -> User {
 }
 
 fn row_to_session(row: &sqlx::postgres::PgRow) -> Session {
-    let auth_method_str: String = row.get("auth_method");
-    let ip_str: Option<String> = row.get("ip_address");
-
     Session {
         id: row.get("id"),
         user_id: row.get("user_id"),
         token_hash: row.get("token_hash"),
         token_family: row.get("token_family"),
-        auth_method: auth_method_str.parse().unwrap_or(AuthMethod::Password),
+        auth_method: row.get("auth_method"),
         organization_id: row.get("organization_id"),
-        ip_address: ip_str.and_then(|s| s.parse().ok()),
+        ip_address: row.get("ip_address"),
         user_agent: row.get("user_agent"),
         expires_at: row.get("expires_at"),
         last_active_at: row.get("last_active_at"),
@@ -1721,14 +1720,23 @@ fn row_to_organization(row: &sqlx::postgres::PgRow) -> Organization {
     Organization {
         id: row.get("id"),
         name: row.get("name"),
+        slug: row.get("slug"),
+        owner_user_id: row.get("owner_user_id"),
+        org_type: row.get("org_type"),
         description: row.get("description"),
-        org_type: OrganizationType::Team, // Default for now
-        sso_required: false,
-        allowed_email_domains: None,
+        logo_url: row.get("logo_url"),
+        website: row.get("website"),
+        settings: row.get("settings"),
+        max_members: row.get("max_members"),
+        max_endpoints: row.get("max_endpoints"),
+        max_api_keys: row.get("max_api_keys"),
+        allowed_email_domains: row.get("allowed_email_domains"),
         security_policy: row.get("security_policy"),
+        sso_required: row.get("sso_required"),
+        status: row.get("status"),
+        deleted_at: row.get("deleted_at"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
-        deleted_at: None,
     }
 }
 
@@ -1970,16 +1978,17 @@ impl PgSocialAccountStore {
 }
 
 fn row_to_social_account(row: &sqlx::postgres::PgRow) -> SocialAccount {
-    let provider_str: String = row.get("provider");
     SocialAccount {
         id: row.get("id"),
         user_id: row.get("user_id"),
-        provider: provider_str.parse().unwrap_or(SocialProvider::Google),
+        provider: row.get("provider"),
         provider_user_id: row.get("provider_user_id"),
         email: row.get("email"),
         display_name: row.get("display_name"),
         avatar_url: row.get("avatar_url"),
-        token_expires_at: None, // Not stored in DB
+        access_token: row.get("access_token"),
+        refresh_token: row.get("refresh_token"),
+        token_expires_at: row.get("token_expires_at"),
         raw_profile: row.get("raw_profile"),
         wechat_union_id: row.get("wechat_union_id"),
         last_login_at: row.get("last_login_at"),
@@ -2272,30 +2281,29 @@ impl PgIdentityProviderStore {
 }
 
 fn row_to_identity_provider(row: &sqlx::postgres::PgRow) -> IdentityProvider {
-    let protocol_str: String = row.get("protocol");
-    let status_str: String = row.get("status");
-    let scopes: Option<Vec<String>> = row.get("oidc_scopes");
-    let email_domains: Option<Vec<String>> = row.get("email_domains");
-
     IdentityProvider {
         id: row.get("id"),
         organization_id: row.get("organization_id"),
         name: row.get("name"),
-        protocol: protocol_str.parse().unwrap_or(SsoProtocol::Oidc),
-        status: status_str.parse().unwrap_or(IdpStatus::Inactive),
+        protocol: row.get("protocol"),
+        status: row.get("status"),
+        nonce: row.get("nonce"),
         oidc_issuer_url: row.get("oidc_issuer_url"),
         oidc_client_id: row.get("oidc_client_id"),
-        oidc_scopes: scopes.unwrap_or_else(|| vec!["openid".into(), "email".into(), "profile".into()]),
+        oidc_client_secret: row.get("oidc_client_secret"),
+        oidc_client_secret_encrypted: row.get("oidc_client_secret_encrypted"),
+        oidc_client_secret_nonce: row.get("oidc_client_secret_nonce"),
+        oidc_scopes: row.get("oidc_scopes"),
         saml_entity_id: row.get("saml_entity_id"),
         saml_sso_url: row.get("saml_sso_url"),
+        saml_slo_url: row.get("saml_slo_url"),
         saml_certificate: row.get("saml_certificate"),
-        saml_nameid_format: row.get::<Option<String>, _>("saml_nameid_format")
-            .unwrap_or_else(|| "emailAddress".into()),
-        saml_sign_requests: row.get::<Option<bool>, _>("saml_sign_requests").unwrap_or(false),
-        saml_require_signed_response: row.get::<Option<bool>, _>("saml_require_signed_response").unwrap_or(true),
-        auto_provision_users: row.get::<Option<bool>, _>("auto_provision_users").unwrap_or(true),
+        saml_nameid_format: row.get("saml_nameid_format"),
+        saml_sign_requests: row.get("saml_sign_requests"),
+        saml_require_signed_response: row.get("saml_require_signed_response"),
+        auto_provision_users: row.get("auto_provision_users"),
         default_role_id: row.get("default_role_id"),
-        email_domains,
+        email_domains: row.get("email_domains"),
         created_at: row.get("created_at"),
         updated_at: row.get("updated_at"),
     }

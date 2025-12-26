@@ -219,7 +219,7 @@ impl UserStore for MockUserStore {
     async fn update_status(&self, id: &str, status: UserStatus) -> Result<(), orthic_user::error::UserError> {
         let mut users = self.users.lock().unwrap();
         if let Some(user) = users.get_mut(id) {
-            user.status = status;
+            user.status = status.to_string();
             Ok(())
         } else {
             Err(orthic_user::error::UserError::NotFound(id.to_string()))
@@ -238,7 +238,7 @@ impl UserStore for MockUserStore {
         let mut users = self.users.lock().unwrap();
         if let Some(user) = users.get_mut(id) {
             user.locked_until = Some(until);
-            user.status = UserStatus::Locked;
+            user.status = UserStatus::Locked.to_string();
             Ok(())
         } else {
             Err(orthic_user::error::UserError::NotFound(id.to_string()))
@@ -249,7 +249,7 @@ impl UserStore for MockUserStore {
         let mut users = self.users.lock().unwrap();
         if let Some(user) = users.get_mut(id) {
             user.locked_until = None;
-            user.status = UserStatus::Active;
+            user.status = UserStatus::Active.to_string();
             Ok(())
         } else {
             Err(orthic_user::error::UserError::NotFound(id.to_string()))
@@ -401,7 +401,8 @@ fn create_test_user(id: &str, email: &str) -> User {
         phone: None,
         phone_verified: false,
         mfa_enabled: false,
-        status: UserStatus::Active,
+        mfa_secret: None,
+        status: UserStatus::Active.to_string(),
         failed_login_count: 0,
         locked_until: None,
         last_login_at: None,
@@ -418,7 +419,7 @@ fn create_test_session(id: &str, user_id: &str) -> Session {
         user_id: user_id.to_string(),
         token_hash: "hash".to_string(),
         token_family: "family".to_string(),
-        auth_method: AuthMethod::Password,
+        auth_method: AuthMethod::Password.to_string(),
         organization_id: None,
         ip_address: None,
         user_agent: None,
@@ -668,7 +669,7 @@ async fn test_admin_service_emergency_disable_user() {
 
     // Verify user is suspended
     let user = user_store.get_user("usr_1").unwrap();
-    assert_eq!(user.status, UserStatus::Suspended);
+    assert_eq!(user.status, UserStatus::Suspended.as_str());
 
     // Verify all sessions are revoked
     let sessions = session_store.sessions.lock().unwrap();
@@ -688,7 +689,7 @@ async fn test_admin_service_enable_user() {
     let audit_service = Arc::new(AuditService::with_defaults(audit_store.clone()));
 
     let mut user = create_test_user("usr_1", "user1@example.com");
-    user.status = UserStatus::Suspended;
+    user.status = UserStatus::Suspended.to_string();
     user_store.add_user(user);
 
     let admin_service = AdminService::with_audit(
@@ -707,7 +708,7 @@ async fn test_admin_service_enable_user() {
 
     // Verify user is active
     let user = user_store.get_user("usr_1").unwrap();
-    assert_eq!(user.status, UserStatus::Active);
+    assert_eq!(user.status, UserStatus::Active.as_str());
 
     // Verify audit log
     let logs = audit_store.get_logs();
@@ -723,7 +724,7 @@ async fn test_admin_service_unlock_user() {
     let audit_service = Arc::new(AuditService::with_defaults(audit_store.clone()));
 
     let mut user = create_test_user("usr_1", "user1@example.com");
-    user.status = UserStatus::Locked;
+    user.status = UserStatus::Locked.to_string();
     user.locked_until = Some(Utc::now() + Duration::hours(1));
     user_store.add_user(user);
 
@@ -743,7 +744,7 @@ async fn test_admin_service_unlock_user() {
 
     // Verify user is unlocked
     let user = user_store.get_user("usr_1").unwrap();
-    assert_eq!(user.status, UserStatus::Active);
+    assert_eq!(user.status, UserStatus::Active.as_str());
     assert!(user.locked_until.is_none());
 }
 
@@ -774,7 +775,7 @@ async fn test_admin_service_lock_user_until() {
 
     // Verify user is locked
     let user = user_store.get_user("usr_1").unwrap();
-    assert_eq!(user.status, UserStatus::Locked);
+    assert_eq!(user.status, UserStatus::Locked.as_str());
     assert!(user.locked_until.is_some());
 
     // Verify audit log

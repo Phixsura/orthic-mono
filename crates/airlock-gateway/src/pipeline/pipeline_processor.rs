@@ -485,7 +485,7 @@ impl PipelineProcessor {
     /// Note: Uses `Secret<String>` internally for memory protection.
     pub fn get_provider_api_key<'a>(&self, ctx: &'a PipelineContext) -> Option<&'a str> {
         ctx.auth()
-            .and_then(|a| a.provider.api_key_plaintext())
+            .and_then(|a| a.provider.api_key.as_deref())
     }
 
     /// Get provider base URL.

@@ -25,7 +25,7 @@ mod cached;
 pub mod encryption;
 mod error;
 mod id;
-mod models;
+pub mod models;
 mod organization;
 mod pii_rule;
 mod pool;

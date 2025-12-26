@@ -16,8 +16,8 @@ use orthic_user::store::{
     UpdateOrganization, UserStore,
 };
 use orthic_user::types::{
-    CreateUser, Organization, OrganizationInvitation, OrganizationMember, OrganizationType,
-    UpdateUser, User, UserStatus,
+    CreateUser, Organization, OrganizationInvitation, OrganizationInvitationExt,
+    OrganizationMember, OrganizationType, UpdateUser, User, UserStatus,
 };
 
 // ============================================================
@@ -61,15 +61,24 @@ impl OrganizationStore for MockOrganizationStore {
         let now = Utc::now();
         let org = Organization {
             id: id.clone(),
-            name: data.name,
+            name: data.name.clone(),
+            slug: id.clone(),
+            owner_user_id: data.owner_user_id.clone(),
+            org_type: data.org_type.to_string(),
             description: data.description,
-            org_type: data.org_type,
-            sso_required: false,
+            logo_url: None,
+            website: None,
+            settings: None,
+            max_members: Some(100),
+            max_endpoints: Some(50),
+            max_api_keys: Some(100),
             allowed_email_domains: None,
-            security_policy: serde_json::json!({}),
+            security_policy: Some(serde_json::json!({})),
+            sso_required: false,
+            status: "active".to_string(),
+            deleted_at: None,
             created_at: now,
             updated_at: now,
-            deleted_at: None,
         };
         self.organizations
             .lock()
@@ -84,6 +93,8 @@ impl OrganizationStore for MockOrganizationStore {
             role: "owner".to_string(),
             invited_by: None,
             joined_at: now,
+            created_at: now,
+            updated_at: now,
         };
         self.members.lock().unwrap().push(member);
 
@@ -153,7 +164,7 @@ impl OrganizationStore for MockOrganizationStore {
         for member in members.iter() {
             if member.user_id == user_id && member.role == "owner" {
                 if let Some(org) = orgs.get(&member.organization_id) {
-                    if org.org_type == OrganizationType::Personal {
+                    if org.org_type == OrganizationType::Personal.as_str() {
                         return Ok(Some(org.clone()));
                     }
                 }
@@ -180,13 +191,16 @@ impl OrganizationStore for MockOrganizationStore {
         role: &str,
         invited_by: Option<&str>,
     ) -> Result<OrganizationMember, UserError> {
+        let now = Utc::now();
         let member = OrganizationMember {
             id: self.generate_id("om"),
             organization_id: org_id.to_string(),
             user_id: user_id.to_string(),
             role: role.to_string(),
             invited_by: invited_by.map(|s| s.to_string()),
-            joined_at: Utc::now(),
+            joined_at: now,
+            created_at: now,
+            updated_at: now,
         };
         self.members.lock().unwrap().push(member.clone());
         Ok(member)
@@ -463,7 +477,8 @@ fn create_test_user(id: &str, email: &str) -> User {
         phone: None,
         phone_verified: false,
         mfa_enabled: false,
-        status: UserStatus::Active,
+        mfa_secret: None,
+        status: UserStatus::Active.to_string(),
         failed_login_count: 0,
         locked_until: None,
         last_login_at: None,
@@ -510,7 +525,7 @@ async fn test_create_personal_workspace() {
         .unwrap();
 
     assert!(workspace.name.contains("alice"));
-    assert_eq!(workspace.org_type, OrganizationType::Personal);
+    assert_eq!(workspace.org_type, OrganizationType::Personal.as_str());
 }
 
 #[tokio::test]
@@ -569,7 +584,7 @@ async fn test_create_organization() {
 
     assert_eq!(org.name, "My Team");
     assert_eq!(org.description, Some("A great team".to_string()));
-    assert_eq!(org.org_type, OrganizationType::Team);
+    assert_eq!(org.org_type, OrganizationType::Team.as_str());
 }
 
 #[tokio::test]

@@ -42,13 +42,15 @@ mod chat_log_store {
         let request_id = unique_request_id("test_insert");
 
         // Insert a log entry
-        let entry = ChatLogChangeset::new(&request_id, "success")
-            .api_key_id("ak_test_123")
-            .model("gpt-4o")
-            .provider("openai")
-            .tokens_in(100)
-            .tokens_out(500)
-            .latency_ms(1234);
+        let entry = ChatLogChangeset::new()
+            .request_id(&request_id)
+            .status("success")
+            .api_key_id(Some("ak_test_123".to_string()))
+            .model(Some("gpt-4o".to_string()))
+            .provider(Some("openai".to_string()))
+            .tokens_in(Some(100))
+            .tokens_out(Some(500))
+            .latency_ms(Some(1234));
 
         let id = store.insert(entry).await.expect("insert should succeed");
         assert!(id > 0);
@@ -78,7 +80,9 @@ mod chat_log_store {
         let request_id = unique_request_id("test_minimal");
 
         // Insert with only required fields
-        let entry = ChatLogChangeset::new(&request_id, "error");
+        let entry = ChatLogChangeset::new()
+            .request_id(&request_id)
+            .status("error");
 
         let id = store.insert(entry).await.expect("insert should succeed");
         assert!(id > 0);
@@ -103,12 +107,14 @@ mod chat_log_store {
 
         // Insert multiple entries
         for i in 0..5 {
-            let entry = ChatLogChangeset::new(&format!("{test_prefix}_{i}"), "success")
-                .api_key_id("ak_list_test")
-                .model("gpt-4o")
-                .provider("openai")
-                .tokens_in(100 + i * 10)
-                .tokens_out(500 + i * 50);
+            let entry = ChatLogChangeset::new()
+                .request_id(&format!("{test_prefix}_{i}"))
+                .status("success")
+                .api_key_id(Some("ak_list_test".to_string()))
+                .model(Some("gpt-4o".to_string()))
+                .provider(Some("openai".to_string()))
+                .tokens_in(Some(100 + i * 10))
+                .tokens_out(Some(500 + i * 50));
             store.insert(entry).await.expect("insert should succeed");
         }
 
@@ -172,9 +178,11 @@ mod chat_log_store {
 
         // Insert some entries
         for _ in 0..3 {
-            let entry = ChatLogChangeset::new(&unique_request_id("count"), "success")
-                .api_key_id(&test_key)
-                .model("gpt-4o");
+            let entry = ChatLogChangeset::new()
+                .request_id(&unique_request_id("count"))
+                .status("success")
+                .api_key_id(Some(test_key.clone()))
+                .model(Some("gpt-4o".to_string()));
             store.insert(entry).await.expect("insert should succeed");
         }
 
@@ -511,11 +519,13 @@ mod performance {
         // Measure insert time for 10 records
         let start = Instant::now();
         for i in 0..10 {
-            let entry = ChatLogChangeset::new(&unique_request_id(&format!("perf_{i}")), "success")
-                .api_key_id("ak_perf_test")
-                .model("gpt-4o")
-                .tokens_in(100)
-                .tokens_out(500);
+            let entry = ChatLogChangeset::new()
+                .request_id(&unique_request_id(&format!("perf_{i}")))
+                .status("success")
+                .api_key_id(Some("ak_perf_test".to_string()))
+                .model(Some("gpt-4o".to_string()))
+                .tokens_in(Some(100))
+                .tokens_out(Some(500));
             store.insert(entry).await.expect("insert should succeed");
         }
         let elapsed = start.elapsed();
