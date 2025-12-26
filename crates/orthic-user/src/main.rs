@@ -27,13 +27,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let database_url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| "postgres://localhost:5432/airlock".to_string());
     let listen_addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
-    let jwt_secret = std::env::var("JWT_SECRET").unwrap_or_else(|_| {
-        // Generate a random secret for development
-        use rand::RngCore;
-        let mut secret = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut secret);
-        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, secret)
-    });
+    let jwt_secret = match std::env::var("JWT_SECRET") {
+        Ok(secret) => secret,
+        Err(_) => {
+            // Generate a random secret for development
+            use rand::RngCore;
+            let mut secret = [0u8; 32];
+            rand::thread_rng().fill_bytes(&mut secret);
+            let generated = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, secret);
+            orthic_telemetry::warn_!(
+                "JWT_SECRET not set, using auto-generated secret. \
+                 This will break token validation across restarts and multi-instance deployments. \
+                 Set JWT_SECRET environment variable for production use."
+            );
+            generated
+        }
+    };
 
     // Create database pool
     info_!(database_url = %database_url, "connecting to database");
