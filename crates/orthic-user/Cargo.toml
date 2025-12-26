@@ -5,6 +5,15 @@ edition = "2021"
 description = "User authentication and authorization service for Orthic platform"
 license = "MIT OR Apache-2.0"
 
+[[bin]]
+name = "orthic-user"
+path = "src/main.rs"
+required-features = ["http"]
+
+[lib]
+name = "orthic_user"
+path = "src/lib.rs"
+
 [dependencies]
 # Async runtime
 tokio = { version = "1", features = ["full"] }
