@@ -69,6 +69,7 @@ impl<S: SessionStore> SessionService<S> {
     /// Create a new session for a user after successful authentication.
     ///
     /// Returns a token pair (access + refresh tokens).
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_session(
         &self,
         user_id: &str,

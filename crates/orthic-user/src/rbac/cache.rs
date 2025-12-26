@@ -348,24 +348,19 @@ pub mod redis_invalidation {
                 return;
             }
 
-            loop {
-                match pubsub.on_message().next().await {
-                    Some(msg) => {
-                        let payload: String = match msg.get_payload() {
-                            Ok(p) => p,
-                            Err(_) => continue,
-                        };
+            while let Some(msg) = pubsub.on_message().next().await {
+                let payload: String = match msg.get_payload() {
+                    Ok(p) => p,
+                    Err(_) => continue,
+                };
 
-                        match serde_json::from_str::<InvalidationMessage>(&payload) {
-                            Ok(inv_msg) => {
-                                let _ = tx_clone.send(inv_msg);
-                            }
-                            Err(e) => {
-                                tracing::warn!("Invalid invalidation message: {}", e);
-                            }
-                        }
+                match serde_json::from_str::<InvalidationMessage>(&payload) {
+                    Ok(inv_msg) => {
+                        let _ = tx_clone.send(inv_msg);
                     }
-                    None => break,
+                    Err(e) => {
+                        tracing::warn!("Invalid invalidation message: {}", e);
+                    }
                 }
             }
         });

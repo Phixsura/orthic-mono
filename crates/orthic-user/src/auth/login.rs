@@ -50,6 +50,7 @@ pub struct LoginRequest {
 /// Login response.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "status")]
+#[allow(clippy::large_enum_variant)]
 pub enum LoginResponse {
     /// Login successful, tokens issued.
     #[serde(rename = "success")]
@@ -224,6 +225,7 @@ impl<U: UserStore, S: SessionStore, O: OrganizationStore, M: MfaTokenStore, A: A
     }
 
     /// Create a new login service with audit logging.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_audit(
         user_store: Arc<U>,
         session_service: Arc<SessionService<S>>,

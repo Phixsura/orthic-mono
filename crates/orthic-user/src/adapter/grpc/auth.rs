@@ -2,6 +2,8 @@
 //!
 //! Provides JWT authentication for gRPC requests via metadata.
 
+#![allow(clippy::result_large_err)]
+
 use std::sync::Arc;
 use tonic::{Request, Status};
 
