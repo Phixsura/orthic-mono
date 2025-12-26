@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn test_partial_mask_with_pattern() {
         // Create a mock detector for testing
-        let validators: HashMap<String, Arc<dyn PiiValidator>> = HashMap::new();
+        let _validators: HashMap<String, Arc<dyn PiiValidator>> = HashMap::new();
 
         // Test email pattern
         let pattern = "{first1}***@{domain}";

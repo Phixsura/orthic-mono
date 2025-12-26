@@ -13,22 +13,24 @@ use chrono::Utc;
 
 use crate::auth::audit::{AuditContext, AuditService};
 use crate::error::{AuthError, UserError};
-use crate::store::{AuthAuditStore, SessionStore, UserStore};
+use crate::store::{SessionStore, UserStore};
 use crate::types::UserStatus;
 
 /// Administrative authentication service.
 ///
 /// Provides privileged operations for managing user authentication.
 /// All operations are audit-logged.
-pub struct AdminService<U: UserStore, S: SessionStore, A: AuthAuditStore> {
-    user_store: Arc<U>,
-    session_store: Arc<S>,
-    audit_service: Option<Arc<AuditService<A>>>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters.
+pub struct AdminService {
+    user_store: Arc<dyn UserStore>,
+    session_store: Arc<dyn SessionStore>,
+    audit_service: Option<Arc<AuditService>>,
 }
 
-impl<U: UserStore, S: SessionStore, A: AuthAuditStore> AdminService<U, S, A> {
+impl AdminService {
     /// Create a new admin service.
-    pub fn new(user_store: Arc<U>, session_store: Arc<S>) -> Self {
+    pub fn new(user_store: Arc<dyn UserStore>, session_store: Arc<dyn SessionStore>) -> Self {
         Self {
             user_store,
             session_store,
@@ -38,9 +40,9 @@ impl<U: UserStore, S: SessionStore, A: AuthAuditStore> AdminService<U, S, A> {
 
     /// Create a new admin service with audit logging.
     pub fn with_audit(
-        user_store: Arc<U>,
-        session_store: Arc<S>,
-        audit_service: Arc<AuditService<A>>,
+        user_store: Arc<dyn UserStore>,
+        session_store: Arc<dyn SessionStore>,
+        audit_service: Arc<AuditService>,
     ) -> Self {
         Self {
             user_store,

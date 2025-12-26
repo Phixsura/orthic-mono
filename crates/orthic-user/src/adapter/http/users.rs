@@ -20,9 +20,6 @@ use crate::dto::{
     ChangePasswordDto, GetProfileDto, ListSessionsDto, RevokeSessionDto, SessionInfoDto,
     UpdateProfileDto, UserInfoDto,
 };
-use crate::store::{
-    AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
-};
 
 // ============================================================
 // Request/Response Types (HTTP layer only)
@@ -139,18 +136,10 @@ pub struct ListSessionsResponse {
 // ============================================================
 
 /// Get current user profile.
-async fn get_profile_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn get_profile_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
-) -> Result<Json<UserProfileResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<UserProfileResponse>, ApiError> {
     let dto = GetProfileDto {
         user_id: claims.sub,
     };
@@ -161,19 +150,11 @@ where
 }
 
 /// Update current user profile.
-async fn update_profile_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn update_profile_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
     Json(request): Json<UpdateProfileRequest>,
-) -> Result<Json<UserProfileResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<UserProfileResponse>, ApiError> {
     let dto = UpdateProfileDto {
         user_id: claims.sub,
         display_name: request.display_name,
@@ -187,19 +168,11 @@ where
 }
 
 /// Change password.
-async fn change_password_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn change_password_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
     Json(request): Json<ChangePasswordRequest>,
-) -> Result<Json<serde_json::Value>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<serde_json::Value>, ApiError> {
     let dto = ChangePasswordDto {
         user_id: claims.sub,
         current_password: request.current_password,
@@ -214,18 +187,10 @@ where
 }
 
 /// List user sessions.
-async fn list_sessions_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn list_sessions_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
-) -> Result<Json<ListSessionsResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<ListSessionsResponse>, ApiError> {
     let dto = ListSessionsDto {
         user_id: claims.sub,
         current_session_id: claims.sid,
@@ -243,19 +208,11 @@ where
 }
 
 /// Revoke a session.
-async fn revoke_session_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn revoke_session_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
     Path(session_id): Path<String>,
-) -> Result<Json<serde_json::Value>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<serde_json::Value>, ApiError> {
     let dto = RevokeSessionDto {
         user_id: claims.sub,
         session_id,
@@ -280,30 +237,13 @@ where
 /// - `PUT /me/password` - Change password
 /// - `GET /me/sessions` - List user sessions
 /// - `DELETE /me/sessions/:id` - Revoke a session
-pub fn users_routes<U, S, O, MT, RT, A>(state: AppState<U, S, O, MT, RT, A>) -> Router
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+pub fn users_routes(state: AppState) -> Router {
     Router::new()
-        .route("/me", get(get_profile_handler::<U, S, O, MT, RT, A>))
-        .route("/me", put(update_profile_handler::<U, S, O, MT, RT, A>))
-        .route(
-            "/me/password",
-            put(change_password_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/me/sessions",
-            get(list_sessions_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/me/sessions/{session_id}",
-            delete(revoke_session_handler::<U, S, O, MT, RT, A>),
-        )
+        .route("/me", get(get_profile_handler))
+        .route("/me", put(update_profile_handler))
+        .route("/me/password", put(change_password_handler))
+        .route("/me/sessions", get(list_sessions_handler))
+        .route("/me/sessions/{session_id}", delete(revoke_session_handler))
         .with_state(state)
 }
 

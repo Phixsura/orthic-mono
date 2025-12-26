@@ -10,14 +10,16 @@ use crate::error::AuthError;
 use crate::store::{ListSessionsOptions, SessionStore};
 
 /// Session management service.
-pub struct SessionManagementService<S: SessionStore> {
-    session_store: Arc<S>,
-    session_service: Arc<SessionService<S>>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters in AppState.
+pub struct SessionManagementService {
+    session_store: Arc<dyn SessionStore>,
+    session_service: Arc<SessionService>,
 }
 
-impl<S: SessionStore> SessionManagementService<S> {
+impl SessionManagementService {
     /// Create a new session management service.
-    pub fn new(session_store: Arc<S>, session_service: Arc<SessionService<S>>) -> Self {
+    pub fn new(session_store: Arc<dyn SessionStore>, session_service: Arc<SessionService>) -> Self {
         Self {
             session_store,
             session_service,
@@ -68,7 +70,7 @@ impl<S: SessionStore> SessionManagementService<S> {
     }
 }
 
-impl<S: SessionStore + Clone> Clone for SessionManagementService<S> {
+impl Clone for SessionManagementService {
     fn clone(&self) -> Self {
         Self {
             session_store: self.session_store.clone(),

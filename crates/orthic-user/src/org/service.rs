@@ -51,16 +51,18 @@ impl Default for OrganizationServiceConfig {
 // ============================================================
 
 /// Service for organization management.
-pub struct OrganizationService<O: OrganizationStore, U: UserStore> {
-    org_store: Arc<O>,
-    user_store: Arc<U>,
+///
+/// Uses trait objects for flexibility and to avoid generic parameters.
+pub struct OrganizationService {
+    org_store: Arc<dyn OrganizationStore>,
+    user_store: Arc<dyn UserStore>,
     jwt_service: Option<Arc<JwtService>>,
     config: OrganizationServiceConfig,
 }
 
-impl<O: OrganizationStore, U: UserStore> OrganizationService<O, U> {
+impl OrganizationService {
     /// Create a new organization service.
-    pub fn new(org_store: Arc<O>, user_store: Arc<U>) -> Self {
+    pub fn new(org_store: Arc<dyn OrganizationStore>, user_store: Arc<dyn UserStore>) -> Self {
         Self {
             org_store,
             user_store,

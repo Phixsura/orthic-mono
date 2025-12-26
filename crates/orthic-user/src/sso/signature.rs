@@ -507,6 +507,7 @@ mod tests {
     use super::*;
 
     // Test certificate (self-signed for testing)
+    #[allow(dead_code)]
     const TEST_CERT_PEM: &str = r#"-----BEGIN CERTIFICATE-----
 MIICpDCCAYwCCQDU+pQ4P0jMpjANBgkqhkiG9w0BAQsFADAUMRIwEAYDVQQDDAls
 b2NhbGhvc3QwHhcNMjQwMTAxMDAwMDAwWhcNMjUwMTAxMDAwMDAwWjAUMRIwEAYD

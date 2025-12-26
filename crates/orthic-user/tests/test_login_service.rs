@@ -6,7 +6,7 @@ use orthic_user::store::{
     UserStore,
 };
 use orthic_user::types::{
-    AuthAuditEvent, AuthAuditLog, AuthMethod, Organization, OrganizationInvitation,
+    AuthAuditLog, Organization, OrganizationInvitation,
     OrganizationMember, Session, UpdateUser, User, UserStatus,
 };
 use orthic_user::auth::{JwtService, JwtConfig, SessionService, SessionConfig};
@@ -447,6 +447,7 @@ impl OrganizationStore for MockOrganizationStore {
 // Mock AuthAuditStore
 // ============================================================
 
+#[allow(dead_code)]
 #[derive(Clone)]
 struct MockAuthAuditStore;
 
@@ -525,14 +526,20 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
 }
 
 async fn create_test_login_service() -> (
-    LoginService<MockUserStore, MockSessionStore, MockOrganizationStore, InMemoryMfaTokenStore, MockAuthAuditStore>,
+    LoginService,
     Arc<MockUserStore>,
     Arc<PasswordHasher>,
 ) {
-    let user_store = Arc::new(MockUserStore::new());
-    let session_store = Arc::new(MockSessionStore::new());
-    let org_store = Arc::new(MockOrganizationStore::new());
-    let mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
+    let mock_user_store = Arc::new(MockUserStore::new());
+    let mock_session_store = Arc::new(MockSessionStore::new());
+    let mock_org_store = Arc::new(MockOrganizationStore::new());
+    let mock_mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
+
+    // Cast to trait objects
+    let user_store: Arc<dyn UserStore> = mock_user_store.clone();
+    let session_store: Arc<dyn SessionStore> = mock_session_store.clone();
+    let org_store: Arc<dyn OrganizationStore> = mock_org_store.clone();
+    let mfa_token_store: Arc<dyn orthic_user::store::MfaTokenStore> = mock_mfa_token_store.clone();
 
     // Load test RSA keys
     let private_key = include_bytes!("../tests/test_rsa_private.pem");
@@ -582,7 +589,7 @@ async fn create_test_login_service() -> (
         LoginConfig::default(),
     );
 
-    (login_service, user_store, password_hasher)
+    (login_service, mock_user_store, password_hasher)
 }
 
 // ============================================================

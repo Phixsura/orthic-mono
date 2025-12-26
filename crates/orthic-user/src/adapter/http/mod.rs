@@ -20,6 +20,7 @@ mod extract;
 mod health;
 pub mod metrics;
 pub mod middleware;
+mod organizations;
 mod users;
 
 pub use auth::auth_routes;
@@ -28,6 +29,7 @@ pub use extract::{AuthUser, ClientIp, OptionalAuthUser, UserAgent};
 pub use health::{health_routes, HealthStatus, ReadyStatus};
 pub use metrics::{init_metrics, metrics_routes};
 pub use middleware::{auth_middleware, require_auth_middleware};
+pub use organizations::organizations_routes;
 pub use users::users_routes;
 
 use std::sync::Arc;
@@ -36,79 +38,67 @@ use axum::{middleware as axum_middleware, Router};
 
 use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, SessionService};
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService};
-use crate::store::{
-    AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
-};
+use crate::store::{MfaTokenStore, OrganizationStore, SessionStore, UserStore};
 
 /// Application state shared across all routes.
+///
+/// Uses trait objects for all stores and services, eliminating generic parameters.
+/// This provides:
+/// - Simpler API for consumers
+/// - Easier testing with mock implementations
+/// - Reduced compile times
 #[derive(Clone)]
-pub struct AppState<U, S, O, MT, RT, A>
-where
-    U: UserStore,
-    S: SessionStore,
-    O: OrganizationStore,
-    MT: MfaTokenStore,
-    RT: ResetTokenStore,
-    A: AuthAuditStore,
-{
+pub struct AppState {
     /// JWT service for token validation.
     pub jwt_service: Arc<JwtService>,
 
     /// User store.
-    pub user_store: Arc<U>,
+    pub user_store: Arc<dyn UserStore>,
 
     /// Session store.
-    pub session_store: Arc<S>,
+    pub session_store: Arc<dyn SessionStore>,
 
     /// Organization store.
-    pub org_store: Arc<O>,
+    pub org_store: Arc<dyn OrganizationStore>,
 
     /// MFA token store (for temporary MFA tokens).
-    pub mfa_token_store: Arc<MT>,
+    pub mfa_token_store: Arc<dyn MfaTokenStore>,
 
     /// Session service.
-    pub session_service: Arc<SessionService<S>>,
+    pub session_service: Arc<SessionService>,
 
     /// Login service.
-    pub login_service: Arc<LoginService<U, S, O, MT, A>>,
+    pub login_service: Arc<LoginService>,
 
     /// MFA service.
-    pub mfa_service: Arc<MfaService<U>>,
+    pub mfa_service: Arc<MfaService>,
 
     /// Password reset service.
-    pub reset_service: Arc<PasswordResetService<U, S, RT>>,
+    pub reset_service: Arc<PasswordResetService>,
 
     /// Profile service.
-    pub profile_service: Arc<ProfileService<U>>,
+    pub profile_service: Arc<ProfileService>,
 
     /// Session management service.
-    pub session_mgmt_service: Arc<SessionManagementService<S>>,
+    pub session_mgmt_service: Arc<SessionManagementService>,
 
     /// Auth flow service.
-    pub auth_flow_service: Arc<AuthFlowService<U, S, MT>>,
+    pub auth_flow_service: Arc<AuthFlowService>,
 }
 
-impl<U, S, O, MT, RT, A> AppState<U, S, O, MT, RT, A>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+impl AppState {
     /// Create a new application state.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         jwt_service: Arc<JwtService>,
-        user_store: Arc<U>,
-        session_store: Arc<S>,
-        org_store: Arc<O>,
-        mfa_token_store: Arc<MT>,
-        session_service: Arc<SessionService<S>>,
-        login_service: Arc<LoginService<U, S, O, MT, A>>,
-        mfa_service: Arc<MfaService<U>>,
-        reset_service: Arc<PasswordResetService<U, S, RT>>,
+        user_store: Arc<dyn UserStore>,
+        session_store: Arc<dyn SessionStore>,
+        org_store: Arc<dyn OrganizationStore>,
+        mfa_token_store: Arc<dyn MfaTokenStore>,
+        session_service: Arc<SessionService>,
+        login_service: Arc<LoginService>,
+        mfa_service: Arc<MfaService>,
+        reset_service: Arc<PasswordResetService>,
     ) -> Self {
         // Create derived services
         let profile_service = Arc::new(ProfileService::new(user_store.clone()));
@@ -156,20 +146,13 @@ where
 /// let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
 /// axum::serve(listener, app).await?;
 /// ```
-pub fn build_router<U, S, O, MT, RT, A>(state: AppState<U, S, O, MT, RT, A>) -> Router
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+pub fn build_router(state: AppState) -> Router {
     let jwt_service = state.jwt_service.clone();
 
     // Protected routes - require authentication
     let protected_routes = Router::new()
         .nest("/users", users_routes(state.clone()))
+        .nest("/organizations", organizations_routes(state.clone()))
         .layer(axum_middleware::from_fn_with_state(
             jwt_service.clone(),
             require_auth_middleware,

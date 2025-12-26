@@ -22,9 +22,6 @@ use crate::service::{
     LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto,
     RefreshRequest as RefreshDto,
 };
-use crate::store::{
-    AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
-};
 
 // ============================================================
 // Request/Response Types
@@ -176,24 +173,16 @@ pub struct RegisterResponse {
 }
 
 // ============================================================
-// Route Handlers (thin wrappers)
+// Route Handlers
 // ============================================================
 
 /// Login handler.
-async fn login_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn login_handler(
+    State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     UserAgent(ua): UserAgent,
     Json(request): Json<LoginRequest>,
-) -> Result<Json<LoginResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<LoginResponse>, ApiError> {
     let internal_request = InternalLoginRequest {
         email: request.email,
         password: request.password,
@@ -255,19 +244,11 @@ where
 }
 
 /// Logout handler.
-async fn logout_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn logout_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
     Json(request): Json<LogoutRequest>,
-) -> Result<Json<LogoutResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<LogoutResponse>, ApiError> {
     let dto = LogoutDto {
         user_id: claims.sub,
         session_id: claims.sid,
@@ -280,18 +261,10 @@ where
 }
 
 /// Token refresh handler.
-async fn refresh_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn refresh_handler(
+    State(state): State<AppState>,
     Json(request): Json<RefreshRequest>,
-) -> Result<Json<RefreshResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<RefreshResponse>, ApiError> {
     let dto = RefreshDto {
         refresh_token: request.refresh_token,
     };
@@ -306,18 +279,10 @@ where
 }
 
 /// Password reset request handler.
-async fn password_reset_request_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn password_reset_request_handler(
+    State(state): State<AppState>,
     Json(request): Json<PasswordResetRequest>,
-) -> Result<Json<serde_json::Value>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<serde_json::Value>, ApiError> {
     let _ = state.reset_service.request_reset(request).await;
 
     Ok(Json(serde_json::json!({
@@ -326,18 +291,10 @@ where
 }
 
 /// Password reset confirm handler.
-async fn password_reset_confirm_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn password_reset_confirm_handler(
+    State(state): State<AppState>,
     Json(request): Json<PasswordResetConfirmRequest>,
-) -> Result<Json<serde_json::Value>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<serde_json::Value>, ApiError> {
     state.reset_service.confirm_reset(request).await?;
 
     Ok(Json(serde_json::json!({
@@ -346,18 +303,10 @@ where
 }
 
 /// MFA verify handler.
-async fn mfa_verify_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn mfa_verify_handler(
+    State(state): State<AppState>,
     Json(request): Json<MfaVerifyRequestBody>,
-) -> Result<Json<LoginResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<LoginResponse>, ApiError> {
     let dto = MfaVerifyDto {
         mfa_token: request.mfa_token,
         code: request.code,
@@ -376,18 +325,10 @@ where
 }
 
 /// MFA setup handler.
-async fn mfa_enable_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn mfa_enable_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
-) -> Result<Json<MfaEnableResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<MfaEnableResponse>, ApiError> {
     let result = state.mfa_service.start_setup(&claims.sub).await?;
 
     Ok(Json(MfaEnableResponse {
@@ -398,19 +339,11 @@ where
 }
 
 /// MFA disable handler.
-async fn mfa_disable_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn mfa_disable_handler(
+    State(state): State<AppState>,
     AuthUser(claims): AuthUser,
     Json(request): Json<MfaDisableRequestBody>,
-) -> Result<Json<serde_json::Value>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<serde_json::Value>, ApiError> {
     let disable_request = crate::auth::MfaDisableRequest {
         user_id: claims.sub,
         password: request.password,
@@ -427,18 +360,10 @@ where
 }
 
 /// Register handler.
-async fn register_handler<U, S, O, MT, RT, A>(
-    State(state): State<AppState<U, S, O, MT, RT, A>>,
+async fn register_handler(
+    State(state): State<AppState>,
     Json(request): Json<RegisterRequest>,
-) -> Result<Json<RegisterResponse>, ApiError>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+) -> Result<Json<RegisterResponse>, ApiError> {
     use crate::auth::PasswordHasher;
     use crate::types::CreateUser;
 
@@ -495,40 +420,17 @@ where
 // ============================================================
 
 /// Build auth routes.
-pub fn auth_routes<U, S, O, MT, RT, A>(state: AppState<U, S, O, MT, RT, A>) -> Router
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+pub fn auth_routes(state: AppState) -> Router {
     Router::new()
-        .route("/register", post(register_handler::<U, S, O, MT, RT, A>))
-        .route("/login", post(login_handler::<U, S, O, MT, RT, A>))
-        .route("/logout", post(logout_handler::<U, S, O, MT, RT, A>))
-        .route("/refresh", post(refresh_handler::<U, S, O, MT, RT, A>))
-        .route(
-            "/password/reset",
-            post(password_reset_request_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/password/reset/confirm",
-            post(password_reset_confirm_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/mfa/verify",
-            post(mfa_verify_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/mfa/enable",
-            post(mfa_enable_handler::<U, S, O, MT, RT, A>),
-        )
-        .route(
-            "/mfa/disable",
-            post(mfa_disable_handler::<U, S, O, MT, RT, A>),
-        )
+        .route("/register", post(register_handler))
+        .route("/login", post(login_handler))
+        .route("/logout", post(logout_handler))
+        .route("/refresh", post(refresh_handler))
+        .route("/password/reset", post(password_reset_request_handler))
+        .route("/password/reset/confirm", post(password_reset_confirm_handler))
+        .route("/mfa/verify", post(mfa_verify_handler))
+        .route("/mfa/enable", post(mfa_enable_handler))
+        .route("/mfa/disable", post(mfa_disable_handler))
         .with_state(state)
 }
 

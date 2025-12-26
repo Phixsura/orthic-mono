@@ -4,7 +4,7 @@ use orthic_user::store::{CreateResetToken, ListUsersOptions, ResetTokenStore, Se
 use orthic_user::types::{Session, UpdateUser, User, UserStatus};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -270,12 +270,15 @@ fn create_test_user(email: &str) -> User {
     }
 }
 
-type TestResetService = PasswordResetService<MockUserStore, MockSessionStore, MockResetTokenStore>;
+fn create_test_reset_service() -> (PasswordResetService, Arc<MockUserStore>, Arc<MockSessionStore>, Arc<MockResetTokenStore>, Arc<PasswordHasher>) {
+    let mock_user_store = Arc::new(MockUserStore::new());
+    let mock_session_store = Arc::new(MockSessionStore::new());
+    let mock_reset_token_store = Arc::new(MockResetTokenStore::new());
 
-fn create_test_reset_service() -> (TestResetService, Arc<MockUserStore>, Arc<MockSessionStore>, Arc<MockResetTokenStore>, Arc<PasswordHasher>) {
-    let user_store = Arc::new(MockUserStore::new());
-    let session_store = Arc::new(MockSessionStore::new());
-    let reset_token_store = Arc::new(MockResetTokenStore::new());
+    // Cast to trait objects
+    let user_store: Arc<dyn UserStore> = mock_user_store.clone();
+    let session_store: Arc<dyn SessionStore> = mock_session_store.clone();
+    let reset_token_store: Arc<dyn ResetTokenStore> = mock_reset_token_store.clone();
 
     let policy = PasswordPolicy {
         min_length: 6,
@@ -298,7 +301,7 @@ fn create_test_reset_service() -> (TestResetService, Arc<MockUserStore>, Arc<Moc
         config,
     );
 
-    (service, user_store, session_store, reset_token_store, password_hasher)
+    (service, mock_user_store, mock_session_store, mock_reset_token_store, password_hasher)
 }
 
 #[tokio::test]
@@ -397,7 +400,7 @@ async fn test_confirm_reset_invalid_token() {
 
 #[tokio::test]
 async fn test_confirm_reset_token_already_used() {
-    let (service, user_store, _, reset_token_store, _) = create_test_reset_service();
+    let (service, user_store, _, _reset_token_store, _) = create_test_reset_service();
 
     let user = create_test_user("test@example.com");
     user_store.add_user(user);
@@ -451,15 +454,15 @@ async fn test_verify_token_invalid() {
 
 #[tokio::test]
 async fn test_token_generation_unique() {
-    let token1 = TestResetService::generate_token();
-    let token2 = TestResetService::generate_token();
+    let token1 = PasswordResetService::generate_token();
+    let token2 = PasswordResetService::generate_token();
     assert_ne!(token1, token2);
 }
 
 #[tokio::test]
 async fn test_token_hash_deterministic() {
     let token = "test_token_123";
-    let hash1 = TestResetService::hash_token(token);
-    let hash2 = TestResetService::hash_token(token);
+    let hash1 = PasswordResetService::hash_token(token);
+    let hash2 = PasswordResetService::hash_token(token);
     assert_eq!(hash1, hash2);
 }
