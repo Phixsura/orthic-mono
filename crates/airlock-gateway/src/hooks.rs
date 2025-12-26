@@ -141,6 +141,7 @@ impl EnterpriseHooks {
     }
 
     /// Create new enterprise hooks with all options including settings and PII detector.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_all_options(
         cached_store: Arc<CachedStore>,
         quota: QuotaChecker,
