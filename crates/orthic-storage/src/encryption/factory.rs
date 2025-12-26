@@ -11,7 +11,7 @@ use std::sync::Arc;
 /// * `config` - Encryption configuration
 ///
 /// # Returns
-/// Arc<dyn MasterKeyProvider> or error if configuration is invalid
+/// `Arc<dyn MasterKeyProvider>` or error if configuration is invalid
 pub async fn create_master_key_provider(
     config: &EncryptionConfig,
 ) -> Result<Arc<dyn MasterKeyProvider>, EncryptionError> {

@@ -17,7 +17,7 @@ pub const KEY_LENGTH: usize = 32;
 /// AES-GCM nonce length in bytes.
 pub const NONCE_LENGTH: usize = 12;
 
-/// Secret bytes container (wraps Vec<u8> with zeroize-on-drop).
+/// Secret bytes container (wraps `Vec<u8>` with zeroize-on-drop).
 pub type SecretBytes = SecretBox<Vec<u8>>;
 
 /// Master key provider trait.

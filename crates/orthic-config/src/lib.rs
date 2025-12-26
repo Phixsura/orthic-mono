@@ -745,8 +745,8 @@ pub fn load(config_path: impl Into<Option<&'static str>>, env_prefix: &str) -> R
 /// Load configuration from command line args or environment.
 ///
 /// Checks for:
-/// 1. --config <path> argument
-/// 2. AIRLOCK_CONFIG environment variable
+/// 1. `--config <path>` argument
+/// 2. `AIRLOCK_CONFIG` environment variable
 /// 3. Falls back to embedded config
 pub fn load_from_args() -> Result<Config, ConfigError> {
     let args: Vec<String> = std::env::args().collect();
