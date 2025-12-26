@@ -151,7 +151,7 @@ impl PiiDetector {
                 let value = m.as_str().to_string();
 
                 // Apply validator if configured
-                let mut confidence = rule.confidence;
+                let mut confidence = rule.confidence.parse::<f64>().unwrap_or(0.95);
                 if let Some(validator_name) = &rule.validator_name {
                     if let Some(validator) = self.validators.get(validator_name) {
                         if !validator.validate(&value) {

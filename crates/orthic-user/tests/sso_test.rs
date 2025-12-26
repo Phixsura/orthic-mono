@@ -66,7 +66,7 @@ impl IdentityProviderStore for MockIdpStore {
         let providers = self.providers.read().unwrap();
         Ok(providers
             .values()
-            .filter(|p| p.organization_id == organization_id && p.status == IdpStatus::Active)
+            .filter(|p| p.organization_id == organization_id && p.status == IdpStatus::Active.as_str())
             .cloned()
             .collect())
     }
@@ -76,18 +76,23 @@ impl IdentityProviderStore for MockIdpStore {
             id: format!("idp_{}", uuid::Uuid::new_v4()),
             organization_id: idp.organization_id,
             name: idp.name,
-            protocol: idp.protocol.parse().unwrap_or(SsoProtocol::Oidc),
-            status: IdpStatus::Inactive,
+            protocol: idp.protocol,
+            status: IdpStatus::Inactive.as_str().to_string(),
+            nonce: None,
             oidc_issuer_url: idp.oidc_issuer_url,
             oidc_client_id: idp.oidc_client_id,
-            oidc_scopes: idp.oidc_scopes,
+            oidc_client_secret: None,
+            oidc_client_secret_encrypted: None,
+            oidc_client_secret_nonce: None,
+            oidc_scopes: Some(idp.oidc_scopes),
             saml_entity_id: idp.saml_entity_id,
             saml_sso_url: idp.saml_sso_url,
+            saml_slo_url: None,
             saml_certificate: idp.saml_certificate,
-            saml_nameid_format: "emailAddress".to_string(),
-            saml_sign_requests: false,
-            saml_require_signed_response: false,
-            auto_provision_users: idp.auto_provision_users,
+            saml_nameid_format: Some("emailAddress".to_string()),
+            saml_sign_requests: Some(false),
+            saml_require_signed_response: Some(false),
+            auto_provision_users: Some(idp.auto_provision_users),
             default_role_id: idp.default_role_id,
             email_domains: idp.email_domains,
             created_at: chrono::Utc::now(),
@@ -109,7 +114,7 @@ impl IdentityProviderStore for MockIdpStore {
                 provider.name = name;
             }
             if let Some(status) = update.status {
-                provider.status = status;
+                provider.status = status.as_str().to_string();
             }
             provider.updated_at = chrono::Utc::now();
             Ok(provider.clone())
@@ -175,10 +180,11 @@ impl orthic_user::store::UserStore for MockUserStore {
             avatar_url: None,
             phone: user.phone,
             locale: user.locale.unwrap_or_else(|| "en-US".to_string()),
-            status: UserStatus::Active,
+            status: UserStatus::Active.to_string(),
             email_verified: false,
             phone_verified: false,
             mfa_enabled: false,
+            mfa_secret: None,
             failed_login_count: 0,
             last_login_at: None,
             last_login_ip: None,
@@ -453,18 +459,23 @@ fn create_test_oidc_provider() -> IdentityProvider {
         id: "idp_oidc_test".to_string(),
         organization_id: "org_test".to_string(),
         name: "Test OIDC IdP".to_string(),
-        protocol: SsoProtocol::Oidc,
-        status: IdpStatus::Active,
+        protocol: SsoProtocol::Oidc.as_str().to_string(),
+        status: IdpStatus::Active.as_str().to_string(),
+        nonce: None,
         oidc_issuer_url: Some("https://idp.example.com".to_string()),
         oidc_client_id: Some("test_client_id".to_string()),
-        oidc_scopes: vec!["openid".to_string(), "email".to_string(), "profile".to_string()],
+        oidc_client_secret: None,
+        oidc_client_secret_encrypted: None,
+        oidc_client_secret_nonce: None,
+        oidc_scopes: Some(vec!["openid".to_string(), "email".to_string(), "profile".to_string()]),
         saml_entity_id: None,
         saml_sso_url: None,
+        saml_slo_url: None,
         saml_certificate: None,
-        saml_nameid_format: "emailAddress".to_string(),
-        saml_sign_requests: false,
-        saml_require_signed_response: true,
-        auto_provision_users: true,
+        saml_nameid_format: Some("emailAddress".to_string()),
+        saml_sign_requests: Some(false),
+        saml_require_signed_response: Some(true),
+        auto_provision_users: Some(true),
         default_role_id: None,
         email_domains: Some(vec!["example.com".to_string()]),
         created_at: chrono::Utc::now(),
@@ -477,18 +488,23 @@ fn create_test_saml_provider() -> IdentityProvider {
         id: "idp_saml_test".to_string(),
         organization_id: "org_test".to_string(),
         name: "Test SAML IdP".to_string(),
-        protocol: SsoProtocol::Saml,
-        status: IdpStatus::Active,
+        protocol: SsoProtocol::Saml.as_str().to_string(),
+        status: IdpStatus::Active.as_str().to_string(),
+        nonce: None,
         oidc_issuer_url: None,
         oidc_client_id: None,
-        oidc_scopes: vec![],
+        oidc_client_secret: None,
+        oidc_client_secret_encrypted: None,
+        oidc_client_secret_nonce: None,
+        oidc_scopes: Some(vec![]),
         saml_entity_id: Some("https://idp.example.com".to_string()),
         saml_sso_url: Some("https://idp.example.com/sso".to_string()),
+        saml_slo_url: None,
         saml_certificate: Some("MIIC...".to_string()),
-        saml_nameid_format: "emailAddress".to_string(),
-        saml_sign_requests: false,
-        saml_require_signed_response: false,  // Disable for tests
-        auto_provision_users: true,
+        saml_nameid_format: Some("emailAddress".to_string()),
+        saml_sign_requests: Some(false),
+        saml_require_signed_response: Some(false),  // Disable for tests
+        auto_provision_users: Some(true),
         default_role_id: None,
         email_domains: None,
         created_at: chrono::Utc::now(),
@@ -604,7 +620,7 @@ async fn test_sso_service_initiate_login_inactive_idp() {
     let state_store = MockSsoStateStore::new();
 
     let mut inactive_provider = create_test_oidc_provider();
-    inactive_provider.status = IdpStatus::Inactive;
+    inactive_provider.status = IdpStatus::Inactive.to_string();
     idp_store.add_provider(inactive_provider);
 
     let config = SsoServiceConfig::default();
@@ -712,7 +728,7 @@ async fn test_idp_store_crud() {
 
     assert!(created.id.starts_with("idp_"));
     assert_eq!(created.name, "New IdP");
-    assert_eq!(created.status, IdpStatus::Inactive);
+    assert_eq!(created.status, IdpStatus::Inactive.as_str());
 
     // Read
     let fetched = store.get_by_id(&created.id).await.unwrap();
@@ -730,7 +746,7 @@ async fn test_idp_store_crud() {
         )
         .await
         .unwrap();
-    assert_eq!(updated.status, IdpStatus::Active);
+    assert_eq!(updated.status, IdpStatus::Active.as_str());
 
     // Delete
     store.delete(&created.id).await.unwrap();

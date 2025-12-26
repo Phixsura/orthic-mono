@@ -470,19 +470,19 @@ impl LoginService {
         }
 
         // Check user status
-        match user.status {
-            UserStatus::Suspended => return Err(AuthError::AccountSuspended),
-            UserStatus::Pending => {
+        match user.status.as_str() {
+            s if s == UserStatus::Suspended.as_str() => return Err(AuthError::AccountSuspended),
+            s if s == UserStatus::Pending.as_str() => {
                 return Err(AuthError::AccountNotActivated(
                     "Email verification required".into(),
                 ))
             }
-            UserStatus::Locked => {
+            s if s == UserStatus::Locked.as_str() => {
                 // Permanently locked (no expiration time)
                 // If locked_until was set, it would have been caught above
                 return Err(AuthError::AccountLocked(Utc::now()));
             }
-            UserStatus::Active => {}
+            _ => {} // Active or unknown status - allow
         }
 
         Ok(())
@@ -800,7 +800,8 @@ mod tests {
             phone: None,
             phone_verified: false,
             mfa_enabled: false,
-            status: UserStatus::Active,
+            mfa_secret: None,
+            status: UserStatus::Active.to_string(),
             failed_login_count: 0,
             locked_until: None,
             last_login_at: None,

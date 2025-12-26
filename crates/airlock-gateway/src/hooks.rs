@@ -217,17 +217,22 @@ impl EnterpriseHooks {
     /// Returns the decrypted key string if the provider has an encrypted key
     /// and encryption service is available. Returns None otherwise.
     async fn decrypt_provider_key(&self, provider: &Provider) -> Option<String> {
-        // Check if provider has encrypted key
-        let (ciphertext, nonce) = provider.encrypted_key_data()?;
+        // Check if provider has encrypted key data
+        let ciphertext_hex = provider.api_key_encrypted.as_ref()?;
+        let nonce_b64 = provider.api_key_nonce.as_ref()?;
+
+        // Decode ciphertext from hex, nonce from base64
+        let ciphertext = hex::decode(ciphertext_hex).ok()?;
+        let nonce_vec = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, nonce_b64).ok()?;
+
+        // Convert nonce Vec<u8> to [u8; 12]
+        let nonce: [u8; 12] = nonce_vec.try_into().ok()?;
 
         // Get encryption service
         let encryption = self.encryption.as_ref()?;
 
         // Build encrypted data
-        let encrypted = EncryptedData {
-            ciphertext: ciphertext.to_vec(),
-            nonce,
-        };
+        let encrypted = EncryptedData { ciphertext, nonce };
 
         // Decrypt (org_id None for BYOK user-level keys)
         match encryption.decrypt_api_key(provider.organization_id.as_deref(), &encrypted).await {

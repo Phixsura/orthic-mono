@@ -145,39 +145,41 @@ impl DatabaseWriter {
             EventType::Error => "error",
         };
 
-        let mut entry = ChatLogChangeset::new(&event.request_id, status);
+        let mut entry = ChatLogChangeset::new()
+            .request_id(&event.request_id)
+            .status(status);
 
         // Set optional fields
         if let Some(ref tenant_id) = event.tenant_id {
-            entry = entry.api_key_id(tenant_id);
+            entry = entry.api_key_id(Some(tenant_id.clone()));
         }
 
         if let Some(ref model) = event.model {
-            entry = entry.model(model);
+            entry = entry.model(Some(model.clone()));
         }
 
         if let Some(ref provider) = event.provider {
-            entry = entry.provider(provider);
+            entry = entry.provider(Some(provider.clone()));
         }
 
         if let Some(latency) = event.latency_ms {
-            entry = entry.latency_ms(latency as i32);
+            entry = entry.latency_ms(Some(latency as i32));
         }
 
         if let Some(tokens_in) = event.tokens_in {
-            entry = entry.tokens_in(tokens_in as i32);
+            entry = entry.tokens_in(Some(tokens_in as i32));
         }
 
         if let Some(tokens_out) = event.tokens_out {
-            entry = entry.tokens_out(tokens_out as i32);
+            entry = entry.tokens_out(Some(tokens_out as i32));
         }
 
         if let Some(status_code) = event.status_code {
-            entry = entry.status_code(status_code as i16);
+            entry = entry.status_code(Some(status_code as i32));
         }
 
         if let Some(ref error) = event.error {
-            entry = entry.error_message(error);
+            entry = entry.error_message(Some(error.clone()));
         }
 
         entry

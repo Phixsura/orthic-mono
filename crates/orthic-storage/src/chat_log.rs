@@ -399,70 +399,82 @@ impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for ChatLogStats {
     }
 }
 
+// TODO: Update tests to use the new generated ChatLogChangeset builder API
+// The tests below were written for a custom API that has been replaced by the
+// generated changeset pattern. The API changes include:
+// - ChatLogChangeset::new() takes no arguments (use builder pattern)
+// - Nullable fields use Option<Option<T>> to distinguish "not set" from "set to null"
+// - Builder methods take Option<T> for nullable fields
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_chat_log_changeset_builder() {
-        let entry = ChatLogChangeset::new("req-123", "success")
-            .api_key_id("ak_test")
-            .model("gpt-4o")
-            .tokens_in(100)
-            .tokens_out(500)
-            .latency_ms(1234);
+        let entry = ChatLogChangeset::new()
+            .request_id("req-123")
+            .status("success")
+            .api_key_id(Some("ak_test".to_string()))
+            .model(Some("gpt-4o".to_string()))
+            .tokens_in(Some(100))
+            .tokens_out(Some(500))
+            .latency_ms(Some(1234));
 
-        assert_eq!(entry.request_id, "req-123");
-        assert_eq!(entry.status, "success");
-        assert_eq!(entry.api_key_id, Some("ak_test".to_string()));
-        assert_eq!(entry.model, Some("gpt-4o".to_string()));
-        assert_eq!(entry.tokens_in, Some(100));
-        assert_eq!(entry.tokens_out, Some(500));
-        assert_eq!(entry.latency_ms, Some(1234));
+        assert_eq!(entry.request_id, Some("req-123".to_string()));
+        assert_eq!(entry.status, Some("success".to_string()));
+        assert_eq!(entry.api_key_id, Some(Some("ak_test".to_string())));
+        assert_eq!(entry.model, Some(Some("gpt-4o".to_string())));
+        assert_eq!(entry.tokens_in, Some(Some(100)));
+        assert_eq!(entry.tokens_out, Some(Some(500)));
+        assert_eq!(entry.latency_ms, Some(Some(1234)));
     }
 
     #[test]
     fn test_chat_log_changeset_all_fields() {
-        let entry = ChatLogChangeset::new("req-456", "error")
-            .api_key_id("ak_prod")
-            .organization_id("org_123")
-            .team_id("team_456")
-            .model("claude-3-opus")
-            .provider("anthropic")
-            .endpoint_id("ep_xyz")
-            .is_streaming(true)
-            .tokens_in(200)
-            .tokens_out(1000)
-            .cost_microcents(5000)
-            .latency_ms(2500)
-            .ttft_ms(150)
-            .status_code(500)
-            .error_message("Internal server error")
-            .risk_level("high")
-            .risk_types(vec!["pii_detected".to_string(), "injection_detected".to_string()]);
+        let entry = ChatLogChangeset::new()
+            .request_id("req-456")
+            .status("error")
+            .api_key_id(Some("ak_prod".to_string()))
+            .organization_id(Some("org_123".to_string()))
+            .team_id(Some("team_456".to_string()))
+            .model(Some("claude-3-opus".to_string()))
+            .provider(Some("anthropic".to_string()))
+            .endpoint_id(Some("ep_xyz".to_string()))
+            .is_streaming(Some(true))
+            .tokens_in(Some(200))
+            .tokens_out(Some(1000))
+            .cost_microcents(Some(5000))
+            .latency_ms(Some(2500))
+            .ttft_ms(Some(150))
+            .status_code(Some(500))
+            .error_message(Some("Internal server error".to_string()))
+            .risk_level(Some("high".to_string()))
+            .risk_types(Some(vec!["pii_detected".to_string(), "injection_detected".to_string()]));
 
-        assert_eq!(entry.request_id, "req-456");
-        assert_eq!(entry.status, "error");
-        assert_eq!(entry.organization_id, Some("org_123".to_string()));
-        assert_eq!(entry.team_id, Some("team_456".to_string()));
-        assert_eq!(entry.provider, Some("anthropic".to_string()));
-        assert_eq!(entry.endpoint_id, Some("ep_xyz".to_string()));
-        assert_eq!(entry.is_streaming, Some(true));
-        assert_eq!(entry.cost_microcents, Some(5000));
-        assert_eq!(entry.ttft_ms, Some(150));
-        assert_eq!(entry.status_code, Some(500));
-        assert_eq!(entry.error_message, Some("Internal server error".to_string()));
-        assert_eq!(entry.risk_level, Some("high".to_string()));
-        assert_eq!(entry.risk_types, Some(vec!["pii_detected".to_string(), "injection_detected".to_string()]));
+        assert_eq!(entry.request_id, Some("req-456".to_string()));
+        assert_eq!(entry.status, Some("error".to_string()));
+        assert_eq!(entry.organization_id, Some(Some("org_123".to_string())));
+        assert_eq!(entry.team_id, Some(Some("team_456".to_string())));
+        assert_eq!(entry.provider, Some(Some("anthropic".to_string())));
+        assert_eq!(entry.endpoint_id, Some(Some("ep_xyz".to_string())));
+        assert_eq!(entry.is_streaming, Some(Some(true)));
+        assert_eq!(entry.cost_microcents, Some(Some(5000)));
+        assert_eq!(entry.ttft_ms, Some(Some(150)));
+        assert_eq!(entry.status_code, Some(Some(500)));
+        assert_eq!(entry.error_message, Some(Some("Internal server error".to_string())));
+        assert_eq!(entry.risk_level, Some(Some("high".to_string())));
+        assert_eq!(entry.risk_types, Some(Some(vec!["pii_detected".to_string(), "injection_detected".to_string()])));
     }
 
     #[test]
     fn test_chat_log_changeset_minimal() {
         // Test minimum required fields only
-        let entry = ChatLogChangeset::new("req-min", "success");
+        let entry = ChatLogChangeset::new()
+            .request_id("req-min")
+            .status("success");
 
-        assert_eq!(entry.request_id, "req-min");
-        assert_eq!(entry.status, "success");
+        assert_eq!(entry.request_id, Some("req-min".to_string()));
+        assert_eq!(entry.status, Some("success".to_string()));
         assert!(entry.api_key_id.is_none());
         assert!(entry.organization_id.is_none());
         assert!(entry.team_id.is_none());
@@ -484,14 +496,16 @@ mod tests {
     #[test]
     fn test_chat_log_changeset_builder_chaining() {
         // Test that builder methods return self for chaining
-        let entry = ChatLogChangeset::new("req-chain", "success")
-            .api_key_id("ak_1")
-            .api_key_id("ak_2") // Override previous
-            .model("gpt-4")
-            .model("gpt-4o"); // Override previous
+        let entry = ChatLogChangeset::new()
+            .request_id("req-chain")
+            .status("success")
+            .api_key_id(Some("ak_1".to_string()))
+            .api_key_id(Some("ak_2".to_string())) // Override previous
+            .model(Some("gpt-4".to_string()))
+            .model(Some("gpt-4o".to_string())); // Override previous
 
-        assert_eq!(entry.api_key_id, Some("ak_2".to_string()));
-        assert_eq!(entry.model, Some("gpt-4o".to_string()));
+        assert_eq!(entry.api_key_id, Some(Some("ak_2".to_string())));
+        assert_eq!(entry.model, Some(Some("gpt-4o".to_string())));
     }
 
     #[test]
@@ -728,8 +742,10 @@ mod tests {
         ];
 
         for status in valid_statuses {
-            let entry = ChatLogChangeset::new("req-test", status);
-            assert_eq!(entry.status, status);
+            let entry = ChatLogChangeset::new()
+                .request_id("req-test")
+                .status(status);
+            assert_eq!(entry.status, Some(status.to_string()));
         }
     }
 
@@ -739,9 +755,11 @@ mod tests {
         let valid_risk_levels = ["none", "low", "medium", "high", "critical"];
 
         for level in valid_risk_levels {
-            let entry = ChatLogChangeset::new("req-test", "success")
-                .risk_level(level);
-            assert_eq!(entry.risk_level, Some(level.to_string()));
+            let entry = ChatLogChangeset::new()
+                .request_id("req-test")
+                .status("success")
+                .risk_level(Some(level.to_string()));
+            assert_eq!(entry.risk_level, Some(Some(level.to_string())));
         }
     }
 }

@@ -540,13 +540,16 @@ where
 
         Ok(accounts
             .into_iter()
-            .map(|a| LinkedAccountInfo {
-                provider: a.provider,
-                display_name: a.display_name,
-                avatar_url: a.avatar_url,
-                email: a.email,
-                linked_at: a.created_at.to_rfc3339(),
-                last_login_at: a.last_login_at.map(|t| t.to_rfc3339()),
+            .filter_map(|a| {
+                let provider = a.provider.parse::<SocialProvider>().ok()?;
+                Some(LinkedAccountInfo {
+                    provider,
+                    display_name: a.display_name,
+                    avatar_url: a.avatar_url,
+                    email: a.email,
+                    linked_at: a.created_at.to_rfc3339(),
+                    last_login_at: a.last_login_at.map(|t| t.to_rfc3339()),
+                })
             })
             .collect())
     }

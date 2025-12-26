@@ -46,6 +46,7 @@ futures.workspace = true
 uuid.workspace = true
 tiktoken-rs.workspace = true
 once_cell.workspace = true
+rust_decimal = "1.36"
 
 # Signature verification
 hmac = "0.12"

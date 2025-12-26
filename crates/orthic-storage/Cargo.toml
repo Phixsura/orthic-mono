@@ -59,3 +59,4 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 default = []
 aws-kms = ["aws-config", "aws-sdk-kms"]
 gcp-kms = ["google-cloud-kms"]
+user = []  # User-specific types, enums, and business methods

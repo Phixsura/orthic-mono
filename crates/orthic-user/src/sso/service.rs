@@ -136,7 +136,7 @@ where
             .ok_or_else(|| AuthError::SsoFailed("Identity provider not found".to_string()))?;
 
         // Verify IdP is active
-        if idp.status != IdpStatus::Active {
+        if idp.status != IdpStatus::Active.as_str() {
             return Err(AuthError::SsoFailed("Identity provider is not active".to_string()));
         }
 
@@ -144,7 +144,7 @@ where
         let state = generate_random_string(32);
 
         // Generate PKCE verifier and nonce for OIDC
-        let (pkce_verifier, nonce) = if idp.protocol == SsoProtocol::Oidc {
+        let (pkce_verifier, nonce) = if idp.protocol == SsoProtocol::Oidc.as_str() {
             (
                 Some(generate_random_string(43)), // 43 chars for S256
                 Some(generate_random_string(32)),
@@ -237,8 +237,8 @@ where
     ) -> Result<String, AuthError> {
         let callback_url = format!("{}/callback", self.config.callback_base_url);
 
-        match idp.protocol {
-            SsoProtocol::Oidc => {
+        match idp.protocol.as_str() {
+            s if s == SsoProtocol::Oidc.as_str() => {
                 // Build a simple OIDC authorization URL
                 // In production, this would use the full OidcProvider with discovery
                 let issuer_url = idp.oidc_issuer_url.as_ref().ok_or_else(|| {
@@ -249,7 +249,7 @@ where
                     AuthError::SsoFailed("OIDC client ID not configured".to_string())
                 })?;
 
-                let scopes = idp.oidc_scopes.join(" ");
+                let scopes = idp.oidc_scopes.clone().unwrap_or_default().join(" ");
 
                 // Construct authorization URL (simplified)
                 let auth_url = format!(
@@ -263,11 +263,12 @@ where
 
                 Ok(auth_url)
             }
-            SsoProtocol::Saml => {
+            s if s == SsoProtocol::Saml.as_str() => {
                 // Use SamlProvider to generate the authorization URL
                 let provider = self.create_saml_provider(idp)?;
                 provider.login_url(state, &callback_url).await
             }
+            _ => Err(AuthError::SsoFailed(format!("Unsupported protocol: {}", idp.protocol))),
         }
     }
 
@@ -286,8 +287,8 @@ where
 
     /// Create an SSO provider for the IdP.
     async fn create_provider(&self, idp: &IdentityProvider) -> Result<Box<dyn SsoProvider>, AuthError> {
-        match idp.protocol {
-            SsoProtocol::Oidc => {
+        match idp.protocol.as_str() {
+            s if s == SsoProtocol::Oidc.as_str() => {
                 #[cfg(feature = "oidc")]
                 {
                     // Decrypt client secret
@@ -308,10 +309,11 @@ where
                     ))
                 }
             }
-            SsoProtocol::Saml => {
+            s if s == SsoProtocol::Saml.as_str() => {
                 let provider = self.create_saml_provider(idp)?;
                 Ok(Box::new(provider))
             }
+            _ => Err(AuthError::SsoFailed(format!("Unsupported protocol: {}", idp.protocol))),
         }
     }
 
@@ -437,7 +439,7 @@ where
             ));
         }
 
-        if !idp.auto_provision_users {
+        if !idp.auto_provision_users.unwrap_or(true) {
             return Err(AuthError::SsoFailed(
                 "Auto-provisioning is disabled for this IdP".to_string(),
             ));

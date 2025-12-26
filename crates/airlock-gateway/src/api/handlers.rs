@@ -270,10 +270,13 @@ impl ManagementApi {
             match encryption.encrypt_api_key(None, &input.api_key).await {
                 Ok(encrypted) => {
                     info_!(owner_id = %owner_id, "encrypted provider API key");
-                    new_provider = new_provider.api_key_encrypted(
-                        encrypted.ciphertext,
-                        encrypted.nonce.to_vec(),
-                    );
+                    // Store ciphertext as hex-encoded string, nonce as base64
+                    new_provider = new_provider
+                        .api_key_encrypted(Some(hex::encode(&encrypted.ciphertext)))
+                        .api_key_nonce(Some(base64::Engine::encode(
+                            &base64::engine::general_purpose::STANDARD,
+                            encrypted.nonce,
+                        )));
                 }
                 Err(e) => {
                     warn_!(error = %e, "failed to encrypt API key, storing plaintext");
@@ -918,7 +921,7 @@ impl ManagementApi {
             .category(&input.category)
             .description(input.description)
             .validator_name(input.validator_name)
-            .confidence(input.confidence.unwrap_or(0.95))
+            .confidence(format!("{:.2}", input.confidence.unwrap_or(0.95)))
             .mask_mode(input.mask_mode.as_deref().unwrap_or("partial"))
             .mask_pattern(input.mask_pattern)
             .risk_level(input.risk_level.as_deref().unwrap_or("medium"))
@@ -955,7 +958,7 @@ impl ManagementApi {
         if let Some(category) = input.category { changeset = changeset.category(&category); }
         if let Some(description) = input.description { changeset = changeset.description(description); }
         if let Some(validator_name) = input.validator_name { changeset = changeset.validator_name(validator_name); }
-        if let Some(confidence) = input.confidence { changeset = changeset.confidence(confidence); }
+        if let Some(confidence) = input.confidence { changeset = changeset.confidence(format!("{:.2}", confidence)); }
         if let Some(mask_mode) = input.mask_mode { changeset = changeset.mask_mode(&mask_mode); }
         if let Some(mask_pattern) = input.mask_pattern { changeset = changeset.mask_pattern(mask_pattern); }
         if let Some(risk_level) = input.risk_level { changeset = changeset.risk_level(&risk_level); }
@@ -1543,7 +1546,7 @@ impl From<ChatLog> for ChatLogResponse {
             latency_ms: l.latency_ms,
             ttft_ms: l.ttft_ms,
             status: l.status,
-            status_code: l.status_code,
+            status_code: l.status_code.map(|c| c as i16),
             error_message: l.error_message,
             risk_level: l.risk_level,
             risk_types: l.risk_types,
@@ -1578,7 +1581,7 @@ impl From<PiiRule> for PiiRuleResponse {
             description: r.description,
             pattern: r.pattern,
             validator_name: r.validator_name,
-            confidence: r.confidence,
+            confidence: r.confidence.parse::<f64>().unwrap_or(0.95),
             mask_mode: r.mask_mode,
             mask_pattern: r.mask_pattern,
             category: r.category,

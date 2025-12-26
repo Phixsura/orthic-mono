@@ -9,7 +9,7 @@ use chrono::{Duration, Utc};
 use crate::auth::JwtService;
 use crate::error::UserError;
 use crate::store::{CreateOrganization, OrganizationStore, UpdateOrganization, UserStore};
-use crate::types::{Organization, OrganizationInvitation, OrganizationMember, OrganizationType};
+use crate::types::{Organization, OrganizationInvitation, OrganizationInvitationExt, OrganizationMember, OrganizationType};
 
 // ============================================================
 // Configuration
@@ -189,7 +189,7 @@ impl OrganizationService {
         let org = self.get_organization_or_error(id).await?;
 
         // Cannot update personal workspace
-        if org.org_type == OrganizationType::Personal {
+        if org.org_type == OrganizationType::Personal.as_str() {
             return Err(UserError::NotAuthorized(
                 "Cannot update personal workspace".to_string(),
             ));
@@ -230,7 +230,7 @@ impl OrganizationService {
         let org = self.get_organization_or_error(id).await?;
 
         // Cannot delete personal workspace
-        if org.org_type == OrganizationType::Personal {
+        if org.org_type == OrganizationType::Personal.as_str() {
             return Err(UserError::CannotDeletePersonalWorkspace);
         }
 
@@ -349,7 +349,7 @@ impl OrganizationService {
         let org = self.get_organization_or_error(org_id).await?;
 
         // Cannot remove from personal workspace
-        if org.org_type == OrganizationType::Personal {
+        if org.org_type == OrganizationType::Personal.as_str() {
             return Err(UserError::NotAuthorized(
                 "Cannot remove members from personal workspace".to_string(),
             ));

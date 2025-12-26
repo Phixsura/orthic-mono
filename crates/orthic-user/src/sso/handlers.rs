@@ -10,7 +10,6 @@ use crate::error::AuthError;
 use crate::store::{
     IdentityProviderStore, SessionStore, SsoStateStore, UserIdentityStore, UserStore,
 };
-use crate::types::SsoProtocol;
 
 use super::service::SsoService;
 use super::CallbackParams;
@@ -183,10 +182,7 @@ where
             .map(|p| ProviderInfo {
                 id: p.id.clone(),
                 name: p.name.clone(),
-                protocol: match p.protocol {
-                    SsoProtocol::Oidc => "oidc".to_string(),
-                    SsoProtocol::Saml => "saml".to_string(),
-                },
+                protocol: p.protocol.clone(),
                 login_url: format!("{}/{}/login", self.config.callback_base_url, p.id),
             })
             .collect();

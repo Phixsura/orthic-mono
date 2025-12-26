@@ -301,8 +301,8 @@ impl DynamicForwarder {
     /// - Keys are never logged in full, only prefix is logged for audit
     /// - Brief exposure via expose_secret() only when building HTTP headers
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
-        // First try database (uses `Secret<String>` internally)
-        if let Some(key) = provider.api_key_plaintext() {
+        // First try database plaintext key
+        if let Some(ref key) = provider.api_key {
             debug_!(
                 provider_id = %provider.id,
                 provider_name = %provider.name,
@@ -310,7 +310,7 @@ impl DynamicForwarder {
                 key_prefix = %Self::mask_key(key),
                 "api key resolved"
             );
-            return Some(key.to_string());
+            return Some(key.clone());
         }
 
         // Fallback to environment variable for platform providers

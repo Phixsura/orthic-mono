@@ -109,7 +109,7 @@ impl SamlProvider {
 
     /// Get NameID format URI.
     fn get_nameid_format(&self) -> &str {
-        match self.idp.saml_nameid_format.as_str() {
+        match self.idp.saml_nameid_format.as_deref().unwrap_or("emailAddress") {
             "emailAddress" => "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
             "persistent" => "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
             "transient" => "urn:oasis:names:tc:SAML:2.0:nameid-format:transient",
@@ -147,7 +147,7 @@ impl SamlProvider {
                     let error_msg = e.to_string();
                     // Check if signature is required (default: true for security)
                     if error_msg.contains("No signature found") {
-                        if self.idp.saml_require_signed_response {
+                        if self.idp.saml_require_signed_response.unwrap_or(true) {
                             tracing::warn!("SAML response has no signature but signature is required");
                             return Err(AuthError::SsoFailed(
                                 "Unsigned SAML response not allowed".to_string()
@@ -165,7 +165,7 @@ impl SamlProvider {
             }
         } else {
             // No certificate configured - check if we should require signatures
-            if self.idp.saml_require_signed_response {
+            if self.idp.saml_require_signed_response.unwrap_or(true) {
                 tracing::warn!("No IdP certificate configured but signature is required");
                 return Err(AuthError::SsoFailed(
                     "IdP certificate required for signature verification".to_string()
@@ -528,26 +528,32 @@ mod tests {
     use crate::types::IdpStatus;
 
     fn create_test_idp() -> IdentityProvider {
+        let now = chrono::Utc::now();
         IdentityProvider {
             id: "idp_saml_test".to_string(),
             organization_id: "org_test".to_string(),
             name: "Test SAML IdP".to_string(),
-            protocol: SsoProtocol::Saml,
-            status: IdpStatus::Active,
+            protocol: SsoProtocol::Saml.as_str().to_string(),
+            status: IdpStatus::Active.as_str().to_string(),
+            nonce: None,
             oidc_issuer_url: None,
             oidc_client_id: None,
-            oidc_scopes: vec![],
+            oidc_client_secret: None,
+            oidc_client_secret_encrypted: None,
+            oidc_client_secret_nonce: None,
+            oidc_scopes: Some(vec![]),
             saml_entity_id: Some("https://idp.example.com".to_string()),
             saml_sso_url: Some("https://idp.example.com/sso".to_string()),
+            saml_slo_url: None,
             saml_certificate: Some("MIIC...".to_string()),
-            saml_nameid_format: "emailAddress".to_string(),
-            saml_sign_requests: false,
-            saml_require_signed_response: false, // Disable for tests
-            auto_provision_users: true,
+            saml_nameid_format: Some("emailAddress".to_string()),
+            saml_sign_requests: Some(false),
+            saml_require_signed_response: Some(false), // Disable for tests
+            auto_provision_users: Some(true),
             default_role_id: None,
             email_domains: None,
-            created_at: chrono::Utc::now(),
-            updated_at: chrono::Utc::now(),
+            created_at: now,
+            updated_at: now,
         }
     }
 
