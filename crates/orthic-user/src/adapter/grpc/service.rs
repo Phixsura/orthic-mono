@@ -134,6 +134,7 @@ where
                 access_token,
                 refresh_token,
                 expires_at,
+                refresh_expires_at,
                 user,
                 ..
             }) => {
@@ -143,7 +144,7 @@ where
                             access_token,
                             access_token_expires_at: expires_at,
                             refresh_token,
-                            refresh_token_expires_at: expires_at + 7 * 24 * 60 * 60,
+                            refresh_token_expires_at: refresh_expires_at,
                         }),
                         user: Some(Self::dto_to_proto(user)),
                     })),
@@ -172,25 +173,15 @@ where
         &self,
         request: Request<LogoutRequest>,
     ) -> Result<Response<LogoutResponse>, Status> {
+        // Authenticate the request
+        let claims = authenticate(&self.state.jwt_service, &request)?;
+
         let req = request.into_inner();
 
-        // Get user_id from session (needed for revoke_all)
-        let user_id = if req.revoke_all {
-            let session = self
-                .state
-                .session_store
-                .get_by_id(&req.session_id)
-                .await
-                .map_err(|e| Status::internal(e.to_string()))?
-                .ok_or_else(|| Status::not_found("Session not found"))?;
-            session.user_id
-        } else {
-            String::new() // Not needed for single session revoke
-        };
-
+        // Use authenticated user's ID
         let dto = LogoutDto {
-            user_id,
-            session_id: Some(req.session_id),
+            user_id: claims.sub,
+            session_id: claims.sid,
             all_devices: req.revoke_all,
         };
 

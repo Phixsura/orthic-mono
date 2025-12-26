@@ -17,6 +17,7 @@ use crate::auth::{
     LoginRequest as InternalLoginRequest, LoginResponse as InternalLoginResponse,
     PasswordResetConfirmRequest, PasswordResetRequest,
 };
+use crate::dto::UserInfoDto;
 use crate::service::{
     LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto,
     RefreshRequest as RefreshDto,
@@ -53,7 +54,8 @@ pub enum LoginResponse {
         access_token: String,
         refresh_token: String,
         expires_at: i64,
-        user: UserInfo,
+        refresh_expires_at: i64,
+        user: UserInfoDto,
         #[serde(skip_serializing_if = "Option::is_none")]
         organization: Option<OrgInfo>,
     },
@@ -73,17 +75,6 @@ pub enum LoginResponse {
         organizations: Vec<OrgInfo>,
         expires_at: i64,
     },
-}
-
-/// User info in responses.
-#[derive(Debug, Serialize)]
-pub struct UserInfo {
-    pub id: String,
-    pub email: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub display_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar_url: Option<String>,
 }
 
 /// Organization info in responses.
@@ -187,18 +178,15 @@ where
             access_token,
             refresh_token,
             expires_at,
+            refresh_expires_at,
             user,
             organization,
         } => LoginResponse::Success {
             access_token,
             refresh_token,
             expires_at,
-            user: UserInfo {
-                id: user.id,
-                email: user.email,
-                display_name: user.display_name,
-                avatar_url: user.avatar_url,
-            },
+            refresh_expires_at,
+            user,
             organization: organization.map(|o| OrgInfo {
                 id: o.id,
                 name: o.name,
@@ -350,12 +338,8 @@ where
         access_token: result.tokens.access_token,
         refresh_token: result.tokens.refresh_token,
         expires_at: result.tokens.access_token_expires_at,
-        user: UserInfo {
-            id: result.user.id,
-            email: result.user.email,
-            display_name: result.user.display_name,
-            avatar_url: result.user.avatar_url,
-        },
+        refresh_expires_at: result.tokens.refresh_token_expires_at,
+        user: result.user,
         organization: None,
     }))
 }
@@ -471,11 +455,20 @@ mod tests {
             access_token: "access_123".to_string(),
             refresh_token: "refresh_456".to_string(),
             expires_at: 1234567890,
-            user: UserInfo {
+            refresh_expires_at: 1235172690,
+            user: UserInfoDto {
                 id: "usr_123".to_string(),
                 email: "test@example.com".to_string(),
+                email_verified: true,
                 display_name: Some("Test User".to_string()),
                 avatar_url: None,
+                phone: None,
+                phone_verified: false,
+                mfa_enabled: false,
+                locale: "en".to_string(),
+                status: "active".to_string(),
+                created_at: 1234567890,
+                updated_at: 1234567890,
             },
             organization: Some(OrgInfo {
                 id: "org_456".to_string(),

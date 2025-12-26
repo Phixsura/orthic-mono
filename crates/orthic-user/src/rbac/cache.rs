@@ -278,6 +278,7 @@ pub mod redis_invalidation {
     use super::*;
     use redis::aio::MultiplexedConnection;
     use tokio::sync::broadcast;
+    use tokio_stream::StreamExt;
 
     /// Channel name for cache invalidation messages.
     pub const INVALIDATION_CHANNEL: &str = "rbac:cache:invalidate";
@@ -316,7 +317,7 @@ pub mod redis_invalidation {
             redis::cmd("PUBLISH")
                 .arg(INVALIDATION_CHANNEL)
                 .arg(&payload)
-                .query_async(&mut self.conn)
+                .query_async::<()>(&mut self.conn)
                 .await
                 .map_err(|e| RbacError::Internal(format!("redis publish error: {}", e)))?;
 
