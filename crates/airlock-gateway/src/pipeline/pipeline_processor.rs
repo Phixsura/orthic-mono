@@ -482,7 +482,7 @@ impl PipelineProcessor {
 
     /// Get provider API key for forwarding.
     ///
-    /// Note: Uses Secret<String> internally for memory protection.
+    /// Note: Uses `Secret<String>` internally for memory protection.
     pub fn get_provider_api_key<'a>(&self, ctx: &'a PipelineContext) -> Option<&'a str> {
         ctx.auth()
             .and_then(|a| a.provider.api_key_plaintext())

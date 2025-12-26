@@ -297,11 +297,11 @@ impl DynamicForwarder {
     ///    - Provider name (uppercase) + _API_KEY (e.g., DEEPSEEK_API_KEY)
     ///
     /// Security notes:
-    /// - API keys use Secret<String> for memory protection (auto-zeroize on drop)
+    /// - API keys use `Secret<String>` for memory protection (auto-zeroize on drop)
     /// - Keys are never logged in full, only prefix is logged for audit
     /// - Brief exposure via expose_secret() only when building HTTP headers
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
-        // First try database (uses Secret<String> internally)
+        // First try database (uses `Secret<String>` internally)
         if let Some(key) = provider.api_key_plaintext() {
             debug_!(
                 provider_id = %provider.id,
