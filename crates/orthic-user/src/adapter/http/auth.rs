@@ -145,6 +145,36 @@ pub struct MfaDisableRequestBody {
     pub password: String,
 }
 
+/// Register request.
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    /// User email.
+    pub email: String,
+
+    /// User password.
+    pub password: String,
+
+    /// Optional display name.
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+/// Register response.
+#[derive(Debug, Serialize)]
+pub struct RegisterResponse {
+    /// Whether registration was successful.
+    pub success: bool,
+
+    /// User ID.
+    pub user_id: String,
+
+    /// User email.
+    pub email: String,
+
+    /// Message.
+    pub message: String,
+}
+
 // ============================================================
 // Route Handlers (thin wrappers)
 // ============================================================
@@ -396,6 +426,70 @@ where
     })))
 }
 
+/// Register handler.
+async fn register_handler<U, S, O, MT, RT, A>(
+    State(state): State<AppState<U, S, O, MT, RT, A>>,
+    Json(request): Json<RegisterRequest>,
+) -> Result<Json<RegisterResponse>, ApiError>
+where
+    U: UserStore + Clone + Send + Sync + 'static,
+    S: SessionStore + Clone + Send + Sync + 'static,
+    O: OrganizationStore + Clone + Send + Sync + 'static,
+    MT: MfaTokenStore + Clone + Send + Sync + 'static,
+    RT: ResetTokenStore + Clone + Send + Sync + 'static,
+    A: AuthAuditStore + Clone + Send + Sync + 'static,
+{
+    use crate::auth::PasswordHasher;
+    use crate::types::CreateUser;
+
+    // Validate email format
+    if !request.email.contains('@') {
+        return Err(ApiError::new("invalid_email", "Invalid email format"));
+    }
+
+    // Check if user already exists
+    if let Ok(Some(_)) = state.user_store.get_by_email(&request.email).await {
+        return Err(ApiError::new("user_exists", "User with this email already exists"));
+    }
+
+    // Hash password
+    let hasher = PasswordHasher::new();
+    let password_hash = hasher
+        .hash(&request.password)
+        .map_err(|e| ApiError::new("password_error", e.to_string()))?;
+
+    // Create user
+    let create = CreateUser {
+        email: request.email.clone(),
+        display_name: request.display_name.clone(),
+        password_hash: Some(password_hash),
+        locale: Some("en-US".to_string()),
+        phone: None,
+    };
+
+    let user = state
+        .user_store
+        .create(create)
+        .await
+        .map_err(|e| ApiError::new("create_error", e.to_string()))?;
+
+    // Auto-verify email for now (in production, send verification email)
+    let _ = state.user_store.verify_email(&user.id).await;
+
+    // Activate user
+    let _ = state
+        .user_store
+        .update_status(&user.id, crate::types::UserStatus::Active)
+        .await;
+
+    Ok(Json(RegisterResponse {
+        success: true,
+        user_id: user.id,
+        email: user.email,
+        message: "Registration successful. You can now log in.".to_string(),
+    }))
+}
+
 // ============================================================
 // Router
 // ============================================================
@@ -411,6 +505,7 @@ where
     A: AuthAuditStore + Clone + Send + Sync + 'static,
 {
     Router::new()
+        .route("/register", post(register_handler::<U, S, O, MT, RT, A>))
         .route("/login", post(login_handler::<U, S, O, MT, RT, A>))
         .route("/logout", post(logout_handler::<U, S, O, MT, RT, A>))
         .route("/refresh", post(refresh_handler::<U, S, O, MT, RT, A>))

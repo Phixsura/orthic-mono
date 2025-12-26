@@ -460,6 +460,7 @@ where
 
         // Create session
         let session = CreateSession {
+            id: session_id.clone(),
             user_id: user_id.to_string(),
             token_hash: hash_token(&token_pair.refresh_token.token),
             token_family: token_pair.refresh_token.family.clone(),

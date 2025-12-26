@@ -111,6 +111,7 @@ impl<S: SessionStore> SessionService<S> {
         let expires_at = Utc::now() + self.config.refresh_token_ttl;
 
         let create_session = CreateSession {
+            id: session_id.clone(),
             user_id: user_id.to_string(),
             token_hash,
             token_family: token_pair.refresh_token.family.clone(),
