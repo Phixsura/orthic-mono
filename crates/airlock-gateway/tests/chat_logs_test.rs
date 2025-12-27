@@ -113,7 +113,7 @@ mod chat_log_store {
         // Insert multiple entries
         for i in 0..5 {
             let entry = ChatLogChangeset::new()
-                .request_id(&format!("{test_prefix}_{i}"))
+                .request_id(format!("{test_prefix}_{i}"))
                 .status("success")
                 .api_key_id(Some("ak_list_test".to_string()))
                 .model(Some("gpt-4o".to_string()))
@@ -187,7 +187,7 @@ mod chat_log_store {
         // Insert some entries
         for _ in 0..3 {
             let entry = ChatLogChangeset::new()
-                .request_id(&unique_request_id("count"))
+                .request_id(unique_request_id("count"))
                 .status("success")
                 .api_key_id(Some(test_key.clone()))
                 .model(Some("gpt-4o".to_string()));
@@ -529,7 +529,7 @@ mod performance {
         let start = Instant::now();
         for i in 0..10 {
             let entry = ChatLogChangeset::new()
-                .request_id(&unique_request_id(&format!("perf_{i}")))
+                .request_id(unique_request_id(&format!("perf_{i}")))
                 .status("success")
                 .api_key_id(Some("ak_perf_test".to_string()))
                 .model(Some("gpt-4o".to_string()))

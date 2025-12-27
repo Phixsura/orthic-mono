@@ -680,8 +680,8 @@ mod tests {
         let bool_val = SettingValue::from(true);
         assert_eq!(bool_val.as_bool(), Some(true));
 
-        let float_val = SettingValue::from(3.14f64);
-        assert_eq!(float_val.as_f64(), Some(3.14));
+        let float_val = SettingValue::from(1.234f64);
+        assert_eq!(float_val.as_f64(), Some(1.234));
     }
 
     #[test]

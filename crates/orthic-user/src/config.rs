@@ -449,6 +449,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn test_jwt_validation_hs256() {
         let mut jwt = JwtConfig::default();
         jwt.algorithm = JwtAlgorithm::Hs256;
@@ -463,6 +464,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn test_jwt_validation_rs256() {
         let mut jwt = JwtConfig::default();
         jwt.algorithm = JwtAlgorithm::Rs256;
@@ -478,6 +480,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn test_jwt_validation_ttl() {
         let mut jwt = JwtConfig::default();
         jwt.algorithm = JwtAlgorithm::Hs256;
@@ -548,6 +551,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn test_production_weak_secret_detection() {
         let mut config = Config::default();
         config.env = "production".into();

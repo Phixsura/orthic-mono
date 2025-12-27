@@ -267,7 +267,7 @@ async fn test_chat_completion_success() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(json["object"], "chat.completion");
-    assert!(json["choices"].as_array().unwrap().len() > 0);
+    assert!(!json["choices"].as_array().unwrap().is_empty());
     assert!(json["usage"]["total_tokens"].as_u64().unwrap() > 0);
 }
 

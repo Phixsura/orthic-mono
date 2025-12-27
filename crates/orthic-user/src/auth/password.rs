@@ -383,9 +383,8 @@ mod tests {
         let hasher = PasswordHasher::fast_for_testing();
         let result = hasher.hash("");
         // Either way is acceptable - implementation detail
-        if result.is_ok() {
+        if let Ok(hash) = result {
             // If hashing succeeds, verify should also work
-            let hash = result.unwrap();
             assert!(hasher.verify("", &hash).unwrap());
         }
     }
@@ -545,9 +544,9 @@ mod tests {
 
         // Should fail verification (either error or false result)
         let result = hasher.verify(password, &corrupted);
-        match result {
-            Ok(valid) => assert!(!valid), // If it doesn't error, it should return false
-            Err(_) => {}                  // Error is also acceptable
+        // If it doesn't error, it should return false; Error is also acceptable
+        if let Ok(valid) = result {
+            assert!(!valid);
         }
     }
 

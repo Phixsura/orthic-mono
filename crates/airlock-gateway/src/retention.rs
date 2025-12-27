@@ -203,7 +203,7 @@ mod tests {
 
         // Scenario 2: Deleted equal to batch_size -> should continue
         let deleted_2: u64 = 10000;
-        assert!(!(deleted_2 < batch_size as u64));
+        assert!((deleted_2 >= batch_size as u64));
 
         // Scenario 3: Deleted 0 (no more rows) -> should terminate
         let deleted_3: u64 = 0;
