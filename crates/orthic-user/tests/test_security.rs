@@ -118,15 +118,14 @@ fn test_password_verification() {
     let hash = hasher.hash(password).unwrap();
 
     // Correct password should verify (returns Ok(true))
-    assert_eq!(
+    assert!(
         hasher.verify(password, &hash).unwrap(),
-        true,
         "Correct password should verify"
     );
 
     // Wrong password should return Ok(false) - not an error, just wrong password
     let result = hasher.verify("WrongPassword1!", &hash);
-    assert_eq!(result.unwrap(), false, "Wrong password should not verify");
+    assert!(!result.unwrap(), "Wrong password should not verify");
 }
 
 #[test]
@@ -286,7 +285,7 @@ fn test_unicode_password_works() {
     let hash = hasher
         .hash(unicode_password)
         .expect("Unicode password should hash");
-    assert_eq!(hasher.verify(unicode_password, &hash).unwrap(), true);
+    assert!(hasher.verify(unicode_password, &hash).unwrap());
 }
 
 #[test]
@@ -299,10 +298,10 @@ fn test_password_with_null_bytes() {
     let hash = hasher
         .hash(password_with_null)
         .expect("Password with null byte should hash");
-    assert_eq!(hasher.verify(password_with_null, &hash).unwrap(), true);
+    assert!(hasher.verify(password_with_null, &hash).unwrap());
 
     // Different null byte position should return false (not error)
-    assert_eq!(hasher.verify("password\0different", &hash).unwrap(), false);
+    assert!(!hasher.verify("password\0different", &hash).unwrap());
 }
 
 // =============================================================================

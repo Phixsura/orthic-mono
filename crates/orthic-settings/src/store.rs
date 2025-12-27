@@ -286,7 +286,7 @@ pub trait SettingsStoreExt: SettingsStore {
         let value = self.get_merged(key, scope).await?;
         value
             .try_into_type()
-            .map_err(|e| crate::error::SettingsError::Serialization(e))
+            .map_err(crate::error::SettingsError::Serialization)
     }
 
     /// Gets a value with a fallback default.
@@ -312,7 +312,7 @@ pub trait SettingsStoreExt: SettingsStore {
             Some(value) => {
                 let typed = value
                     .try_into_type()
-                    .map_err(|e| crate::error::SettingsError::Serialization(e))?;
+                    .map_err(crate::error::SettingsError::Serialization)?;
                 Ok(Some(typed))
             }
             None => Ok(None),

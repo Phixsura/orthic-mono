@@ -337,7 +337,7 @@ impl MockOrganizationStore {
             .lock()
             .unwrap()
             .entry(org_id)
-            .or_insert_with(Vec::new)
+            .or_default()
             .push(member);
     }
 }
