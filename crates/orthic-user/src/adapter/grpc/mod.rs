@@ -37,81 +37,67 @@ use std::sync::Arc;
 use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, SessionService};
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService, UserAdminService};
 use crate::store::{
-    AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
+    MfaTokenStore, OrganizationStore, SessionStore, UserStore,
 };
 
 /// gRPC service state.
+///
+/// Uses dynamic dispatch for store traits to simplify the API.
 #[derive(Clone)]
-pub struct GrpcState<U, S, O, MT, RT, A>
-where
-    U: UserStore,
-    S: SessionStore,
-    O: OrganizationStore,
-    MT: MfaTokenStore,
-    RT: ResetTokenStore,
-    A: AuthAuditStore,
-{
+pub struct GrpcState {
     /// JWT service for token operations.
     pub jwt_service: Arc<JwtService>,
 
     /// User store.
-    pub user_store: Arc<U>,
+    pub user_store: Arc<dyn UserStore>,
 
     /// Session store.
-    pub session_store: Arc<S>,
+    pub session_store: Arc<dyn SessionStore>,
 
     /// Organization store.
-    pub org_store: Arc<O>,
+    pub org_store: Arc<dyn OrganizationStore>,
 
     /// MFA token store.
-    pub mfa_token_store: Arc<MT>,
+    pub mfa_token_store: Arc<dyn MfaTokenStore>,
 
     /// Session service.
-    pub session_service: Arc<SessionService<S>>,
+    pub session_service: Arc<SessionService>,
 
     /// Login service.
-    pub login_service: Arc<LoginService<U, S, O, MT, A>>,
+    pub login_service: Arc<LoginService>,
 
     /// MFA service.
-    pub mfa_service: Arc<MfaService<U>>,
+    pub mfa_service: Arc<MfaService>,
 
     /// Password reset service.
-    pub reset_service: Arc<PasswordResetService<U, S, RT>>,
+    pub reset_service: Arc<PasswordResetService>,
 
     /// Profile service.
-    pub profile_service: Arc<ProfileService<U>>,
+    pub profile_service: Arc<ProfileService>,
 
     /// Session management service.
-    pub session_mgmt_service: Arc<SessionManagementService<S>>,
+    pub session_mgmt_service: Arc<SessionManagementService>,
 
     /// User admin service.
-    pub user_admin_service: Arc<UserAdminService<U>>,
+    pub user_admin_service: Arc<UserAdminService>,
 
     /// Auth flow service.
-    pub auth_flow_service: Arc<AuthFlowService<U, S, MT>>,
+    pub auth_flow_service: Arc<AuthFlowService>,
 }
 
-impl<U, S, O, MT, RT, A> GrpcState<U, S, O, MT, RT, A>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+impl GrpcState {
     /// Create a new gRPC state.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         jwt_service: Arc<JwtService>,
-        user_store: Arc<U>,
-        session_store: Arc<S>,
-        org_store: Arc<O>,
-        mfa_token_store: Arc<MT>,
-        session_service: Arc<SessionService<S>>,
-        login_service: Arc<LoginService<U, S, O, MT, A>>,
-        mfa_service: Arc<MfaService<U>>,
-        reset_service: Arc<PasswordResetService<U, S, RT>>,
+        user_store: Arc<dyn UserStore>,
+        session_store: Arc<dyn SessionStore>,
+        org_store: Arc<dyn OrganizationStore>,
+        mfa_token_store: Arc<dyn MfaTokenStore>,
+        session_service: Arc<SessionService>,
+        login_service: Arc<LoginService>,
+        mfa_service: Arc<MfaService>,
+        reset_service: Arc<PasswordResetService>,
     ) -> Self {
         // Create derived services
         let profile_service = Arc::new(ProfileService::new(user_store.clone()));
@@ -147,7 +133,7 @@ where
     }
 
     /// Create a gRPC server for this state.
-    pub fn into_server(self) -> UserServiceServer<UserServiceImpl<U, S, O, MT, RT, A>> {
+    pub fn into_server(self) -> UserServiceServer<UserServiceImpl> {
         UserServiceServer::new(UserServiceImpl::new(self))
     }
 }

@@ -17,34 +17,15 @@ use crate::error::{AuthError, UserError};
 use crate::service::{
     LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto, RefreshRequest as RefreshDto,
 };
-use crate::store::{
-    AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
-};
 
 /// UserService gRPC implementation.
-pub struct UserServiceImpl<U, S, O, MT, RT, A>
-where
-    U: UserStore,
-    S: SessionStore,
-    O: OrganizationStore,
-    MT: MfaTokenStore,
-    RT: ResetTokenStore,
-    A: AuthAuditStore,
-{
-    state: GrpcState<U, S, O, MT, RT, A>,
+pub struct UserServiceImpl {
+    state: GrpcState,
 }
 
-impl<U, S, O, MT, RT, A> UserServiceImpl<U, S, O, MT, RT, A>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+impl UserServiceImpl {
     /// Create a new UserService implementation.
-    pub fn new(state: GrpcState<U, S, O, MT, RT, A>) -> Self {
+    pub fn new(state: GrpcState) -> Self {
         Self { state }
     }
 
@@ -106,15 +87,7 @@ where
 }
 
 #[tonic::async_trait]
-impl<U, S, O, MT, RT, A> user_service_server::UserService for UserServiceImpl<U, S, O, MT, RT, A>
-where
-    U: UserStore + Clone + Send + Sync + 'static,
-    S: SessionStore + Clone + Send + Sync + 'static,
-    O: OrganizationStore + Clone + Send + Sync + 'static,
-    MT: MfaTokenStore + Clone + Send + Sync + 'static,
-    RT: ResetTokenStore + Clone + Send + Sync + 'static,
-    A: AuthAuditStore + Clone + Send + Sync + 'static,
-{
+impl user_service_server::UserService for UserServiceImpl {
     async fn login(
         &self,
         request: Request<LoginRequest>,

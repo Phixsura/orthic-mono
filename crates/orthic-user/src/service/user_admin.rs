@@ -15,14 +15,14 @@ use crate::store::{ListUsersOptions, UserStore};
 use crate::types::{CreateUser, UpdateUser, UserStatus};
 
 /// User admin service for administrative operations.
-pub struct UserAdminService<U: UserStore> {
-    user_store: Arc<U>,
+pub struct UserAdminService {
+    user_store: Arc<dyn UserStore>,
     hasher: PasswordHasher,
 }
 
-impl<U: UserStore> UserAdminService<U> {
+impl UserAdminService {
     /// Create a new user admin service.
-    pub fn new(user_store: Arc<U>) -> Self {
+    pub fn new(user_store: Arc<dyn UserStore>) -> Self {
         Self {
             user_store,
             hasher: PasswordHasher::default(),
@@ -138,7 +138,7 @@ impl<U: UserStore> UserAdminService<U> {
     }
 }
 
-impl<U: UserStore + Clone> Clone for UserAdminService<U> {
+impl Clone for UserAdminService {
     fn clone(&self) -> Self {
         Self {
             user_store: self.user_store.clone(),
