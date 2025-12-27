@@ -433,7 +433,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     }
 
     /// Revoke a role assignment.
-    pub async fn revoke_role(&self, req: RevokeRoleRequest) -> Result<RevokeRoleResponse, RbacError> {
+    pub async fn revoke_role(
+        &self,
+        req: RevokeRoleRequest,
+    ) -> Result<RevokeRoleResponse, RbacError> {
         self.service.revoke_role(&req.assignment_id).await?;
 
         Ok(RevokeRoleResponse {
@@ -489,7 +492,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     // ========================================================
 
     /// Create a custom role.
-    pub async fn create_role(&self, req: CreateRoleRequest) -> Result<CreateRoleResponse, RbacError> {
+    pub async fn create_role(
+        &self,
+        req: CreateRoleRequest,
+    ) -> Result<CreateRoleResponse, RbacError> {
         let input = CreateRoleInput {
             organization_id: req.organization_id,
             name: req.name,
@@ -505,7 +511,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     }
 
     /// Update a custom role.
-    pub async fn update_role(&self, req: UpdateRoleRequest) -> Result<UpdateRoleResponse, RbacError> {
+    pub async fn update_role(
+        &self,
+        req: UpdateRoleRequest,
+    ) -> Result<UpdateRoleResponse, RbacError> {
         let input = UpdateRoleInput {
             display_name: req.display_name,
             description: req.description,
@@ -520,7 +529,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     }
 
     /// Delete a custom role.
-    pub async fn delete_role(&self, req: DeleteRoleRequest) -> Result<DeleteRoleResponse, RbacError> {
+    pub async fn delete_role(
+        &self,
+        req: DeleteRoleRequest,
+    ) -> Result<DeleteRoleResponse, RbacError> {
         self.service.delete_role(&req.role_id).await?;
 
         Ok(DeleteRoleResponse {
@@ -529,7 +541,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     }
 
     /// Add a permission to a role.
-    pub async fn add_permission(&self, req: AddPermissionRequest) -> Result<AddPermissionResponse, RbacError> {
+    pub async fn add_permission(
+        &self,
+        req: AddPermissionRequest,
+    ) -> Result<AddPermissionResponse, RbacError> {
         self.service
             .add_permission_to_role(&req.role_id, &req.permission_name)
             .await?;
@@ -585,4 +600,3 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         })
     }
 }
-

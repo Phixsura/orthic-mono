@@ -62,6 +62,4 @@ impl PhoneVerificationChangeset {
         self.verified_at = Some(v);
         self
     }
-
 }
-

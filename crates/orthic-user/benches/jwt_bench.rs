@@ -69,7 +69,9 @@ fn bench_token_verification() {
 
     let start = Instant::now();
     for token in &tokens {
-        let _ = service.verify_access_token(token).expect("Failed to verify");
+        let _ = service
+            .verify_access_token(token)
+            .expect("Failed to verify");
     }
     let elapsed = start.elapsed();
 

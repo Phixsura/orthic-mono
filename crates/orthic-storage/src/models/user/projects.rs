@@ -70,6 +70,4 @@ impl ProjectChangeset {
         self.deleted_at = Some(v);
         self
     }
-
 }
-

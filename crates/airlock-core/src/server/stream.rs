@@ -58,7 +58,8 @@ impl StreamTracker {
 
     /// Update last chunk timestamp.
     fn touch(&self) {
-        self.last_chunk_time.store(Self::now_millis(), Ordering::SeqCst);
+        self.last_chunk_time
+            .store(Self::now_millis(), Ordering::SeqCst);
     }
 
     /// Get milliseconds since last chunk.

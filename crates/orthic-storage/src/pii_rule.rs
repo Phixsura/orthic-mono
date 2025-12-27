@@ -133,11 +133,13 @@ impl PiiRuleStore {
         if rule.is_builtin {
             // Builtin rules: only allow enabling/disabling
             if let Some(is_enabled) = changeset.is_enabled {
-                sqlx::query("UPDATE pii_rules SET is_enabled = $1, updated_at = NOW() WHERE id = $2")
-                    .bind(is_enabled)
-                    .bind(id)
-                    .execute(&self.pool)
-                    .await?;
+                sqlx::query(
+                    "UPDATE pii_rules SET is_enabled = $1, updated_at = NOW() WHERE id = $2",
+                )
+                .bind(is_enabled)
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
             }
         } else {
             // Custom rules: update all fields

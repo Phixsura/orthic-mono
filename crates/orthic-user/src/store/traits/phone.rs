@@ -19,7 +19,10 @@ pub trait PhoneCodeStore: Send + Sync {
     async fn create(&self, code: CreatePhoneCode) -> Result<String, AuthError>;
 
     /// Find most recent code for a phone number.
-    async fn find_recent(&self, phone: &str) -> Result<Option<crate::auth::phone::PhoneCode>, AuthError>;
+    async fn find_recent(
+        &self,
+        phone: &str,
+    ) -> Result<Option<crate::auth::phone::PhoneCode>, AuthError>;
 
     /// Increment failed verification attempts.
     async fn increment_attempts(&self, id: &str) -> Result<(), AuthError>;

@@ -95,7 +95,9 @@ impl AuthFlowService {
                 .ok_or_else(|| AuthError::TokenInvalid("Missing session ID".into()))?;
 
             if session_id.is_empty() {
-                return Err(AuthError::TokenInvalid("Missing session ID in token".into()));
+                return Err(AuthError::TokenInvalid(
+                    "Missing session ID in token".into(),
+                ));
             }
 
             self.session_service.revoke_session(session_id).await?;
@@ -145,7 +147,10 @@ impl AuthFlowService {
     }
 
     /// Verify MFA and complete login.
-    pub async fn verify_mfa(&self, req: MfaVerifyFlowRequest) -> Result<MfaVerifyResult, AuthError> {
+    pub async fn verify_mfa(
+        &self,
+        req: MfaVerifyFlowRequest,
+    ) -> Result<MfaVerifyResult, AuthError> {
         // Get MFA token data
         let token_data = self
             .mfa_token_store

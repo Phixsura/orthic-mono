@@ -208,10 +208,7 @@ mod tests {
 
         let app = Router::new()
             .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                auth_middleware,
-            ));
+            .layer(middleware::from_fn_with_state(jwt_service, auth_middleware));
 
         let response = app
             .oneshot(Request::builder().uri("/test").body(Body::empty()).unwrap())
@@ -232,10 +229,7 @@ mod tests {
 
         let app = Router::new()
             .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                auth_middleware,
-            ));
+            .layer(middleware::from_fn_with_state(jwt_service, auth_middleware));
 
         let response = app
             .oneshot(
@@ -260,10 +254,7 @@ mod tests {
 
         let app = Router::new()
             .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                auth_middleware,
-            ));
+            .layer(middleware::from_fn_with_state(jwt_service, auth_middleware));
 
         let response = app
             .oneshot(
@@ -283,12 +274,9 @@ mod tests {
     async fn test_require_auth_middleware_no_header() {
         let jwt_service = test_jwt_service();
 
-        let app = Router::new()
-            .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                require_auth_middleware,
-            ));
+        let app = Router::new().route("/test", get(protected_handler)).layer(
+            middleware::from_fn_with_state(jwt_service, require_auth_middleware),
+        );
 
         let response = app
             .oneshot(Request::builder().uri("/test").body(Body::empty()).unwrap())
@@ -307,12 +295,9 @@ mod tests {
             .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_456")
             .unwrap();
 
-        let app = Router::new()
-            .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                require_auth_middleware,
-            ));
+        let app = Router::new().route("/test", get(protected_handler)).layer(
+            middleware::from_fn_with_state(jwt_service, require_auth_middleware),
+        );
 
         let response = app
             .oneshot(
@@ -337,10 +322,7 @@ mod tests {
 
         let app = Router::new()
             .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                jwt_service,
-                auth_middleware,
-            ));
+            .layer(middleware::from_fn_with_state(jwt_service, auth_middleware));
 
         // "Bearer" without space and token
         let response = app

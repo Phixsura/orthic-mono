@@ -1,6 +1,11 @@
-use orthic_user::auth::{PasswordHasher, PasswordPolicy, PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService, ResetToken};
+use orthic_user::auth::{
+    PasswordHasher, PasswordPolicy, PasswordResetConfig, PasswordResetConfirmRequest,
+    PasswordResetRequest, PasswordResetService, ResetToken,
+};
 use orthic_user::error::{AuthError, UserError};
-use orthic_user::store::{CreateResetToken, ListUsersOptions, ResetTokenStore, SessionStore, UserStore};
+use orthic_user::store::{
+    CreateResetToken, ListUsersOptions, ResetTokenStore, SessionStore, UserStore,
+};
 use orthic_user::types::{Session, UpdateUser, User, UserStatus};
 
 use async_trait::async_trait;
@@ -32,7 +37,13 @@ impl MockUserStore {
 #[async_trait]
 impl UserStore for MockUserStore {
     async fn get_by_id(&self, id: &str) -> Result<Option<User>, UserError> {
-        Ok(self.users.lock().unwrap().values().find(|u| u.id == id).cloned())
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .values()
+            .find(|u| u.id == id)
+            .cloned())
     }
 
     async fn get_by_email(&self, email: &str) -> Result<Option<User>, UserError> {
@@ -68,7 +79,10 @@ impl UserStore for MockUserStore {
     }
 
     async fn update_password(&self, id: &str, password_hash: &str) -> Result<(), UserError> {
-        self.passwords.lock().unwrap().insert(id.to_string(), password_hash.to_string());
+        self.passwords
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), password_hash.to_string());
         Ok(())
     }
 
@@ -80,7 +94,11 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn record_successful_login(&self, _id: &str, _ip: Option<IpAddr>) -> Result<(), UserError> {
+    async fn record_successful_login(
+        &self,
+        _id: &str,
+        _ip: Option<IpAddr>,
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 
@@ -100,7 +118,12 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), UserError> {
+    async fn enable_mfa(
+        &self,
+        _id: &str,
+        _secret: &str,
+        _recovery_code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 
@@ -120,7 +143,11 @@ impl UserStore for MockUserStore {
         Ok(0)
     }
 
-    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), UserError> {
+    async fn replace_recovery_codes(
+        &self,
+        _user_id: &str,
+        _code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 }
@@ -148,7 +175,10 @@ impl SessionStore for MockSessionStore {
         unimplemented!()
     }
 
-    async fn create(&self, _session: orthic_user::store::CreateSession) -> Result<Session, AuthError> {
+    async fn create(
+        &self,
+        _session: orthic_user::store::CreateSession,
+    ) -> Result<Session, AuthError> {
         unimplemented!()
     }
 
@@ -175,11 +205,18 @@ impl SessionStore for MockSessionStore {
         Ok(1)
     }
 
-    async fn revoke_all_except(&self, _user_id: &str, _keep_session_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_except(
+        &self,
+        _user_id: &str,
+        _keep_session_id: &str,
+    ) -> Result<u64, AuthError> {
         unimplemented!()
     }
 
-    async fn list(&self, _options: orthic_user::store::ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
+    async fn list(
+        &self,
+        _options: orthic_user::store::ListSessionsOptions,
+    ) -> Result<Vec<Session>, AuthError> {
         unimplemented!()
     }
 
@@ -191,7 +228,11 @@ impl SessionStore for MockSessionStore {
         Ok(0)
     }
 
-    async fn check_family_reuse(&self, _family: &str, _current_session_id: &str) -> Result<bool, AuthError> {
+    async fn check_family_reuse(
+        &self,
+        _family: &str,
+        _current_session_id: &str,
+    ) -> Result<bool, AuthError> {
         Ok(false)
     }
 }
@@ -221,7 +262,10 @@ impl ResetTokenStore for MockResetTokenStore {
             used_at: None,
             created_at: Utc::now(),
         };
-        self.tokens.lock().unwrap().insert(reset_token.token_hash.clone(), reset_token);
+        self.tokens
+            .lock()
+            .unwrap()
+            .insert(reset_token.token_hash.clone(), reset_token);
         Ok(id)
     }
 
@@ -271,7 +315,13 @@ fn create_test_user(email: &str) -> User {
     }
 }
 
-fn create_test_reset_service() -> (PasswordResetService, Arc<MockUserStore>, Arc<MockSessionStore>, Arc<MockResetTokenStore>, Arc<PasswordHasher>) {
+fn create_test_reset_service() -> (
+    PasswordResetService,
+    Arc<MockUserStore>,
+    Arc<MockSessionStore>,
+    Arc<MockResetTokenStore>,
+    Arc<PasswordHasher>,
+) {
     let mock_user_store = Arc::new(MockUserStore::new());
     let mock_session_store = Arc::new(MockSessionStore::new());
     let mock_reset_token_store = Arc::new(MockResetTokenStore::new());
@@ -302,7 +352,13 @@ fn create_test_reset_service() -> (PasswordResetService, Arc<MockUserStore>, Arc
         config,
     );
 
-    (service, mock_user_store, mock_session_store, mock_reset_token_store, password_hasher)
+    (
+        service,
+        mock_user_store,
+        mock_session_store,
+        mock_reset_token_store,
+        password_hasher,
+    )
 }
 
 #[tokio::test]
@@ -378,7 +434,11 @@ async fn test_confirm_reset_success() {
     assert!(result.is_ok());
 
     // Verify password was updated
-    let new_hash = user_store.get_password_hash(&user.id).await.unwrap().unwrap();
+    let new_hash = user_store
+        .get_password_hash(&user.id)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(password_hasher.verify("NewPass123!", &new_hash).unwrap());
 
     // Verify sessions were revoked

@@ -81,12 +81,7 @@ impl KeyRotationService {
         let now = Utc::now();
         let expires_at = now + config.rotation_interval + config.grace_period;
 
-        let active_key = KeyPair::generate_rsa(
-            Self::generate_kid(),
-            now,
-            expires_at,
-            key_bits,
-        )?;
+        let active_key = KeyPair::generate_rsa(Self::generate_kid(), now, expires_at, key_bits)?;
 
         let store = KeyStore {
             active_key,
@@ -167,8 +162,7 @@ impl KeyRotationService {
 
         info!(
             "Started key rotation task (interval: {} days, grace period: {} days)",
-            rotation_days,
-            grace_days
+            rotation_days, grace_days
         );
     }
 
@@ -183,12 +177,7 @@ impl KeyRotationService {
         let expires_at = now + self.config.rotation_interval + self.config.grace_period;
 
         // Generate new key
-        let new_key = KeyPair::generate_rsa(
-            Self::generate_kid(),
-            now,
-            expires_at,
-            self.key_bits,
-        )?;
+        let new_key = KeyPair::generate_rsa(Self::generate_kid(), now, expires_at, self.key_bits)?;
 
         let new_kid = new_key.kid.clone();
 
@@ -234,7 +223,9 @@ impl KeyRotationService {
             return Some(store.active_key.clone());
         }
 
-        store.previous_keys.iter()
+        store
+            .previous_keys
+            .iter()
             .find(|key| key.kid == kid)
             .cloned()
     }
@@ -345,11 +336,7 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let key = KeyPair::new_rsa_for_testing(
-            "initial-key".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key = KeyPair::new_rsa_for_testing("initial-key".to_string(), now, expires_at).unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, key);
@@ -363,11 +350,8 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let initial_key = KeyPair::new_rsa_for_testing(
-            "key-1".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let initial_key =
+            KeyPair::new_rsa_for_testing("key-1".to_string(), now, expires_at).unwrap();
 
         let config = KeyRotationConfig {
             rotation_interval: Duration::days(1),
@@ -388,7 +372,8 @@ mod tests {
             "key-2".to_string(),
             Utc::now(),
             Utc::now() + config.rotation_interval + config.grace_period,
-        ).unwrap();
+        )
+        .unwrap();
 
         // Simulate rotation by replacing active key
         service.simulate_rotation_for_testing(new_key).await;
@@ -405,17 +390,9 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let key1 = KeyPair::new_rsa_for_testing(
-            "key-1".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key1 = KeyPair::new_rsa_for_testing("key-1".to_string(), now, expires_at).unwrap();
 
-        let key2 = KeyPair::new_rsa_for_testing(
-            "key-2".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key2 = KeyPair::new_rsa_for_testing("key-2".to_string(), now, expires_at).unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, key1);
@@ -443,17 +420,15 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let active_key = KeyPair::new_rsa_for_testing(
-            "active-key".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let active_key =
+            KeyPair::new_rsa_for_testing("active-key".to_string(), now, expires_at).unwrap();
 
         let previous_key = KeyPair::new_rsa_for_testing(
             "previous-key".to_string(),
             now - Duration::days(32),
             now + Duration::days(5), // Still valid
-        ).unwrap();
+        )
+        .unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, active_key);
@@ -466,37 +441,45 @@ mod tests {
 
         // Should contain both keys
         assert_eq!(jwks.len(), 2);
-        assert!(jwks.keys.iter().any(|k| k.kid == Some("active-key".to_string())));
-        assert!(jwks.keys.iter().any(|k| k.kid == Some("previous-key".to_string())));
+        assert!(jwks
+            .keys
+            .iter()
+            .any(|k| k.kid == Some("active-key".to_string())));
+        assert!(jwks
+            .keys
+            .iter()
+            .any(|k| k.kid == Some("previous-key".to_string())));
     }
 
     #[tokio::test]
     async fn test_cleanup_expired_keys() {
         let now = Utc::now();
 
-        let active_key = KeyPair::new_rsa_for_testing(
-            "active".to_string(),
-            now,
-            now + Duration::days(37),
-        ).unwrap();
+        let active_key =
+            KeyPair::new_rsa_for_testing("active".to_string(), now, now + Duration::days(37))
+                .unwrap();
 
         let valid_previous_key = KeyPair::new_rsa_for_testing(
             "valid-prev".to_string(),
             now - Duration::days(5),
             now + Duration::days(32), // Still valid
-        ).unwrap();
+        )
+        .unwrap();
 
         let expired_key = KeyPair::new_rsa_for_testing(
             "expired".to_string(),
             now - Duration::days(40),
             now - Duration::days(3), // Expired
-        ).unwrap();
+        )
+        .unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, active_key);
 
         // Add both previous keys
-        service.add_previous_key_for_testing(valid_previous_key).await;
+        service
+            .add_previous_key_for_testing(valid_previous_key)
+            .await;
         service.add_previous_key_for_testing(expired_key).await;
 
         // Verify initial state
@@ -523,17 +506,16 @@ mod tests {
     async fn test_jwks_excludes_expired_keys() {
         let now = Utc::now();
 
-        let active_key = KeyPair::new_rsa_for_testing(
-            "active".to_string(),
-            now,
-            now + Duration::days(37),
-        ).unwrap();
+        let active_key =
+            KeyPair::new_rsa_for_testing("active".to_string(), now, now + Duration::days(37))
+                .unwrap();
 
         let expired_key = KeyPair::new_rsa_for_testing(
             "expired".to_string(),
             now - Duration::days(40),
             now - Duration::days(1), // Expired
-        ).unwrap();
+        )
+        .unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, active_key);
@@ -554,11 +536,7 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let key = KeyPair::new_rsa_for_testing(
-            "stats-key".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key = KeyPair::new_rsa_for_testing("stats-key".to_string(), now, expires_at).unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, key);
@@ -587,7 +565,8 @@ mod tests {
             "key-1".to_string(),
             now,
             now + config.rotation_interval + config.grace_period,
-        ).unwrap();
+        )
+        .unwrap();
 
         let service = KeyRotationService::with_key(config.clone(), key1);
 
@@ -596,7 +575,8 @@ mod tests {
             "key-2".to_string(),
             now,
             now + config.rotation_interval + config.grace_period,
-        ).unwrap();
+        )
+        .unwrap();
 
         service.simulate_rotation_for_testing(key2).await;
 
@@ -609,7 +589,8 @@ mod tests {
             "key-3".to_string(),
             now,
             now + config.rotation_interval + config.grace_period,
-        ).unwrap();
+        )
+        .unwrap();
 
         service.simulate_rotation_for_testing(key3).await;
 
@@ -627,11 +608,8 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(37);
 
-        let key = KeyPair::new_rsa_for_testing(
-            "serialize-test".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key =
+            KeyPair::new_rsa_for_testing("serialize-test".to_string(), now, expires_at).unwrap();
 
         let config = KeyRotationConfig::default();
         let service = KeyRotationService::with_key(config, key);

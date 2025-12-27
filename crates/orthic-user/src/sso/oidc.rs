@@ -24,8 +24,8 @@ use openidconnect::core::{
     CoreProviderMetadata, CoreTokenResponse,
 };
 use openidconnect::{
-    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce,
-    OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
+    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
 };
 use tokio::sync::{OnceCell, RwLock};
 
@@ -106,26 +106,26 @@ impl OidcProvider {
     /// multiple tasks call this method concurrently.
     async fn ensure_client(&self) -> Result<CoreClient, AuthError> {
         self.client
-            .get_or_try_init(|| async {
-                self.do_discovery().await
-            })
+            .get_or_try_init(|| async { self.do_discovery().await })
             .await
             .cloned()
     }
 
     /// Perform the actual OIDC discovery.
     async fn do_discovery(&self) -> Result<CoreClient, AuthError> {
-        let issuer_url = self.idp.oidc_issuer_url.as_ref().ok_or_else(|| {
-            AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
-        })?;
+        let issuer_url =
+            self.idp.oidc_issuer_url.as_ref().ok_or_else(|| {
+                AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
+            })?;
 
-        let client_id = self.idp.oidc_client_id.as_ref().ok_or_else(|| {
-            AuthError::SsoFailed("OIDC client ID not configured".to_string())
-        })?;
+        let client_id = self
+            .idp
+            .oidc_client_id
+            .as_ref()
+            .ok_or_else(|| AuthError::SsoFailed("OIDC client ID not configured".to_string()))?;
 
-        let issuer = IssuerUrl::new(issuer_url.clone()).map_err(|e| {
-            AuthError::SsoFailed(format!("Invalid issuer URL: {}", e))
-        })?;
+        let issuer = IssuerUrl::new(issuer_url.clone())
+            .map_err(|e| AuthError::SsoFailed(format!("Invalid issuer URL: {}", e)))?;
 
         // Fetch provider metadata using the async HTTP client with configurable timeout
         let discovery_future =
@@ -141,9 +141,8 @@ impl OidcProvider {
             .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
 
         // Build client
-        let redirect_url = RedirectUrl::new(self.redirect_uri.clone()).map_err(|e| {
-            AuthError::SsoFailed(format!("Invalid redirect URI: {}", e))
-        })?;
+        let redirect_url = RedirectUrl::new(self.redirect_uri.clone())
+            .map_err(|e| AuthError::SsoFailed(format!("Invalid redirect URI: {}", e)))?;
 
         let client = CoreClient::from_provider_metadata(
             provider_metadata,
@@ -197,7 +196,9 @@ impl OidcProvider {
             .claims(&verifier, |actual_nonce: Option<&Nonce>| {
                 // If we have an expected nonce, verify it matches
                 match (expected_nonce, actual_nonce) {
-                    (Some(expected), Some(actual)) if expected.secret() == actual.secret() => Ok(()),
+                    (Some(expected), Some(actual)) if expected.secret() == actual.secret() => {
+                        Ok(())
+                    }
                     (Some(_), Some(_)) => Err("Nonce mismatch".to_string()),
                     (Some(_), None) => Err("Missing nonce in ID token".to_string()),
                     (None, _) => Ok(()), // No nonce expected, skip validation
@@ -324,9 +325,10 @@ impl SsoProvider for OidcProvider {
         }
 
         // Get authorization code
-        let code = callback_params.code.as_ref().ok_or_else(|| {
-            AuthError::SsoFailed("No authorization code in callback".to_string())
-        })?;
+        let code = callback_params
+            .code
+            .as_ref()
+            .ok_or_else(|| AuthError::SsoFailed("No authorization code in callback".to_string()))?;
 
         // Get PKCE verifier from callback params (populated from state store)
         let pkce_verifier = callback_params
@@ -338,10 +340,15 @@ impl SsoProvider for OidcProvider {
         let token_response = self.exchange_code(code, pkce_verifier).await?;
 
         // Get expected nonce from callback params (populated from state store)
-        let expected_nonce = callback_params.nonce.as_ref().map(|n| Nonce::new(n.clone()));
+        let expected_nonce = callback_params
+            .nonce
+            .as_ref()
+            .map(|n| Nonce::new(n.clone()));
 
         // Verify ID token with nonce
-        let claims = self.verify_id_token(&token_response, expected_nonce.as_ref()).await?;
+        let claims = self
+            .verify_id_token(&token_response, expected_nonce.as_ref())
+            .await?;
 
         // Convert to user info
         let user_info = self.claims_to_user_info(&claims);
@@ -525,7 +532,10 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(params.pkce_verifier, Some("pkce_verifier_value".to_string()));
+        assert_eq!(
+            params.pkce_verifier,
+            Some("pkce_verifier_value".to_string())
+        );
         assert_eq!(params.nonce, Some("nonce_value".to_string()));
     }
 
@@ -546,15 +556,14 @@ mod tests {
 
     #[test]
     fn test_oidc_auth_state_pkce_and_nonce() {
-        let state = OidcAuthState::new(
-            "idp_test".to_string(),
-            "org_test".to_string(),
-            None,
-        );
+        let state = OidcAuthState::new("idp_test".to_string(), "org_test".to_string(), None);
 
         // PKCE verifier should be non-empty and reasonable length
         assert!(!state.pkce_verifier.is_empty());
-        assert!(state.pkce_verifier.len() >= 32, "PKCE verifier should be at least 32 chars");
+        assert!(
+            state.pkce_verifier.len() >= 32,
+            "PKCE verifier should be at least 32 chars"
+        );
 
         // Nonce should be non-empty
         assert!(!state.nonce.is_empty());
@@ -574,7 +583,10 @@ mod tests {
         let state1 = OidcAuthState::new("idp".to_string(), "org".to_string(), None);
         let state2 = OidcAuthState::new("idp".to_string(), "org".to_string(), None);
 
-        assert_ne!(state1.pkce_verifier, state2.pkce_verifier, "PKCE verifiers should be unique");
+        assert_ne!(
+            state1.pkce_verifier, state2.pkce_verifier,
+            "PKCE verifiers should be unique"
+        );
         assert_ne!(state1.nonce, state2.nonce, "Nonces should be unique");
     }
 

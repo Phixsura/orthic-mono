@@ -1,3 +1,4 @@
+use orthic_user::auth::{JwtConfig, JwtService, SessionConfig, SessionService};
 use orthic_user::auth::{LoginConfig, LoginRequest, LoginResponse, LoginService, PasswordHasher};
 use orthic_user::error::{AuthError, UserError};
 use orthic_user::store::{
@@ -6,10 +7,9 @@ use orthic_user::store::{
     UserStore,
 };
 use orthic_user::types::{
-    AuthAuditLog, Organization, OrganizationInvitation,
-    OrganizationMember, Session, UpdateUser, User, UserStatus,
+    AuthAuditLog, Organization, OrganizationInvitation, OrganizationMember, Session, UpdateUser,
+    User, UserStatus,
 };
-use orthic_user::auth::{JwtService, JwtConfig, SessionService, SessionConfig};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -49,7 +49,13 @@ impl MockUserStore {
 #[async_trait]
 impl UserStore for MockUserStore {
     async fn get_by_id(&self, id: &str) -> Result<Option<User>, UserError> {
-        Ok(self.users.lock().unwrap().values().find(|u| u.id == id).cloned())
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .values()
+            .find(|u| u.id == id)
+            .cloned())
     }
 
     async fn get_by_email(&self, email: &str) -> Result<Option<User>, UserError> {
@@ -85,7 +91,10 @@ impl UserStore for MockUserStore {
     }
 
     async fn update_password(&self, id: &str, password_hash: &str) -> Result<(), UserError> {
-        self.passwords.lock().unwrap().insert(id.to_string(), password_hash.to_string());
+        self.passwords
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), password_hash.to_string());
         Ok(())
     }
 
@@ -110,7 +119,10 @@ impl UserStore for MockUserStore {
         id: &str,
         _ip: Option<IpAddr>,
     ) -> Result<(), UserError> {
-        self.failed_login_counts.lock().unwrap().insert(id.to_string(), 0);
+        self.failed_login_counts
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), 0);
         Ok(())
     }
 
@@ -141,7 +153,12 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), UserError> {
+    async fn enable_mfa(
+        &self,
+        _id: &str,
+        _secret: &str,
+        _recovery_code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 
@@ -161,7 +178,11 @@ impl UserStore for MockUserStore {
         Ok(0)
     }
 
-    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), UserError> {
+    async fn replace_recovery_codes(
+        &self,
+        _user_id: &str,
+        _code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 }
@@ -208,7 +229,10 @@ impl SessionStore for MockSessionStore {
             revoked_at: None,
             created_at: Utc::now(),
         };
-        self.sessions.lock().unwrap().insert(s.id.clone(), s.clone());
+        self.sessions
+            .lock()
+            .unwrap()
+            .insert(s.id.clone(), s.clone());
         Ok(s)
     }
 
@@ -245,11 +269,18 @@ impl SessionStore for MockSessionStore {
         Ok(count)
     }
 
-    async fn revoke_all_except(&self, _user_id: &str, _keep_session_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_except(
+        &self,
+        _user_id: &str,
+        _keep_session_id: &str,
+    ) -> Result<u64, AuthError> {
         unimplemented!()
     }
 
-    async fn list(&self, _options: orthic_user::store::ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
+    async fn list(
+        &self,
+        _options: orthic_user::store::ListSessionsOptions,
+    ) -> Result<Vec<Session>, AuthError> {
         unimplemented!()
     }
 
@@ -261,7 +292,11 @@ impl SessionStore for MockSessionStore {
         Ok(0)
     }
 
-    async fn check_family_reuse(&self, _family: &str, _current_session_id: &str) -> Result<bool, AuthError> {
+    async fn check_family_reuse(
+        &self,
+        _family: &str,
+        _current_session_id: &str,
+    ) -> Result<bool, AuthError> {
         Ok(false)
     }
 }
@@ -356,7 +391,10 @@ impl OrganizationStore for MockOrganizationStore {
         }
     }
 
-    async fn get_personal_workspace(&self, _user_id: &str) -> Result<Option<Organization>, UserError> {
+    async fn get_personal_workspace(
+        &self,
+        _user_id: &str,
+    ) -> Result<Option<Organization>, UserError> {
         Ok(None)
     }
 
@@ -440,7 +478,10 @@ impl OrganizationStore for MockOrganizationStore {
         unimplemented!()
     }
 
-    async fn list_invitations(&self, _org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError> {
+    async fn list_invitations(
+        &self,
+        _org_id: &str,
+    ) -> Result<Vec<OrganizationInvitation>, UserError> {
         Ok(vec![])
     }
 }
@@ -528,11 +569,7 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
     }
 }
 
-async fn create_test_login_service() -> (
-    LoginService,
-    Arc<MockUserStore>,
-    Arc<PasswordHasher>,
-) {
+async fn create_test_login_service() -> (LoginService, Arc<MockUserStore>, Arc<PasswordHasher>) {
     let mock_user_store = Arc::new(MockUserStore::new());
     let mock_session_store = Arc::new(MockSessionStore::new());
     let mock_org_store = Arc::new(MockOrganizationStore::new());
@@ -622,7 +659,11 @@ async fn test_login_success() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        LoginResponse::Success { access_token, refresh_token, .. } => {
+        LoginResponse::Success {
+            access_token,
+            refresh_token,
+            ..
+        } => {
             assert!(!access_token.is_empty());
             assert!(!refresh_token.is_empty());
         }
@@ -770,7 +811,9 @@ async fn test_login_mfa_enabled() {
     assert!(result.is_ok());
 
     match result.unwrap() {
-        LoginResponse::MfaRequired { mfa_token, methods, .. } => {
+        LoginResponse::MfaRequired {
+            mfa_token, methods, ..
+        } => {
             assert!(!mfa_token.is_empty());
             assert!(!methods.is_empty());
         }

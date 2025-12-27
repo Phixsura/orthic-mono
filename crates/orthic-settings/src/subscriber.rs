@@ -188,11 +188,7 @@ impl<S: SettingsStore + 'static> SettingsReloader<S> {
         }
 
         // Return the latest timestamp
-        let latest = events
-            .iter()
-            .map(|e| e.timestamp)
-            .max()
-            .unwrap_or(since);
+        let latest = events.iter().map(|e| e.timestamp).max().unwrap_or(since);
 
         Ok(latest)
     }
@@ -202,10 +198,7 @@ impl<S: SettingsStore + 'static> SettingsReloader<S> {
     /// This is more efficient than polling as it receives notifications
     /// immediately when changes occur.
     #[cfg(feature = "redis")]
-    pub fn spawn_redis_listener(
-        self: Arc<Self>,
-        redis_client: redis::Client,
-    ) -> JoinHandle<()> {
+    pub fn spawn_redis_listener(self: Arc<Self>, redis_client: redis::Client) -> JoinHandle<()> {
         let channel = self.config.redis_channel.clone();
         let reconnect_delay = self.config.reconnect_delay;
         let auto_invalidate = self.config.auto_invalidate_cache;
@@ -214,12 +207,9 @@ impl<S: SettingsStore + 'static> SettingsReloader<S> {
 
         tokio::spawn(async move {
             loop {
-                match Self::run_redis_subscriber(
-                    &self,
-                    &redis_client,
-                    &channel,
-                    auto_invalidate,
-                ).await {
+                match Self::run_redis_subscriber(&self, &redis_client, &channel, auto_invalidate)
+                    .await
+                {
                     Ok(()) => {
                         info_!("Redis subscriber exited normally");
                         break;
@@ -311,7 +301,8 @@ impl<S: SettingsStore + 'static> SettingsReloader<S> {
         let mut conn = client.get_multiplexed_async_connection().await?;
         let payload = serde_json::to_string(event).unwrap_or_default();
 
-        conn.publish::<_, _, ()>(&self.config.redis_channel, payload).await?;
+        conn.publish::<_, _, ()>(&self.config.redis_channel, payload)
+            .await?;
 
         debug_!(
             key = %event.key,

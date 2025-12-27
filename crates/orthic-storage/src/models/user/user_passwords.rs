@@ -34,6 +34,4 @@ impl UserPasswordChangeset {
         self.password_hash = Some(v.into());
         self
     }
-
 }
-

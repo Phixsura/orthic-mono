@@ -8,7 +8,9 @@
 //! Reference: <https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html>
 
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher as _, PasswordVerifier, SaltString},
+    password_hash::{
+        rand_core::OsRng, PasswordHash, PasswordHasher as _, PasswordVerifier, SaltString,
+    },
     Algorithm, Argon2, Params, Version,
 };
 
@@ -203,13 +205,12 @@ impl PasswordHasher {
         // OWASP recommended parameters for Argon2id
         // Memory: 19 MiB, Iterations: 2, Parallelism: 1
         // These are compile-time constants, so unwrap is safe here
-        let params = Params::new(19456, 2, 1, Some(32))
-            .unwrap_or_else(|e| {
-                // This should never happen with our fixed parameters
-                // Log and use default params as fallback
-                tracing::error!(error = %e, "Failed to create Argon2 params, using defaults");
-                Params::default()
-            });
+        let params = Params::new(19456, 2, 1, Some(32)).unwrap_or_else(|e| {
+            // This should never happen with our fixed parameters
+            // Log and use default params as fallback
+            tracing::error!(error = %e, "Failed to create Argon2 params, using defaults");
+            Params::default()
+        });
 
         let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
 
@@ -253,7 +254,10 @@ impl PasswordHasher {
         let parsed_hash = PasswordHash::new(hash)
             .map_err(|e| AuthError::Internal(format!("invalid hash format: {}", e)))?;
 
-        match self.argon2.verify_password(password.as_bytes(), &parsed_hash) {
+        match self
+            .argon2
+            .verify_password(password.as_bytes(), &parsed_hash)
+        {
             Ok(()) => Ok(true),
             Err(argon2::password_hash::Error::Password) => Ok(false),
             Err(e) => Err(AuthError::Internal(format!("verify error: {}", e))),
@@ -478,7 +482,10 @@ mod tests {
         assert_eq!(estimate_strength("abcdefgh"), PasswordStrength::VeryWeak);
         assert_eq!(estimate_strength("Abcdefgh"), PasswordStrength::Weak);
         assert_eq!(estimate_strength("Abcd1234"), PasswordStrength::Fair);
-        assert_eq!(estimate_strength("MyC0mpl3x!P@ssw0rd123"), PasswordStrength::Strong);
+        assert_eq!(
+            estimate_strength("MyC0mpl3x!P@ssw0rd123"),
+            PasswordStrength::Strong
+        );
     }
 
     #[test]
@@ -540,7 +547,7 @@ mod tests {
         let result = hasher.verify(password, &corrupted);
         match result {
             Ok(valid) => assert!(!valid), // If it doesn't error, it should return false
-            Err(_) => {}, // Error is also acceptable
+            Err(_) => {}                  // Error is also acceptable
         }
     }
 
@@ -610,7 +617,10 @@ mod tests {
         // "密码密码密码密码密码" is 10 Chinese characters (30 bytes)
         let chinese_10_chars = "密码密码密码密码密码";
         assert_eq!(chinese_10_chars.chars().count(), 10);
-        assert!(policy.validate(chinese_10_chars).is_ok(), "10 chars should be <= max_length=10");
+        assert!(
+            policy.validate(chinese_10_chars).is_ok(),
+            "10 chars should be <= max_length=10"
+        );
 
         // "密码密码密码密码密码密" is 11 Chinese characters (33 bytes)
         let chinese_11_chars = "密码密码密码密码密码密";
@@ -637,7 +647,10 @@ mod tests {
         // "😀😀😀😀😀" is 5 emojis (20 bytes but 5 characters)
         let emojis_5 = "😀😀😀😀😀";
         assert_eq!(emojis_5.chars().count(), 5);
-        assert!(policy.validate(emojis_5).is_ok(), "5 emojis should pass min_length=5");
+        assert!(
+            policy.validate(emojis_5).is_ok(),
+            "5 emojis should pass min_length=5"
+        );
 
         // "😀😀😀😀" is 4 emojis (16 bytes but 4 characters)
         let emojis_4 = "😀😀😀😀";

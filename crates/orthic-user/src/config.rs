@@ -250,7 +250,9 @@ impl JwtConfig {
             return Err("jwt.refresh_token_ttl_secs must be greater than 0".into());
         }
         if self.access_token_ttl_secs >= self.refresh_token_ttl_secs {
-            return Err("jwt.access_token_ttl_secs must be less than refresh_token_ttl_secs".into());
+            return Err(
+                "jwt.access_token_ttl_secs must be less than refresh_token_ttl_secs".into(),
+            );
         }
 
         Ok(())
@@ -402,8 +404,7 @@ pub type ConfigError = Box<dyn std::error::Error + Send + Sync>;
 /// 2. Config file (if provided)
 /// 3. Embedded compile-time config
 pub fn load(config_path: Option<&str>) -> Result<Config, ConfigError> {
-    let mut figment = Figment::new()
-        .merge(Yaml::string(EMBEDDED_CONFIG));
+    let mut figment = Figment::new().merge(Yaml::string(EMBEDDED_CONFIG));
 
     if let Some(path) = config_path {
         figment = figment.merge(Yaml::file(path));

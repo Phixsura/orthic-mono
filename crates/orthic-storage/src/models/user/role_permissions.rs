@@ -33,6 +33,4 @@ impl RolePermissionChangeset {
         self.permission_id = Some(v.into());
         self
     }
-
 }
-

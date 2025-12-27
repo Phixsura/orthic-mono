@@ -48,6 +48,4 @@ impl ProjectMemberChangeset {
         self.invited_by = Some(v);
         self
     }
-
 }
-

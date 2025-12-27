@@ -19,8 +19,7 @@ use crate::auth::{
 };
 use crate::dto::UserInfoDto;
 use crate::service::{
-    LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto,
-    RefreshRequest as RefreshDto,
+    LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto, RefreshRequest as RefreshDto,
 };
 
 // ============================================================
@@ -429,12 +428,18 @@ async fn register_handler(
 
     // Validate email format
     if !is_valid_email(&request.email) {
-        return Err(ApiError::new(ErrorCode::INVALID_PARAM, "Invalid email format"));
+        return Err(ApiError::new(
+            ErrorCode::INVALID_PARAM,
+            "Invalid email format",
+        ));
     }
 
     // Check if user already exists
     if let Ok(Some(_)) = state.user_store.get_by_email(&request.email).await {
-        return Err(ApiError::new(ErrorCode::USER_ALREADY_EXISTS, "User with this email already exists"));
+        return Err(ApiError::new(
+            ErrorCode::USER_ALREADY_EXISTS,
+            "User with this email already exists",
+        ));
     }
 
     // Hash password
@@ -487,7 +492,10 @@ pub fn auth_routes(state: AppState) -> Router {
         .route("/logout", post(logout_handler))
         .route("/refresh", post(refresh_handler))
         .route("/password/reset", post(password_reset_request_handler))
-        .route("/password/reset/confirm", post(password_reset_confirm_handler))
+        .route(
+            "/password/reset/confirm",
+            post(password_reset_confirm_handler),
+        )
         .route("/mfa/verify", post(mfa_verify_handler))
         .route("/mfa/enable", post(mfa_enable_handler))
         .route("/mfa/disable", post(mfa_disable_handler))

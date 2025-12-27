@@ -56,6 +56,4 @@ impl SettingsValueChangeset {
         self.set_by = Some(v);
         self
     }
-
 }
-

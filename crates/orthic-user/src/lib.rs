@@ -65,38 +65,33 @@ pub use rbac::{PermissionChecker, RoleType};
 
 // Re-export organization types
 pub use org::{
-    OrganizationHandler, OrganizationService, OrganizationServiceConfig,
-    OrganizationInfo, MemberInfo,
-    CreateOrganizationRequest, CreateOrganizationResponse,
-    GetOrganizationRequest, GetOrganizationResponse,
-    ListOrganizationsRequest, ListOrganizationsResponse,
-    UpdateOrganizationRequest, UpdateOrganizationResponse,
-    DeleteOrganizationRequest, DeleteOrganizationResponse,
-    ListMembersRequest, ListMembersResponse,
-    AddMemberRequest, AddMemberResponse,
-    RemoveMemberRequest, RemoveMemberResponse,
-    UpdateMemberRoleRequest, UpdateMemberRoleResponse,
-    CreateInvitationRequest, CreateInvitationResponse,
-    AcceptInvitationRequest, AcceptInvitationResponse,
-    SwitchOrganizationRequest, SwitchOrganizationResponse,
+    AcceptInvitationRequest, AcceptInvitationResponse, AddMemberRequest, AddMemberResponse,
+    CreateInvitationRequest, CreateInvitationResponse, CreateOrganizationRequest,
+    CreateOrganizationResponse, DeleteOrganizationRequest, DeleteOrganizationResponse,
+    GetOrganizationRequest, GetOrganizationResponse, ListMembersRequest, ListMembersResponse,
+    ListOrganizationsRequest, ListOrganizationsResponse, MemberInfo, OrganizationHandler,
+    OrganizationInfo, OrganizationService, OrganizationServiceConfig, RemoveMemberRequest,
+    RemoveMemberResponse, SwitchOrganizationRequest, SwitchOrganizationResponse,
+    UpdateMemberRoleRequest, UpdateMemberRoleResponse, UpdateOrganizationRequest,
+    UpdateOrganizationResponse,
 };
 
 // Re-export store traits
 pub use store::{
-    OrganizationStore, SessionStore, UserStore,
-    OAuthStateStore, OAuthStateData, InMemoryOAuthStateStore,
-    SocialAccountStore, SocialMergeTokenStore,
+    InMemoryOAuthStateStore, OAuthStateData, OAuthStateStore, OrganizationStore, SessionStore,
+    SocialAccountStore, SocialMergeTokenStore, UserStore,
 };
 
 // Re-export notification types
-pub use notify::{EmailMessage, EmailSender, EmailTemplate, MockEmailSender, MockSmsSender, SmsMessage, SmsSender};
+pub use notify::{
+    EmailMessage, EmailSender, EmailTemplate, MockEmailSender, MockSmsSender, SmsMessage, SmsSender,
+};
 
 // Re-export social login types
 pub use social::{
-    SocialLoginService, SocialLoginConfig, AccountLinkResult,
-    SocialLoginHandler, SocialHandlerConfig,
-    CallbackParams, CallbackResponse,
-    LinkedAccountInfo, MergePolicy, SocialProfile, OAuthState,
+    AccountLinkResult, CallbackParams, CallbackResponse, LinkedAccountInfo, MergePolicy,
+    OAuthState, SocialHandlerConfig, SocialLoginConfig, SocialLoginHandler, SocialLoginService,
+    SocialProfile,
 };
 
 #[cfg(feature = "email")]

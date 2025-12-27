@@ -118,9 +118,7 @@ impl<U: UserStore> UserAdminService<U> {
         // Update status if provided
         if let Some(ref status_str) = req.status {
             if let Ok(status) = UserStatus::from_str(status_str) {
-                self.user_store
-                    .update_status(&req.user_id, status)
-                    .await?;
+                self.user_store.update_status(&req.user_id, status).await?;
 
                 // Re-fetch user to get updated status
                 user = self

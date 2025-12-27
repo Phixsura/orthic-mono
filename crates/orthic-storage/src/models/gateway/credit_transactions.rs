@@ -69,6 +69,4 @@ impl CreditTransactionChangeset {
         self.metadata = Some(v);
         self
     }
-
 }
-

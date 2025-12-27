@@ -90,6 +90,4 @@ impl UserSessionChangeset {
         self.revoked_at = Some(v);
         self
     }
-
 }
-

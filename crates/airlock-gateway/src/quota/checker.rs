@@ -10,7 +10,7 @@ use super::bucket::{BucketConfig, TokenBucket};
 use super::counter::{EntityType, QuotaCounter, QuotaLimits};
 use crate::auth::AuthContext;
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_telemetry::{debug_, warn_, metrics};
+use orthic_telemetry::{debug_, metrics, warn_};
 
 /// Quota checker that validates both API Key and Endpoint limits.
 #[derive(Clone)]
@@ -106,16 +106,15 @@ impl QuotaChecker {
 
     /// Check request using token bucket algorithm.
     async fn check_request_bucket(&self, ctx: &AuthContext) -> Result<(), OrthicError> {
-        let bucket = self.bucket.as_ref().ok_or_else(|| {
-            OrthicError::internal("token bucket not configured")
-        })?;
+        let bucket = self
+            .bucket
+            .as_ref()
+            .ok_or_else(|| OrthicError::internal("token bucket not configured"))?;
 
         // Check API Key RPM
         if let Some(rpm_limit) = ctx.api_key.rpm_limit {
             let config = BucketConfig::from_rpm(rpm_limit);
-            let result = bucket
-                .acquire_rpm("key", &ctx.api_key.id, &config)
-                .await?;
+            let result = bucket.acquire_rpm("key", &ctx.api_key.id, &config).await?;
 
             if !result.allowed {
                 debug_!(
@@ -146,9 +145,7 @@ impl QuotaChecker {
         // Check Endpoint RPM
         if let Some(rpm_limit) = ctx.endpoint.rpm_limit {
             let config = BucketConfig::from_rpm(rpm_limit);
-            let result = bucket
-                .acquire_rpm("ep", &ctx.endpoint.id, &config)
-                .await?;
+            let result = bucket.acquire_rpm("ep", &ctx.endpoint.id, &config).await?;
 
             if !result.allowed {
                 debug_!(

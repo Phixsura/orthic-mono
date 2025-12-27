@@ -126,6 +126,4 @@ impl UserChangeset {
         self.deleted_at = Some(v);
         self
     }
-
 }
-

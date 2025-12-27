@@ -55,6 +55,4 @@ impl PermissionChangeset {
         self.category = Some(v);
         self
     }
-
 }
-

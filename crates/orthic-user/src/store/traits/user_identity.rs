@@ -44,7 +44,11 @@ pub trait UserIdentityStore: Send + Sync {
     async fn update_last_login(&self, id: &str) -> Result<(), AuthError>;
 
     /// Update profile data.
-    async fn update_profile(&self, id: &str, raw_profile: serde_json::Value) -> Result<(), AuthError>;
+    async fn update_profile(
+        &self,
+        id: &str,
+        raw_profile: serde_json::Value,
+    ) -> Result<(), AuthError>;
 
     /// Delete a user identity.
     async fn delete(&self, id: &str) -> Result<(), AuthError>;

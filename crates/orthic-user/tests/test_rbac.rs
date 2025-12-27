@@ -33,10 +33,7 @@ impl MockRoleStore {
     }
 
     fn add_role(&self, role: Role) {
-        self.roles
-            .lock()
-            .unwrap()
-            .insert(role.id.clone(), role);
+        self.roles.lock().unwrap().insert(role.id.clone(), role);
     }
 
     fn set_role_permissions(&self, role_id: &str, perms: Vec<Permission>) {
@@ -144,7 +141,10 @@ impl RoleStore for MockRoleStore {
         let assignments = self.assignments.lock().unwrap();
         let perms = self.permissions.lock().unwrap();
 
-        for assignment in assignments.iter().filter(|a| a.user_id == user_id && a.is_active) {
+        for assignment in assignments
+            .iter()
+            .filter(|a| a.user_id == user_id && a.is_active)
+        {
             if let Some(role_perms) = perms.get(&assignment.role_id) {
                 if role_perms.iter().any(|p| p.name == permission) {
                     return Ok(true);
@@ -186,7 +186,10 @@ impl RoleStore for MockRoleStore {
             updated_at: now,
         };
 
-        self.roles.lock().unwrap().insert(role.id.clone(), role.clone());
+        self.roles
+            .lock()
+            .unwrap()
+            .insert(role.id.clone(), role.clone());
         Ok(role)
     }
 
@@ -226,7 +229,10 @@ impl RoleStore for MockRoleStore {
 
         // Check if role has active assignments
         let assignments = self.assignments.lock().unwrap();
-        if assignments.iter().any(|a| a.role_id == role_id && a.is_active) {
+        if assignments
+            .iter()
+            .any(|a| a.role_id == role_id && a.is_active)
+        {
             return Err(RbacError::RoleInUse(role_id.to_string()));
         }
         drop(assignments);
@@ -312,7 +318,10 @@ impl RoleStore for MockRoleStore {
         let assignments = self.assignments.lock().unwrap();
         let perms = self.permissions.lock().unwrap();
 
-        for assignment in assignments.iter().filter(|a| a.user_id == user_id && a.is_active) {
+        for assignment in assignments
+            .iter()
+            .filter(|a| a.user_id == user_id && a.is_active)
+        {
             // Check scope match with inheritance
             let scope_matches = match (&assignment.scope_type[..], org_id, project_id) {
                 ("system", _, _) => true,
@@ -445,7 +454,9 @@ async fn test_assign_and_revoke_role() {
         .await
         .unwrap();
 
-    assert!(revoke_response.message.contains(&assign_response.assignment.id));
+    assert!(revoke_response
+        .message
+        .contains(&assign_response.assignment.id));
 }
 
 #[tokio::test]
@@ -583,7 +594,10 @@ async fn test_permission_checker_implementation() {
     let ctx = PermissionContext::new("usr_test");
 
     // Check via PermissionChecker trait
-    let result = service.check(&ctx, permissions::ENDPOINT_CREATE).await.unwrap();
+    let result = service
+        .check(&ctx, permissions::ENDPOINT_CREATE)
+        .await
+        .unwrap();
     assert!(result.allowed);
 
     // Get all permissions
@@ -617,7 +631,13 @@ async fn test_scope_validation() {
 
     // Invalid: organization scope without scope_id
     let result = service
-        .assign_role("usr_1", "role_member", scope_types::ORGANIZATION, None, None)
+        .assign_role(
+            "usr_1",
+            "role_member",
+            scope_types::ORGANIZATION,
+            None,
+            None,
+        )
         .await;
     assert!(matches!(result, Err(RbacError::InvalidScope { .. })));
 
@@ -959,13 +979,7 @@ async fn test_assign_nonexistent_role() {
     let service = RbacService::new(Arc::new(store));
 
     let result = service
-        .assign_role(
-            "usr_1",
-            "nonexistent_role",
-            scope_types::SYSTEM,
-            None,
-            None,
-        )
+        .assign_role("usr_1", "nonexistent_role", scope_types::SYSTEM, None, None)
         .await;
 
     assert!(matches!(result, Err(RbacError::RoleNotFound(_))));

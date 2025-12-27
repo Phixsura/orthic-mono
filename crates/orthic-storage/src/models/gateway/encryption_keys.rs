@@ -55,6 +55,4 @@ impl EncryptionKeyChangeset {
         self.rotated_at = Some(v);
         self
     }
-
 }
-

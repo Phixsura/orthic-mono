@@ -2,7 +2,7 @@
 
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
-use orthic_storage::{UsageRecordChangeset, Store};
+use orthic_storage::{Store, UsageRecordChangeset};
 use orthic_telemetry::{debug_, warn_};
 
 /// Handler for recording usage to database.
@@ -45,8 +45,16 @@ impl Handler<PipelineContext> for UsageHandler {
             .latency_ms(Some(ctx.elapsed_ms() as i32))
             .status("success")
             .error_code(None)
-            .provider_cost(if provider_cost > 0 { Some(provider_cost) } else { None })
-            .service_fee(if service_fee > 0 { Some(service_fee) } else { None })
+            .provider_cost(if provider_cost > 0 {
+                Some(provider_cost)
+            } else {
+                None
+            })
+            .service_fee(if service_fee > 0 {
+                Some(service_fee)
+            } else {
+                None
+            })
             .total_cost(if provider_cost > 0 || service_fee > 0 {
                 Some(provider_cost + service_fee)
             } else {

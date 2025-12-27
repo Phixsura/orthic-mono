@@ -190,16 +190,12 @@ impl<U: UserStore, P: PhoneCodeStore, S: SmsSender> PhoneVerificationService<U, 
         let code_hash = Self::hash_code(&request.code);
         if code_hash != phone_code.code_hash {
             // Increment failed attempts
-            self.code_store
-                .increment_attempts(&phone_code.id)
-                .await?;
+            self.code_store.increment_attempts(&phone_code.id).await?;
             return Err(AuthError::PhoneCodeInvalid);
         }
 
         // Mark code as verified
-        self.code_store
-            .mark_as_verified(&phone_code.id)
-            .await?;
+        self.code_store.mark_as_verified(&phone_code.id).await?;
 
         // Update user phone_verified if user exists
         if let Some(user) = self.user_store.get_by_phone(&request.phone).await? {

@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use crate::error::AuthError;
 use crate::store::{
-    CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore,
-    UserIdentityStore, UserStore,
+    CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore, UserIdentityStore,
+    UserStore,
 };
 use crate::types::{CreateUser, IdentityProvider, IdpStatus, SsoProtocol, User};
 
@@ -111,8 +111,13 @@ where
     }
 
     /// Get available identity providers for an organization.
-    pub async fn get_providers(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError> {
-        self.idp_store.get_active_by_organization(organization_id).await
+    pub async fn get_providers(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError> {
+        self.idp_store
+            .get_active_by_organization(organization_id)
+            .await
     }
 
     /// Get an identity provider by ID.
@@ -137,7 +142,9 @@ where
 
         // Verify IdP is active
         if idp.status != IdpStatus::Active.as_str() {
-            return Err(AuthError::SsoFailed("Identity provider is not active".to_string()));
+            return Err(AuthError::SsoFailed(
+                "Identity provider is not active".to_string(),
+            ));
         }
 
         // Generate state token
@@ -268,15 +275,23 @@ where
                 let provider = self.create_saml_provider(idp)?;
                 provider.login_url(state, &callback_url).await
             }
-            _ => Err(AuthError::SsoFailed(format!("Unsupported protocol: {}", idp.protocol))),
+            _ => Err(AuthError::SsoFailed(format!(
+                "Unsupported protocol: {}",
+                idp.protocol
+            ))),
         }
     }
 
     /// Create a SAML provider for the IdP.
-    fn create_saml_provider(&self, idp: &IdentityProvider) -> Result<super::SamlProvider, AuthError> {
+    fn create_saml_provider(
+        &self,
+        idp: &IdentityProvider,
+    ) -> Result<super::SamlProvider, AuthError> {
         // Validate SAML configuration
         if idp.saml_sso_url.is_none() {
-            return Err(AuthError::SsoFailed("SAML SSO URL not configured".to_string()));
+            return Err(AuthError::SsoFailed(
+                "SAML SSO URL not configured".to_string(),
+            ));
         }
 
         let sp_entity_id = format!("{}/metadata", self.config.callback_base_url);
@@ -286,7 +301,10 @@ where
     }
 
     /// Create an SSO provider for the IdP.
-    async fn create_provider(&self, idp: &IdentityProvider) -> Result<Box<dyn SsoProvider>, AuthError> {
+    async fn create_provider(
+        &self,
+        idp: &IdentityProvider,
+    ) -> Result<Box<dyn SsoProvider>, AuthError> {
         match idp.protocol.as_str() {
             s if s == SsoProtocol::Oidc.as_str() => {
                 #[cfg(feature = "oidc")]
@@ -295,17 +313,14 @@ where
                     let client_secret = self.decrypt_client_secret(&idp.id).await?;
                     let redirect_uri = format!("{}/callback", self.config.callback_base_url);
 
-                    let provider = super::OidcProvider::new(
-                        idp.clone(),
-                        client_secret,
-                        redirect_uri,
-                    );
+                    let provider =
+                        super::OidcProvider::new(idp.clone(), client_secret, redirect_uri);
                     Ok(Box::new(provider))
                 }
                 #[cfg(not(feature = "oidc"))]
                 {
                     Err(AuthError::SsoFailed(
-                        "OIDC callback handling requires the 'oidc' feature".to_string()
+                        "OIDC callback handling requires the 'oidc' feature".to_string(),
                     ))
                 }
             }
@@ -313,7 +328,10 @@ where
                 let provider = self.create_saml_provider(idp)?;
                 Ok(Box::new(provider))
             }
-            _ => Err(AuthError::SsoFailed(format!("Unsupported protocol: {}", idp.protocol))),
+            _ => Err(AuthError::SsoFailed(format!(
+                "Unsupported protocol: {}",
+                idp.protocol
+            ))),
         }
     }
 
@@ -328,7 +346,7 @@ where
     ) -> Result<(), AuthError> {
         use aes_gcm::{
             aead::{Aead, KeyInit, OsRng},
-            Aes256Gcm, AeadCore,
+            AeadCore, Aes256Gcm,
         };
 
         let cipher = Aes256Gcm::new_from_slice(&self.encryption_key)

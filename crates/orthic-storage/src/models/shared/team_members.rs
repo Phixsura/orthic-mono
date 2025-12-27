@@ -34,6 +34,4 @@ impl TeamMemberChangeset {
         self.user_id = Some(v.into());
         self
     }
-
 }
-

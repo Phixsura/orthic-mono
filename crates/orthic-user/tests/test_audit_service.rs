@@ -2,8 +2,12 @@
 
 use orthic_user::auth::{AdminService, AuditConfig, AuditContext, AuditService};
 use orthic_user::error::AuthError;
-use orthic_user::store::{AuthAuditStore, CreateAuditLog, ListAuditLogsOptions, SessionStore, UserStore};
-use orthic_user::types::{AuthAuditEvent, AuthAuditLog, UserStatus, User, Session, AuthMethod, UpdateUser};
+use orthic_user::store::{
+    AuthAuditStore, CreateAuditLog, ListAuditLogsOptions, SessionStore, UserStore,
+};
+use orthic_user::types::{
+    AuthAuditEvent, AuthAuditLog, AuthMethod, Session, UpdateUser, User, UserStatus,
+};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -51,7 +55,13 @@ impl AuthAuditStore for MockAuthAuditStore {
     }
 
     async fn get_by_id(&self, id: &str) -> Result<Option<AuthAuditLog>, AuthError> {
-        Ok(self.logs.lock().unwrap().iter().find(|l| l.id == id).cloned())
+        Ok(self
+            .logs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|l| l.id == id)
+            .cloned())
     }
 
     async fn list(&self, options: ListAuditLogsOptions) -> Result<Vec<AuthAuditLog>, AuthError> {
@@ -180,19 +190,32 @@ impl UserStore for MockUserStore {
         Ok(self.users.lock().unwrap().get(id).cloned())
     }
 
-    async fn get_by_email(&self, _email: &str) -> Result<Option<User>, orthic_user::error::UserError> {
+    async fn get_by_email(
+        &self,
+        _email: &str,
+    ) -> Result<Option<User>, orthic_user::error::UserError> {
         Ok(None)
     }
 
-    async fn get_by_phone(&self, _phone: &str) -> Result<Option<User>, orthic_user::error::UserError> {
+    async fn get_by_phone(
+        &self,
+        _phone: &str,
+    ) -> Result<Option<User>, orthic_user::error::UserError> {
         Ok(None)
     }
 
-    async fn create(&self, _user: orthic_user::types::CreateUser) -> Result<User, orthic_user::error::UserError> {
+    async fn create(
+        &self,
+        _user: orthic_user::types::CreateUser,
+    ) -> Result<User, orthic_user::error::UserError> {
         unimplemented!()
     }
 
-    async fn update(&self, _id: &str, _update: UpdateUser) -> Result<User, orthic_user::error::UserError> {
+    async fn update(
+        &self,
+        _id: &str,
+        _update: UpdateUser,
+    ) -> Result<User, orthic_user::error::UserError> {
         unimplemented!()
     }
 
@@ -200,23 +223,40 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn list(&self, _options: orthic_user::store::ListUsersOptions) -> Result<Vec<User>, orthic_user::error::UserError> {
+    async fn list(
+        &self,
+        _options: orthic_user::store::ListUsersOptions,
+    ) -> Result<Vec<User>, orthic_user::error::UserError> {
         unimplemented!()
     }
 
-    async fn count(&self, _options: orthic_user::store::ListUsersOptions) -> Result<u64, orthic_user::error::UserError> {
+    async fn count(
+        &self,
+        _options: orthic_user::store::ListUsersOptions,
+    ) -> Result<u64, orthic_user::error::UserError> {
         unimplemented!()
     }
 
-    async fn get_password_hash(&self, _id: &str) -> Result<Option<String>, orthic_user::error::UserError> {
+    async fn get_password_hash(
+        &self,
+        _id: &str,
+    ) -> Result<Option<String>, orthic_user::error::UserError> {
         Ok(None)
     }
 
-    async fn update_password(&self, _id: &str, _password_hash: &str) -> Result<(), orthic_user::error::UserError> {
+    async fn update_password(
+        &self,
+        _id: &str,
+        _password_hash: &str,
+    ) -> Result<(), orthic_user::error::UserError> {
         Ok(())
     }
 
-    async fn update_status(&self, id: &str, status: UserStatus) -> Result<(), orthic_user::error::UserError> {
+    async fn update_status(
+        &self,
+        id: &str,
+        status: UserStatus,
+    ) -> Result<(), orthic_user::error::UserError> {
         let mut users = self.users.lock().unwrap();
         if let Some(user) = users.get_mut(id) {
             user.status = status.to_string();
@@ -226,15 +266,26 @@ impl UserStore for MockUserStore {
         }
     }
 
-    async fn increment_failed_logins(&self, _id: &str) -> Result<i32, orthic_user::error::UserError> {
+    async fn increment_failed_logins(
+        &self,
+        _id: &str,
+    ) -> Result<i32, orthic_user::error::UserError> {
         Ok(1)
     }
 
-    async fn record_successful_login(&self, _id: &str, _ip: Option<IpAddr>) -> Result<(), orthic_user::error::UserError> {
+    async fn record_successful_login(
+        &self,
+        _id: &str,
+        _ip: Option<IpAddr>,
+    ) -> Result<(), orthic_user::error::UserError> {
         Ok(())
     }
 
-    async fn lock_until(&self, id: &str, until: DateTime<Utc>) -> Result<(), orthic_user::error::UserError> {
+    async fn lock_until(
+        &self,
+        id: &str,
+        until: DateTime<Utc>,
+    ) -> Result<(), orthic_user::error::UserError> {
         let mut users = self.users.lock().unwrap();
         if let Some(user) = users.get_mut(id) {
             user.locked_until = Some(until);
@@ -264,11 +315,19 @@ impl UserStore for MockUserStore {
         Ok(())
     }
 
-    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), orthic_user::error::UserError> {
+    async fn enable_mfa(
+        &self,
+        _id: &str,
+        _secret: &str,
+        _recovery_code_hashes: &[String],
+    ) -> Result<(), orthic_user::error::UserError> {
         Ok(())
     }
 
-    async fn get_mfa_secret(&self, _id: &str) -> Result<Option<String>, orthic_user::error::UserError> {
+    async fn get_mfa_secret(
+        &self,
+        _id: &str,
+    ) -> Result<Option<String>, orthic_user::error::UserError> {
         Ok(None)
     }
 
@@ -276,15 +335,26 @@ impl UserStore for MockUserStore {
         Ok(())
     }
 
-    async fn use_recovery_code(&self, _user_id: &str, _code_hash: &str) -> Result<bool, orthic_user::error::UserError> {
+    async fn use_recovery_code(
+        &self,
+        _user_id: &str,
+        _code_hash: &str,
+    ) -> Result<bool, orthic_user::error::UserError> {
         Ok(false)
     }
 
-    async fn count_recovery_codes(&self, _user_id: &str) -> Result<usize, orthic_user::error::UserError> {
+    async fn count_recovery_codes(
+        &self,
+        _user_id: &str,
+    ) -> Result<usize, orthic_user::error::UserError> {
         Ok(0)
     }
 
-    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), orthic_user::error::UserError> {
+    async fn replace_recovery_codes(
+        &self,
+        _user_id: &str,
+        _code_hashes: &[String],
+    ) -> Result<(), orthic_user::error::UserError> {
         Ok(())
     }
 }
@@ -306,7 +376,10 @@ impl MockSessionStore {
     }
 
     fn add_session(&self, session: Session) {
-        self.sessions.lock().unwrap().insert(session.id.clone(), session);
+        self.sessions
+            .lock()
+            .unwrap()
+            .insert(session.id.clone(), session);
     }
 }
 
@@ -320,7 +393,10 @@ impl SessionStore for MockSessionStore {
         Ok(None)
     }
 
-    async fn create(&self, _session: orthic_user::store::CreateSession) -> Result<Session, AuthError> {
+    async fn create(
+        &self,
+        _session: orthic_user::store::CreateSession,
+    ) -> Result<Session, AuthError> {
         unimplemented!()
     }
 
@@ -328,7 +404,13 @@ impl SessionStore for MockSessionStore {
         Ok(())
     }
 
-    async fn update_token(&self, _id: &str, _new_hash: &str, _new_family: &str, _new_expires_at: DateTime<Utc>) -> Result<(), AuthError> {
+    async fn update_token(
+        &self,
+        _id: &str,
+        _new_hash: &str,
+        _new_family: &str,
+        _new_expires_at: DateTime<Utc>,
+    ) -> Result<(), AuthError> {
         Ok(())
     }
 
@@ -352,11 +434,18 @@ impl SessionStore for MockSessionStore {
         Ok(count)
     }
 
-    async fn revoke_all_except(&self, user_id: &str, keep_session_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_except(
+        &self,
+        user_id: &str,
+        keep_session_id: &str,
+    ) -> Result<u64, AuthError> {
         let mut sessions = self.sessions.lock().unwrap();
         let mut count = 0u64;
         for session in sessions.values_mut() {
-            if session.user_id == user_id && session.id != keep_session_id && session.revoked_at.is_none() {
+            if session.user_id == user_id
+                && session.id != keep_session_id
+                && session.revoked_at.is_none()
+            {
                 session.revoked_at = Some(Utc::now());
                 count += 1;
             }
@@ -364,7 +453,10 @@ impl SessionStore for MockSessionStore {
         Ok(count)
     }
 
-    async fn list(&self, _options: orthic_user::store::ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
+    async fn list(
+        &self,
+        _options: orthic_user::store::ListSessionsOptions,
+    ) -> Result<Vec<Session>, AuthError> {
         Ok(self.sessions.lock().unwrap().values().cloned().collect())
     }
 
@@ -381,7 +473,11 @@ impl SessionStore for MockSessionStore {
         Ok(0)
     }
 
-    async fn check_family_reuse(&self, _family: &str, _current_session_id: &str) -> Result<bool, AuthError> {
+    async fn check_family_reuse(
+        &self,
+        _family: &str,
+        _current_session_id: &str,
+    ) -> Result<bool, AuthError> {
         Ok(false)
     }
 }
@@ -468,14 +564,18 @@ async fn test_audit_service_log_login_failed() {
     let details = serde_json::json!({"reason": "invalid_password"});
 
     // Log failed attempt with user ID
-    let _ = service.log_login_failed(Some("usr_456"), &ctx, details.clone()).await;
+    let _ = service
+        .log_login_failed(Some("usr_456"), &ctx, details.clone())
+        .await;
 
     // Log failed attempt without user ID (unknown user)
     let _ = service.log_login_failed(None, &ctx, details).await;
 
     let logs = store.get_logs();
     assert_eq!(logs.len(), 2);
-    assert!(logs.iter().all(|l| l.event_type == AuthAuditEvent::LoginFailed));
+    assert!(logs
+        .iter()
+        .all(|l| l.event_type == AuthAuditEvent::LoginFailed));
 }
 
 #[tokio::test]
@@ -498,7 +598,9 @@ async fn test_audit_service_brute_force_detection_user() {
 
     // Log 2 failed attempts - should not trigger brute force
     for _ in 0..2 {
-        let _ = service.log_login_failed(Some("usr_target"), &ctx, details.clone()).await;
+        let _ = service
+            .log_login_failed(Some("usr_target"), &ctx, details.clone())
+            .await;
     }
 
     let status = service.check_brute_force_user("usr_target").await.unwrap();
@@ -506,7 +608,9 @@ async fn test_audit_service_brute_force_detection_user() {
     assert_eq!(status.attempt_count, 2);
 
     // Log 1 more - should trigger brute force
-    let _ = service.log_login_failed(Some("usr_target"), &ctx, details).await;
+    let _ = service
+        .log_login_failed(Some("usr_target"), &ctx, details)
+        .await;
 
     let status = service.check_brute_force_user("usr_target").await.unwrap();
     assert!(status.detected);
@@ -534,7 +638,9 @@ async fn test_audit_service_brute_force_detection_ip() {
 
     // Log 3 failed attempts from same IP with different users
     for i in 0..3 {
-        let _ = service.log_login_failed(Some(&format!("usr_{}", i)), &ctx, details.clone()).await;
+        let _ = service
+            .log_login_failed(Some(&format!("usr_{}", i)), &ctx, details.clone())
+            .await;
     }
 
     let status = service.check_brute_force_ip(ip).await.unwrap();
@@ -551,9 +657,15 @@ async fn test_audit_service_list_user_logs() {
     let ctx = AuditContext::new();
 
     // Log events for different users
-    let _ = service.log_login_success("usr_1", &ctx, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_1", &ctx, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_2", &ctx, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_1", &ctx, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_2", &ctx, serde_json::json!({}))
+        .await;
 
     // Get logs for usr_1
     let logs = service.get_user_logs("usr_1", 10).await.unwrap();
@@ -578,11 +690,7 @@ async fn test_admin_service_revoke_session() {
     let session = create_test_session("sess_1", "usr_1");
     session_store.add_session(session);
 
-    let admin_service = AdminService::with_audit(
-        user_store,
-        session_store.clone(),
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store, session_store.clone(), audit_service);
 
     let ctx = AuditContext::new().with_ip_str(Some("192.168.1.100"));
 
@@ -593,7 +701,12 @@ async fn test_admin_service_revoke_session() {
         .unwrap();
 
     // Verify session is revoked
-    let session = session_store.sessions.lock().unwrap().get("sess_1").cloned();
+    let session = session_store
+        .sessions
+        .lock()
+        .unwrap()
+        .get("sess_1")
+        .cloned();
     assert!(session.unwrap().revoked_at.is_some());
 
     // Verify audit log was created
@@ -617,11 +730,7 @@ async fn test_admin_service_revoke_all_user_sessions() {
     session_store.add_session(create_test_session("sess_2", "usr_1"));
     session_store.add_session(create_test_session("sess_3", "usr_2")); // Different user
 
-    let admin_service = AdminService::with_audit(
-        user_store,
-        session_store.clone(),
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store, session_store.clone(), audit_service);
 
     let ctx = AuditContext::new();
 
@@ -653,11 +762,8 @@ async fn test_admin_service_emergency_disable_user() {
     session_store.add_session(create_test_session("sess_1", "usr_1"));
     session_store.add_session(create_test_session("sess_2", "usr_1"));
 
-    let admin_service = AdminService::with_audit(
-        user_store.clone(),
-        session_store.clone(),
-        audit_service,
-    );
+    let admin_service =
+        AdminService::with_audit(user_store.clone(), session_store.clone(), audit_service);
 
     let ctx = AuditContext::new().with_ip_str(Some("10.0.0.1"));
 
@@ -673,7 +779,9 @@ async fn test_admin_service_emergency_disable_user() {
 
     // Verify all sessions are revoked
     let sessions = session_store.sessions.lock().unwrap();
-    assert!(sessions.values().all(|s| s.user_id != "usr_1" || s.revoked_at.is_some()));
+    assert!(sessions
+        .values()
+        .all(|s| s.user_id != "usr_1" || s.revoked_at.is_some()));
 
     // Verify audit log
     let logs = audit_store.get_logs();
@@ -692,11 +800,7 @@ async fn test_admin_service_enable_user() {
     user.status = UserStatus::Suspended.to_string();
     user_store.add_user(user);
 
-    let admin_service = AdminService::with_audit(
-        user_store.clone(),
-        session_store,
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store.clone(), session_store, audit_service);
 
     let ctx = AuditContext::new();
 
@@ -728,11 +832,7 @@ async fn test_admin_service_unlock_user() {
     user.locked_until = Some(Utc::now() + Duration::hours(1));
     user_store.add_user(user);
 
-    let admin_service = AdminService::with_audit(
-        user_store.clone(),
-        session_store,
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store.clone(), session_store, audit_service);
 
     let ctx = AuditContext::new();
 
@@ -758,11 +858,7 @@ async fn test_admin_service_lock_user_until() {
     let user = create_test_user("usr_1", "user1@example.com");
     user_store.add_user(user);
 
-    let admin_service = AdminService::with_audit(
-        user_store.clone(),
-        session_store,
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store.clone(), session_store, audit_service);
 
     let ctx = AuditContext::new();
     let lock_until = Utc::now() + Duration::hours(24);
@@ -791,11 +887,7 @@ async fn test_admin_service_user_not_found() {
     let audit_store = Arc::new(MockAuthAuditStore::new());
     let audit_service = Arc::new(AuditService::with_defaults(audit_store.clone()));
 
-    let admin_service = AdminService::with_audit(
-        user_store,
-        session_store,
-        audit_service,
-    );
+    let admin_service = AdminService::with_audit(user_store, session_store, audit_service);
 
     let ctx = AuditContext::new();
 
@@ -833,7 +925,9 @@ async fn test_audit_service_is_known_ip() {
     let ctx = AuditContext::new()
         .with_ip(Some(known_ip))
         .with_user_agent(Some("Chrome/120".to_string()));
-    let _ = service.log_login_success("usr_1", &ctx, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx, serde_json::json!({}))
+        .await;
 
     // known_ip should be recognized
     assert!(service.is_known_ip("usr_1", known_ip).await.unwrap());
@@ -867,7 +961,9 @@ async fn test_audit_service_is_known_device() {
     let ctx = AuditContext::new()
         .with_ip_str(Some("192.168.1.1"))
         .with_user_agent(Some(known_ua.to_string()));
-    let _ = service.log_login_success("usr_1", &ctx, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx, serde_json::json!({}))
+        .await;
 
     // known_ua should be recognized
     assert!(service.is_known_device("usr_1", known_ua).await.unwrap());
@@ -901,7 +997,10 @@ async fn test_audit_service_analyze_login_new_ip() {
 
     let alerts = service.analyze_login("usr_1", &ctx).await.unwrap();
     assert_eq!(alerts.len(), 1);
-    assert_eq!(alerts[0].alert_type, orthic_user::auth::AlertType::NewIpLogin);
+    assert_eq!(
+        alerts[0].alert_type,
+        orthic_user::auth::AlertType::NewIpLogin
+    );
     assert_eq!(alerts[0].severity, orthic_user::auth::AlertSeverity::Medium);
 }
 
@@ -949,26 +1048,39 @@ async fn test_audit_service_should_block_login() {
     let details = serde_json::json!({"reason": "invalid_password"});
 
     // Initially should not block
-    let block = service.should_block_login(Some("usr_1"), Some(ip)).await.unwrap();
+    let block = service
+        .should_block_login(Some("usr_1"), Some(ip))
+        .await
+        .unwrap();
     assert!(block.is_none());
 
     // Add 2 failed attempts for user (reaches threshold)
     for _ in 0..2 {
-        let _ = service.log_login_failed(Some("usr_1"), &ctx, details.clone()).await;
+        let _ = service
+            .log_login_failed(Some("usr_1"), &ctx, details.clone())
+            .await;
     }
 
     // Should block due to user threshold
-    let block = service.should_block_login(Some("usr_1"), Some(ip)).await.unwrap();
+    let block = service
+        .should_block_login(Some("usr_1"), Some(ip))
+        .await
+        .unwrap();
     assert!(block.is_some());
     assert!(!block.unwrap().is_ip_based);
 
     // Add more failed attempts from same IP but different user
     for _ in 0..1 {
-        let _ = service.log_login_failed(Some("usr_2"), &ctx, details.clone()).await;
+        let _ = service
+            .log_login_failed(Some("usr_2"), &ctx, details.clone())
+            .await;
     }
 
     // Should block due to IP threshold (3 total from same IP)
-    let block = service.should_block_login(Some("usr_3"), Some(ip)).await.unwrap();
+    let block = service
+        .should_block_login(Some("usr_3"), Some(ip))
+        .await
+        .unwrap();
     assert!(block.is_some());
     assert!(block.unwrap().is_ip_based);
 }
@@ -989,9 +1101,15 @@ async fn test_audit_service_get_login_history() {
         .with_ip(Some(ip2))
         .with_user_agent(Some("Firefox/120".to_string()));
 
-    let _ = service.log_login_success("usr_1", &ctx1, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_1", &ctx2, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_2", &ctx1, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx1, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_1", &ctx2, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_2", &ctx1, serde_json::json!({}))
+        .await;
 
     // Get login history for usr_1
     let history = service.get_login_history("usr_1", 10).await.unwrap();
@@ -1014,9 +1132,15 @@ async fn test_audit_service_get_user_known_ips() {
     let ctx1 = AuditContext::new().with_ip(Some(ip1));
     let ctx2 = AuditContext::new().with_ip(Some(ip2));
 
-    let _ = service.log_login_success("usr_1", &ctx1, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_1", &ctx1, serde_json::json!({})).await; // Duplicate IP
-    let _ = service.log_login_success("usr_1", &ctx2, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx1, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_1", &ctx1, serde_json::json!({}))
+        .await; // Duplicate IP
+    let _ = service
+        .log_login_success("usr_1", &ctx2, serde_json::json!({}))
+        .await;
 
     // Get known IPs (should be deduplicated)
     let ips = service.get_user_known_ips("usr_1", 30).await.unwrap();
@@ -1043,8 +1167,12 @@ async fn test_audit_service_cleanup_old_logs() {
     let ctx = AuditContext::new();
 
     // Log some events
-    let _ = service.log_login_success("usr_1", &ctx, serde_json::json!({})).await;
-    let _ = service.log_login_success("usr_2", &ctx, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx, serde_json::json!({}))
+        .await;
+    let _ = service
+        .log_login_success("usr_2", &ctx, serde_json::json!({}))
+        .await;
 
     // Verify logs exist
     assert_eq!(store.get_logs().len(), 2);
@@ -1104,7 +1232,9 @@ async fn test_audit_service_analyze_login_known_ip_new_device() {
     let ctx1 = AuditContext::new()
         .with_ip_str(Some("192.168.1.1"))
         .with_user_agent(Some("Chrome/120".to_string()));
-    let _ = service.log_login_success("usr_1", &ctx1, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx1, serde_json::json!({}))
+        .await;
 
     // Now login from same IP but different device
     let ctx2 = AuditContext::new()
@@ -1115,7 +1245,10 @@ async fn test_audit_service_analyze_login_known_ip_new_device() {
 
     // Should only generate 1 alert for new device (IP is now known)
     assert_eq!(alerts.len(), 1);
-    assert_eq!(alerts[0].alert_type, orthic_user::auth::AlertType::NewDeviceLogin);
+    assert_eq!(
+        alerts[0].alert_type,
+        orthic_user::auth::AlertType::NewDeviceLogin
+    );
 }
 
 #[tokio::test]
@@ -1163,18 +1296,22 @@ async fn test_audit_service_send_alerts_disabled() {
     let ctx = AuditContext::new().with_ip_str(Some("10.0.0.1"));
 
     // All these should return early when alerts are disabled
-    service.send_brute_force_alert(
-        "usr_1",
-        &orthic_user::auth::BruteForceStatus {
-            detected: true,
-            attempt_count: 10,
-            threshold: 5,
-            is_ip_based: false,
-        },
-        &ctx,
-    ).await;
+    service
+        .send_brute_force_alert(
+            "usr_1",
+            &orthic_user::auth::BruteForceStatus {
+                detected: true,
+                attempt_count: 10,
+                threshold: 5,
+                is_ip_based: false,
+            },
+            &ctx,
+        )
+        .await;
 
-    service.send_account_locked_alert("usr_1", "test reason", &ctx).await;
+    service
+        .send_account_locked_alert("usr_1", "test reason", &ctx)
+        .await;
     service.send_password_changed_alert("usr_1", &ctx).await;
     service.send_mfa_disabled_alert("usr_1", &ctx).await;
 }
@@ -1190,12 +1327,15 @@ async fn test_audit_service_get_login_history_filters_no_ip() {
     let ctx_with_ip = AuditContext::new()
         .with_ip(Some(ip))
         .with_user_agent(Some("Chrome/120".to_string()));
-    let _ = service.log_login_success("usr_1", &ctx_with_ip, serde_json::json!({})).await;
+    let _ = service
+        .log_login_success("usr_1", &ctx_with_ip, serde_json::json!({}))
+        .await;
 
     // Log without IP
-    let ctx_no_ip = AuditContext::new()
-        .with_user_agent(Some("Firefox/120".to_string()));
-    let _ = service.log_login_success("usr_1", &ctx_no_ip, serde_json::json!({})).await;
+    let ctx_no_ip = AuditContext::new().with_user_agent(Some("Firefox/120".to_string()));
+    let _ = service
+        .log_login_success("usr_1", &ctx_no_ip, serde_json::json!({}))
+        .await;
 
     // Get login history - should only have 1 entry (the one with IP)
     let history = service.get_login_history("usr_1", 10).await.unwrap();

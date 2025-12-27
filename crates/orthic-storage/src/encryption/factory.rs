@@ -1,6 +1,8 @@
 //! Factory for creating MasterKeyProvider based on configuration.
 
-use super::{EnvMasterKeyProvider, EncryptionConfig, EncryptionError, MasterKeyProvider, MasterKeySource};
+use super::{
+    EncryptionConfig, EncryptionError, EnvMasterKeyProvider, MasterKeyProvider, MasterKeySource,
+};
 use orthic_telemetry::info_;
 use std::sync::Arc;
 
@@ -31,10 +33,9 @@ pub async fn create_master_key_provider(
         MasterKeySource::AwsKms => {
             use super::{AwsKmsConfig, AwsKmsMasterKeyProvider};
 
-            let key_id = config
-                .aws_kms_key_id
-                .as_ref()
-                .ok_or_else(|| EncryptionError::MasterKey("aws_kms_key_id not configured".into()))?;
+            let key_id = config.aws_kms_key_id.as_ref().ok_or_else(|| {
+                EncryptionError::MasterKey("aws_kms_key_id not configured".into())
+            })?;
 
             info_!(
                 key_id = %key_id,
@@ -69,10 +70,9 @@ pub async fn create_master_key_provider(
         MasterKeySource::GcpKms => {
             use super::{GcpKmsConfig, GcpKmsMasterKeyProvider};
 
-            let key_name = config
-                .gcp_kms_key_name
-                .as_ref()
-                .ok_or_else(|| EncryptionError::MasterKey("gcp_kms_key_name not configured".into()))?;
+            let key_name = config.gcp_kms_key_name.as_ref().ok_or_else(|| {
+                EncryptionError::MasterKey("gcp_kms_key_name not configured".into())
+            })?;
 
             info_!(
                 key_name = %key_name,
@@ -107,7 +107,11 @@ pub async fn create_encryption_service(
     pool: sqlx::PgPool,
 ) -> Result<super::EncryptionService, EncryptionError> {
     let master_key = create_master_key_provider(config).await?;
-    Ok(super::EncryptionService::new(pool, master_key, config.dek_strategy))
+    Ok(super::EncryptionService::new(
+        pool,
+        master_key,
+        config.dek_strategy,
+    ))
 }
 
 #[cfg(test)]

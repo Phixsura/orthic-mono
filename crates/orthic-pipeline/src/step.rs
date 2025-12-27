@@ -100,8 +100,16 @@ impl<Ctx: Send + Sync> Step<Ctx> {
             .handlers
             .iter()
             .map(|handler| async move {
-                debug!(step = self.name, handler = handler.name(), "executing handler (parallel)");
-                (handler.name(), handler.required(), handler.handle(ctx).await)
+                debug!(
+                    step = self.name,
+                    handler = handler.name(),
+                    "executing handler (parallel)"
+                );
+                (
+                    handler.name(),
+                    handler.required(),
+                    handler.handle(ctx).await,
+                )
             })
             .collect();
 
@@ -110,19 +118,17 @@ impl<Ctx: Send + Sync> Step<Ctx> {
         // Collect errors from required handlers
         let errors: Vec<OrthicError> = results
             .into_iter()
-            .filter_map(|(name, required, result)| {
-                match result {
-                    Ok(()) => None,
-                    Err(e) if required => Some(e),
-                    Err(e) => {
-                        debug!(
-                            step = self.name,
-                            handler = name,
-                            error = %e,
-                            "optional handler failed, continuing"
-                        );
-                        None
-                    }
+            .filter_map(|(name, required, result)| match result {
+                Ok(()) => None,
+                Err(e) if required => Some(e),
+                Err(e) => {
+                    debug!(
+                        step = self.name,
+                        handler = name,
+                        error = %e,
+                        "optional handler failed, continuing"
+                    );
+                    None
                 }
             })
             .collect();

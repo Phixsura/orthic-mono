@@ -17,9 +17,16 @@
 mod providers;
 
 use airlock_core::{ProxyService, Server};
-use airlock_gateway::{config::{Config, RateLimitAlgorithm}, filter::{PiiDetection, PiiDetector}, quota::QuotaChecker, ChatLogRetention, GatewayServer, GatewayService};
-use orthic_settings::{CachedSettingsStore, CacheConfig as SettingsCacheConfig, PgSettingsStore};
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore, Store};
+use airlock_gateway::{
+    config::{Config, RateLimitAlgorithm},
+    filter::{PiiDetection, PiiDetector},
+    quota::QuotaChecker,
+    ChatLogRetention, GatewayServer, GatewayService,
+};
+use orthic_settings::{CacheConfig as SettingsCacheConfig, CachedSettingsStore, PgSettingsStore};
+use orthic_storage::{
+    encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore, Store,
+};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -127,10 +134,12 @@ async fn run_enterprise(
         return Err("database.url required for enterprise mode".into());
     }
 
-    let pool = orthic_storage::create_pool(Some(db_url)).await.map_err(|e| {
-        error_!(error = %e, "failed to connect to database");
-        e
-    })?;
+    let pool = orthic_storage::create_pool(Some(db_url))
+        .await
+        .map_err(|e| {
+            error_!(error = %e, "failed to connect to database");
+            e
+        })?;
     info_!("database pool created");
 
     let store = Store::new(pool.clone());
@@ -145,7 +154,10 @@ async fn run_enterprise(
     // Create QuotaChecker based on configured algorithm
     let quota = match config.quota.algorithm {
         RateLimitAlgorithm::FixedWindow => {
-            info_!(algorithm = "fixed_window", "using fixed window rate limiting");
+            info_!(
+                algorithm = "fixed_window",
+                "using fixed window rate limiting"
+            );
             QuotaChecker::connect(redis_url).await.map_err(|e| {
                 error_!(error = %e, "failed to connect to Redis");
                 e
@@ -158,10 +170,12 @@ async fn run_enterprise(
                 burst_divisor = burst,
                 "using token bucket rate limiting"
             );
-            QuotaChecker::connect_with_bucket(redis_url).await.map_err(|e| {
-                error_!(error = %e, "failed to connect to Redis");
-                e
-            })?
+            QuotaChecker::connect_with_bucket(redis_url)
+                .await
+                .map_err(|e| {
+                    error_!(error = %e, "failed to connect to Redis");
+                    e
+                })?
         }
     };
     info_!("redis connected");
@@ -206,7 +220,7 @@ async fn run_enterprise(
     let settings = {
         let pg_store = PgSettingsStore::new(pool.clone());
         let cache_config = SettingsCacheConfig {
-            default_ttl_seconds: 60,  // 1 minute cache
+            default_ttl_seconds: 60, // 1 minute cache
             max_entries: 1000,
             cache_definitions: true,
         };
@@ -227,14 +241,18 @@ async fn run_enterprise(
                     let _reload_handle = detector.clone().spawn_reload_listener(redis_client);
                     info_!("PII detector started with Redis hot-reload");
                 } else {
-                    let _reload_handle = detector.clone().spawn_polling_reload(Duration::from_secs(60));
+                    let _reload_handle = detector
+                        .clone()
+                        .spawn_polling_reload(Duration::from_secs(60));
                     info_!("PII detector started with polling hot-reload (Redis unavailable)");
                 }
             }
 
             #[cfg(not(feature = "redis-reload"))]
             {
-                let _reload_handle = detector.clone().spawn_polling_reload(Duration::from_secs(60));
+                let _reload_handle = detector
+                    .clone()
+                    .spawn_polling_reload(Duration::from_secs(60));
                 info_!("PII detector started with polling hot-reload");
             }
 
@@ -247,7 +265,14 @@ async fn run_enterprise(
     };
 
     let service = GatewayService::with_all_options(
-        cached_store, quota, billing, encryption, Some(&config.http_client), Some(redis_url), Some(settings), pii_detector
+        cached_store,
+        quota,
+        billing,
+        encryption,
+        Some(&config.http_client),
+        Some(redis_url),
+        Some(settings),
+        pii_detector,
     );
     let server = GatewayServer::new(addr, service);
 

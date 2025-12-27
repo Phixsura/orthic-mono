@@ -67,9 +67,8 @@ impl FileWriter {
 
 impl AuditWriter for FileWriter {
     fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
-        let json = serde_json::to_string(event).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, e)
-        })?;
+        let json = serde_json::to_string(event)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
         let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         writeln!(writer, "{}", json)?;
@@ -117,10 +116,7 @@ impl DatabaseWriter {
     }
 
     /// Background task that writes events to database.
-    async fn writer_task(
-        store: ChatLogStore,
-        mut receiver: mpsc::UnboundedReceiver<AuditEvent>,
-    ) {
+    async fn writer_task(store: ChatLogStore, mut receiver: mpsc::UnboundedReceiver<AuditEvent>) {
         while let Some(event) = receiver.recv().await {
             let entry = Self::to_chat_log(&event);
             if let Err(e) = store.insert(entry).await {

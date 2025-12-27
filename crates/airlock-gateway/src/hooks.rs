@@ -12,6 +12,7 @@
 //! Uses CachedStore for high-performance configuration lookups with
 //! immediate cache invalidation via Redis Pub/Sub.
 
+use crate::config::HttpClientConfig;
 use crate::context_store::ContextStore;
 use crate::filter::PiiDetection;
 use crate::forwarder::{DynamicForwarder, RetryConfig};
@@ -23,12 +24,11 @@ use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
-use crate::config::HttpClientConfig;
 use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
     BillingStore, CachedStore, Provider,
 };
-use orthic_telemetry::{debug_, info_, warn_, metrics};
+use orthic_telemetry::{debug_, info_, metrics, warn_};
 use secrecy::ExposeSecret;
 use std::sync::Arc;
 
@@ -67,7 +67,15 @@ pub struct EnterpriseHooks {
 impl EnterpriseHooks {
     /// Create new enterprise hooks with cached store (uses default HTTP client config).
     pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None, None)
+        Self::with_options(
+            cached_store,
+            quota,
+            billing,
+            RetryConfig::default(),
+            None,
+            None,
+            None,
+        )
     }
 
     /// Create new enterprise hooks with custom retry configuration.
@@ -87,7 +95,15 @@ impl EnterpriseHooks {
         billing: BillingStore,
         encryption: Arc<EncryptionService>,
     ) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption), None)
+        Self::with_options(
+            cached_store,
+            quota,
+            billing,
+            RetryConfig::default(),
+            None,
+            Some(encryption),
+            None,
+        )
     }
 
     /// Create new enterprise hooks with HTTP client configuration.
@@ -97,7 +113,15 @@ impl EnterpriseHooks {
         billing: BillingStore,
         http_config: &HttpClientConfig,
     ) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, None, Some(http_config))
+        Self::with_options(
+            cached_store,
+            quota,
+            billing,
+            RetryConfig::default(),
+            None,
+            None,
+            Some(http_config),
+        )
     }
 
     /// Create new enterprise hooks with encryption and HTTP client configuration.
@@ -108,7 +132,15 @@ impl EnterpriseHooks {
         encryption: Arc<EncryptionService>,
         http_config: &HttpClientConfig,
     ) -> Self {
-        Self::with_options(cached_store, quota, billing, RetryConfig::default(), None, Some(encryption), Some(http_config))
+        Self::with_options(
+            cached_store,
+            quota,
+            billing,
+            RetryConfig::default(),
+            None,
+            Some(encryption),
+            Some(http_config),
+        )
     }
 
     /// Create new enterprise hooks with all options.
@@ -122,8 +154,15 @@ impl EnterpriseHooks {
         http_config: Option<&HttpClientConfig>,
     ) -> Self {
         Self::with_all_options(
-            cached_store, quota, billing, retry_config,
-            signature_verifier, encryption, http_config, None, None
+            cached_store,
+            quota,
+            billing,
+            retry_config,
+            signature_verifier,
+            encryption,
+            http_config,
+            None,
+            None,
         )
     }
 
@@ -135,8 +174,15 @@ impl EnterpriseHooks {
         settings: Arc<SettingsStoreType>,
     ) -> Self {
         Self::with_all_options(
-            cached_store, quota, billing, RetryConfig::default(),
-            None, None, None, Some(settings), None
+            cached_store,
+            quota,
+            billing,
+            RetryConfig::default(),
+            None,
+            None,
+            None,
+            Some(settings),
+            None,
         )
     }
 
@@ -223,7 +269,8 @@ impl EnterpriseHooks {
 
         // Decode ciphertext from hex, nonce from base64
         let ciphertext = hex::decode(ciphertext_hex).ok()?;
-        let nonce_vec = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, nonce_b64).ok()?;
+        let nonce_vec =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, nonce_b64).ok()?;
 
         // Convert nonce Vec<u8> to [u8; 12]
         let nonce: [u8; 12] = nonce_vec.try_into().ok()?;
@@ -235,7 +282,10 @@ impl EnterpriseHooks {
         let encrypted = EncryptedData { ciphertext, nonce };
 
         // Decrypt (org_id None for BYOK user-level keys)
-        match encryption.decrypt_api_key(provider.organization_id.as_deref(), &encrypted).await {
+        match encryption
+            .decrypt_api_key(provider.organization_id.as_deref(), &encrypted)
+            .await
+        {
             Ok(secret) => {
                 debug_!(
                     provider_id = %provider.id,
@@ -289,7 +339,8 @@ impl EnterpriseHooks {
             }
 
             let start = std::time::Instant::now();
-            let result = self.forwarder
+            let result = self
+                .forwarder
                 .chat_once_with_key(provider, request, decrypted_key.as_deref())
                 .await;
 
@@ -412,7 +463,8 @@ impl EnterpriseHooks {
             }
 
             let start = std::time::Instant::now();
-            let result = self.forwarder
+            let result = self
+                .forwarder
                 .chat_stream_with_key(provider, request, decrypted_key.as_deref())
                 .await;
 
@@ -486,7 +538,10 @@ impl Hooks for EnterpriseHooks {
             if verifier.is_enabled() {
                 // Extract signature data from extensions
                 let method = ctx.extensions.get("http_method").unwrap_or("POST");
-                let path = ctx.extensions.get("http_path").unwrap_or("/v1/chat/completions");
+                let path = ctx
+                    .extensions
+                    .get("http_path")
+                    .unwrap_or("/v1/chat/completions");
                 let body_hash_hex = ctx
                     .extensions
                     .get("body_hash")
@@ -505,9 +560,8 @@ impl Hooks for EnterpriseHooks {
                     .ok_or_else(|| OrthicError::unauthorized("X-Signature required"))?;
 
                 // Decode body hash from hex
-                let body_hash = hex::decode(body_hash_hex).map_err(|_| {
-                    OrthicError::internal("invalid body hash format")
-                })?;
+                let body_hash = hex::decode(body_hash_hex)
+                    .map_err(|_| OrthicError::internal("invalid body hash format"))?;
 
                 let sig_data = SignatureData {
                     api_key: &api_key,
@@ -617,7 +671,11 @@ impl Hooks for EnterpriseHooks {
     /// Called after the response completes successfully.
     ///
     /// Records usage and processes billing.
-    async fn after_response(&self, ctx: &mut HookContext, usage: &Usage) -> Result<(), OrthicError> {
+    async fn after_response(
+        &self,
+        ctx: &mut HookContext,
+        usage: &Usage,
+    ) -> Result<(), OrthicError> {
         let pipeline_ctx = match self.remove_context(&ctx.request_id) {
             Some(c) => c,
             None => {

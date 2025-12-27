@@ -59,36 +59,26 @@ impl From<AuthError> for ApiError {
     fn from(err: AuthError) -> Self {
         let error_code = err.error_code();
         match err {
-            AuthError::InvalidCredentials => {
-                ApiError::new(error_code, "Invalid email or password")
-            }
+            AuthError::InvalidCredentials => ApiError::new(error_code, "Invalid email or password"),
             AuthError::TokenExpired => ApiError::new(error_code, "Token has expired"),
             AuthError::TokenInvalid(msg) => {
                 ApiError::new(error_code, format!("Invalid token: {}", msg))
             }
             AuthError::TokenRevoked => ApiError::new(error_code, "Token has been revoked"),
-            AuthError::SessionNotFound(_) => {
-                ApiError::new(error_code, "Session not found")
-            }
+            AuthError::SessionNotFound(_) => ApiError::new(error_code, "Session not found"),
             AuthError::SessionExpired => ApiError::new(error_code, "Session has expired"),
             AuthError::SessionLimitExceeded(limit) => ApiError::new(
                 error_code,
                 format!("Maximum session limit ({}) exceeded", limit),
             ),
-            AuthError::AccountLocked(until) => {
-                ApiError::new(error_code, "Account is locked").with_details(
-                    serde_json::json!({
-                        "locked_until": until.to_rfc3339()
-                    }),
-                )
+            AuthError::AccountLocked(until) => ApiError::new(error_code, "Account is locked")
+                .with_details(serde_json::json!({
+                    "locked_until": until.to_rfc3339()
+                })),
+            AuthError::AccountSuspended => ApiError::new(error_code, "Account has been suspended"),
+            AuthError::AccountNotActivated(reason) => {
+                ApiError::new(error_code, format!("Account not activated: {}", reason))
             }
-            AuthError::AccountSuspended => {
-                ApiError::new(error_code, "Account has been suspended")
-            }
-            AuthError::AccountNotActivated(reason) => ApiError::new(
-                error_code,
-                format!("Account not activated: {}", reason),
-            ),
             AuthError::MfaRequired => {
                 ApiError::new(error_code, "Multi-factor authentication required")
             }
@@ -99,9 +89,7 @@ impl From<AuthError> for ApiError {
             AuthError::MfaAlreadyEnabled => {
                 ApiError::new(error_code, "MFA is already enabled for this account")
             }
-            AuthError::MfaInvalidSecret => {
-                ApiError::new(error_code, "Invalid MFA secret format")
-            }
+            AuthError::MfaInvalidSecret => ApiError::new(error_code, "Invalid MFA secret format"),
             AuthError::MfaNoRecoveryCodes => {
                 ApiError::new(error_code, "No recovery codes remaining")
             }
@@ -124,10 +112,9 @@ impl From<AuthError> for ApiError {
             AuthError::PhoneCodeInvalid => {
                 ApiError::new(error_code, "Invalid phone verification code")
             }
-            AuthError::PhoneCodeRateLimited => ApiError::new(
-                error_code,
-                "Please wait before requesting a new code",
-            ),
+            AuthError::PhoneCodeRateLimited => {
+                ApiError::new(error_code, "Please wait before requesting a new code")
+            }
             AuthError::PhoneCodeAlreadyUsed => {
                 ApiError::new(error_code, "Phone verification code already used")
             }
@@ -159,9 +146,10 @@ impl From<AuthError> for ApiError {
             AuthError::VerificationTokenUsed => {
                 ApiError::new(error_code, "Email verification token has already been used")
             }
-            AuthError::RefreshTokenReused => {
-                ApiError::new(error_code, "Refresh token has been reused (potential security issue)")
-            }
+            AuthError::RefreshTokenReused => ApiError::new(
+                error_code,
+                "Refresh token has been reused (potential security issue)",
+            ),
             AuthError::Internal(msg) => {
                 tracing::error!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
@@ -184,9 +172,7 @@ impl From<UserError> for ApiError {
             UserError::InvitationNotFound(_) => {
                 ApiError::new(error_code, "Invitation not found or revoked")
             }
-            UserError::InvitationExpired(_) => {
-                ApiError::new(error_code, "Invitation has expired")
-            }
+            UserError::InvitationExpired(_) => ApiError::new(error_code, "Invitation has expired"),
             UserError::InvitationEmailMismatch { .. } => {
                 ApiError::new(error_code, "Email does not match invitation")
             }
@@ -205,7 +191,10 @@ impl From<UserError> for ApiError {
             ),
             UserError::AlreadyMember { org_id, user_id } => ApiError::new(
                 error_code,
-                format!("User {} is already a member of organization {}", user_id, org_id),
+                format!(
+                    "User {} is already a member of organization {}",
+                    user_id, org_id
+                ),
             ),
             UserError::InvalidInvitation(msg) => ApiError::new(error_code, msg),
             UserError::LastOwner(org) => ApiError::new(
@@ -268,11 +257,13 @@ impl From<RbacError> for ApiError {
                 error_code,
                 format!("User {} already has role {}", user_id, role_id),
             ),
-            RbacError::CannotModifyBuiltin(role) => ApiError::new(
-                error_code,
-                format!("Cannot modify built-in role: {}", role),
-            ),
-            RbacError::InvalidScope { scope_type, scope_id } => ApiError::new(
+            RbacError::CannotModifyBuiltin(role) => {
+                ApiError::new(error_code, format!("Cannot modify built-in role: {}", role))
+            }
+            RbacError::InvalidScope {
+                scope_type,
+                scope_id,
+            } => ApiError::new(
                 error_code,
                 format!("Invalid scope: {}:{}", scope_type, scope_id),
             ),
@@ -281,7 +272,10 @@ impl From<RbacError> for ApiError {
             }
             RbacError::RoleDuplicate { name, org_id } => ApiError::new(
                 error_code,
-                format!("Role '{}' already exists in organization {:?}", name, org_id),
+                format!(
+                    "Role '{}' already exists in organization {:?}",
+                    name, org_id
+                ),
             ),
             RbacError::RoleInUse(role) => ApiError::new(
                 error_code,

@@ -161,12 +161,13 @@ pub fn build_router(state: AppState) -> Router {
         ));
 
     // Public routes with optional auth (injects claims if token present)
-    let public_routes = Router::new()
-        .nest("/auth", auth_routes(state))
-        .layer(axum_middleware::from_fn_with_state(
-            jwt_service,
-            auth_middleware,
-        ));
+    let public_routes =
+        Router::new()
+            .nest("/auth", auth_routes(state))
+            .layer(axum_middleware::from_fn_with_state(
+                jwt_service,
+                auth_middleware,
+            ));
 
     Router::new()
         .merge(health_routes())

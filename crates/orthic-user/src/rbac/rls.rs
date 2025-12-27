@@ -79,11 +79,7 @@ impl RlsContext {
 ///
 /// Sets the RLS context before executing the closure and ensures
 /// the context is applied for the duration of the operation.
-pub async fn with_rls_context<F, T, E>(
-    pool: &PgPool,
-    ctx: &RlsContext,
-    f: F,
-) -> Result<T, E>
+pub async fn with_rls_context<F, T, E>(pool: &PgPool, ctx: &RlsContext, f: F) -> Result<T, E>
 where
     F: std::future::Future<Output = Result<T, E>>,
     E: From<RbacError>,

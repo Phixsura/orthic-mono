@@ -76,6 +76,4 @@ impl OrganizationInvitationChangeset {
         self.expires_at = Some(v);
         self
     }
-
 }
-

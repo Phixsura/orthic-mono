@@ -2,8 +2,8 @@
 
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
-    ApiKey, ApiKeyWithSecret, ByokMonthlyUsage, Endpoint, ApiKeyChangeset, EndpointChangeset, ProviderChangeset,
-    UsageRecordChangeset, Provider,
+    ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage, Endpoint, EndpointChangeset,
+    Provider, ProviderChangeset, UsageRecordChangeset,
 };
 use crate::{DbPool, StorageError};
 
@@ -308,7 +308,10 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound("api_key".to_string()))
     }
 
-    pub async fn create_api_key(&self, k: ApiKeyChangeset) -> Result<ApiKeyWithSecret, StorageError> {
+    pub async fn create_api_key(
+        &self,
+        k: ApiKeyChangeset,
+    ) -> Result<ApiKeyWithSecret, StorageError> {
         let id = gen_id(IdPrefix::ApiKey);
         let secret = gen_api_key();
         let hash = hash_key(&secret);

@@ -92,16 +92,26 @@ pub trait IdentityProviderStore: Send + Sync {
     async fn get_by_id(&self, id: &str) -> Result<Option<IdentityProvider>, AuthError>;
 
     /// Get identity providers for an organization.
-    async fn get_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError>;
+    async fn get_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError>;
 
     /// Get active identity providers for an organization.
-    async fn get_active_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError>;
+    async fn get_active_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError>;
 
     /// Create a new identity provider.
     async fn create(&self, idp: CreateIdentityProvider) -> Result<IdentityProvider, AuthError>;
 
     /// Update an identity provider.
-    async fn update(&self, id: &str, update: UpdateIdentityProvider) -> Result<IdentityProvider, AuthError>;
+    async fn update(
+        &self,
+        id: &str,
+        update: UpdateIdentityProvider,
+    ) -> Result<IdentityProvider, AuthError>;
 
     /// Delete an identity provider.
     async fn delete(&self, id: &str) -> Result<(), AuthError>;
@@ -112,5 +122,10 @@ pub trait IdentityProviderStore: Send + Sync {
 
     /// Set the encrypted client secret.
     /// Stores (encrypted_data, nonce) from AES-256-GCM encryption.
-    async fn set_client_secret(&self, id: &str, encrypted: Vec<u8>, nonce: Vec<u8>) -> Result<(), AuthError>;
+    async fn set_client_secret(
+        &self,
+        id: &str,
+        encrypted: Vec<u8>,
+        nonce: Vec<u8>,
+    ) -> Result<(), AuthError>;
 }

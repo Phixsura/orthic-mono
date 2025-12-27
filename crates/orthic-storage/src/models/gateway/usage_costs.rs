@@ -104,6 +104,4 @@ impl UsageCostChangeset {
         self.billing_mode = Some(v.into());
         self
     }
-
 }
-

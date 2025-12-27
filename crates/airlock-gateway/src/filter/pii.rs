@@ -110,10 +110,7 @@ impl PiiDetector {
                         error = %e,
                         "Failed to compile regex"
                     );
-                    return Err(PiiError::Regex(format!(
-                        "rule {}: {}",
-                        rule.name, e
-                    )));
+                    return Err(PiiError::Regex(format!("rule {}: {}", rule.name, e)));
                 }
             }
         }
@@ -415,7 +412,14 @@ mod tests {
 
         let mut result = pattern.to_string();
         result = result.replace("{first3}", &value.chars().take(3).collect::<String>());
-        let last4: String = value.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+        let last4: String = value
+            .chars()
+            .rev()
+            .take(4)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         result = result.replace("{last4}", &last4);
 
         assert_eq!(result, "138****5678");

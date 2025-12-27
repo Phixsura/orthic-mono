@@ -157,9 +157,9 @@ pub use aliyun::AliyunSmsSender;
 mod aliyun {
     use super::*;
     use chrono::Utc;
+    use hmac::{Hmac, Mac};
     use reqwest::Client;
     use serde::Deserialize;
-    use hmac::{Hmac, Mac};
     use sha1::Sha1;
     use std::collections::BTreeMap;
 
@@ -230,10 +230,7 @@ mod aliyun {
                 query_string.push_str(&urlencoding::encode(value));
             }
 
-            let string_to_sign = format!(
-                "POST&%2F&{}",
-                urlencoding::encode(&query_string)
-            );
+            let string_to_sign = format!("POST&%2F&{}", urlencoding::encode(&query_string));
 
             // Aliyun requires HMAC-SHA1 with key = access_key_secret + "&"
             let key = format!("{}&", self.config.access_key_secret);
@@ -250,7 +247,10 @@ mod aliyun {
                 }
             };
             mac.update(string_to_sign.as_bytes());
-            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, mac.finalize().into_bytes())
+            base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                mac.finalize().into_bytes(),
+            )
         }
     }
 
@@ -279,7 +279,10 @@ mod aliyun {
             params.insert("RegionId".to_string(), self.config.region.clone());
             params.insert("PhoneNumbers".to_string(), phone.to_string());
             params.insert("SignName".to_string(), self.config.sign_name.clone());
-            params.insert("TemplateCode".to_string(), self.config.template_code.clone());
+            params.insert(
+                "TemplateCode".to_string(),
+                self.config.template_code.clone(),
+            );
             // Use serde_json to properly escape content and prevent JSON injection
             let template_param = serde_json::json!({ "code": message.content }).to_string();
             params.insert("TemplateParam".to_string(), template_param);
@@ -309,11 +312,18 @@ mod aliyun {
             } else if body.code == "isv.AMOUNT_NOT_ENOUGH" {
                 Err(SmsError::InsufficientBalance)
             } else {
-                Err(SmsError::SendFailed(format!("{}: {}", body.code, body.message)))
+                Err(SmsError::SendFailed(format!(
+                    "{}: {}",
+                    body.code, body.message
+                )))
             }
         }
 
-        async fn send_verification_code(&self, phone: &str, code: &str) -> Result<String, SmsError> {
+        async fn send_verification_code(
+            &self,
+            phone: &str,
+            code: &str,
+        ) -> Result<String, SmsError> {
             // For Aliyun, we just send the code as content since the template handles formatting
             self.send(SmsMessage {
                 to: phone.to_string(),
@@ -344,27 +354,43 @@ impl MockSmsSender {
 
     /// Get all sent messages.
     pub fn get_sent_messages(&self) -> Vec<SmsMessage> {
-        self.sent_messages.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.sent_messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Get the last sent message.
     pub fn get_last_message(&self) -> Option<SmsMessage> {
-        self.sent_messages.lock().unwrap_or_else(|e| e.into_inner()).last().cloned()
+        self.sent_messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .last()
+            .cloned()
     }
 
     /// Clear all sent messages.
     pub fn clear(&self) {
-        self.sent_messages.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.sent_messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 
     /// Get count of sent messages.
     pub fn count(&self) -> usize {
-        self.sent_messages.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.sent_messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
     }
 
     /// Add a number that should fail.
     pub fn add_fail_number(&self, number: &str) {
-        self.fail_numbers.lock().unwrap_or_else(|e| e.into_inner()).push(number.to_string());
+        self.fail_numbers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(number.to_string());
     }
 }
 
@@ -372,11 +398,19 @@ impl MockSmsSender {
 impl SmsSender for MockSmsSender {
     async fn send(&self, message: SmsMessage) -> Result<String, SmsError> {
         // Check if number should fail
-        if self.fail_numbers.lock().unwrap_or_else(|e| e.into_inner()).contains(&message.to) {
+        if self
+            .fail_numbers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&message.to)
+        {
             return Err(SmsError::SendFailed("Simulated failure".to_string()));
         }
 
-        self.sent_messages.lock().unwrap_or_else(|e| e.into_inner()).push(message);
+        self.sent_messages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(message);
         Ok(format!("mock_msg_{}", uuid::Uuid::new_v4()))
     }
 }
@@ -406,7 +440,10 @@ mod tests {
     async fn test_mock_sms_sender_verification_code() {
         let sender = MockSmsSender::new();
 
-        sender.send_verification_code("+1234567890", "123456").await.unwrap();
+        sender
+            .send_verification_code("+1234567890", "123456")
+            .await
+            .unwrap();
 
         let last = sender.get_last_message().unwrap();
         assert!(last.content.contains("123456"));

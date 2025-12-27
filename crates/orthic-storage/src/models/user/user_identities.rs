@@ -62,6 +62,4 @@ impl UserIdentitieChangeset {
         self.last_login_at = Some(v);
         self
     }
-
 }
-

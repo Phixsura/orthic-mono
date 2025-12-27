@@ -467,7 +467,10 @@ mod tests {
             .status_code(Some(500))
             .error_message(Some("Internal server error".to_string()))
             .risk_level(Some("high".to_string()))
-            .risk_types(Some(vec!["pii_detected".to_string(), "injection_detected".to_string()]));
+            .risk_types(Some(vec![
+                "pii_detected".to_string(),
+                "injection_detected".to_string(),
+            ]));
 
         assert_eq!(entry.request_id, Some("req-456".to_string()));
         assert_eq!(entry.status, Some("error".to_string()));
@@ -479,9 +482,18 @@ mod tests {
         assert_eq!(entry.cost_microcents, Some(Some(5000)));
         assert_eq!(entry.ttft_ms, Some(Some(150)));
         assert_eq!(entry.status_code, Some(Some(500)));
-        assert_eq!(entry.error_message, Some(Some("Internal server error".to_string())));
+        assert_eq!(
+            entry.error_message,
+            Some(Some("Internal server error".to_string()))
+        );
         assert_eq!(entry.risk_level, Some(Some("high".to_string())));
-        assert_eq!(entry.risk_types, Some(Some(vec!["pii_detected".to_string(), "injection_detected".to_string()])));
+        assert_eq!(
+            entry.risk_types,
+            Some(Some(vec![
+                "pii_detected".to_string(),
+                "injection_detected".to_string()
+            ]))
+        );
     }
 
     #[test]
@@ -744,7 +756,10 @@ mod tests {
 
         assert_eq!(deserialized.group_value, stats.group_value);
         assert_eq!(deserialized.request_count, stats.request_count);
-        assert_eq!(deserialized.total_cost_microcents, stats.total_cost_microcents);
+        assert_eq!(
+            deserialized.total_cost_microcents,
+            stats.total_cost_microcents
+        );
     }
 
     #[test]

@@ -114,12 +114,10 @@ impl SocialLoginProvider for WeChatProvider {
             urlencoding::encode(code),
         );
 
-        let response = self
-            .client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Token request failed: {}", e)))?;
+        let response =
+            self.client.get(&url).send().await.map_err(|e| {
+                AuthError::SocialLoginFailed(format!("Token request failed: {}", e))
+            })?;
 
         let token_response: WeChatTokenResponse = response
             .json()
@@ -188,17 +186,14 @@ impl WeChatProvider {
             urlencoding::encode(openid),
         );
 
-        let response = self
-            .client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("UserInfo request failed: {}", e)))?;
+        let response =
+            self.client.get(&url).send().await.map_err(|e| {
+                AuthError::SocialLoginFailed(format!("UserInfo request failed: {}", e))
+            })?;
 
-        let user_info: WeChatUserInfo = response
-            .json()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e)))?;
+        let user_info: WeChatUserInfo = response.json().await.map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e))
+        })?;
 
         if let Some(errcode) = user_info.errcode {
             if errcode != 0 {

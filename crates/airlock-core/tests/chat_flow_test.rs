@@ -68,7 +68,10 @@ impl Provider for MockProvider {
         // Generate mock response
         let response_text = format!(
             "Mock response to: {}",
-            req.messages.last().map(|m| m.content.as_str()).unwrap_or("")
+            req.messages
+                .last()
+                .map(|m| m.content.as_str())
+                .unwrap_or("")
         );
 
         Ok(ChatResponse {
@@ -489,9 +492,7 @@ fn get_test_port() -> u16 {
     TEST_PORT_COUNTER.fetch_add(1, Ordering::SeqCst)
 }
 
-async fn start_test_server_with_mock(
-    port: u16,
-) -> (String, tokio::sync::oneshot::Sender<()>) {
+async fn start_test_server_with_mock(port: u16) -> (String, tokio::sync::oneshot::Sender<()>) {
     use airlock_core::{NoopHooks, ProxyService, Server};
 
     let addr: std::net::SocketAddr = format!("127.0.0.1:{}", port).parse().unwrap();

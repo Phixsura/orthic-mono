@@ -404,7 +404,10 @@ mod us5_inheritance_chain {
             .expect("get_with_source should succeed");
 
         // Effective value should be "mask"
-        assert_eq!(with_source.value, SettingValue::Json(serde_json::json!("mask")));
+        assert_eq!(
+            with_source.value,
+            SettingValue::Json(serde_json::json!("mask"))
+        );
 
         // Inheritance chain should show tenant as source
         assert!(!with_source.inheritance_chain.is_empty());
@@ -630,10 +633,7 @@ mod us8_audit_log {
             .expect("should have create entry");
         assert_eq!(create_entry.setting_key, "pii.action");
         assert!(create_entry.old_value.is_none());
-        assert_eq!(
-            create_entry.new_value,
-            Some(serde_json::json!("block"))
-        );
+        assert_eq!(create_entry.new_value, Some(serde_json::json!("block")));
 
         // Verify update entry
         let update_entry = our_entries
@@ -718,16 +718,12 @@ mod performance {
         let tenant_scope = Scope::Tenant("perf_test".to_string());
 
         // Warm up the cache
-        let _ = cached_store
-            .get_merged("pii.action", &tenant_scope)
-            .await;
+        let _ = cached_store.get_merged("pii.action", &tenant_scope).await;
 
         // Measure cached access
         let start = std::time::Instant::now();
         for _ in 0..100 {
-            let _ = cached_store
-                .get_merged("pii.action", &tenant_scope)
-                .await;
+            let _ = cached_store.get_merged("pii.action", &tenant_scope).await;
         }
         let cached_duration = start.elapsed();
 

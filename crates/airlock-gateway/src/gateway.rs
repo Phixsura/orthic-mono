@@ -10,6 +10,7 @@
 //! - `ManagementApi` (enterprise admin endpoints)
 
 use crate::api::ManagementApi;
+use crate::config::HttpClientConfig;
 use crate::filter::PiiDetection;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
@@ -18,9 +19,10 @@ use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
-use crate::config::HttpClientConfig;
 use orthic_settings::{CachedSettingsStore, PgSettingsStore};
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore};
+use orthic_storage::{
+    encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore,
+};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -71,7 +73,16 @@ impl GatewayService {
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
     ) -> Self {
-        Self::with_all_options(cached_store, quota, billing, encryption, http_config, None, None, None)
+        Self::with_all_options(
+            cached_store,
+            quota,
+            billing,
+            encryption,
+            http_config,
+            None,
+            None,
+            None,
+        )
     }
 
     /// Create a new gateway service with all options including Redis, settings, and PII detector.
@@ -108,21 +119,28 @@ impl GatewayService {
 
         // Create management API with underlying store (for direct database access)
         let management_api = match (encryption, redis_url) {
-            (Some(enc), Some(url)) => {
-                ManagementApi::with_encryption_and_redis(
-                    cached_store.store().clone(), billing, chat_logs, pii_rules, enc, url
-                )
-            }
-            (Some(enc), None) => {
-                ManagementApi::with_encryption(
-                    cached_store.store().clone(), billing, chat_logs, pii_rules, enc
-                )
-            }
-            (None, Some(url)) => {
-                ManagementApi::with_redis(
-                    cached_store.store().clone(), billing, chat_logs, pii_rules, url
-                )
-            }
+            (Some(enc), Some(url)) => ManagementApi::with_encryption_and_redis(
+                cached_store.store().clone(),
+                billing,
+                chat_logs,
+                pii_rules,
+                enc,
+                url,
+            ),
+            (Some(enc), None) => ManagementApi::with_encryption(
+                cached_store.store().clone(),
+                billing,
+                chat_logs,
+                pii_rules,
+                enc,
+            ),
+            (None, Some(url)) => ManagementApi::with_redis(
+                cached_store.store().clone(),
+                billing,
+                chat_logs,
+                pii_rules,
+                url,
+            ),
             (None, None) => {
                 ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
             }
@@ -307,8 +325,8 @@ impl GatewayServer {
         use hyper::service::service_fn;
         use hyper_util::rt::TokioIo;
         use orthic_telemetry::{error_, info_};
-        use tokio::net::TcpListener;
         use std::sync::atomic::Ordering;
+        use tokio::net::TcpListener;
 
         let listener = TcpListener::bind(self.addr).await?;
         info_!(addr = %self.addr, "gateway server started");

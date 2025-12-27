@@ -159,9 +159,10 @@ impl AirlockConfig {
         // Expand environment variables in api_key fields
         for (name, provider) in config.providers.iter_mut() {
             if let Some(ref key) = provider.api_key {
-                provider.api_key = Some(expand_env_var(key).map_err(|e| {
-                    ConfigError::Config(format!("provider '{}': {}", name, e))
-                })?);
+                provider.api_key = Some(
+                    expand_env_var(key)
+                        .map_err(|e| ConfigError::Config(format!("provider '{}': {}", name, e)))?,
+                );
             }
         }
 

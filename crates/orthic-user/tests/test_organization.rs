@@ -12,8 +12,8 @@ use orthic_user::org::{
     OrganizationHandler, OrganizationService, OrganizationServiceConfig,
 };
 use orthic_user::store::{
-    CreateOrganization, ListOrgsOptions, ListUsersOptions, OrganizationStore,
-    UpdateOrganization, UserStore,
+    CreateOrganization, ListOrgsOptions, ListUsersOptions, OrganizationStore, UpdateOrganization,
+    UserStore,
 };
 use orthic_user::types::{
     CreateUser, Organization, OrganizationInvitation, OrganizationInvitationExt,
@@ -307,7 +307,10 @@ impl OrganizationStore for MockOrganizationStore {
         Ok(())
     }
 
-    async fn list_invitations(&self, org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError> {
+    async fn list_invitations(
+        &self,
+        org_id: &str,
+    ) -> Result<Vec<OrganizationInvitation>, UserError> {
         let invitations = self.invitations.lock().unwrap();
         let now = Utc::now();
         Ok(invitations
@@ -499,7 +502,9 @@ fn create_service() -> (OrganizationService, MockUserStore) {
     (service, (*mock_user_store).clone())
 }
 
-fn create_service_with_config(config: OrganizationServiceConfig) -> (OrganizationService, MockUserStore) {
+fn create_service_with_config(
+    config: OrganizationServiceConfig,
+) -> (OrganizationService, MockUserStore) {
     let org_store: Arc<dyn OrganizationStore> = Arc::new(MockOrganizationStore::new());
     let mock_user_store = Arc::new(MockUserStore::new());
     let user_store: Arc<dyn UserStore> = mock_user_store.clone();
@@ -665,9 +670,7 @@ async fn test_cannot_delete_personal_workspace() {
         .await
         .unwrap();
 
-    let result = service
-        .delete_organization(&workspace.id, "usr_001")
-        .await;
+    let result = service.delete_organization(&workspace.id, "usr_001").await;
 
     assert!(matches!(
         result,
@@ -738,7 +741,9 @@ async fn test_add_member_already_member() {
         .await
         .unwrap();
 
-    let result = service.add_member(&org.id, "usr_002", "admin", "usr_001").await;
+    let result = service
+        .add_member(&org.id, "usr_002", "admin", "usr_001")
+        .await;
 
     assert!(matches!(result, Err(UserError::AlreadyMember { .. })));
 }
@@ -786,9 +791,7 @@ async fn test_cannot_remove_owner() {
         .await
         .unwrap();
 
-    let result = service
-        .remove_member(&org.id, "usr_001", "usr_002")
-        .await;
+    let result = service.remove_member(&org.id, "usr_001", "usr_002").await;
 
     assert!(matches!(result, Err(UserError::NotAuthorized(_))));
 }
@@ -993,8 +996,14 @@ async fn test_update_role_not_owner() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "admin", "usr_001").await.unwrap();
-    service.add_member(&org.id, "usr_003", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "admin", "usr_001")
+        .await
+        .unwrap();
+    service
+        .add_member(&org.id, "usr_003", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Admin cannot change roles
     let result = service
@@ -1033,7 +1042,10 @@ async fn test_update_role_invalid_role() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
 
     let result = service
         .update_member_role(&org.id, "usr_002", "invalid_role", "usr_001")
@@ -1053,7 +1065,10 @@ async fn test_create_invitation_no_permission() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Regular member cannot create invitation
     let result = service
@@ -1091,7 +1106,10 @@ async fn test_revoke_invitation_no_permission() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
 
     let invitation = service
         .create_invitation(&org.id, "member", None, None, "usr_001")
@@ -1099,9 +1117,7 @@ async fn test_revoke_invitation_no_permission() {
         .unwrap();
 
     // Regular member cannot revoke invitation
-    let result = service
-        .revoke_invitation(&invitation.code, "usr_002")
-        .await;
+    let result = service.revoke_invitation(&invitation.code, "usr_002").await;
     assert!(matches!(result, Err(UserError::NotAuthorized(_))));
 }
 
@@ -1117,7 +1133,10 @@ async fn test_member_leave_organization() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Member can leave the organization
     service
@@ -1160,13 +1179,17 @@ async fn test_remove_member_no_permission() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
-    service.add_member(&org.id, "usr_003", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
+    service
+        .add_member(&org.id, "usr_003", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Regular member cannot remove other members
-    let result = service
-        .remove_member(&org.id, "usr_003", "usr_002")
-        .await;
+    let result = service.remove_member(&org.id, "usr_003", "usr_002").await;
     assert!(matches!(result, Err(UserError::NotAuthorized(_))));
 }
 
@@ -1200,10 +1223,15 @@ async fn test_add_member_limit_exceeded() {
         .unwrap();
 
     // Owner counts as 1, add one more
-    service.add_member(&org.id, "usr_002", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Third member should fail
-    let result = service.add_member(&org.id, "usr_003", "member", "usr_001").await;
+    let result = service
+        .add_member(&org.id, "usr_003", "member", "usr_001")
+        .await;
     assert!(matches!(result, Err(UserError::LimitExceeded(_))));
 }
 
@@ -1275,8 +1303,14 @@ async fn test_admin_can_remove_member() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "admin", "usr_001").await.unwrap();
-    service.add_member(&org.id, "usr_003", "member", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "admin", "usr_001")
+        .await
+        .unwrap();
+    service
+        .add_member(&org.id, "usr_003", "member", "usr_001")
+        .await
+        .unwrap();
 
     // Admin can remove regular members
     service
@@ -1300,7 +1334,10 @@ async fn test_admin_can_create_invitation() {
         .create_organization("usr_001", "Test Org", None)
         .await
         .unwrap();
-    service.add_member(&org.id, "usr_002", "admin", "usr_001").await.unwrap();
+    service
+        .add_member(&org.id, "usr_002", "admin", "usr_001")
+        .await
+        .unwrap();
 
     // Admin can create invitation
     let invitation = service
@@ -1570,10 +1607,7 @@ async fn test_list_invitations() {
         .unwrap();
 
     // List invitations
-    let invitations = service
-        .list_invitations(&org.id, "usr_001")
-        .await
-        .unwrap();
+    let invitations = service.list_invitations(&org.id, "usr_001").await.unwrap();
 
     assert_eq!(invitations.len(), 2);
 }
@@ -1608,10 +1642,7 @@ async fn test_list_invitations_permission() {
     assert!(matches!(result, Err(UserError::NotAuthorized(_))));
 
     // Owner should be able to list
-    let invitations = service
-        .list_invitations(&org.id, "usr_001")
-        .await
-        .unwrap();
+    let invitations = service.list_invitations(&org.id, "usr_001").await.unwrap();
     assert_eq!(invitations.len(), 1);
 }
 

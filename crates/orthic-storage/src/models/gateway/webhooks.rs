@@ -119,6 +119,4 @@ impl WebhookChangeset {
         self.failure_count = Some(v);
         self
     }
-
 }
-

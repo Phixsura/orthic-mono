@@ -441,7 +441,8 @@ pub struct SettingDefinition {
 impl SettingDefinition {
     /// Checks if the given scope is allowed for this setting.
     pub fn is_scope_allowed(&self, scope: &Scope) -> bool {
-        self.allowed_scopes.contains(&scope.scope_type().to_string())
+        self.allowed_scopes
+            .contains(&scope.scope_type().to_string())
     }
 
     /// Validates a value against this definition.
@@ -467,11 +468,7 @@ impl SettingDefinition {
             if let Some(allowed) = &self.enum_values {
                 if let Some(s) = value.as_str() {
                     if !allowed.iter().any(|v| v == s) {
-                        return Err(SettingsError::invalid_enum_value(
-                            key,
-                            s,
-                            allowed.clone(),
-                        ));
+                        return Err(SettingsError::invalid_enum_value(key, s, allowed.clone()));
                     }
                 }
             }

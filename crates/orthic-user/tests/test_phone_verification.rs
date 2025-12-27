@@ -1,6 +1,9 @@
 //! Integration tests for PhoneVerificationService.
 
-use orthic_user::auth::{PhoneCode, PhoneVerificationConfig, PhoneVerificationService, SendCodeRequest, VerifyCodeRequest};
+use orthic_user::auth::{
+    PhoneCode, PhoneVerificationConfig, PhoneVerificationService, SendCodeRequest,
+    VerifyCodeRequest,
+};
 use orthic_user::error::{AuthError, UserError};
 use orthic_user::notify::MockSmsSender;
 use orthic_user::store::{CreatePhoneCode, ListUsersOptions, PhoneCodeStore, UserStore};
@@ -40,7 +43,13 @@ impl MockUserStore {
 #[async_trait]
 impl UserStore for MockUserStore {
     async fn get_by_id(&self, id: &str) -> Result<Option<User>, UserError> {
-        Ok(self.users.lock().unwrap().values().find(|u| u.id == id).cloned())
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .values()
+            .find(|u| u.id == id)
+            .cloned())
     }
 
     async fn get_by_email(&self, _email: &str) -> Result<Option<User>, UserError> {
@@ -87,7 +96,11 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn record_successful_login(&self, _id: &str, _ip: Option<IpAddr>) -> Result<(), UserError> {
+    async fn record_successful_login(
+        &self,
+        _id: &str,
+        _ip: Option<IpAddr>,
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 
@@ -104,11 +117,19 @@ impl UserStore for MockUserStore {
     }
 
     async fn verify_phone(&self, id: &str) -> Result<(), UserError> {
-        self.phone_verified.lock().unwrap().insert(id.to_string(), true);
+        self.phone_verified
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), true);
         Ok(())
     }
 
-    async fn enable_mfa(&self, _id: &str, _secret: &str, _recovery_code_hashes: &[String]) -> Result<(), UserError> {
+    async fn enable_mfa(
+        &self,
+        _id: &str,
+        _secret: &str,
+        _recovery_code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 
@@ -128,7 +149,11 @@ impl UserStore for MockUserStore {
         Ok(0)
     }
 
-    async fn replace_recovery_codes(&self, _user_id: &str, _code_hashes: &[String]) -> Result<(), UserError> {
+    async fn replace_recovery_codes(
+        &self,
+        _user_id: &str,
+        _code_hashes: &[String],
+    ) -> Result<(), UserError> {
         unimplemented!()
     }
 }
@@ -303,7 +328,9 @@ async fn test_send_code_rate_limited() {
     let phone = "+1234567890".to_string();
 
     // First request should succeed
-    let request1 = SendCodeRequest { phone: phone.clone() };
+    let request1 = SendCodeRequest {
+        phone: phone.clone(),
+    };
     let result1 = service.send_code(request1).await;
     assert!(result1.is_ok());
 
@@ -331,19 +358,23 @@ async fn test_verify_code_success() {
         config,
     );
 
-    let send_request = SendCodeRequest { phone: phone.clone() };
+    let send_request = SendCodeRequest {
+        phone: phone.clone(),
+    };
     service.send_code(send_request).await.unwrap();
 
     // Get the code from SMS sender
     let last_msg = sms_sender.get_last_message().unwrap();
     // Extract the 6-digit code from the message
-    let code: String = last_msg.content.chars().filter(|c| c.is_ascii_digit()).take(6).collect();
+    let code: String = last_msg
+        .content
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .take(6)
+        .collect();
 
     // Verify code
-    let verify_request = VerifyCodeRequest {
-        phone,
-        code,
-    };
+    let verify_request = VerifyCodeRequest { phone, code };
 
     let result = service.verify_code(verify_request).await;
     assert!(result.is_ok());
@@ -355,7 +386,9 @@ async fn test_verify_code_invalid() {
     let phone = "+1234567890".to_string();
 
     // Send code
-    let send_request = SendCodeRequest { phone: phone.clone() };
+    let send_request = SendCodeRequest {
+        phone: phone.clone(),
+    };
     service.send_code(send_request).await.unwrap();
 
     // Verify with wrong code
@@ -399,7 +432,11 @@ async fn test_verify_code_expired() {
         attempts: 0,
         created_at: Utc::now() - Duration::minutes(15),
     };
-    code_store.codes.lock().unwrap().insert(phone.clone(), expired_code);
+    code_store
+        .codes
+        .lock()
+        .unwrap()
+        .insert(phone.clone(), expired_code);
 
     // Create service with custom stores
     let config = PhoneVerificationConfig::default();
@@ -437,7 +474,11 @@ async fn test_verify_code_already_used() {
         attempts: 0,
         created_at: Utc::now(),
     };
-    code_store.codes.lock().unwrap().insert(phone.clone(), used_code);
+    code_store
+        .codes
+        .lock()
+        .unwrap()
+        .insert(phone.clone(), used_code);
 
     let config = PhoneVerificationConfig::default();
     let service = PhoneVerificationService::new(
@@ -474,7 +515,11 @@ async fn test_verify_code_max_attempts() {
         attempts: 3, // Max attempts = 3 by default
         created_at: Utc::now(),
     };
-    code_store.codes.lock().unwrap().insert(phone.clone(), maxed_code);
+    code_store
+        .codes
+        .lock()
+        .unwrap()
+        .insert(phone.clone(), maxed_code);
 
     let config = PhoneVerificationConfig::default();
     let service = PhoneVerificationService::new(
@@ -490,7 +535,10 @@ async fn test_verify_code_max_attempts() {
     };
 
     let result = service.verify_code(verify_request).await;
-    assert!(matches!(result, Err(AuthError::PhoneCodeMaxAttemptsExceeded)));
+    assert!(matches!(
+        result,
+        Err(AuthError::PhoneCodeMaxAttemptsExceeded)
+    ));
 }
 
 #[tokio::test]
@@ -599,5 +647,8 @@ async fn test_verify_code_after_max_attempts() {
         code: "123456".to_string(), // Even correct code should fail
     };
     let result2 = service.verify_code(verify_request2).await;
-    assert!(matches!(result2, Err(AuthError::PhoneCodeMaxAttemptsExceeded)));
+    assert!(matches!(
+        result2,
+        Err(AuthError::PhoneCodeMaxAttemptsExceeded)
+    ));
 }

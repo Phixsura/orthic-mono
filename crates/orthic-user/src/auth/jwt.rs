@@ -229,7 +229,14 @@ impl JwtService {
         session_id: &str,
     ) -> Result<TokenPair, AuthError> {
         // Generate access token
-        let claims = Claims::new(user_id, email, &self.config, org_id, roles, Some(session_id));
+        let claims = Claims::new(
+            user_id,
+            email,
+            &self.config,
+            org_id,
+            roles,
+            Some(session_id),
+        );
         let access_token = self.encode_access_token(&claims)?;
 
         // Generate refresh token
@@ -413,10 +420,18 @@ mod tests {
     fn test_generate_and_verify_access_token() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", Some("org_456"), vec!["member".into()], "sess_789")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                Some("org_456"),
+                vec!["member".into()],
+                "sess_789",
+            )
             .unwrap();
 
-        let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+        let claims = service
+            .verify_access_token(&pair.access_token.token)
+            .unwrap();
         assert_eq!(claims.sub, "usr_123");
         assert_eq!(claims.email, "test@example.com");
         assert_eq!(claims.org_id, Some("org_456".into()));
@@ -457,11 +472,19 @@ mod tests {
     fn test_verify_refresh_token() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", Some("org_456"), vec!["admin".into()], "sess_789")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                Some("org_456"),
+                vec!["admin".into()],
+                "sess_789",
+            )
             .unwrap();
 
         // Verify refresh token
-        let token_info = service.verify_refresh_token(&pair.refresh_token.token).unwrap();
+        let token_info = service
+            .verify_refresh_token(&pair.refresh_token.token)
+            .unwrap();
         assert_eq!(token_info.user_id, "usr_123");
         assert_eq!(token_info.session_id, "sess_789");
         assert_eq!(token_info.family, pair.refresh_token.family);
@@ -483,8 +506,12 @@ mod tests {
         assert_ne!(pair1.refresh_token.family, pair2.refresh_token.family);
 
         // But both should be for same user
-        let info1 = service.verify_refresh_token(&pair1.refresh_token.token).unwrap();
-        let info2 = service.verify_refresh_token(&pair2.refresh_token.token).unwrap();
+        let info1 = service
+            .verify_refresh_token(&pair1.refresh_token.token)
+            .unwrap();
+        let info2 = service
+            .verify_refresh_token(&pair2.refresh_token.token)
+            .unwrap();
         assert_eq!(info1.user_id, info2.user_id);
     }
 
@@ -493,10 +520,18 @@ mod tests {
         let service = test_service();
         let roles = vec!["owner".to_string(), "admin".to_string()];
         let pair = service
-            .generate_token_pair("usr_456", "admin@example.com", Some("org_789"), roles.clone(), "sess_abc")
+            .generate_token_pair(
+                "usr_456",
+                "admin@example.com",
+                Some("org_789"),
+                roles.clone(),
+                "sess_abc",
+            )
             .unwrap();
 
-        let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+        let claims = service
+            .verify_access_token(&pair.access_token.token)
+            .unwrap();
 
         // Verify all claims are present
         assert_eq!(claims.sub, "usr_456");
@@ -522,7 +557,9 @@ mod tests {
             .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_789")
             .unwrap();
 
-        let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+        let claims = service
+            .verify_access_token(&pair.access_token.token)
+            .unwrap();
         assert!(claims.org_id.is_none());
         assert!(claims.roles.is_empty());
     }
@@ -568,7 +605,11 @@ mod tests {
                 Some("sess_123"),
             );
 
-            assert!(jtis.insert(claims.jti.clone()), "Duplicate JTI generated: {}", claims.jti);
+            assert!(
+                jtis.insert(claims.jti.clone()),
+                "Duplicate JTI generated: {}",
+                claims.jti
+            );
         }
 
         assert_eq!(jtis.len(), 100);
@@ -589,7 +630,7 @@ mod tests {
         let result = service.verify_access_token(&token);
         assert!(result.is_err());
         match result.unwrap_err() {
-            AuthError::TokenInvalid(_) => {}, // Expected
+            AuthError::TokenInvalid(_) => {} // Expected
             _ => panic!("Expected TokenInvalid error"),
         }
     }

@@ -15,6 +15,7 @@
 //! - For BYOK providers: api_key from database
 //! - For platform providers: api_key from environment variable (e.g., OPENAI_API_KEY)
 
+use crate::config::HttpClientConfig;
 use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use bytes::Bytes;
 use futures::stream::StreamExt;
@@ -22,7 +23,6 @@ use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
-use crate::config::HttpClientConfig;
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
 use std::error::Error;
@@ -167,7 +167,9 @@ impl DynamicForwarder {
         );
         let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let (status, resp_body) = self.do_request_with_key(&endpoint, provider, body, decrypted_key).await?;
+        let (status, resp_body) = self
+            .do_request_with_key(&endpoint, provider, body, decrypted_key)
+            .await?;
         Self::parse_response(status, resp_body)
     }
 
@@ -444,10 +446,12 @@ mod tests {
     fn test_is_retryable() {
         use airlock_providers::ProviderError;
 
-        assert!(DynamicForwarder::is_retryable_error(&ProviderError::Timeout));
-        assert!(DynamicForwarder::is_retryable_error(&ProviderError::Unavailable(
-            "test".into()
-        )));
+        assert!(DynamicForwarder::is_retryable_error(
+            &ProviderError::Timeout
+        ));
+        assert!(DynamicForwarder::is_retryable_error(
+            &ProviderError::Unavailable("test".into())
+        ));
         assert!(!DynamicForwarder::is_retryable_error(
             &ProviderError::RateLimited
         ));

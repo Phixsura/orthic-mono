@@ -77,10 +77,7 @@ fn register_metric_descriptions() {
     );
 
     // Session metrics
-    describe_gauge!(
-        "orthic_user_sessions_active",
-        "Number of active sessions"
-    );
+    describe_gauge!("orthic_user_sessions_active", "Number of active sessions");
     describe_counter!(
         "orthic_user_sessions_created_total",
         "Total number of sessions created"

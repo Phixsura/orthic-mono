@@ -67,15 +67,10 @@ impl Default for SocialLoginConfig {
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AccountLinkResult {
     /// Successfully logged in with existing linked account.
-    LoggedIn {
-        user_id: String,
-        is_new_user: bool,
-    },
+    LoggedIn { user_id: String, is_new_user: bool },
 
     /// New account created and social identity linked.
-    Created {
-        user_id: String,
-    },
+    Created { user_id: String },
 
     /// Existing account found with same email, merge required.
     MergeRequired {
@@ -85,14 +80,10 @@ pub enum AccountLinkResult {
     },
 
     /// Social account is already linked to a different user.
-    AlreadyLinked {
-        linked_user_id: String,
-    },
+    AlreadyLinked { linked_user_id: String },
 
     /// Email conflict and policy rejects merge.
-    EmailConflict {
-        existing_email: String,
-    },
+    EmailConflict { existing_email: String },
 
     /// Registration is disabled.
     RegistrationDisabled,
@@ -188,7 +179,9 @@ where
                     .await?
                 {
                     // Found via UnionID - link this new app's openid to same user
-                    let new_account = self.link_social_account(&social_account.user_id, profile).await?;
+                    let new_account = self
+                        .link_social_account(&social_account.user_id, profile)
+                        .await?;
 
                     return Ok(AccountLinkResult::LoggedIn {
                         user_id: new_account.user_id,
@@ -345,8 +338,7 @@ where
             // Split email into local and domain parts
             if let Some((local, domain)) = email.rsplit_once('@') {
                 // Use first 8 chars of provider_user_id for uniqueness
-                let short_id = &profile.provider_user_id
-                    [..profile.provider_user_id.len().min(8)];
+                let short_id = &profile.provider_user_id[..profile.provider_user_id.len().min(8)];
                 let provider_name = profile.provider.as_str();
 
                 // Create plus-addressed email: user+google_abc12345@example.com
@@ -402,10 +394,7 @@ where
     ///
     /// The profile is retrieved from the cached profile_json stored with the merge token,
     /// so the user doesn't need to re-authenticate with the social provider.
-    pub async fn confirm_merge(
-        &self,
-        merge_token: &str,
-    ) -> Result<AccountLinkResult, AuthError> {
+    pub async fn confirm_merge(&self, merge_token: &str) -> Result<AccountLinkResult, AuthError> {
         let token_hash = hash_token(merge_token);
 
         // Find and validate merge token
@@ -425,7 +414,9 @@ where
             .map_err(|e| AuthError::Internal(format!("Failed to deserialize profile: {}", e)))?;
 
         // Mark token as used
-        self.merge_token_store.mark_as_used(&stored_token.id).await?;
+        self.merge_token_store
+            .mark_as_used(&stored_token.id)
+            .await?;
 
         // Link social account to existing user
         self.link_social_account(&stored_token.existing_user_id, &profile)
@@ -543,7 +534,9 @@ mod tests {
         assert_eq!(config.merge_policy, MergePolicy::Prompt);
         assert!(config.trust_provider_email);
         assert!(config.allow_registration);
-        assert!(config.trusted_email_providers.contains(&SocialProvider::Google));
+        assert!(config
+            .trusted_email_providers
+            .contains(&SocialProvider::Google));
         assert_eq!(config.merge_token_ttl_minutes, 15);
     }
 

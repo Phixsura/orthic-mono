@@ -206,7 +206,8 @@ impl ErrorCode {
     /// Refresh token reused (potential theft).
     pub const AUTH_REFRESH_TOKEN_REUSED: ErrorCode = ErrorCode(4020016, StatusCode::UNAUTHORIZED);
     /// Session limit exceeded for user.
-    pub const AUTH_SESSION_LIMIT_EXCEEDED: ErrorCode = ErrorCode(4020017, StatusCode::TOO_MANY_REQUESTS);
+    pub const AUTH_SESSION_LIMIT_EXCEEDED: ErrorCode =
+        ErrorCode(4020017, StatusCode::TOO_MANY_REQUESTS);
     /// Account suspended by administrator.
     pub const AUTH_ACCOUNT_SUSPENDED: ErrorCode = ErrorCode(4020018, StatusCode::FORBIDDEN);
     /// Account not activated (email verification required).
@@ -218,7 +219,8 @@ impl ErrorCode {
     /// Email already verified.
     pub const AUTH_EMAIL_ALREADY_VERIFIED: ErrorCode = ErrorCode(4020022, StatusCode::CONFLICT);
     /// Invalid or expired email verification token.
-    pub const AUTH_EMAIL_VERIFICATION_INVALID: ErrorCode = ErrorCode(4020023, StatusCode::BAD_REQUEST);
+    pub const AUTH_EMAIL_VERIFICATION_INVALID: ErrorCode =
+        ErrorCode(4020023, StatusCode::BAD_REQUEST);
     /// Email verification token expired.
     pub const AUTH_EMAIL_VERIFICATION_EXPIRED: ErrorCode = ErrorCode(4020024, StatusCode::GONE);
     /// Email verification token already used.
@@ -226,11 +228,13 @@ impl ErrorCode {
     /// Invalid phone number format.
     pub const AUTH_PHONE_FORMAT_INVALID: ErrorCode = ErrorCode(4020026, StatusCode::BAD_REQUEST);
     /// Phone verification code rate limited.
-    pub const AUTH_PHONE_CODE_RATE_LIMITED: ErrorCode = ErrorCode(4020027, StatusCode::TOO_MANY_REQUESTS);
+    pub const AUTH_PHONE_CODE_RATE_LIMITED: ErrorCode =
+        ErrorCode(4020027, StatusCode::TOO_MANY_REQUESTS);
     /// Phone verification code already used.
     pub const AUTH_PHONE_CODE_ALREADY_USED: ErrorCode = ErrorCode(4020028, StatusCode::GONE);
     /// Phone verification code max attempts exceeded.
-    pub const AUTH_PHONE_CODE_MAX_ATTEMPTS: ErrorCode = ErrorCode(4020029, StatusCode::TOO_MANY_REQUESTS);
+    pub const AUTH_PHONE_CODE_MAX_ATTEMPTS: ErrorCode =
+        ErrorCode(4020029, StatusCode::TOO_MANY_REQUESTS);
     /// MFA is already enabled.
     pub const AUTH_MFA_ALREADY_ENABLED: ErrorCode = ErrorCode(4020030, StatusCode::CONFLICT);
     /// MFA is not enabled.
@@ -516,10 +520,16 @@ mod tests {
 
     #[test]
     fn test_convenience_constructors() {
-        assert_eq!(OrthicError::unauthorized("test").code, ErrorCode::UNAUTHORIZED);
+        assert_eq!(
+            OrthicError::unauthorized("test").code,
+            ErrorCode::UNAUTHORIZED
+        );
         assert_eq!(OrthicError::forbidden("test").code, ErrorCode::FORBIDDEN);
         assert_eq!(OrthicError::not_found("test").code, ErrorCode::NOT_FOUND);
-        assert_eq!(OrthicError::rate_limited("test").code, ErrorCode::RATE_LIMITED);
+        assert_eq!(
+            OrthicError::rate_limited("test").code,
+            ErrorCode::RATE_LIMITED
+        );
         assert_eq!(OrthicError::internal("test").code, ErrorCode::INTERNAL);
     }
 }

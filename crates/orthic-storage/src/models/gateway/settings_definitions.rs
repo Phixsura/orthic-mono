@@ -111,6 +111,4 @@ impl SettingsDefinitionChangeset {
         self.scope_levels = Some(v);
         self
     }
-
 }
-

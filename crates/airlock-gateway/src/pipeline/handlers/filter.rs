@@ -115,10 +115,7 @@ impl FilterHandler {
     }
 
     /// Create a new filter handler with a PII detector.
-    pub fn with_pii_detector(
-        pii_detector: Arc<dyn PiiDetection>,
-        config: FilterConfig,
-    ) -> Self {
+    pub fn with_pii_detector(pii_detector: Arc<dyn PiiDetection>, config: FilterConfig) -> Self {
         Self {
             pii_detector: Some(pii_detector),
             injection_detector: Arc::new(InjectionDetector::new()),
@@ -209,7 +206,9 @@ impl FilterHandler {
                 let scope = Scope::Tenant(tenant_id.clone());
 
                 // Read pii.action setting with fallback to "log_only"
-                let action: String = settings.get_or("pii.action", &scope, "log_only".to_string()).await;
+                let action: String = settings
+                    .get_or("pii.action", &scope, "log_only".to_string())
+                    .await;
 
                 let is_org = auth.api_key.organization_id.is_some();
                 debug_!(
@@ -334,10 +333,7 @@ impl Handler<PipelineContext> for FilterHandler {
         if let (Some(mode), Some(detector)) = (pii_mode, &self.pii_detector) {
             let pii_matches = detector.detect_pii(&content).await;
             if !pii_matches.is_empty() {
-                let types: Vec<_> = pii_matches
-                    .iter()
-                    .map(|m| m.rule_name.as_str())
-                    .collect();
+                let types: Vec<_> = pii_matches.iter().map(|m| m.rule_name.as_str()).collect();
                 debug_!(
                     request_id = %ctx.request_id,
                     pii_types = ?types,

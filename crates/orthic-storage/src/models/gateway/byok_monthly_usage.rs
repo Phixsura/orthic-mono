@@ -48,6 +48,4 @@ impl ByokMonthlyUsageChangeset {
         self.free_limit = Some(v);
         self
     }
-
 }
-

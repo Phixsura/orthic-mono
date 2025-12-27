@@ -136,7 +136,9 @@ impl SocialAccountStore for PgSocialAccountStore {
         .map_err(|e| AuthError::Internal(format!("Failed to unlink social account: {}", e)))?;
 
         if result.rows_affected() == 0 {
-            return Err(AuthError::SocialLoginFailed("Social account not found".into()));
+            return Err(AuthError::SocialLoginFailed(
+                "Social account not found".into(),
+            ));
         }
 
         Ok(())

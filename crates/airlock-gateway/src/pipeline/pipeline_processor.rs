@@ -101,7 +101,14 @@ impl PipelineProcessor {
         billing: BillingStore,
         settings: Arc<SettingsStoreType>,
     ) -> Self {
-        Self::with_all_options(cached_store, quota, billing, PipelineConfig::default(), Some(settings), None)
+        Self::with_all_options(
+            cached_store,
+            quota,
+            billing,
+            PipelineConfig::default(),
+            Some(settings),
+            None,
+        )
     }
 
     /// Create a new pipeline processor with all options.
@@ -230,9 +237,7 @@ impl PipelineProcessor {
                 ))),
             )
             // Usage recording step
-            .with_step(
-                Step::new("usage").with_handler(Box::new(UsageHandler::new(store.clone()))),
-            );
+            .with_step(Step::new("usage").with_handler(Box::new(UsageHandler::new(store.clone()))));
 
         // Audit: log response
         if let Some(logger) = &self.audit_logger {
@@ -298,11 +303,9 @@ impl PipelineProcessor {
     pub async fn run(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         match self.exec(ctx, true).await {
             Ok(()) => Ok(()),
-            Err(e) if e.code == ErrorCode::RATE_LIMITED => {
-                self.fallback(ctx)
-                    .await
-                    .unwrap_or(Err(OrthicError::new(ErrorCode::RATE_LIMITED, "quota exceeded")))
-            }
+            Err(e) if e.code == ErrorCode::RATE_LIMITED => self.fallback(ctx).await.unwrap_or(Err(
+                OrthicError::new(ErrorCode::RATE_LIMITED, "quota exceeded"),
+            )),
             Err(e) => Err(e),
         }
     }
@@ -403,11 +406,7 @@ impl PipelineProcessor {
     }
 
     /// Finalize request: process billing and record usage via DAG pipeline.
-    pub async fn finalize(
-        &self,
-        ctx: &PipelineContext,
-        status: &str,
-    ) -> Result<(), OrthicError> {
+    pub async fn finalize(&self, ctx: &PipelineContext, status: &str) -> Result<(), OrthicError> {
         let pipeline = self.build_post_response_pipeline();
 
         // Run post-response pipeline
@@ -434,8 +433,16 @@ impl PipelineProcessor {
                 .latency_ms(Some(ctx.elapsed_ms() as i32))
                 .status(status)
                 .error_code(None)
-                .provider_cost(if provider_cost > 0 { Some(provider_cost) } else { None })
-                .service_fee(if service_fee > 0 { Some(service_fee) } else { None })
+                .provider_cost(if provider_cost > 0 {
+                    Some(provider_cost)
+                } else {
+                    None
+                })
+                .service_fee(if service_fee > 0 {
+                    Some(service_fee)
+                } else {
+                    None
+                })
                 .total_cost(if provider_cost > 0 || service_fee > 0 {
                     Some(provider_cost + service_fee)
                 } else {
@@ -475,17 +482,14 @@ impl PipelineProcessor {
 
     /// Get the actual model name (not endpoint ID).
     pub fn model<'a>(&self, ctx: &'a PipelineContext) -> &'a str {
-        ctx.auth()
-            .map(|a| a.endpoint.model.as_str())
-            .unwrap_or("")
+        ctx.auth().map(|a| a.endpoint.model.as_str()).unwrap_or("")
     }
 
     /// Get provider API key for forwarding.
     ///
     /// Note: Uses `Secret<String>` internally for memory protection.
     pub fn get_provider_api_key<'a>(&self, ctx: &'a PipelineContext) -> Option<&'a str> {
-        ctx.auth()
-            .and_then(|a| a.provider.api_key.as_deref())
+        ctx.auth().and_then(|a| a.provider.api_key.as_deref())
     }
 
     /// Get provider base URL.

@@ -616,7 +616,10 @@ pub type ConfigError = Box<dyn std::error::Error + Send + Sync>;
 /// # Arguments
 /// * `config_path` - Optional path to external config file
 /// * `env_prefix` - Environment variable prefix (e.g., "AIRLOCK")
-pub fn load(config_path: impl Into<Option<&'static str>>, env_prefix: &str) -> Result<Config, ConfigError> {
+pub fn load(
+    config_path: impl Into<Option<&'static str>>,
+    env_prefix: &str,
+) -> Result<Config, ConfigError> {
     let path = config_path.into();
 
     let mut figment = Figment::new()
@@ -660,8 +663,7 @@ pub fn load_from_args() -> Result<Config, ConfigError> {
 
 /// Load configuration with optional file path (used by load_from_args).
 fn load_with_path(config_path: Option<&str>) -> Result<Config, ConfigError> {
-    let mut figment = Figment::new()
-        .merge(Yaml::string(EMBEDDED_CONFIG));
+    let mut figment = Figment::new().merge(Yaml::string(EMBEDDED_CONFIG));
 
     if let Some(path) = config_path {
         figment = figment.merge(Yaml::file(path));

@@ -27,7 +27,10 @@ pub enum UserError {
     Suspended(String),
 
     /// User account is locked.
-    Locked { user_id: String, until: Option<String> },
+    Locked {
+        user_id: String,
+        until: Option<String>,
+    },
 
     /// Email not verified.
     EmailNotVerified(String),
@@ -370,7 +373,9 @@ impl fmt::Display for AuthError {
             AuthError::PhoneCodeInvalid => write!(f, "invalid verification code"),
             AuthError::PhoneCodeExpired => write!(f, "verification code expired"),
             AuthError::InvalidPhoneFormat => write!(f, "invalid phone number format"),
-            AuthError::PhoneCodeRateLimited => write!(f, "please wait before requesting another code"),
+            AuthError::PhoneCodeRateLimited => {
+                write!(f, "please wait before requesting another code")
+            }
             AuthError::PhoneCodeAlreadyUsed => write!(f, "verification code already used"),
             AuthError::PhoneCodeMaxAttemptsExceeded => write!(f, "too many failed attempts"),
             AuthError::MfaAlreadyEnabled => write!(f, "MFA is already enabled"),
@@ -387,12 +392,18 @@ impl fmt::Display for AuthError {
             AuthError::InvalidResetToken => write!(f, "invalid or expired reset token"),
             AuthError::ResetTokenUsed => write!(f, "reset token already used"),
             AuthError::EmailAlreadyVerified => write!(f, "email already verified"),
-            AuthError::InvalidVerificationToken => write!(f, "invalid or expired verification token"),
+            AuthError::InvalidVerificationToken => {
+                write!(f, "invalid or expired verification token")
+            }
             AuthError::VerificationTokenExpired => write!(f, "verification token expired"),
             AuthError::VerificationTokenUsed => write!(f, "verification token already used"),
             AuthError::RefreshTokenReused => write!(f, "refresh token reused (potential theft)"),
             AuthError::SessionLimitExceeded(max) => {
-                write!(f, "session limit exceeded: maximum {} sessions allowed", max)
+                write!(
+                    f,
+                    "session limit exceeded: maximum {} sessions allowed",
+                    max
+                )
             }
             AuthError::Internal(msg) => write!(f, "internal error: {}", msg),
         }
@@ -437,13 +448,19 @@ pub enum RbacError {
     CannotModifyBuiltin(String),
 
     /// Invalid scope for role assignment.
-    InvalidScope { scope_type: String, scope_id: String },
+    InvalidScope {
+        scope_type: String,
+        scope_id: String,
+    },
 
     /// Permission not found.
     PermissionNotFound(String),
 
     /// Role name already exists.
-    RoleDuplicate { name: String, org_id: Option<String> },
+    RoleDuplicate {
+        name: String,
+        org_id: Option<String>,
+    },
 
     /// Role is still in use (has active assignments).
     RoleInUse(String),
@@ -497,12 +514,19 @@ impl fmt::Display for RbacError {
             }
             RbacError::RoleNotFound(id) => write!(f, "role not found: {}", id),
             RbacError::RoleAlreadyAssigned { user_id, role_id } => {
-                write!(f, "role already assigned: user={} role={}", user_id, role_id)
+                write!(
+                    f,
+                    "role already assigned: user={} role={}",
+                    user_id, role_id
+                )
             }
             RbacError::CannotModifyBuiltin(id) => {
                 write!(f, "cannot modify built-in role: {}", id)
             }
-            RbacError::InvalidScope { scope_type, scope_id } => {
+            RbacError::InvalidScope {
+                scope_type,
+                scope_id,
+            } => {
                 write!(f, "invalid scope: type={} id={}", scope_type, scope_id)
             }
             RbacError::PermissionNotFound(name) => write!(f, "permission not found: {}", name),

@@ -81,7 +81,11 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
             .steps
             .iter()
             .map(|step| async move {
-                debug!(phase = self.name, step = step.name(), "executing step (parallel)");
+                debug!(
+                    phase = self.name,
+                    step = step.name(),
+                    "executing step (parallel)"
+                );
                 (step.name(), step.execute(ctx).await)
             })
             .collect();
@@ -91,18 +95,16 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
         // Collect all errors from all steps
         let errors: Vec<OrthicError> = results
             .into_iter()
-            .filter_map(|(name, result)| {
-                match result {
-                    Ok(()) => None,
-                    Err(errs) => {
-                        debug!(
-                            phase = self.name,
-                            step = name,
-                            error_count = errs.len(),
-                            "step failed in parallel execution"
-                        );
-                        Some(errs)
-                    }
+            .filter_map(|(name, result)| match result {
+                Ok(()) => None,
+                Err(errs) => {
+                    debug!(
+                        phase = self.name,
+                        step = name,
+                        error_count = errs.len(),
+                        "step failed in parallel execution"
+                    );
+                    Some(errs)
                 }
             })
             .flatten()

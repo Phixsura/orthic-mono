@@ -7,12 +7,22 @@
 pub use orthic_storage::models::user_types::{
     id_prefix,
     // Enums
-    AuthAuditEvent, AuthMethod, IdpStatus, OrganizationStatus, OrganizationType, SocialProvider,
-    SsoProtocol, UserStatus,
+    AuthAuditEvent,
+    AuthMethod,
     // Helper types
-    CreateUser, UpdateUser,
+    CreateUser,
+    IdpStatus,
     // Extension traits (must be in scope for methods to work)
-    OrganizationExt, OrganizationInvitationExt, UserExt, UserSessionExt,
+    OrganizationExt,
+    OrganizationInvitationExt,
+    OrganizationStatus,
+    OrganizationType,
+    SocialProvider,
+    SsoProtocol,
+    UpdateUser,
+    UserExt,
+    UserSessionExt,
+    UserStatus,
 };
 
 // Type aliases for backwards compatibility
@@ -23,15 +33,13 @@ pub use orthic_storage::models::{
     IdentityProvider, IdentityProviderChangeset, Organization, OrganizationChangeset,
     OrganizationInvitation, OrganizationInvitationChangeset, OrganizationMember,
     OrganizationMemberChangeset, Project, ProjectChangeset, ProjectMember, ProjectMemberChangeset,
-    RoleAssignment, RoleAssignmentChangeset,
-    SocialAccount, SocialAccountChangeset, User, UserChangeset, UserPassword, UserPasswordChangeset,
-    UserSession, UserSessionChangeset,
+    RoleAssignment, RoleAssignmentChangeset, SocialAccount, SocialAccountChangeset, User,
+    UserChangeset, UserPassword, UserPasswordChangeset, UserSession, UserSessionChangeset,
 };
 
 // Type aliases for incorrect plural handling in generated models
 pub use orthic_storage::models::{
-    UserIdentitie as UserIdentity,
-    UserIdentitieChangeset as UserIdentityChangeset,
+    UserIdentitie as UserIdentity, UserIdentitieChangeset as UserIdentityChangeset,
 };
 
 use chrono::{DateTime, Utc};
@@ -177,7 +185,10 @@ mod tests {
     #[test]
     fn test_user_status_conversion() {
         assert_eq!(UserStatus::Active.as_str(), "active");
-        assert_eq!("locked".parse::<UserStatus>().ok(), Some(UserStatus::Locked));
+        assert_eq!(
+            "locked".parse::<UserStatus>().ok(),
+            Some(UserStatus::Locked)
+        );
         assert_eq!("invalid".parse::<UserStatus>().ok(), None);
     }
 
