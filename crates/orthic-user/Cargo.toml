@@ -6,9 +6,14 @@ description = "User authentication and authorization service for Orthic platform
 license = "MIT OR Apache-2.0"
 
 [[bin]]
-name = "orthic-user"
-path = "src/main.rs"
+name = "orthic-user-http"
+path = "src/bin/http.rs"
 required-features = ["http"]
+
+[[bin]]
+name = "orthic-user-grpc"
+path = "src/bin/grpc.rs"
+required-features = ["grpc"]
 
 [lib]
 name = "orthic_user"

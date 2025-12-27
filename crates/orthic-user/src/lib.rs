@@ -31,6 +31,7 @@
 pub mod auth;
 pub mod config;
 pub mod dto;
+pub mod init;
 pub mod service;
 
 pub mod adapter;
