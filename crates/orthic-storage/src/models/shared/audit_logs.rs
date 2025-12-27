@@ -104,6 +104,4 @@ impl AuditLogChangeset {
         self.error_message = Some(v);
         self
     }
-
 }
-

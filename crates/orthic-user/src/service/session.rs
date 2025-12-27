@@ -27,7 +27,10 @@ impl SessionManagementService {
     }
 
     /// List user sessions.
-    pub async fn list_sessions(&self, req: ListSessionsDto) -> Result<ListSessionsResultDto, AuthError> {
+    pub async fn list_sessions(
+        &self,
+        req: ListSessionsDto,
+    ) -> Result<ListSessionsResultDto, AuthError> {
         let sessions = self
             .session_store
             .list(ListSessionsOptions {

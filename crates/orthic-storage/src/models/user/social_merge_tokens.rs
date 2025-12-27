@@ -90,6 +90,4 @@ impl SocialMergeTokenChangeset {
         self.used_at = Some(v);
         self
     }
-
 }
-

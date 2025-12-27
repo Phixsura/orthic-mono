@@ -21,9 +21,10 @@ impl From<ProviderError> for OrthicError {
         let (code, msg) = match &e {
             ProviderError::Request(s) => (ErrorCode::PROVIDER_ERROR, s.clone()),
             ProviderError::Auth(s) => (ErrorCode::PROVIDER_ERROR, format!("auth failed: {}", s)),
-            ProviderError::RateLimited => {
-                (ErrorCode::PROVIDER_RATE_LIMITED, "provider rate limited".to_string())
-            }
+            ProviderError::RateLimited => (
+                ErrorCode::PROVIDER_RATE_LIMITED,
+                "provider rate limited".to_string(),
+            ),
             ProviderError::Timeout => (ErrorCode::PROVIDER_TIMEOUT, "provider timeout".to_string()),
             ProviderError::Unavailable(s) => (ErrorCode::PROVIDER_UNAVAILABLE, s.clone()),
         };

@@ -198,11 +198,7 @@ async fn list_sessions_handler(
 
     let result = state.session_mgmt_service.list_sessions(dto).await?;
 
-    let sessions: Vec<SessionInfo> = result
-        .sessions
-        .into_iter()
-        .map(SessionInfo::from)
-        .collect();
+    let sessions: Vec<SessionInfo> = result.sessions.into_iter().map(SessionInfo::from).collect();
 
     Ok(Json(ListSessionsResponse { sessions }))
 }

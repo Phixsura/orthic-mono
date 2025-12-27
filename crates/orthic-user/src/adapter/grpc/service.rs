@@ -9,14 +9,14 @@ use crate::auth::{
     LoginRequest as InternalLoginRequest, PasswordResetConfirmRequest,
     PasswordResetRequest as InternalPasswordResetRequest,
 };
-use crate::service::{
-    LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto, RefreshRequest as RefreshDto,
-};
 use crate::dto::{
     ChangePasswordDto, CreateUserDto, DeleteUserDto, GetProfileDto, GetUserDto, ListSessionsDto,
     ListUsersDto, RevokeSessionDto, UpdateProfileDto, UpdateUserDto, UserInfoDto,
 };
 use crate::error::{AuthError, UserError};
+use crate::service::{
+    LogoutRequest as LogoutDto, MfaVerifyFlowRequest as MfaVerifyDto, RefreshRequest as RefreshDto,
+};
 use crate::store::{
     AuthAuditStore, MfaTokenStore, OrganizationStore, ResetTokenStore, SessionStore, UserStore,
 };
@@ -328,7 +328,9 @@ where
             .await
             .map_err(Self::auth_error_to_status)?;
 
-        Ok(Response::new(ConfirmPasswordResetResponse { success: true }))
+        Ok(Response::new(ConfirmPasswordResetResponse {
+            success: true,
+        }))
     }
 
     // ========== Profile operations using ProfileService ==========

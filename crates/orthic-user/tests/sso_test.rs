@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use orthic_user::error::AuthError;
 use orthic_user::sso::{
-    CallbackParams, JitProvisioningOptions, SamlProvider,
-    SsoProvider, SsoService, SsoServiceConfig,
+    CallbackParams, JitProvisioningOptions, SamlProvider, SsoProvider, SsoService, SsoServiceConfig,
 };
 use orthic_user::store::{
     CreateIdentityProvider, CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore,
@@ -66,7 +65,9 @@ impl IdentityProviderStore for MockIdpStore {
         let providers = self.providers.read().unwrap();
         Ok(providers
             .values()
-            .filter(|p| p.organization_id == organization_id && p.status == IdpStatus::Active.as_str())
+            .filter(|p| {
+                p.organization_id == organization_id && p.status == IdpStatus::Active.as_str()
+            })
             .cloned()
             .collect())
     }
@@ -133,7 +134,12 @@ impl IdentityProviderStore for MockIdpStore {
         Ok(None)
     }
 
-    async fn set_client_secret(&self, _id: &str, _encrypted: Vec<u8>, _nonce: Vec<u8>) -> Result<(), AuthError> {
+    async fn set_client_secret(
+        &self,
+        _id: &str,
+        _encrypted: Vec<u8>,
+        _nonce: Vec<u8>,
+    ) -> Result<(), AuthError> {
         Ok(())
     }
 }
@@ -467,7 +473,11 @@ fn create_test_oidc_provider() -> IdentityProvider {
         oidc_client_secret: None,
         oidc_client_secret_encrypted: None,
         oidc_client_secret_nonce: None,
-        oidc_scopes: Some(vec!["openid".to_string(), "email".to_string(), "profile".to_string()]),
+        oidc_scopes: Some(vec![
+            "openid".to_string(),
+            "email".to_string(),
+            "profile".to_string(),
+        ]),
         saml_entity_id: None,
         saml_sso_url: None,
         saml_slo_url: None,
@@ -503,7 +513,7 @@ fn create_test_saml_provider() -> IdentityProvider {
         saml_certificate: Some("MIIC...".to_string()),
         saml_nameid_format: Some("emailAddress".to_string()),
         saml_sign_requests: Some(false),
-        saml_require_signed_response: Some(false),  // Disable for tests
+        saml_require_signed_response: Some(false), // Disable for tests
         auto_provision_users: Some(true),
         default_role_id: None,
         email_domains: None,
@@ -606,7 +616,9 @@ async fn test_sso_service_initiate_login() {
 
     // Should return authorization URL
     assert!(result.authorization_url.contains("https://idp.example.com"));
-    assert!(result.authorization_url.contains("client_id=test_client_id"));
+    assert!(result
+        .authorization_url
+        .contains("client_id=test_client_id"));
 
     // State should be stored
     assert!(!result.state.is_empty());
@@ -635,9 +647,7 @@ async fn test_sso_service_initiate_login_inactive_idp() {
         encryption_key,
     );
 
-    let result = service
-        .initiate_login("idp_oidc_test", None)
-        .await;
+    let result = service.initiate_login("idp_oidc_test", None).await;
 
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("not active"));
@@ -662,9 +672,7 @@ async fn test_sso_service_initiate_login_not_found() {
         encryption_key,
     );
 
-    let result = service
-        .initiate_login("idp_nonexistent", None)
-        .await;
+    let result = service.initiate_login("idp_nonexistent", None).await;
 
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("not found"));
@@ -811,7 +819,10 @@ async fn test_sso_state_store() {
     };
 
     // Store
-    store.store("state_token", state_data.clone()).await.unwrap();
+    store
+        .store("state_token", state_data.clone())
+        .await
+        .unwrap();
 
     // Get and remove
     let retrieved = store.get_and_remove("state_token").await.unwrap();
@@ -841,7 +852,10 @@ async fn test_jit_provisioning_options() {
     assert!(options.update_profile);
     assert_eq!(options.default_role, Some("member".to_string()));
     assert!(options.sync_groups);
-    assert_eq!(options.group_role_mapping.get("admins"), Some(&"admin".to_string()));
+    assert_eq!(
+        options.group_role_mapping.get("admins"),
+        Some(&"admin".to_string())
+    );
 }
 
 #[tokio::test]
@@ -905,7 +919,9 @@ async fn test_saml_provider_missing_sso_url() {
         "https://sp.example.com/auth/saml/acs".to_string(),
     );
 
-    let result = provider.login_url("test_state", "https://sp.example.com/acs").await;
+    let result = provider
+        .login_url("test_state", "https://sp.example.com/acs")
+        .await;
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("SSO URL"));
 }
@@ -938,8 +954,14 @@ async fn test_saml_assertion_issuer_mismatch() {
 
     // Access private validate_conditions via public authenticate path would fail
     // For unit test, we verify the issuer check logic exists in the provider
-    assert_eq!(provider.idp().saml_entity_id, Some("https://idp.example.com".to_string()));
-    assert_ne!(assertion.issuer.as_ref().unwrap(), provider.idp().saml_entity_id.as_ref().unwrap());
+    assert_eq!(
+        provider.idp().saml_entity_id,
+        Some("https://idp.example.com".to_string())
+    );
+    assert_ne!(
+        assertion.issuer.as_ref().unwrap(),
+        provider.idp().saml_entity_id.as_ref().unwrap()
+    );
 }
 
 #[tokio::test]
@@ -993,7 +1015,10 @@ async fn test_saml_response_parsing_valid() {
 
     let auth_result = result.unwrap();
     assert_eq!(auth_result.user_info.subject, "user@example.com");
-    assert_eq!(auth_result.user_info.email, Some("user@example.com".to_string()));
+    assert_eq!(
+        auth_result.user_info.email,
+        Some("user@example.com".to_string())
+    );
     assert_eq!(auth_result.user_info.name, Some("Test User".to_string()));
 }
 
@@ -1158,7 +1183,10 @@ async fn test_saml_extract_groups() {
     let auth_result = result.unwrap();
     assert_eq!(auth_result.user_info.groups.len(), 3);
     assert!(auth_result.user_info.groups.contains(&"admins".to_string()));
-    assert!(auth_result.user_info.groups.contains(&"developers".to_string()));
+    assert!(auth_result
+        .user_info
+        .groups
+        .contains(&"developers".to_string()));
     assert!(auth_result.user_info.groups.contains(&"users".to_string()));
 }
 
@@ -1174,7 +1202,7 @@ async fn test_sso_state_expiration() {
         nonce: None,
         redirect_url: None,
         created_at: Instant::now() - Duration::from_secs(1000), // Created long ago
-        ttl: Duration::from_secs(600), // 10 min TTL
+        ttl: Duration::from_secs(600),                          // 10 min TTL
     };
 
     store.store("expired_state", expired_state).await.unwrap();
@@ -1216,13 +1244,12 @@ async fn test_saml_service_initiate_login() {
         encryption_key,
     );
 
-    let result = service
-        .initiate_login("idp_saml_test", None)
-        .await
-        .unwrap();
+    let result = service.initiate_login("idp_saml_test", None).await.unwrap();
 
     // Should return SAML authorization URL
-    assert!(result.authorization_url.contains("https://idp.example.com/sso"));
+    assert!(result
+        .authorization_url
+        .contains("https://idp.example.com/sso"));
     assert!(result.authorization_url.contains("SAMLRequest="));
     assert!(!result.state.is_empty());
 }

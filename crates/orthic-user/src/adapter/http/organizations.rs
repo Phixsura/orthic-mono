@@ -13,12 +13,12 @@ use super::error::ApiError;
 use super::extract::AuthUser;
 use super::AppState;
 use crate::org::{
-    AcceptInvitationRequest, AddMemberRequest, CreateInvitationRequest, CreateOrganizationRequest,
-    CreateOrganizationResponse, DeleteOrganizationResponse, GetOrganizationResponse,
-    ListInvitationsResponse, ListMembersResponse, ListOrganizationsResponse,
-    OrganizationHandler, OrganizationService, RemoveMemberResponse, RevokeInvitationResponse,
-    UpdateMemberRoleResponse, UpdateOrganizationResponse, AcceptInvitationResponse,
-    AddMemberResponse,
+    AcceptInvitationRequest, AcceptInvitationResponse, AddMemberRequest, AddMemberResponse,
+    CreateInvitationRequest, CreateOrganizationRequest, CreateOrganizationResponse,
+    DeleteOrganizationResponse, GetOrganizationResponse, ListInvitationsResponse,
+    ListMembersResponse, ListOrganizationsResponse, OrganizationHandler, OrganizationService,
+    RemoveMemberResponse, RevokeInvitationResponse, UpdateMemberRoleResponse,
+    UpdateOrganizationResponse,
 };
 
 // ============================================================
@@ -339,7 +339,10 @@ pub fn organizations_routes(state: AppState) -> Router {
         .route("/{org_id}/members", get(list_members_handler))
         .route("/{org_id}/members", post(add_member_handler))
         .route("/{org_id}/members/{user_id}", delete(remove_member_handler))
-        .route("/{org_id}/members/{user_id}/role", put(update_member_role_handler))
+        .route(
+            "/{org_id}/members/{user_id}/role",
+            put(update_member_role_handler),
+        )
         // Invitations
         .route("/{org_id}/invitations", post(create_invitation_handler))
         .route("/{org_id}/invitations", get(list_invitations_handler))

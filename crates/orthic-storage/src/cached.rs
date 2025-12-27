@@ -20,7 +20,7 @@
 //! ```
 
 use crate::models::{ApiKey, Endpoint, Provider};
-use crate::{Store, StorageError};
+use crate::{StorageError, Store};
 use moka::future::Cache;
 use orthic_common::redis_keys;
 use redis::aio::ConnectionManager;
@@ -221,7 +221,10 @@ impl CachedStore {
                 }
             };
 
-            if let Err(e) = pubsub.subscribe(redis_keys::cache::INVALIDATION_CHANNEL).await {
+            if let Err(e) = pubsub
+                .subscribe(redis_keys::cache::INVALIDATION_CHANNEL)
+                .await
+            {
                 tracing::error!("failed to subscribe to invalidation channel: {}", e);
                 return;
             }
@@ -372,7 +375,10 @@ impl CachedStore {
         api_key: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
-        let provider = self.store.update_provider(id, name, api_key, enabled).await?;
+        let provider = self
+            .store
+            .update_provider(id, name, api_key, enabled)
+            .await?;
         self.broadcast_invalidation(InvalidationMessage::Provider(id.to_string()))
             .await;
         Ok(provider)

@@ -219,7 +219,8 @@ impl QuotaCounter {
         // Monthly TPM check
         if let Some(monthly_limit) = limits.tpm_monthly {
             let bucket = now.format("%Y%m").to_string();
-            let month_key = redis_keys::quota::tpm_monthly(entity_type.as_str(), entity_id, &bucket);
+            let month_key =
+                redis_keys::quota::tpm_monthly(entity_type.as_str(), entity_id, &bucket);
 
             let current: i64 = conn
                 .incr(&month_key, tokens as i64)

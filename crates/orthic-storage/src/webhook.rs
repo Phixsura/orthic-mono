@@ -1,7 +1,7 @@
 //! Webhook storage operations.
 
 use crate::id::{gen_id, IdPrefix};
-use crate::models::{WebhookChangeset, WebhookDeliveryChangeset, Webhook, WebhookDelivery};
+use crate::models::{Webhook, WebhookChangeset, WebhookDelivery, WebhookDeliveryChangeset};
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 

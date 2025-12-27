@@ -49,9 +49,17 @@ async fn test_register_and_login() {
         register_resp.text().await.unwrap_or_default()
     );
 
-    let register_body: Value = register_resp.json().await.expect("Failed to parse register response");
-    assert!(register_body.get("user").is_some(), "Response should contain user");
-    let user_id = register_body["user"]["id"].as_str().expect("User should have id");
+    let register_body: Value = register_resp
+        .json()
+        .await
+        .expect("Failed to parse register response");
+    assert!(
+        register_body.get("user").is_some(),
+        "Response should contain user"
+    );
+    let user_id = register_body["user"]["id"]
+        .as_str()
+        .expect("User should have id");
     assert!(user_id.starts_with("usr_"));
 
     // 2. Login with the new credentials
@@ -71,8 +79,13 @@ async fn test_register_and_login() {
         login_resp.text().await.unwrap_or_default()
     );
 
-    let login_body: Value = login_resp.json().await.expect("Failed to parse login response");
-    let access_token = login_body["access_token"].as_str().expect("Should have access_token");
+    let login_body: Value = login_resp
+        .json()
+        .await
+        .expect("Failed to parse login response");
+    let access_token = login_body["access_token"]
+        .as_str()
+        .expect("Should have access_token");
     assert!(!access_token.is_empty());
 
     // 3. Access protected endpoint with token
@@ -109,7 +122,11 @@ async fn test_login_invalid_credentials() {
         .await
         .expect("Failed to send login request");
 
-    assert_eq!(resp.status().as_u16(), 401, "Should return 401 for invalid credentials");
+    assert_eq!(
+        resp.status().as_u16(),
+        401,
+        "Should return 401 for invalid credentials"
+    );
 }
 
 #[tokio::test]
@@ -124,7 +141,11 @@ async fn test_access_protected_without_token() {
         .await
         .expect("Failed to send me request");
 
-    assert_eq!(resp.status().as_u16(), 401, "Should return 401 without token");
+    assert_eq!(
+        resp.status().as_u16(),
+        401,
+        "Should return 401 without token"
+    );
 }
 
 #[tokio::test]
@@ -140,7 +161,11 @@ async fn test_access_protected_with_invalid_token() {
         .await
         .expect("Failed to send me request");
 
-    assert_eq!(resp.status().as_u16(), 401, "Should return 401 with invalid token");
+    assert_eq!(
+        resp.status().as_u16(),
+        401,
+        "Should return 401 with invalid token"
+    );
 }
 
 #[tokio::test]

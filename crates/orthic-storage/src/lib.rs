@@ -22,6 +22,7 @@
 mod audit;
 mod billing;
 mod cached;
+mod chat_log;
 pub mod encryption;
 mod error;
 mod id;
@@ -29,7 +30,6 @@ pub mod models;
 mod organization;
 mod pii_rule;
 mod pool;
-mod chat_log;
 mod store;
 mod webhook;
 

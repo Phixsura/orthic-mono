@@ -117,7 +117,10 @@ impl PasswordResetService {
     ///
     /// **Note**: Always returns success to avoid user enumeration.
     /// Actual token is only generated if user exists.
-    pub async fn request_reset(&self, request: PasswordResetRequest) -> Result<Option<String>, AuthError> {
+    pub async fn request_reset(
+        &self,
+        request: PasswordResetRequest,
+    ) -> Result<Option<String>, AuthError> {
         // Find user by email
         let user = match self.user_store.get_by_email(&request.email).await {
             Ok(Some(user)) => user,
@@ -186,7 +189,9 @@ impl PasswordResetService {
         }
 
         // Validate new password
-        self.config.password_policy.validate(&request.new_password)?;
+        self.config
+            .password_policy
+            .validate(&request.new_password)?;
 
         // Hash new password
         let password_hash = self.password_hasher.hash(&request.new_password)?;
@@ -198,9 +203,7 @@ impl PasswordResetService {
             .map_err(|_| AuthError::Internal("Failed to update password".into()))?;
 
         // Mark token as used
-        self.reset_token_store
-            .mark_as_used(&reset_token.id)
-            .await?;
+        self.reset_token_store.mark_as_used(&reset_token.id).await?;
 
         // Revoke all user sessions (force re-login)
         // This is a security best practice after password change
@@ -272,7 +275,9 @@ mod tests {
         assert_ne!(token1, token2);
 
         // Tokens should be base64 URL-safe
-        assert!(token1.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
+        assert!(token1
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
     }
 
     #[test]
@@ -328,6 +333,8 @@ mod tests {
         assert!(!encoded.contains('='));
 
         // Should be URL-safe
-        assert!(encoded.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
+        assert!(encoded
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
     }
 }

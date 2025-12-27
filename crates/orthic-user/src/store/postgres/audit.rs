@@ -132,7 +132,9 @@ impl AuthAuditStore for PgAuthAuditStore {
         }
         let sanitized_limit = crate::store::sanitize_limit(options.limit);
         let sanitized_offset = crate::store::sanitize_offset(options.offset);
-        sql_query = sql_query.bind(sanitized_limit as i64).bind(sanitized_offset as i64);
+        sql_query = sql_query
+            .bind(sanitized_limit as i64)
+            .bind(sanitized_offset as i64);
 
         let rows = sql_query
             .fetch_all(&self.pool)

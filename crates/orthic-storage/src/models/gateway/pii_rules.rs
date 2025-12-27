@@ -112,6 +112,4 @@ impl PiiRuleChangeset {
         self.priority = Some(v);
         self
     }
-
 }
-

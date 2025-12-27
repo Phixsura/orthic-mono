@@ -71,12 +71,18 @@ impl SamlProvider {
     }
 
     /// Generate SAML AuthnRequest.
-    fn generate_authn_request(&self, request_id: &str, relay_state: &str) -> Result<String, AuthError> {
+    fn generate_authn_request(
+        &self,
+        request_id: &str,
+        relay_state: &str,
+    ) -> Result<String, AuthError> {
         let issue_instant = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
-        let idp_sso_url = self.idp.saml_sso_url.as_ref().ok_or_else(|| {
-            AuthError::SsoFailed("SAML SSO URL not configured".to_string())
-        })?;
+        let idp_sso_url = self
+            .idp
+            .saml_sso_url
+            .as_ref()
+            .ok_or_else(|| AuthError::SsoFailed("SAML SSO URL not configured".to_string()))?;
 
         // Build AuthnRequest XML with proper escaping to prevent XML injection
         let authn_request = format!(
@@ -100,7 +106,7 @@ impl SamlProvider {
             escape_xml(idp_sso_url),
             escape_xml(&self.acs_url),
             escape_xml(&self.sp_entity_id),
-            self.get_nameid_format(),  // Known safe URN value
+            self.get_nameid_format(), // Known safe URN value
         );
 
         // Deflate and base64 encode for HTTP-Redirect binding
@@ -125,7 +131,12 @@ impl SamlProvider {
 
     /// Get NameID format URI.
     fn get_nameid_format(&self) -> &str {
-        match self.idp.saml_nameid_format.as_deref().unwrap_or("emailAddress") {
+        match self
+            .idp
+            .saml_nameid_format
+            .as_deref()
+            .unwrap_or("emailAddress")
+        {
             "emailAddress" => "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
             "persistent" => "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
             "transient" => "urn:oasis:names:tc:SAML:2.0:nameid-format:transient",
@@ -164,9 +175,11 @@ impl SamlProvider {
                     // Check if signature is required (default: true for security)
                     if error_msg.contains("No signature found") {
                         if self.idp.saml_require_signed_response.unwrap_or(true) {
-                            tracing::warn!("SAML response has no signature but signature is required");
+                            tracing::warn!(
+                                "SAML response has no signature but signature is required"
+                            );
                             return Err(AuthError::SsoFailed(
-                                "Unsigned SAML response not allowed".to_string()
+                                "Unsigned SAML response not allowed".to_string(),
                             ));
                         } else {
                             tracing::warn!(
@@ -184,7 +197,7 @@ impl SamlProvider {
             if self.idp.saml_require_signed_response.unwrap_or(true) {
                 tracing::warn!("No IdP certificate configured but signature is required");
                 return Err(AuthError::SsoFailed(
-                    "IdP certificate required for signature verification".to_string()
+                    "IdP certificate required for signature verification".to_string(),
                 ));
             }
             tracing::warn!("No IdP certificate configured - skipping signature verification");
@@ -207,23 +220,48 @@ impl SamlProvider {
 
         // Extract attributes
         let email = extract_attribute(xml, "email")
-            .or_else(|| extract_attribute(xml, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"))
+            .or_else(|| {
+                extract_attribute(
+                    xml,
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+                )
+            })
             .or_else(|| extract_attribute(xml, "mail"));
 
         let name = extract_attribute(xml, "displayName")
-            .or_else(|| extract_attribute(xml, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"))
+            .or_else(|| {
+                extract_attribute(
+                    xml,
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",
+                )
+            })
             .or_else(|| extract_attribute(xml, "cn"));
 
         let given_name = extract_attribute(xml, "givenName")
-            .or_else(|| extract_attribute(xml, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname"))
+            .or_else(|| {
+                extract_attribute(
+                    xml,
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname",
+                )
+            })
             .or_else(|| extract_attribute(xml, "firstName"));
 
         let family_name = extract_attribute(xml, "surname")
-            .or_else(|| extract_attribute(xml, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname"))
+            .or_else(|| {
+                extract_attribute(
+                    xml,
+                    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname",
+                )
+            })
             .or_else(|| extract_attribute(xml, "lastName"));
 
         let groups = extract_attribute_values(xml, "groups")
-            .or_else(|| extract_attribute_values(xml, "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups"))
+            .or_else(|| {
+                extract_attribute_values(
+                    xml,
+                    "http://schemas.microsoft.com/ws/2008/06/identity/claims/groups",
+                )
+            })
             .unwrap_or_default();
 
         // Parse timestamps (these are attributes on the Conditions element)
@@ -277,7 +315,9 @@ impl SamlProvider {
         }
 
         // Validate issuer matches expected IdP
-        if let (Some(ref issuer), Some(ref expected)) = (&assertion.issuer, &self.idp.saml_entity_id) {
+        if let (Some(ref issuer), Some(ref expected)) =
+            (&assertion.issuer, &self.idp.saml_entity_id)
+        {
             if issuer != expected {
                 return Err(AuthError::SsoFailed(format!(
                     "SAML Issuer mismatch: expected {}, got {}",
@@ -326,7 +366,11 @@ impl SsoProvider for SamlProvider {
 
     async fn login_url(&self, state: &str, _redirect_uri: &str) -> Result<String, AuthError> {
         // Generate unique request ID
-        let request_id = format!("_{}_{}", generate_request_id(), Utc::now().timestamp_millis());
+        let request_id = format!(
+            "_{}_{}",
+            generate_request_id(),
+            Utc::now().timestamp_millis()
+        );
 
         // State is used as RelayState in SAML
         self.generate_authn_request(&request_id, state)
@@ -337,9 +381,10 @@ impl SsoProvider for SamlProvider {
         callback_params: &CallbackParams,
     ) -> Result<SsoAuthResult, AuthError> {
         // Get SAML Response
-        let saml_response = callback_params.saml_response.as_ref().ok_or_else(|| {
-            AuthError::SsoFailed("No SAML Response in callback".to_string())
-        })?;
+        let saml_response = callback_params
+            .saml_response
+            .as_ref()
+            .ok_or_else(|| AuthError::SsoFailed("No SAML Response in callback".to_string()))?;
 
         // Parse and validate
         let assertion = self.parse_saml_response(saml_response)?;
@@ -404,7 +449,8 @@ pub struct SamlAssertion {
 /// Simple DEFLATE compression (for HTTP-Redirect binding).
 fn deflate_compress(data: &[u8]) -> Vec<u8> {
     use std::io::Write;
-    let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut encoder =
+        flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(data).unwrap();
     encoder.finish().unwrap()
 }

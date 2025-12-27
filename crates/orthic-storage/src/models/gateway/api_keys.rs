@@ -126,6 +126,4 @@ impl ApiKeyChangeset {
         self.metadata = Some(v);
         self
     }
-
 }
-

@@ -61,7 +61,10 @@ async fn test_health_returns_logid() {
     let server = TestServer::start().await;
     let client = TestClient::new();
 
-    let response = client.get(&server.health_url()).await.expect("request failed");
+    let response = client
+        .get(&server.health_url())
+        .await
+        .expect("request failed");
 
     let logid = response
         .headers()
@@ -84,7 +87,10 @@ async fn test_unique_logids() {
     let mut logids = HashSet::new();
 
     for _ in 0..10 {
-        let response = client.get(&server.health_url()).await.expect("request failed");
+        let response = client
+            .get(&server.health_url())
+            .await
+            .expect("request failed");
 
         let logid = response
             .headers()
@@ -94,11 +100,7 @@ async fn test_unique_logids() {
             .expect("invalid header value")
             .to_string();
 
-        assert!(
-            logids.insert(logid.clone()),
-            "duplicate logid: {}",
-            logid
-        );
+        assert!(logids.insert(logid.clone()), "duplicate logid: {}", logid);
     }
 
     assert_eq!(logids.len(), 10, "should have 10 unique logids");
@@ -145,7 +147,10 @@ async fn test_health_endpoint_status() {
     let server = TestServer::start().await;
     let client = TestClient::new();
 
-    let response = client.get(&server.health_url()).await.expect("request failed");
+    let response = client
+        .get(&server.health_url())
+        .await
+        .expect("request failed");
 
     assert_eq!(response.status(), 200);
 }

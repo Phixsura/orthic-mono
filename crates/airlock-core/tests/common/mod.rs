@@ -90,11 +90,11 @@ impl TestServer {
 
 /// Wait for server to become ready.
 async fn wait_for_server(base_url: &str) {
-    use hyper_util::client::legacy::Client;
-    use hyper_util::rt::TokioExecutor;
+    use bytes::Bytes;
     use http::Request;
     use http_body_util::Empty;
-    use bytes::Bytes;
+    use hyper_util::client::legacy::Client;
+    use hyper_util::rt::TokioExecutor;
 
     let client = Client::builder(TokioExecutor::new()).build_http();
     let health_url = format!("{}/health", base_url);
@@ -106,7 +106,9 @@ async fn wait_for_server(base_url: &str) {
             .body(Empty::<Bytes>::new())
             .unwrap();
 
-        if let Ok(resp) = tokio::time::timeout(Duration::from_millis(100), client.request(req)).await {
+        if let Ok(resp) =
+            tokio::time::timeout(Duration::from_millis(100), client.request(req)).await
+        {
             if resp.is_ok() {
                 return;
             }
@@ -136,10 +138,13 @@ impl TestClient {
     }
 
     /// Make a GET request.
-    pub async fn get(&self, url: &str) -> Result<http::Response<hyper::body::Incoming>, hyper_util::client::legacy::Error> {
+    pub async fn get(
+        &self,
+        url: &str,
+    ) -> Result<http::Response<hyper::body::Incoming>, hyper_util::client::legacy::Error> {
+        use bytes::Bytes;
         use http::Request;
         use http_body_util::Empty;
-        use bytes::Bytes;
 
         let req = Request::builder()
             .method("GET")

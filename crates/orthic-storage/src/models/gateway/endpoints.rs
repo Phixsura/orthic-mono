@@ -133,6 +133,4 @@ impl EndpointChangeset {
         self.metadata = Some(v);
         self
     }
-
 }
-

@@ -150,7 +150,8 @@ impl<H: Hooks> ProxyService<H> {
         // Add signature data to extensions for enterprise signature verification
         ctx.extensions.insert("http_method", method);
         ctx.extensions.insert("http_path", path);
-        ctx.extensions.insert("body_hash", hex::encode(sha2_hash(&body)));
+        ctx.extensions
+            .insert("body_hash", hex::encode(sha2_hash(&body)));
         if let Some(ts) = sig_timestamp {
             ctx.extensions.insert("sig_timestamp", ts);
         }

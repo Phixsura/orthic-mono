@@ -233,7 +233,11 @@ impl JwksVerifier {
     }
 
     /// Register a provider configuration.
-    pub fn register_provider(mut self, provider: SocialProvider, config: ProviderJwksConfig) -> Self {
+    pub fn register_provider(
+        mut self,
+        provider: SocialProvider,
+        config: ProviderJwksConfig,
+    ) -> Self {
         self.configs.insert(provider, config);
         self
     }
@@ -259,9 +263,8 @@ impl JwksVerifier {
         })?;
 
         // Decode header to get kid
-        let header = decode_header(id_token).map_err(|e| {
-            AuthError::SocialLoginFailed(format!("Invalid ID token header: {}", e))
-        })?;
+        let header = decode_header(id_token)
+            .map_err(|e| AuthError::SocialLoginFailed(format!("Invalid ID token header: {}", e)))?;
 
         let kid = header.kid.as_ref().ok_or_else(|| {
             AuthError::SocialLoginFailed("ID token missing kid in header".to_string())
@@ -288,8 +291,10 @@ impl JwksVerifier {
         validation.set_audience(&[&config.client_id]);
 
         // Decode and verify
-        let token_data = decode::<IdTokenClaims>(id_token, &decoding_key, &validation)
-            .map_err(|e| AuthError::SocialLoginFailed(format!("ID token verification failed: {}", e)))?;
+        let token_data =
+            decode::<IdTokenClaims>(id_token, &decoding_key, &validation).map_err(|e| {
+                AuthError::SocialLoginFailed(format!("ID token verification failed: {}", e))
+            })?;
 
         let claims = token_data.claims;
 
@@ -358,12 +363,9 @@ impl JwksVerifier {
     /// Fetch JWKS from a URL with timeout protection.
     async fn fetch_jwks(&self, url: &str) -> Result<ProviderJwks, AuthError> {
         let fetch_future = async {
-            let response = self
-                .client
-                .get(url)
-                .send()
-                .await
-                .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to fetch JWKS: {}", e)))?;
+            let response = self.client.get(url).send().await.map_err(|e| {
+                AuthError::SocialLoginFailed(format!("Failed to fetch JWKS: {}", e))
+            })?;
 
             if !response.status().is_success() {
                 return Err(AuthError::SocialLoginFailed(format!(
@@ -372,10 +374,9 @@ impl JwksVerifier {
                 )));
             }
 
-            let jwks: ProviderJwks = response
-                .json()
-                .await
-                .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse JWKS: {}", e)))?;
+            let jwks: ProviderJwks = response.json().await.map_err(|e| {
+                AuthError::SocialLoginFailed(format!("Failed to parse JWKS: {}", e))
+            })?;
 
             Ok(jwks)
         };
@@ -389,28 +390,30 @@ impl JwksVerifier {
     fn build_decoding_key(&self, jwk: &ProviderJwk) -> Result<DecodingKey, AuthError> {
         match jwk.kty.as_str() {
             "RSA" => {
-                let n = jwk.n.as_ref().ok_or_else(|| {
-                    AuthError::SocialLoginFailed("RSA key missing n".to_string())
-                })?;
-                let e = jwk.e.as_ref().ok_or_else(|| {
-                    AuthError::SocialLoginFailed("RSA key missing e".to_string())
-                })?;
+                let n = jwk
+                    .n
+                    .as_ref()
+                    .ok_or_else(|| AuthError::SocialLoginFailed("RSA key missing n".to_string()))?;
+                let e = jwk
+                    .e
+                    .as_ref()
+                    .ok_or_else(|| AuthError::SocialLoginFailed("RSA key missing e".to_string()))?;
 
-                DecodingKey::from_rsa_components(n, e).map_err(|e| {
-                    AuthError::SocialLoginFailed(format!("Invalid RSA key: {}", e))
-                })
+                DecodingKey::from_rsa_components(n, e)
+                    .map_err(|e| AuthError::SocialLoginFailed(format!("Invalid RSA key: {}", e)))
             }
             "EC" => {
-                let x = jwk.x.as_ref().ok_or_else(|| {
-                    AuthError::SocialLoginFailed("EC key missing x".to_string())
-                })?;
-                let y = jwk.y.as_ref().ok_or_else(|| {
-                    AuthError::SocialLoginFailed("EC key missing y".to_string())
-                })?;
+                let x = jwk
+                    .x
+                    .as_ref()
+                    .ok_or_else(|| AuthError::SocialLoginFailed("EC key missing x".to_string()))?;
+                let y = jwk
+                    .y
+                    .as_ref()
+                    .ok_or_else(|| AuthError::SocialLoginFailed("EC key missing y".to_string()))?;
 
-                DecodingKey::from_ec_components(x, y).map_err(|e| {
-                    AuthError::SocialLoginFailed(format!("Invalid EC key: {}", e))
-                })
+                DecodingKey::from_ec_components(x, y)
+                    .map_err(|e| AuthError::SocialLoginFailed(format!("Invalid EC key: {}", e)))
             }
             other => Err(AuthError::SocialLoginFailed(format!(
                 "Unsupported key type: {}",

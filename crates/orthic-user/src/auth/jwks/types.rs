@@ -255,9 +255,7 @@ mod tests {
             y: None,
         };
 
-        let jwks = Jwks::new()
-            .add_key(old_key)
-            .add_key(new_key);
+        let jwks = Jwks::new().add_key(old_key).add_key(new_key);
 
         assert_eq!(jwks.len(), 2);
         assert_eq!(jwks.keys[0].kid, Some("key-2024-01".to_string()));
@@ -355,7 +353,9 @@ mod tests {
             y: None,
         };
 
-        let original_jwks = Jwks { keys: vec![original_jwk.clone()] };
+        let original_jwks = Jwks {
+            keys: vec![original_jwk.clone()],
+        };
 
         // Serialize
         let json = serde_json::to_string(&original_jwks).unwrap();

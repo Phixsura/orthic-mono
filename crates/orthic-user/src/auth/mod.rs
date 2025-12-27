@@ -13,8 +13,8 @@
 mod admin;
 mod audit;
 mod blacklist;
-mod jwt;
 mod jwks;
+mod jwt;
 mod login;
 mod mfa;
 mod password;
@@ -30,14 +30,32 @@ pub use audit::{
     BruteForceStatus, LoginHistoryEntry, NoopAlertHandler, SecurityAlert,
 };
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
-pub use jwt::{AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair};
-pub use jwks::{Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig, KeyRotationService, KeyRotationStats};
-pub use login::{ApiLoginRequest, ApiLoginResponse, LoginConfig, LoginRequest, LoginResponse, LoginService, OrganizationInfo};
-pub use mfa::{MfaConfig, MfaDisableRequest, MfaDisableResponse, MfaEnableRequest, MfaService, MfaSetupResponse, MfaVerifyRequest};
+pub use jwks::{
+    Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig, KeyRotationService, KeyRotationStats,
+};
+pub use jwt::{
+    AccessToken, Claims, JwtConfig, JwtService, RefreshToken, RefreshTokenInfo, TokenPair,
+};
+pub use login::{
+    ApiLoginRequest, ApiLoginResponse, LoginConfig, LoginRequest, LoginResponse, LoginService,
+    OrganizationInfo,
+};
+pub use mfa::{
+    MfaConfig, MfaDisableRequest, MfaDisableResponse, MfaEnableRequest, MfaService,
+    MfaSetupResponse, MfaVerifyRequest,
+};
 pub use password::{PasswordHasher, PasswordPolicy, PasswordStrength};
-pub use reset::{PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService};
-pub use verification::{EmailVerificationConfig, EmailVerificationConfirmRequest, EmailVerificationRequest, EmailVerificationService};
-pub use phone::{PhoneCode, PhoneVerificationConfig, PhoneVerificationService, SendCodeRequest, VerifyCodeRequest};
+pub use phone::{
+    PhoneCode, PhoneVerificationConfig, PhoneVerificationService, SendCodeRequest,
+    VerifyCodeRequest,
+};
+pub use reset::{
+    PasswordResetConfig, PasswordResetConfirmRequest, PasswordResetRequest, PasswordResetService,
+};
+pub use verification::{
+    EmailVerificationConfig, EmailVerificationConfirmRequest, EmailVerificationRequest,
+    EmailVerificationService,
+};
 
 // Re-export ResetToken type for use in stores
 pub use reset::ResetToken;

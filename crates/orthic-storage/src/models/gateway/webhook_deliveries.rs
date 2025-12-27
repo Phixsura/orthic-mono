@@ -90,6 +90,4 @@ impl WebhookDeliveryChangeset {
         self.delivered_at = Some(v);
         self
     }
-
 }
-

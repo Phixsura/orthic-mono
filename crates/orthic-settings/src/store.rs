@@ -284,9 +284,9 @@ pub trait SettingsStoreExt: SettingsStore {
         scope: &Scope,
     ) -> Result<T> {
         let value = self.get_merged(key, scope).await?;
-        value.try_into_type().map_err(|e| {
-            crate::error::SettingsError::Serialization(e)
-        })
+        value
+            .try_into_type()
+            .map_err(|e| crate::error::SettingsError::Serialization(e))
     }
 
     /// Gets a value with a fallback default.
@@ -310,9 +310,9 @@ pub trait SettingsStoreExt: SettingsStore {
     ) -> Result<Option<T>> {
         match self.get_raw(key, scope).await? {
             Some(value) => {
-                let typed = value.try_into_type().map_err(|e| {
-                    crate::error::SettingsError::Serialization(e)
-                })?;
+                let typed = value
+                    .try_into_type()
+                    .map_err(|e| crate::error::SettingsError::Serialization(e))?;
                 Ok(Some(typed))
             }
             None => Ok(None),
@@ -341,8 +341,7 @@ mod tests {
 
     #[test]
     fn test_set_options() {
-        let opts = SetOptions::with_actor("admin")
-            .comment("Initial setup");
+        let opts = SetOptions::with_actor("admin").comment("Initial setup");
 
         assert_eq!(opts.actor, Some("admin".to_string()));
         assert_eq!(opts.comment, Some("Initial setup".to_string()));

@@ -206,7 +206,9 @@ impl<U: UserStore, R: ResetTokenStore, E: EmailSender> EmailVerificationService<
         self.email_sender
             .send_template(&user.email, EmailTemplate::EmailVerification, vars)
             .await
-            .map_err(|e| AuthError::Internal(format!("Failed to send verification email: {}", e)))?;
+            .map_err(|e| {
+                AuthError::Internal(format!("Failed to send verification email: {}", e))
+            })?;
 
         Ok(())
     }
@@ -248,9 +250,7 @@ impl<U: UserStore, R: ResetTokenStore, E: EmailSender> EmailVerificationService<
             .map_err(|_| AuthError::Internal("Failed to verify email".into()))?;
 
         // Mark token as used
-        self.token_store
-            .mark_as_used(&reset_token.id)
-            .await?;
+        self.token_store.mark_as_used(&reset_token.id).await?;
 
         Ok(())
     }
@@ -334,7 +334,9 @@ mod tests {
         assert_ne!(token1, token2);
 
         // Tokens should be base64 URL-safe
-        assert!(token1.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
+        assert!(token1
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_'));
     }
 
     #[test]

@@ -62,6 +62,4 @@ impl AuthAuditLogChangeset {
         self.user_agent = Some(v);
         self
     }
-
 }
-

@@ -261,7 +261,8 @@ impl UserStore for PgUserStore {
     }
 
     async fn count(&self, options: ListUsersOptions) -> Result<u64, UserError> {
-        let mut query = String::from("SELECT COUNT(*) as count FROM users u WHERE u.deleted_at IS NULL");
+        let mut query =
+            String::from("SELECT COUNT(*) as count FROM users u WHERE u.deleted_at IS NULL");
         let mut bindings: Vec<String> = vec![];
         let mut param_idx = 1;
 

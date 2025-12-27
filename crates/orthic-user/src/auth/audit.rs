@@ -519,7 +519,10 @@ impl AuditService {
     }
 
     /// List audit logs with filtering.
-    pub async fn list(&self, options: ListAuditLogsOptions) -> Result<Vec<AuthAuditLog>, AuthError> {
+    pub async fn list(
+        &self,
+        options: ListAuditLogsOptions,
+    ) -> Result<Vec<AuthAuditLog>, AuthError> {
         self.store.list(options).await
     }
 
@@ -548,9 +551,15 @@ impl AuditService {
     // =========================================================================
 
     /// Check for brute force attack on a user account.
-    pub async fn check_brute_force_user(&self, user_id: &str) -> Result<BruteForceStatus, AuthError> {
+    pub async fn check_brute_force_user(
+        &self,
+        user_id: &str,
+    ) -> Result<BruteForceStatus, AuthError> {
         let since = Utc::now() - self.config.failed_login_window;
-        let count = self.store.count_recent_failed_logins(user_id, since).await?;
+        let count = self
+            .store
+            .count_recent_failed_logins(user_id, since)
+            .await?;
 
         Ok(BruteForceStatus {
             detected: count >= self.config.max_failed_per_user as u64,
@@ -563,7 +572,10 @@ impl AuditService {
     /// Check for brute force attack from an IP address.
     pub async fn check_brute_force_ip(&self, ip: IpAddr) -> Result<BruteForceStatus, AuthError> {
         let since = Utc::now() - self.config.failed_login_window;
-        let count = self.store.count_recent_failed_logins_by_ip(ip, since).await?;
+        let count = self
+            .store
+            .count_recent_failed_logins_by_ip(ip, since)
+            .await?;
 
         Ok(BruteForceStatus {
             detected: count >= self.config.max_failed_per_ip as u64,
@@ -625,7 +637,11 @@ impl AuditService {
     }
 
     /// Check if a user agent is known (has successful logins in the past).
-    pub async fn is_known_device(&self, user_id: &str, user_agent: &str) -> Result<bool, AuthError> {
+    pub async fn is_known_device(
+        &self,
+        user_id: &str,
+        user_agent: &str,
+    ) -> Result<bool, AuthError> {
         let since = Utc::now() - Duration::days(self.config.known_ip_window_days as i64);
 
         // Query for successful logins with this exact user agent
@@ -751,12 +767,7 @@ impl AuditService {
     }
 
     /// Send an account locked alert (best-effort, errors are logged but not propagated).
-    pub async fn send_account_locked_alert(
-        &self,
-        user_id: &str,
-        reason: &str,
-        ctx: &AuditContext,
-    ) {
+    pub async fn send_account_locked_alert(&self, user_id: &str, reason: &str, ctx: &AuditContext) {
         if !self.config.alerts_enabled {
             return;
         }
@@ -780,11 +791,7 @@ impl AuditService {
     }
 
     /// Send a password changed alert (best-effort, errors are logged but not propagated).
-    pub async fn send_password_changed_alert(
-        &self,
-        user_id: &str,
-        ctx: &AuditContext,
-    ) {
+    pub async fn send_password_changed_alert(&self, user_id: &str, ctx: &AuditContext) {
         if !self.config.alerts_enabled {
             return;
         }
@@ -807,11 +814,7 @@ impl AuditService {
     }
 
     /// Send an MFA disabled alert (best-effort, errors are logged but not propagated).
-    pub async fn send_mfa_disabled_alert(
-        &self,
-        user_id: &str,
-        ctx: &AuditContext,
-    ) {
+    pub async fn send_mfa_disabled_alert(&self, user_id: &str, ctx: &AuditContext) {
         if !self.config.alerts_enabled {
             return;
         }

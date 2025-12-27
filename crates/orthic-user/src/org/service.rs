@@ -9,7 +9,10 @@ use chrono::{Duration, Utc};
 use crate::auth::JwtService;
 use crate::error::UserError;
 use crate::store::{CreateOrganization, OrganizationStore, UpdateOrganization, UserStore};
-use crate::types::{Organization, OrganizationInvitation, OrganizationInvitationExt, OrganizationMember, OrganizationType};
+use crate::types::{
+    Organization, OrganizationInvitation, OrganizationInvitationExt, OrganizationMember,
+    OrganizationType,
+};
 
 // ============================================================
 // Configuration
@@ -222,11 +225,7 @@ impl OrganizationService {
     /// Delete an organization.
     ///
     /// Personal workspaces cannot be deleted.
-    pub async fn delete_organization(
-        &self,
-        id: &str,
-        requester_id: &str,
-    ) -> Result<(), UserError> {
+    pub async fn delete_organization(&self, id: &str, requester_id: &str) -> Result<(), UserError> {
         let org = self.get_organization_or_error(id).await?;
 
         // Cannot delete personal workspace
@@ -263,10 +262,7 @@ impl OrganizationService {
     // ========================================================
 
     /// Get organization members.
-    pub async fn get_members(
-        &self,
-        org_id: &str,
-    ) -> Result<Vec<OrganizationMember>, UserError> {
+    pub async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
         self.org_store.get_members(org_id).await
     }
 
@@ -364,10 +360,7 @@ impl OrganizationService {
         }
 
         // Check if requester has permission (owner or admin)
-        let requester_role = self
-            .org_store
-            .get_member_role(org_id, requester_id)
-            .await?;
+        let requester_role = self.org_store.get_member_role(org_id, requester_id).await?;
 
         match requester_role.as_deref() {
             Some("owner") | Some("admin") => {
@@ -395,10 +388,7 @@ impl OrganizationService {
         requester_id: &str,
     ) -> Result<(), UserError> {
         // Check if requester is owner
-        let requester_role = self
-            .org_store
-            .get_member_role(org_id, requester_id)
-            .await?;
+        let requester_role = self.org_store.get_member_role(org_id, requester_id).await?;
 
         if requester_role.as_deref() != Some("owner") {
             return Err(UserError::NotAuthorized(
@@ -416,7 +406,10 @@ impl OrganizationService {
 
         // Validate role
         if !["admin", "member", "viewer"].contains(&new_role) {
-            return Err(UserError::InvalidData(format!("invalid role: {}", new_role)));
+            return Err(UserError::InvalidData(format!(
+                "invalid role: {}",
+                new_role
+            )));
         }
 
         self.org_store
@@ -617,9 +610,10 @@ impl OrganizationService {
         }
 
         // Get JWT service
-        let jwt_service = self.jwt_service.as_ref().ok_or_else(|| {
-            UserError::Internal("JWT service not configured".to_string())
-        })?;
+        let jwt_service = self
+            .jwt_service
+            .as_ref()
+            .ok_or_else(|| UserError::Internal("JWT service not configured".to_string()))?;
 
         // Get user info
         let user = self

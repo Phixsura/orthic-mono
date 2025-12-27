@@ -63,6 +63,4 @@ impl ModelPricingChangeset {
         self.effective_to = Some(v);
         self
     }
-
 }
-

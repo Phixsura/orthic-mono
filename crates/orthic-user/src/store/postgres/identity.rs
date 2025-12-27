@@ -47,7 +47,10 @@ impl IdentityProviderStore for PgIdentityProviderStore {
         Ok(row.map(|r| row_to_identity_provider(&r)))
     }
 
-    async fn get_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError> {
+    async fn get_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError> {
         let rows = sqlx::query(
             r#"
             SELECT id, organization_id, name, protocol, status,
@@ -69,7 +72,10 @@ impl IdentityProviderStore for PgIdentityProviderStore {
         Ok(rows.iter().map(row_to_identity_provider).collect())
     }
 
-    async fn get_active_by_organization(&self, organization_id: &str) -> Result<Vec<IdentityProvider>, AuthError> {
+    async fn get_active_by_organization(
+        &self,
+        organization_id: &str,
+    ) -> Result<Vec<IdentityProvider>, AuthError> {
         let rows = sqlx::query(
             r#"
             SELECT id, organization_id, name, protocol, status,
@@ -129,7 +135,11 @@ impl IdentityProviderStore for PgIdentityProviderStore {
             .ok_or_else(|| AuthError::Internal("Failed to fetch created IdP".into()))
     }
 
-    async fn update(&self, id: &str, update: UpdateIdentityProvider) -> Result<IdentityProvider, AuthError> {
+    async fn update(
+        &self,
+        id: &str,
+        update: UpdateIdentityProvider,
+    ) -> Result<IdentityProvider, AuthError> {
         let mut set_clauses = vec!["updated_at = NOW()".to_string()];
         let mut param_idx = 2;
 
@@ -260,7 +270,12 @@ impl IdentityProviderStore for PgIdentityProviderStore {
         }
     }
 
-    async fn set_client_secret(&self, id: &str, encrypted: Vec<u8>, nonce: Vec<u8>) -> Result<(), AuthError> {
+    async fn set_client_secret(
+        &self,
+        id: &str,
+        encrypted: Vec<u8>,
+        nonce: Vec<u8>,
+    ) -> Result<(), AuthError> {
         let result = sqlx::query(
             r#"
             UPDATE identity_providers
@@ -382,7 +397,11 @@ impl UserIdentityStore for PgUserIdentityStore {
         Ok(())
     }
 
-    async fn update_profile(&self, id: &str, raw_profile: serde_json::Value) -> Result<(), AuthError> {
+    async fn update_profile(
+        &self,
+        id: &str,
+        raw_profile: serde_json::Value,
+    ) -> Result<(), AuthError> {
         sqlx::query(
             r#"
             UPDATE user_identities SET raw_profile = $2

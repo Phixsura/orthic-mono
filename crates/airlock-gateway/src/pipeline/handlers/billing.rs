@@ -4,7 +4,7 @@ use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, Utc};
 use orthic_storage::{BillingStore, Store};
-use orthic_telemetry::{debug_, warn_, metrics};
+use orthic_telemetry::{debug_, metrics, warn_};
 
 /// BYOK free tier limit per month.
 const BYOK_FREE_LIMIT: i64 = 1_000_000;

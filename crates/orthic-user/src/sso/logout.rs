@@ -168,10 +168,7 @@ impl SamlLogoutRequest {
         let saml_request = urlencoding::encode(&encoded);
 
         // Build URL
-        let mut url = format!(
-            "{}?SAMLRequest={}",
-            self.destination, saml_request
-        );
+        let mut url = format!("{}?SAMLRequest={}", self.destination, saml_request);
 
         if let Some(state) = relay_state {
             url.push_str(&format!("&RelayState={}", urlencoding::encode(state)));
@@ -195,8 +192,8 @@ pub fn parse_saml_logout_response(
         .map_err(|e| AuthError::SsoFailed(format!("Invalid LogoutResponse UTF-8: {}", e)))?;
 
     // Extract fields (simplified parsing)
-    let success = response_str.contains("Success") ||
-                  response_str.contains("urn:oasis:names:tc:SAML:2.0:status:Success");
+    let success = response_str.contains("Success")
+        || response_str.contains("urn:oasis:names:tc:SAML:2.0:status:Success");
 
     let in_response_to = extract_xml_attr(&response_str, "LogoutResponse", "InResponseTo");
 

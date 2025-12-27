@@ -313,9 +313,10 @@ impl MfaService {
         request: MfaDisableRequest,
     ) -> Result<MfaDisableResponse, AuthError> {
         // Verify password hasher is configured
-        let password_hasher = self.password_hasher.as_ref().ok_or_else(|| {
-            AuthError::Internal("Password verification not configured".into())
-        })?;
+        let password_hasher = self
+            .password_hasher
+            .as_ref()
+            .ok_or_else(|| AuthError::Internal("Password verification not configured".into()))?;
 
         // Verify user exists and MFA is enabled
         let user = self
@@ -418,9 +419,10 @@ impl MfaService {
         password: &str,
     ) -> Result<Vec<String>, AuthError> {
         // Verify password hasher is configured
-        let password_hasher = self.password_hasher.as_ref().ok_or_else(|| {
-            AuthError::Internal("Password verification not configured".into())
-        })?;
+        let password_hasher = self
+            .password_hasher
+            .as_ref()
+            .ok_or_else(|| AuthError::Internal("Password verification not configured".into()))?;
 
         // Get password hash and verify before regenerating
         let password_hash = self
@@ -491,7 +493,8 @@ impl MfaService {
         // Allow 1 step before and after for clock skew
         for offset in [-1i64, 0, 1] {
             let time = ((now as i64) + (offset * self.config.period as i64)) as u64;
-            let expected = totp_custom::<Sha1>(self.config.period, self.config.digits as u32, secret, time);
+            let expected =
+                totp_custom::<Sha1>(self.config.period, self.config.digits as u32, secret, time);
             // Constant-time comparison to prevent timing attacks
             if expected.as_bytes().ct_eq(code.as_bytes()).into() {
                 return true;
@@ -575,7 +578,9 @@ mod tests {
     fn test_base32_encode_decode() {
         let original = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
         let encoded = data_encoding::BASE32_NOPAD.encode(&original);
-        let decoded = data_encoding::BASE32_NOPAD.decode(encoded.as_bytes()).unwrap();
+        let decoded = data_encoding::BASE32_NOPAD
+            .decode(encoded.as_bytes())
+            .unwrap();
 
         assert_eq!(original, decoded);
     }
@@ -651,7 +656,9 @@ mod tests {
         let config = MfaConfig::default();
 
         // Generate a secret and get current TOTP
-        let secret = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+        let secret = vec![
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        ];
         let now = Utc::now().timestamp() as u64;
         let expected = totp_custom::<Sha1>(config.period, config.digits as u32, &secret, now);
 

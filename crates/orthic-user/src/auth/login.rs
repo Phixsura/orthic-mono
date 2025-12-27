@@ -18,10 +18,7 @@ use crate::auth::password::PasswordHasher;
 use crate::auth::session::SessionService;
 use crate::dto::UserInfoDto;
 use crate::error::AuthError;
-use crate::store::{
-    ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore,
-    UserStore,
-};
+use crate::store::{ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, UserStore};
 use crate::types::{AuthMethod, User, UserStatus};
 
 /// Login request.
@@ -449,7 +446,11 @@ impl LoginService {
 
             if user_orgs.len() == 1 {
                 let org = &user_orgs[0];
-                let members = self.org_store.get_members(&org.id).await.unwrap_or_default();
+                let members = self
+                    .org_store
+                    .get_members(&org.id)
+                    .await
+                    .unwrap_or_default();
                 let role = members
                     .iter()
                     .find(|m| m.user_id == user.id)
@@ -847,7 +848,10 @@ mod tests {
         assert_eq!(info.id, "usr_123");
         assert_eq!(info.email, "test@example.com");
         assert_eq!(info.display_name, Some("Test User".to_string()));
-        assert_eq!(info.avatar_url, Some("https://example.com/avatar.jpg".to_string()));
+        assert_eq!(
+            info.avatar_url,
+            Some("https://example.com/avatar.jpg".to_string())
+        );
     }
 
     #[test]

@@ -104,6 +104,4 @@ impl SocialAccountChangeset {
         self.last_login_at = Some(v);
         self
     }
-
 }
-

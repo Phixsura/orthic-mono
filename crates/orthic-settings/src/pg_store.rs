@@ -122,7 +122,10 @@ impl SettingsStore for PgSettingsStore {
         }
 
         let rows = if let Some(category) = &options.category {
-            sqlx::query(&query).bind(category).fetch_all(&self.pool).await?
+            sqlx::query(&query)
+                .bind(category)
+                .fetch_all(&self.pool)
+                .await?
         } else {
             sqlx::query(&query).fetch_all(&self.pool).await?
         };
@@ -191,29 +194,25 @@ impl SettingsStore for PgSettingsStore {
 
     async fn get_raw_record(&self, key: &str, scope: &Scope) -> Result<Option<SettingRecord>> {
         let query = match scope {
-            Scope::Global => {
-                sqlx::query(
-                    r#"
+            Scope::Global => sqlx::query(
+                r#"
                     SELECT id, setting_key, scope, scope_id, value, version,
                            created_by, updated_by, created_at, updated_at
                     FROM settings_values
                     WHERE setting_key = $1 AND scope = 'global'
                     "#,
-                )
-                .bind(key)
-            }
-            Scope::Tenant(id) => {
-                sqlx::query(
-                    r#"
+            )
+            .bind(key),
+            Scope::Tenant(id) => sqlx::query(
+                r#"
                     SELECT id, setting_key, scope, scope_id, value, version,
                            created_by, updated_by, created_at, updated_at
                     FROM settings_values
                     WHERE setting_key = $1 AND scope = 'tenant' AND scope_id = $2
                     "#,
-                )
-                .bind(key)
-                .bind(id)
-            }
+            )
+            .bind(key)
+            .bind(id),
         };
 
         let row = query.fetch_optional(&self.pool).await?;
@@ -507,8 +506,15 @@ impl SettingsStore for PgSettingsStore {
             ChangeAction::Created
         };
 
-        self.write_audit_log(key, scope, action, old_value, Some(value_json), &options.actor)
-            .await?;
+        self.write_audit_log(
+            key,
+            scope,
+            action,
+            old_value,
+            Some(value_json),
+            &options.actor,
+        )
+        .await?;
 
         info_!(
             key = %key,
@@ -553,8 +559,15 @@ impl SettingsStore for PgSettingsStore {
 
         if result.rows_affected() > 0 {
             // Write audit log
-            self.write_audit_log(key, scope, ChangeAction::Deleted, old_value, None, &actor.map(|s| s.to_string()))
-                .await?;
+            self.write_audit_log(
+                key,
+                scope,
+                ChangeAction::Deleted,
+                old_value,
+                None,
+                &actor.map(|s| s.to_string()),
+            )
+            .await?;
 
             info_!(
                 key = %key,
@@ -825,9 +838,21 @@ mod tests {
         assert_eq!(ChangeAction::Updated.as_str(), "updated");
         assert_eq!(ChangeAction::Deleted.as_str(), "deleted");
 
-        assert!(matches!(ChangeAction::from_db("created"), ChangeAction::Created));
-        assert!(matches!(ChangeAction::from_db("updated"), ChangeAction::Updated));
-        assert!(matches!(ChangeAction::from_db("deleted"), ChangeAction::Deleted));
-        assert!(matches!(ChangeAction::from_db("unknown"), ChangeAction::Updated));
+        assert!(matches!(
+            ChangeAction::from_db("created"),
+            ChangeAction::Created
+        ));
+        assert!(matches!(
+            ChangeAction::from_db("updated"),
+            ChangeAction::Updated
+        ));
+        assert!(matches!(
+            ChangeAction::from_db("deleted"),
+            ChangeAction::Deleted
+        ));
+        assert!(matches!(
+            ChangeAction::from_db("unknown"),
+            ChangeAction::Updated
+        ));
     }
 }

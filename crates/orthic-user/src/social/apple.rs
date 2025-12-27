@@ -100,11 +100,14 @@ impl AppleProvider {
         let mut header = Header::new(Algorithm::ES256);
         header.kid = Some(self.config.key_id.clone());
 
-        let key = EncodingKey::from_ec_pem(self.config.private_key_pem.as_bytes())
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Invalid Apple private key: {}", e)))?;
+        let key =
+            EncodingKey::from_ec_pem(self.config.private_key_pem.as_bytes()).map_err(|e| {
+                AuthError::SocialLoginFailed(format!("Invalid Apple private key: {}", e))
+            })?;
 
-        encode(&header, &claims, &key)
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to generate Apple client_secret: {}", e)))
+        encode(&header, &claims, &key).map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to generate Apple client_secret: {}", e))
+        })
     }
 }
 
@@ -199,9 +202,9 @@ impl SocialLoginProvider for AppleProvider {
             AuthError::SocialLoginFailed("Apple did not return ID token".to_string())
         })?;
 
-        self.decode_id_token(id_token, None)
-            .await?
-            .ok_or_else(|| AuthError::SocialLoginFailed("Failed to decode Apple ID token".to_string()))
+        self.decode_id_token(id_token, None).await?.ok_or_else(|| {
+            AuthError::SocialLoginFailed("Failed to decode Apple ID token".to_string())
+        })
     }
 
     async fn decode_id_token(
@@ -241,15 +244,17 @@ impl SocialLoginProvider for AppleProvider {
 
         let parts: Vec<&str> = id_token.split('.').collect();
         if parts.len() != 3 {
-            return Err(AuthError::SocialLoginFailed("Invalid ID token format".to_string()));
+            return Err(AuthError::SocialLoginFailed(
+                "Invalid ID token format".to_string(),
+            ));
         }
 
         let payload = parts[1];
-        let decoded = base64::Engine::decode(
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-            payload,
-        )
-        .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to decode ID token: {}", e)))?;
+        let decoded =
+            base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, payload)
+                .map_err(|e| {
+                    AuthError::SocialLoginFailed(format!("Failed to decode ID token: {}", e))
+                })?;
 
         #[derive(Deserialize)]
         struct AppleIdTokenClaims {
@@ -261,8 +266,9 @@ impl SocialLoginProvider for AppleProvider {
             nonce: Option<String>,
         }
 
-        let claims: AppleIdTokenClaims = serde_json::from_slice(&decoded)
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse ID token: {}", e)))?;
+        let claims: AppleIdTokenClaims = serde_json::from_slice(&decoded).map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to parse ID token: {}", e))
+        })?;
 
         // Verify nonce to prevent replay attacks (use constant-time comparison)
         if let Some(expected) = expected_nonce {
@@ -284,10 +290,7 @@ impl SocialLoginProvider for AppleProvider {
             }
         }
 
-        let email_verified = claims
-            .email_verified
-            .map(|v| v == "true")
-            .unwrap_or(false);
+        let email_verified = claims.email_verified.map(|v| v == "true").unwrap_or(false);
 
         Ok(Some(SocialProfile {
             provider: SocialProvider::Apple,
@@ -314,7 +317,8 @@ mod tests {
             client_id: "com.example.app".to_string(),
             team_id: "TEAM123456".to_string(),
             key_id: "KEY123456".to_string(),
-            private_key_pem: "-----BEGIN EC PRIVATE KEY-----\ntest\n-----END EC PRIVATE KEY-----".to_string(),
+            private_key_pem: "-----BEGIN EC PRIVATE KEY-----\ntest\n-----END EC PRIVATE KEY-----"
+                .to_string(),
             redirect_uri: "http://localhost:3000/callback".to_string(),
         }
     }

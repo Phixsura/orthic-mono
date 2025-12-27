@@ -27,10 +27,17 @@ pub type SecretBytes = SecretBox<Vec<u8>>;
 #[async_trait]
 pub trait MasterKeyProvider: Send + Sync {
     /// Encrypt data using the master key.
-    async fn encrypt(&self, plaintext: &[u8]) -> Result<(Vec<u8>, [u8; NONCE_LENGTH]), EncryptionError>;
+    async fn encrypt(
+        &self,
+        plaintext: &[u8],
+    ) -> Result<(Vec<u8>, [u8; NONCE_LENGTH]), EncryptionError>;
 
     /// Decrypt data using the master key.
-    async fn decrypt(&self, ciphertext: &[u8], nonce: &[u8; NONCE_LENGTH]) -> Result<SecretBytes, EncryptionError>;
+    async fn decrypt(
+        &self,
+        ciphertext: &[u8],
+        nonce: &[u8; NONCE_LENGTH],
+    ) -> Result<SecretBytes, EncryptionError>;
 }
 
 /// Environment variable-based master key provider.
@@ -61,9 +68,9 @@ impl EnvMasterKeyProvider {
     pub fn from_base64(encoded: &str) -> Result<Self, EncryptionError> {
         use base64::{engine::general_purpose::STANDARD, Engine};
 
-        let key_bytes = STANDARD.decode(encoded).map_err(|e| {
-            EncryptionError::MasterKey(format!("invalid base64: {}", e))
-        })?;
+        let key_bytes = STANDARD
+            .decode(encoded)
+            .map_err(|e| EncryptionError::MasterKey(format!("invalid base64: {}", e)))?;
 
         if key_bytes.len() != KEY_LENGTH {
             return Err(EncryptionError::InvalidKeyLength {
@@ -104,7 +111,10 @@ impl EnvMasterKeyProvider {
 
 #[async_trait]
 impl MasterKeyProvider for EnvMasterKeyProvider {
-    async fn encrypt(&self, plaintext: &[u8]) -> Result<(Vec<u8>, [u8; NONCE_LENGTH]), EncryptionError> {
+    async fn encrypt(
+        &self,
+        plaintext: &[u8],
+    ) -> Result<(Vec<u8>, [u8; NONCE_LENGTH]), EncryptionError> {
         use rand::RngCore;
 
         // Generate random nonce
@@ -124,7 +134,11 @@ impl MasterKeyProvider for EnvMasterKeyProvider {
         Ok((ciphertext, nonce_bytes))
     }
 
-    async fn decrypt(&self, ciphertext: &[u8], nonce: &[u8; NONCE_LENGTH]) -> Result<SecretBytes, EncryptionError> {
+    async fn decrypt(
+        &self,
+        ciphertext: &[u8],
+        nonce: &[u8; NONCE_LENGTH],
+    ) -> Result<SecretBytes, EncryptionError> {
         let nonce = Nonce::from_slice(nonce);
 
         // Create cipher
@@ -174,6 +188,9 @@ mod tests {
         let encoded = STANDARD.encode(key);
 
         let result = EnvMasterKeyProvider::from_base64(&encoded);
-        assert!(matches!(result, Err(EncryptionError::InvalidKeyLength { .. })));
+        assert!(matches!(
+            result,
+            Err(EncryptionError::InvalidKeyLength { .. })
+        ));
     }
 }

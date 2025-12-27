@@ -66,18 +66,42 @@ impl Clone for PipelineContext {
 
         Self {
             request_id: self.request_id.clone(),
-            api_key: self.api_key.get().cloned().map(once_lock_from).unwrap_or_default(),
-            auth: self.auth.get().cloned().map(once_lock_from).unwrap_or_default(),
-            request: self.request.get().cloned().map(once_lock_from).unwrap_or_default(),
+            api_key: self
+                .api_key
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
+            auth: self
+                .auth
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
+            request: self
+                .request
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
             is_stream: AtomicBool::new(self.is_stream.load(Ordering::Relaxed)),
             input_tokens: AtomicI32::new(self.input_tokens.load(Ordering::Relaxed)),
             output_tokens: AtomicI32::new(self.output_tokens.load(Ordering::Relaxed)),
-            estimated_input_tokens: AtomicI32::new(self.estimated_input_tokens.load(Ordering::Relaxed)),
-            estimated_output_tokens: AtomicI32::new(self.estimated_output_tokens.load(Ordering::Relaxed)),
+            estimated_input_tokens: AtomicI32::new(
+                self.estimated_input_tokens.load(Ordering::Relaxed),
+            ),
+            estimated_output_tokens: AtomicI32::new(
+                self.estimated_output_tokens.load(Ordering::Relaxed),
+            ),
             provider_cost: AtomicI64::new(self.provider_cost.load(Ordering::Relaxed)),
             service_fee: AtomicI64::new(self.service_fee.load(Ordering::Relaxed)),
             is_byok: AtomicBool::new(self.is_byok.load(Ordering::Relaxed)),
-            original_endpoint_id: self.original_endpoint_id.get().cloned().map(once_lock_from).unwrap_or_default(),
+            original_endpoint_id: self
+                .original_endpoint_id
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
             start_time: self.start_time,
             extensions: new_extensions,
         }
@@ -244,7 +268,8 @@ impl PipelineContext {
     /// Set estimated tokens (atomic).
     pub fn set_estimated_tokens(&self, input: i32, output: i32) {
         self.estimated_input_tokens.store(input, Ordering::Relaxed);
-        self.estimated_output_tokens.store(output, Ordering::Relaxed);
+        self.estimated_output_tokens
+            .store(output, Ordering::Relaxed);
     }
 
     /// Set billing info (atomic).
@@ -261,10 +286,13 @@ impl PipelineContext {
     /// Mark that fallback was used.
     /// Sets original_endpoint_id and updates auth with new context.
     pub fn set_fallback(&self, original_endpoint_id: &str, new_auth: AuthContext) {
-        let _ = self.original_endpoint_id.set(original_endpoint_id.to_string());
+        let _ = self
+            .original_endpoint_id
+            .set(original_endpoint_id.to_string());
         // Note: Cannot update auth if already set (OnceLock limitation)
         // For fallback, we update is_byok atomically
-        self.is_byok.store(new_auth.provider.source == "byok", Ordering::Relaxed);
+        self.is_byok
+            .store(new_auth.provider.source == "byok", Ordering::Relaxed);
     }
 
     // === Extensions (concurrent-safe via DashMap) ===
@@ -276,7 +304,9 @@ impl PipelineContext {
 
     /// Get a typed extension.
     pub fn get<T: Any + Send + Sync + Clone>(&self, key: &'static str) -> Option<T> {
-        self.extensions.get(key).and_then(|v| v.downcast_ref::<T>().cloned())
+        self.extensions
+            .get(key)
+            .and_then(|v| v.downcast_ref::<T>().cloned())
     }
 
     /// Check if extension exists.

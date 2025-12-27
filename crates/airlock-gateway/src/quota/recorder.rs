@@ -1,7 +1,7 @@
 //! Usage recorder for persisting request metrics to database.
 
 use crate::auth::AuthContext;
-use orthic_storage::{UsageRecordChangeset, Store};
+use orthic_storage::{Store, UsageRecordChangeset};
 use orthic_telemetry::{debug_, warn_};
 
 /// Usage recorder for persisting request metrics.

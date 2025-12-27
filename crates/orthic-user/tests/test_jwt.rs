@@ -160,7 +160,9 @@ fn test_token_with_multiple_roles() {
         )
         .unwrap();
 
-    let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+    let claims = service
+        .verify_access_token(&pair.access_token.token)
+        .unwrap();
     assert_eq!(claims.roles, roles);
 }
 
@@ -172,7 +174,9 @@ fn test_token_without_organization() {
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
         .unwrap();
 
-    let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+    let claims = service
+        .verify_access_token(&pair.access_token.token)
+        .unwrap();
     assert!(claims.org_id.is_none());
     assert!(claims.roles.is_empty());
 }
@@ -182,7 +186,12 @@ fn test_issue_token_with_org() {
     let service = create_test_jwt_service();
 
     let token = service
-        .issue_token_with_org("user_123", Some("test@example.com"), "org_789", Some("member"))
+        .issue_token_with_org(
+            "user_123",
+            Some("test@example.com"),
+            "org_789",
+            Some("member"),
+        )
         .expect("Failed to issue token");
 
     let claims = service.verify_access_token(&token).unwrap();
@@ -210,15 +219,9 @@ fn test_corrupted_token_signature() {
 
 #[test]
 fn test_wrong_secret_verification() {
-    let service1 = JwtService::new_hs256(
-        b"secret-key-for-service-one-32by",
-        JwtConfig::default(),
-    );
+    let service1 = JwtService::new_hs256(b"secret-key-for-service-one-32by", JwtConfig::default());
 
-    let service2 = JwtService::new_hs256(
-        b"different-secret-for-service-tw",
-        JwtConfig::default(),
-    );
+    let service2 = JwtService::new_hs256(b"different-secret-for-service-tw", JwtConfig::default());
 
     let pair = service1
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
@@ -241,5 +244,8 @@ fn test_config_getter() {
     let service = JwtService::new_hs256(b"test-secret-key-at-least-32-bytes", config.clone());
 
     assert_eq!(service.config().issuer, "custom-issuer");
-    assert_eq!(service.config().audience, Some("custom-audience".to_string()));
+    assert_eq!(
+        service.config().audience,
+        Some("custom-audience".to_string())
+    );
 }

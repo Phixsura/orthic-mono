@@ -83,6 +83,4 @@ impl SettingsAuditLogChangeset {
         self.ip_address = Some(v);
         self
     }
-
 }
-

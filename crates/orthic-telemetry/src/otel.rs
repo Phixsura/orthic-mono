@@ -97,9 +97,10 @@ pub async fn init_otel(config: OtelConfig) -> Result<(), Box<dyn std::error::Err
     let tracer_provider = sdktrace::TracerProvider::builder()
         .with_batch_exporter(exporter, runtime::Tokio)
         .with_sampler(sdktrace::Sampler::TraceIdRatioBased(config.sample_rate))
-        .with_resource(Resource::new(vec![
-            KeyValue::new("service.name", config.service_name.clone()),
-        ]))
+        .with_resource(Resource::new(vec![KeyValue::new(
+            "service.name",
+            config.service_name.clone(),
+        )]))
         .build();
 
     // Get tracer from provider
@@ -151,7 +152,9 @@ pub async fn init_tracing(
 
 /// Stub implementations when otel feature is disabled.
 #[cfg(not(feature = "otel"))]
-pub async fn init_otel(_config: OtelConfig) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn init_otel(
+    _config: OtelConfig,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ok(())
 }
 

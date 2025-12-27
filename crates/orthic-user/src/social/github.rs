@@ -47,7 +47,11 @@ impl GitHubProvider {
     }
 
     /// Create with default scopes for login.
-    pub fn with_credentials(client_id: String, client_secret: String, redirect_uri: String) -> Self {
+    pub fn with_credentials(
+        client_id: String,
+        client_secret: String,
+        redirect_uri: String,
+    ) -> Self {
         Self::new(OAuthConfig {
             client_id,
             client_secret,
@@ -57,7 +61,10 @@ impl GitHubProvider {
     }
 
     /// Fetch user's primary verified email.
-    async fn fetch_primary_email(&self, access_token: &str) -> Result<Option<(String, bool)>, AuthError> {
+    async fn fetch_primary_email(
+        &self,
+        access_token: &str,
+    ) -> Result<Option<(String, bool)>, AuthError> {
         let response = self
             .client
             .get(EMAILS_API_URL)
@@ -179,7 +186,7 @@ impl SocialLoginProvider for GitHubProvider {
             refresh_token: None, // GitHub doesn't provide refresh tokens
             expires_in: None,    // GitHub tokens don't expire
             token_type: token_response.token_type,
-            id_token: None,      // GitHub doesn't use OIDC
+            id_token: None, // GitHub doesn't use OIDC
             scopes: token_response
                 .scope
                 .map(|s| s.split(',').map(String::from).collect())
@@ -206,10 +213,9 @@ impl SocialLoginProvider for GitHubProvider {
             )));
         }
 
-        let user: GitHubUser = response
-            .json()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e)))?;
+        let user: GitHubUser = response.json().await.map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e))
+        })?;
 
         // GitHub's public profile might not include email, try to fetch it
         let (email, email_verified) = if user.email.is_some() {

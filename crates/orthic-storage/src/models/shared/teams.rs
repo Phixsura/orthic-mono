@@ -42,6 +42,4 @@ impl TeamChangeset {
         self.description = Some(v);
         self
     }
-
 }
-

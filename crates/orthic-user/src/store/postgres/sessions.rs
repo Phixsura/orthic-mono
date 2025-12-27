@@ -175,7 +175,11 @@ impl SessionStore for PgSessionStore {
         Ok(result.rows_affected())
     }
 
-    async fn revoke_all_except(&self, user_id: &str, keep_session_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_except(
+        &self,
+        user_id: &str,
+        keep_session_id: &str,
+    ) -> Result<u64, AuthError> {
         let result = sqlx::query(
             r#"
             UPDATE user_sessions SET revoked_at = NOW()
@@ -266,7 +270,11 @@ impl SessionStore for PgSessionStore {
         Ok(result.rows_affected())
     }
 
-    async fn check_family_reuse(&self, family: &str, current_session_id: &str) -> Result<bool, AuthError> {
+    async fn check_family_reuse(
+        &self,
+        family: &str,
+        current_session_id: &str,
+    ) -> Result<bool, AuthError> {
         let row = sqlx::query(
             r#"
             SELECT COUNT(*) as count FROM user_sessions

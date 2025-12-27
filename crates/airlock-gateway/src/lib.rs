@@ -41,8 +41,8 @@ pub mod signature;
 
 pub use api::ManagementApi;
 pub use config::{load_from_args, Config, Mode};
-pub use retention::ChatLogRetention;
 pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService};
 pub use hooks::{EnterpriseHooks, EnterpriseHooksBuilder};
+pub use retention::ChatLogRetention;

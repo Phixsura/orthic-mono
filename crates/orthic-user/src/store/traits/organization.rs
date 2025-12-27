@@ -52,7 +52,8 @@ pub trait OrganizationStore: Send + Sync {
     async fn create(&self, org: CreateOrganization) -> Result<Organization, UserError>;
 
     /// Update an organization.
-    async fn update(&self, id: &str, update: UpdateOrganization) -> Result<Organization, UserError>;
+    async fn update(&self, id: &str, update: UpdateOrganization)
+        -> Result<Organization, UserError>;
 
     /// Soft delete an organization.
     async fn delete(&self, id: &str) -> Result<(), UserError>;
@@ -61,7 +62,10 @@ pub trait OrganizationStore: Send + Sync {
     async fn list(&self, options: ListOrgsOptions) -> Result<Vec<Organization>, UserError>;
 
     /// Get user's personal workspace.
-    async fn get_personal_workspace(&self, user_id: &str) -> Result<Option<Organization>, UserError>;
+    async fn get_personal_workspace(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<Organization>, UserError>;
 
     /// Get organization members.
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError>;
@@ -122,7 +126,10 @@ pub trait OrganizationStore: Send + Sync {
     async fn delete_invitation(&self, id: &str) -> Result<(), UserError>;
 
     /// List pending invitations for an organization.
-    async fn list_invitations(&self, org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError>;
+    async fn list_invitations(
+        &self,
+        org_id: &str,
+    ) -> Result<Vec<OrganizationInvitation>, UserError>;
 
     /// Count pending invitations for an organization.
     async fn count_invitations(&self, org_id: &str) -> Result<usize, UserError> {

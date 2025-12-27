@@ -12,10 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
 // Re-import entity types for extension
-use super::{
-    Organization, OrganizationInvitation, User, UserSession,
-    UserSessionChangeset,
-};
+use super::{Organization, OrganizationInvitation, User, UserSession, UserSessionChangeset};
 
 // Type aliases for compatibility with existing code
 /// Alias for UserSession - used in orthic-user for backwards compatibility.
@@ -587,7 +584,10 @@ mod tests {
     #[test]
     fn test_user_status_conversion() {
         assert_eq!(UserStatus::Active.as_str(), "active");
-        assert_eq!("locked".parse::<UserStatus>().ok(), Some(UserStatus::Locked));
+        assert_eq!(
+            "locked".parse::<UserStatus>().ok(),
+            Some(UserStatus::Locked)
+        );
         assert_eq!("invalid".parse::<UserStatus>().ok(), None);
     }
 
@@ -610,7 +610,10 @@ mod tests {
     fn test_social_provider_conversion() {
         assert_eq!(SocialProvider::Google.as_str(), "google");
         assert_eq!(SocialProvider::GitHub.as_str(), "github");
-        assert_eq!("wechat".parse::<SocialProvider>().ok(), Some(SocialProvider::WeChat));
+        assert_eq!(
+            "wechat".parse::<SocialProvider>().ok(),
+            Some(SocialProvider::WeChat)
+        );
         assert_eq!("invalid".parse::<SocialProvider>().ok(), None);
     }
 
@@ -624,7 +627,10 @@ mod tests {
     #[test]
     fn test_idp_status_conversion() {
         assert_eq!(IdpStatus::Active.as_str(), "active");
-        assert_eq!("disabled".parse::<IdpStatus>().ok(), Some(IdpStatus::Disabled));
+        assert_eq!(
+            "disabled".parse::<IdpStatus>().ok(),
+            Some(IdpStatus::Disabled)
+        );
     }
 
     #[test]

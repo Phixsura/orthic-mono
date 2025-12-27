@@ -13,13 +13,13 @@ mod email;
 mod sms;
 
 pub use email::{EmailMessage, EmailSender, EmailTemplate};
-pub use sms::{SmsSender, SmsMessage};
+pub use sms::{SmsMessage, SmsSender};
 
 #[cfg(feature = "email")]
 pub use email::SmtpEmailSender;
 
 #[cfg(feature = "sms")]
-pub use sms::{TwilioSmsSender, AliyunSmsSender};
+pub use sms::{AliyunSmsSender, TwilioSmsSender};
 
 // Mock implementations for testing (always available)
 pub use email::MockEmailSender;

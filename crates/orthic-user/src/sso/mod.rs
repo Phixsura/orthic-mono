@@ -14,26 +14,25 @@
 //! - `oidc`: Enable OIDC provider support (requires `openidconnect` crate)
 
 // OIDC provider implementation (requires openidconnect crate)
+mod handlers;
+pub mod logout;
 #[cfg(feature = "oidc")]
 mod oidc;
 mod saml;
-mod service;
-mod handlers;
-pub mod signature;
 pub mod scim;
-pub mod logout;
+mod service;
+pub mod signature;
 
+pub use handlers::{
+    InitiateSsoRequest, InitiateSsoResponse, ListProvidersResponse, SsoCallbackResponse,
+    SsoHandler, SsoHandlerConfig,
+};
 #[cfg(feature = "oidc")]
-pub use oidc::{OidcProvider, OidcAuthState};
-pub use saml::{SamlProvider, SamlAssertion};
+pub use oidc::{OidcAuthState, OidcProvider};
+pub use saml::{SamlAssertion, SamlProvider};
+pub use scim::{ScimError, ScimGroup, ScimListResponse, ScimServiceProviderConfig, ScimUser};
 pub use service::{SsoService, SsoServiceConfig};
 pub use signature::{verify_saml_signature, SignatureVerificationResult};
-pub use scim::{ScimUser, ScimGroup, ScimListResponse, ScimError, ScimServiceProviderConfig};
-pub use handlers::{
-    SsoHandler, SsoHandlerConfig,
-    InitiateSsoRequest, InitiateSsoResponse,
-    SsoCallbackResponse, ListProvidersResponse,
-};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

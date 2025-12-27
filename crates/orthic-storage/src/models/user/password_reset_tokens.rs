@@ -48,6 +48,4 @@ impl PasswordResetTokenChangeset {
         self.used_at = Some(v);
         self
     }
-
 }
-

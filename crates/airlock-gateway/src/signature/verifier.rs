@@ -1,9 +1,9 @@
 //! Signature verifier implementation.
 
 use super::{NonceCache, SignatureError};
+use crate::config::SignatureConfig;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
-use crate::config::SignatureConfig;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
@@ -71,8 +71,8 @@ impl SignatureVerifier {
             hex::encode(data.body_hash)
         );
 
-        let mut mac = HmacSha256::new_from_slice(data.api_key.as_bytes())
-            .expect("HMAC accepts any key size");
+        let mut mac =
+            HmacSha256::new_from_slice(data.api_key.as_bytes()).expect("HMAC accepts any key size");
         mac.update(message.as_bytes());
         let expected = STANDARD.encode(mac.finalize().into_bytes());
 

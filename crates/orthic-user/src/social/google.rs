@@ -50,7 +50,11 @@ impl GoogleProvider {
     }
 
     /// Create with default scopes for login.
-    pub fn with_credentials(client_id: String, client_secret: String, redirect_uri: String) -> Self {
+    pub fn with_credentials(
+        client_id: String,
+        client_secret: String,
+        redirect_uri: String,
+    ) -> Self {
         Self::new(OAuthConfig {
             client_id,
             client_secret,
@@ -179,10 +183,9 @@ impl SocialLoginProvider for GoogleProvider {
             )));
         }
 
-        let user_info: GoogleUserInfo = response
-            .json()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e)))?;
+        let user_info: GoogleUserInfo = response.json().await.map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to parse user info: {}", e))
+        })?;
 
         // Serialize to raw profile first to avoid borrow-after-move
         let raw_profile = serde_json::to_value(&user_info).unwrap_or_default();
@@ -234,15 +237,17 @@ impl SocialLoginProvider for GoogleProvider {
 
         let parts: Vec<&str> = id_token.split('.').collect();
         if parts.len() != 3 {
-            return Err(AuthError::SocialLoginFailed("Invalid ID token format".to_string()));
+            return Err(AuthError::SocialLoginFailed(
+                "Invalid ID token format".to_string(),
+            ));
         }
 
         let payload = parts[1];
-        let decoded = base64::Engine::decode(
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-            payload,
-        )
-        .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to decode ID token: {}", e)))?;
+        let decoded =
+            base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, payload)
+                .map_err(|e| {
+                    AuthError::SocialLoginFailed(format!("Failed to decode ID token: {}", e))
+                })?;
 
         #[derive(Deserialize)]
         struct IdTokenClaims {
@@ -254,8 +259,9 @@ impl SocialLoginProvider for GoogleProvider {
             nonce: Option<String>,
         }
 
-        let claims: IdTokenClaims = serde_json::from_slice(&decoded)
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse ID token: {}", e)))?;
+        let claims: IdTokenClaims = serde_json::from_slice(&decoded).map_err(|e| {
+            AuthError::SocialLoginFailed(format!("Failed to parse ID token: {}", e))
+        })?;
 
         // Verify nonce to prevent replay attacks (use constant-time comparison)
         if let Some(expected) = expected_nonce {

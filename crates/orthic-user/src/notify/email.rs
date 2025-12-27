@@ -81,8 +81,14 @@ impl EmailTemplate {
         match self {
             EmailTemplate::EmailVerification => {
                 // URLs need special handling: we escape for HTML attribute context
-                let link = vars.get("verification_link").map(|s| escape_html(s)).unwrap_or_default();
-                let expires = vars.get("expires_in").map(|s| escape_html(s)).unwrap_or_else(|| "24 hours".to_string());
+                let link = vars
+                    .get("verification_link")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_default();
+                let expires = vars
+                    .get("expires_in")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_else(|| "24 hours".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -115,8 +121,14 @@ impl EmailTemplate {
             }
 
             EmailTemplate::PasswordReset => {
-                let link = vars.get("reset_link").map(|s| escape_html(s)).unwrap_or_default();
-                let expires = vars.get("expires_in").map(|s| escape_html(s)).unwrap_or_else(|| "1 hour".to_string());
+                let link = vars
+                    .get("reset_link")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_default();
+                let expires = vars
+                    .get("expires_in")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_else(|| "1 hour".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -149,7 +161,10 @@ impl EmailTemplate {
             }
 
             EmailTemplate::Welcome => {
-                let name = vars.get("name").map(|s| escape_html(s)).unwrap_or_else(|| "there".to_string());
+                let name = vars
+                    .get("name")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_else(|| "there".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -177,9 +192,18 @@ impl EmailTemplate {
             }
 
             EmailTemplate::LoginNotification => {
-                let time = vars.get("login_time").map(|s| escape_html(s)).unwrap_or_default();
-                let ip = vars.get("ip_address").map(|s| escape_html(s)).unwrap_or_else(|| "Unknown".to_string());
-                let device = vars.get("device").map(|s| escape_html(s)).unwrap_or_else(|| "Unknown device".to_string());
+                let time = vars
+                    .get("login_time")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_default();
+                let ip = vars
+                    .get("ip_address")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_else(|| "Unknown".to_string());
+                let device = vars
+                    .get("device")
+                    .map(|s| escape_html(s))
+                    .unwrap_or_else(|| "Unknown device".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -230,7 +254,8 @@ impl EmailTemplate {
                 let text = "Two-factor authentication enabled\n\n\
                     Two-factor authentication has been enabled on your account.\n\
                     You'll need to enter a code from your authenticator app when signing in.\n\n\
-                    If you didn't enable this, contact support immediately.".to_string();
+                    If you didn't enable this, contact support immediately."
+                    .to_string();
 
                 (html, text)
             }
@@ -274,7 +299,7 @@ pub trait EmailSender: Send + Sync {
             html_body,
             text_body,
         })
-            .await
+        .await
     }
 }
 
@@ -421,29 +446,45 @@ impl MockEmailSender {
 
     /// Get all sent emails.
     pub fn get_sent_emails(&self) -> Vec<EmailMessage> {
-        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.sent_emails
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Get the last sent email.
     pub fn get_last_email(&self) -> Option<EmailMessage> {
-        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).last().cloned()
+        self.sent_emails
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .last()
+            .cloned()
     }
 
     /// Clear all sent emails.
     pub fn clear(&self) {
-        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.sent_emails
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 
     /// Get count of sent emails.
     pub fn count(&self) -> usize {
-        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.sent_emails
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
     }
 }
 
 #[async_trait]
 impl EmailSender for MockEmailSender {
     async fn send(&self, message: EmailMessage) -> Result<(), EmailError> {
-        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).push(message);
+        self.sent_emails
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(message);
         Ok(())
     }
 }
@@ -455,7 +496,10 @@ mod tests {
     #[test]
     fn test_escape_html() {
         assert_eq!(escape_html("Hello"), "Hello");
-        assert_eq!(escape_html("<script>alert('xss')</script>"), "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;");
+        assert_eq!(
+            escape_html("<script>alert('xss')</script>"),
+            "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;"
+        );
         assert_eq!(escape_html("a & b"), "a &amp; b");
         assert_eq!(escape_html("\"quoted\""), "&quot;quoted&quot;");
         assert_eq!(escape_html(""), "");
@@ -464,7 +508,10 @@ mod tests {
     #[test]
     fn test_template_escapes_html_in_name() {
         let mut vars = HashMap::new();
-        vars.insert("name".to_string(), "<script>alert('xss')</script>".to_string());
+        vars.insert(
+            "name".to_string(),
+            "<script>alert('xss')</script>".to_string(),
+        );
 
         let (html, _text) = EmailTemplate::Welcome.render(&vars);
 
@@ -476,15 +523,24 @@ mod tests {
 
     #[test]
     fn test_email_template_subjects() {
-        assert_eq!(EmailTemplate::EmailVerification.subject(), "Verify your email address");
-        assert_eq!(EmailTemplate::PasswordReset.subject(), "Reset your password");
+        assert_eq!(
+            EmailTemplate::EmailVerification.subject(),
+            "Verify your email address"
+        );
+        assert_eq!(
+            EmailTemplate::PasswordReset.subject(),
+            "Reset your password"
+        );
         assert_eq!(EmailTemplate::Welcome.subject(), "Welcome to Orthic");
     }
 
     #[test]
     fn test_email_template_render_verification() {
         let mut vars = HashMap::new();
-        vars.insert("verification_link".to_string(), "https://example.com/verify?token=abc123".to_string());
+        vars.insert(
+            "verification_link".to_string(),
+            "https://example.com/verify?token=abc123".to_string(),
+        );
         vars.insert("expires_in".to_string(), "24 hours".to_string());
 
         let (html, text) = EmailTemplate::EmailVerification.render(&vars);
@@ -497,7 +553,10 @@ mod tests {
     #[test]
     fn test_email_template_render_password_reset() {
         let mut vars = HashMap::new();
-        vars.insert("reset_link".to_string(), "https://example.com/reset?token=xyz".to_string());
+        vars.insert(
+            "reset_link".to_string(),
+            "https://example.com/reset?token=xyz".to_string(),
+        );
 
         let (html, text) = EmailTemplate::PasswordReset.render(&vars);
 
@@ -528,7 +587,10 @@ mod tests {
         let sender = MockEmailSender::new();
 
         let mut vars = HashMap::new();
-        vars.insert("verification_link".to_string(), "https://example.com/verify".to_string());
+        vars.insert(
+            "verification_link".to_string(),
+            "https://example.com/verify".to_string(),
+        );
 
         sender
             .send_template("user@example.com", EmailTemplate::EmailVerification, vars)

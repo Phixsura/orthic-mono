@@ -95,7 +95,11 @@ impl SettingsError {
     }
 
     /// Creates a new TypeMismatch error.
-    pub fn type_mismatch(key: impl Into<String>, expected: ValueType, actual: impl Into<String>) -> Self {
+    pub fn type_mismatch(
+        key: impl Into<String>,
+        expected: ValueType,
+        actual: impl Into<String>,
+    ) -> Self {
         SettingsError::TypeMismatch {
             key: key.into(),
             expected,
@@ -208,7 +212,8 @@ mod tests {
         assert_eq!(err.error_code(), "TYPE_MISMATCH");
         assert!(err.is_validation_error());
 
-        let err = SettingsError::invalid_enum_value("mode", "invalid", vec!["a".into(), "b".into()]);
+        let err =
+            SettingsError::invalid_enum_value("mode", "invalid", vec!["a".into(), "b".into()]);
         assert_eq!(err.error_code(), "INVALID_ENUM_VALUE");
         assert!(err.is_validation_error());
     }

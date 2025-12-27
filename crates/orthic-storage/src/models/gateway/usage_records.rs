@@ -125,6 +125,4 @@ impl UsageRecordChangeset {
         self.is_byok = Some(v);
         self
     }
-
 }
-

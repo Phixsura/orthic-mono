@@ -6,14 +6,13 @@ use chrono::{Duration, Utc};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::{BodyExt, Full};
 use orthic_settings::{
-    CachedSettingsStore, ListOptions as SettingsListOptions, PgSettingsStore,
-    Scope, SetOptions as SettingsSetOptions, SettingDefinition, SettingValue, SettingsStore,
+    CachedSettingsStore, ListOptions as SettingsListOptions, PgSettingsStore, Scope,
+    SetOptions as SettingsSetOptions, SettingDefinition, SettingValue, SettingsStore,
 };
 use orthic_storage::{
-    encryption::EncryptionService,
-    ApiKey, BillingStore, ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, Endpoint,
-    ApiKeyChangeset, EndpointChangeset, ProviderChangeset, Provider, StatsGroupBy, Store,
-    PiiRule, PiiRuleChangeset, PiiRuleStore,
+    encryption::EncryptionService, ApiKey, ApiKeyChangeset, BillingStore, ChatLog, ChatLogQuery,
+    ChatLogStats, ChatLogStore, Endpoint, EndpointChangeset, PiiRule, PiiRuleChangeset,
+    PiiRuleStore, Provider, ProviderChangeset, StatsGroupBy, Store,
 };
 use orthic_telemetry::{debug_, info_, warn_};
 use std::collections::HashMap;
@@ -46,7 +45,15 @@ impl ManagementApi {
         chat_logs: ChatLogStore,
         pii_rules: PiiRuleStore,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: None, redis: None }
+        Self {
+            store,
+            billing,
+            chat_logs,
+            pii_rules,
+            settings: None,
+            encryption: None,
+            redis: None,
+        }
     }
 
     /// Create with encryption service enabled.
@@ -57,7 +64,15 @@ impl ManagementApi {
         pii_rules: PiiRuleStore,
         encryption: Arc<EncryptionService>,
     ) -> Self {
-        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: Some(encryption), redis: None }
+        Self {
+            store,
+            billing,
+            chat_logs,
+            pii_rules,
+            settings: None,
+            encryption: Some(encryption),
+            redis: None,
+        }
     }
 
     /// Create with Redis for hot-reload notifications.
@@ -78,7 +93,15 @@ impl ManagementApi {
                 None
             }
         };
-        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: None, redis }
+        Self {
+            store,
+            billing,
+            chat_logs,
+            pii_rules,
+            settings: None,
+            encryption: None,
+            redis,
+        }
     }
 
     /// Create with both encryption and Redis.
@@ -100,7 +123,15 @@ impl ManagementApi {
                 None
             }
         };
-        Self { store, billing, chat_logs, pii_rules, settings: None, encryption: Some(encryption), redis }
+        Self {
+            store,
+            billing,
+            chat_logs,
+            pii_rules,
+            settings: None,
+            encryption: Some(encryption),
+            redis,
+        }
     }
 
     /// Add settings store support.
@@ -172,25 +203,25 @@ impl ManagementApi {
 
             // Chat Logs
             (Method::GET, ["chat-logs"]) => self.list_chat_logs(query.as_deref(), owner_id).await,
-            (Method::GET, ["chat-logs", "stats"]) => self.get_chat_logs_stats(query.as_deref(), owner_id).await,
-            (Method::GET, ["chat-logs", request_id]) => self.get_chat_log(request_id, owner_id).await,
+            (Method::GET, ["chat-logs", "stats"]) => {
+                self.get_chat_logs_stats(query.as_deref(), owner_id).await
+            }
+            (Method::GET, ["chat-logs", request_id]) => {
+                self.get_chat_log(request_id, owner_id).await
+            }
 
             // PII Rules
             (Method::GET, ["pii-rules"]) => self.list_pii_rules(query.as_deref()).await,
             (Method::POST, ["pii-rules"]) => self.create_pii_rule(req).await,
             (Method::GET, ["pii-rules", id]) => self.get_pii_rule(id).await,
-            (Method::PUT, ["pii-rules", id]) => {
-                match id.parse::<i32>() {
-                    Ok(id) => self.update_pii_rule(req, id).await,
-                    Err(_) => Err(bad_request("Invalid rule ID")),
-                }
-            }
-            (Method::DELETE, ["pii-rules", id]) => {
-                match id.parse::<i32>() {
-                    Ok(id) => self.delete_pii_rule(id).await,
-                    Err(_) => Err(bad_request("Invalid rule ID")),
-                }
-            }
+            (Method::PUT, ["pii-rules", id]) => match id.parse::<i32>() {
+                Ok(id) => self.update_pii_rule(req, id).await,
+                Err(_) => Err(bad_request("Invalid rule ID")),
+            },
+            (Method::DELETE, ["pii-rules", id]) => match id.parse::<i32>() {
+                Ok(id) => self.delete_pii_rule(id).await,
+                Err(_) => Err(bad_request("Invalid rule ID")),
+            },
             (Method::POST, ["pii-rules", "reload"]) => self.reload_pii_rules().await,
 
             // Settings - Definitions
@@ -209,7 +240,8 @@ impl ManagementApi {
             }
             // PUT /settings/values?key=xxx&scope=global
             (Method::PUT, ["settings", "values"]) => {
-                self.set_setting_value(req, query.as_deref(), owner_id).await
+                self.set_setting_value(req, query.as_deref(), owner_id)
+                    .await
             }
             // DELETE /settings/values?key=xxx&scope=tenant&scope_id=acme
             (Method::DELETE, ["settings", "values"]) => {
@@ -218,13 +250,12 @@ impl ManagementApi {
 
             // Settings - Get with inheritance info
             (Method::GET, ["settings", "values", "source"]) => {
-                self.get_setting_with_source(query.as_deref(), owner_id).await
+                self.get_setting_with_source(query.as_deref(), owner_id)
+                    .await
             }
 
             // Settings - Batch operations
-            (Method::POST, ["settings", "batch"]) => {
-                self.batch_get_settings(req, owner_id).await
-            }
+            (Method::POST, ["settings", "batch"]) => self.batch_get_settings(req, owner_id).await,
 
             // Settings - Audit log
             (Method::GET, ["settings", "audit"]) => {
@@ -382,7 +413,12 @@ impl ManagementApi {
                     Err(e) => {
                         warn_!(error = %e, "failed to encrypt API key update, storing plaintext");
                         self.store
-                            .update_provider(id, input.name.as_deref(), Some(api_key), input.enabled)
+                            .update_provider(
+                                id,
+                                input.name.as_deref(),
+                                Some(api_key),
+                                input.enabled,
+                            )
                             .await
                             .map_err(storage_error)?
                     }
@@ -817,26 +853,42 @@ impl ManagementApi {
         };
 
         // Authorization: Get user's API keys and filter logs to only those keys
-        let user_api_keys = self.store.list_api_keys(owner_id).await.map_err(storage_error)?;
+        let user_api_keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
         let user_api_key_ids: Vec<String> = user_api_keys.iter().map(|k| k.id.clone()).collect();
 
         // If user has no API keys, return empty result
         if user_api_key_ids.is_empty() {
-            return Ok(json_response(StatusCode::OK, &ListChatLogsResponse {
-                data: vec![],
-                pagination: PaginationResponse {
-                    total: 0,
-                    limit: log_query.limit.unwrap_or(100),
-                    offset: log_query.offset.unwrap_or(0),
-                    has_more: false,
+            return Ok(json_response(
+                StatusCode::OK,
+                &ListChatLogsResponse {
+                    data: vec![],
+                    pagination: PaginationResponse {
+                        total: 0,
+                        limit: log_query.limit.unwrap_or(100),
+                        offset: log_query.offset.unwrap_or(0),
+                        has_more: false,
+                    },
                 },
-            }));
+            ));
         }
 
         // Get logs and filter by user's API keys
-        let logs = self.chat_logs.list(log_query.clone()).await.map_err(storage_error)?;
-        let filtered_logs: Vec<ChatLog> = logs.into_iter()
-            .filter(|log| log.api_key_id.as_ref().is_some_and(|id| user_api_key_ids.contains(id)))
+        let logs = self
+            .chat_logs
+            .list(log_query.clone())
+            .await
+            .map_err(storage_error)?;
+        let filtered_logs: Vec<ChatLog> = logs
+            .into_iter()
+            .filter(|log| {
+                log.api_key_id
+                    .as_ref()
+                    .is_some_and(|id| user_api_key_ids.contains(id))
+            })
             .collect();
 
         // Count is also filtered (approximate - in production, add owner_id filter to SQL query)
@@ -859,17 +911,30 @@ impl ManagementApi {
     }
 
     async fn get_chat_log(&self, request_id: &str, owner_id: &str) -> ApiResult {
-        let log = self.chat_logs.get(request_id).await.map_err(storage_error)?;
+        let log = self
+            .chat_logs
+            .get(request_id)
+            .await
+            .map_err(storage_error)?;
 
         // Authorization: Verify the log belongs to one of the user's API keys
-        let user_api_keys = self.store.list_api_keys(owner_id).await.map_err(storage_error)?;
+        let user_api_keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
         let user_api_key_ids: Vec<String> = user_api_keys.iter().map(|k| k.id.clone()).collect();
 
-        let is_authorized = log.api_key_id.as_ref()
+        let is_authorized = log
+            .api_key_id
+            .as_ref()
             .is_some_and(|id| user_api_key_ids.contains(id));
 
         if !is_authorized {
-            return Err((StatusCode::FORBIDDEN, ApiError::forbidden("access denied to this chat log")));
+            return Err((
+                StatusCode::FORBIDDEN,
+                ApiError::forbidden("access denied to this chat log"),
+            ));
         }
 
         Ok(json_response(StatusCode::OK, &ChatLogResponse::from(log)))
@@ -940,11 +1005,17 @@ impl ManagementApi {
 
     async fn list_pii_rules(&self, query: Option<&str>) -> ApiResult {
         let params = parse_query(query.unwrap_or(""));
-        let include_disabled = params.get("include_disabled").map(|s| s == "true").unwrap_or(false);
+        let include_disabled = params
+            .get("include_disabled")
+            .map(|s| s == "true")
+            .unwrap_or(false);
         let category = params.get("category");
 
         let rules = if let Some(cat) = category {
-            self.pii_rules.list_by_category(cat).await.map_err(storage_error)?
+            self.pii_rules
+                .list_by_category(cat)
+                .await
+                .map_err(storage_error)?
         } else if include_disabled {
             self.pii_rules.list_all().await.map_err(storage_error)?
         } else {
@@ -988,15 +1059,23 @@ impl ManagementApi {
             .priority(input.priority.unwrap_or(100))
             .is_enabled(input.is_enabled.unwrap_or(true));
 
-        let id = self.pii_rules.create(changeset).await.map_err(storage_error)?;
+        let id = self
+            .pii_rules
+            .create(changeset)
+            .await
+            .map_err(storage_error)?;
         let rule = self.pii_rules.get(id).await.map_err(storage_error)?;
 
         info_!(rule_id = id, name = %input.name, "created PII rule");
 
         // Notify all instances to reload PII rules
-        self.publish_pii_reload("created", Some(id), Some(&input.name)).await;
+        self.publish_pii_reload("created", Some(id), Some(&input.name))
+            .await;
 
-        Ok(json_response(StatusCode::CREATED, &PiiRuleResponse::from(rule)))
+        Ok(json_response(
+            StatusCode::CREATED,
+            &PiiRuleResponse::from(rule),
+        ))
     }
 
     async fn update_pii_rule(&self, req: Request<hyper::body::Incoming>, id: i32) -> ApiResult {
@@ -1012,26 +1091,54 @@ impl ManagementApi {
         }
 
         let mut changeset = PiiRuleChangeset::new();
-        if let Some(name) = input.name { changeset = changeset.name(&name); }
-        if let Some(display_name) = input.display_name { changeset = changeset.display_name(&display_name); }
-        if let Some(pattern) = input.pattern { changeset = changeset.pattern(&pattern); }
-        if let Some(category) = input.category { changeset = changeset.category(&category); }
-        if let Some(description) = input.description { changeset = changeset.description(description); }
-        if let Some(validator_name) = input.validator_name { changeset = changeset.validator_name(validator_name); }
-        if let Some(confidence) = input.confidence { changeset = changeset.confidence(format!("{:.2}", confidence)); }
-        if let Some(mask_mode) = input.mask_mode { changeset = changeset.mask_mode(&mask_mode); }
-        if let Some(mask_pattern) = input.mask_pattern { changeset = changeset.mask_pattern(mask_pattern); }
-        if let Some(risk_level) = input.risk_level { changeset = changeset.risk_level(&risk_level); }
-        if let Some(priority) = input.priority { changeset = changeset.priority(priority); }
-        if let Some(is_enabled) = input.is_enabled { changeset = changeset.is_enabled(is_enabled); }
+        if let Some(name) = input.name {
+            changeset = changeset.name(&name);
+        }
+        if let Some(display_name) = input.display_name {
+            changeset = changeset.display_name(&display_name);
+        }
+        if let Some(pattern) = input.pattern {
+            changeset = changeset.pattern(&pattern);
+        }
+        if let Some(category) = input.category {
+            changeset = changeset.category(&category);
+        }
+        if let Some(description) = input.description {
+            changeset = changeset.description(description);
+        }
+        if let Some(validator_name) = input.validator_name {
+            changeset = changeset.validator_name(validator_name);
+        }
+        if let Some(confidence) = input.confidence {
+            changeset = changeset.confidence(format!("{:.2}", confidence));
+        }
+        if let Some(mask_mode) = input.mask_mode {
+            changeset = changeset.mask_mode(&mask_mode);
+        }
+        if let Some(mask_pattern) = input.mask_pattern {
+            changeset = changeset.mask_pattern(mask_pattern);
+        }
+        if let Some(risk_level) = input.risk_level {
+            changeset = changeset.risk_level(&risk_level);
+        }
+        if let Some(priority) = input.priority {
+            changeset = changeset.priority(priority);
+        }
+        if let Some(is_enabled) = input.is_enabled {
+            changeset = changeset.is_enabled(is_enabled);
+        }
 
-        self.pii_rules.update(id, changeset).await.map_err(storage_error)?;
+        self.pii_rules
+            .update(id, changeset)
+            .await
+            .map_err(storage_error)?;
         let rule = self.pii_rules.get(id).await.map_err(storage_error)?;
 
         info_!(rule_id = id, "updated PII rule");
 
         // Notify all instances to reload PII rules
-        self.publish_pii_reload("updated", Some(id), Some(&rule.name)).await;
+        self.publish_pii_reload("updated", Some(id), Some(&rule.name))
+            .await;
 
         Ok(json_response(StatusCode::OK, &PiiRuleResponse::from(rule)))
     }
@@ -1052,14 +1159,22 @@ impl ManagementApi {
         // Notify all instances to reload PII rules
         self.publish_pii_reload("reload", None, None).await;
 
-        Ok(json_response(StatusCode::OK, &serde_json::json!({
-            "status": "ok",
-            "message": "Reload signal sent to all instances"
-        })))
+        Ok(json_response(
+            StatusCode::OK,
+            &serde_json::json!({
+                "status": "ok",
+                "message": "Reload signal sent to all instances"
+            }),
+        ))
     }
 
     /// Publish PII reload notification to Redis.
-    async fn publish_pii_reload(&self, action: &str, rule_id: Option<i32>, rule_name: Option<&str>) {
+    async fn publish_pii_reload(
+        &self,
+        action: &str,
+        rule_id: Option<i32>,
+        rule_name: Option<&str>,
+    ) {
         let Some(redis) = &self.redis else {
             debug_!("Redis not configured, skipping PII reload notification");
             return;
@@ -1094,9 +1209,14 @@ impl ManagementApi {
     // ========================================================
 
     /// Check if settings store is configured.
-    fn require_settings(&self) -> Result<&Arc<CachedSettingsStore<PgSettingsStore>>, (StatusCode, ApiError)> {
+    fn require_settings(
+        &self,
+    ) -> Result<&Arc<CachedSettingsStore<PgSettingsStore>>, (StatusCode, ApiError)> {
         self.settings.as_ref().ok_or_else(|| {
-            (StatusCode::SERVICE_UNAVAILABLE, ApiError::internal("Settings store not configured"))
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ApiError::internal("Settings store not configured"),
+            )
         })
     }
 
@@ -1134,9 +1254,17 @@ impl ManagementApi {
             .get_definition(key)
             .await
             .map_err(settings_error)?
-            .ok_or_else(|| (StatusCode::NOT_FOUND, ApiError::not_found("setting definition")))?;
+            .ok_or_else(|| {
+                (
+                    StatusCode::NOT_FOUND,
+                    ApiError::not_found("setting definition"),
+                )
+            })?;
 
-        Ok(json_response(StatusCode::OK, &SettingDefinitionResponse::from(definition)))
+        Ok(json_response(
+            StatusCode::OK,
+            &SettingDefinitionResponse::from(definition),
+        ))
     }
 
     /// Get a setting value with scope inheritance.
@@ -1144,7 +1272,9 @@ impl ManagementApi {
         let settings = self.require_settings()?;
 
         let params = query.map(parse_query).unwrap_or_default();
-        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let key = params
+            .get("key")
+            .ok_or_else(|| bad_request("key parameter required"))?;
         let scope = parse_scope(&params, owner_id)?;
 
         let value = settings
@@ -1166,7 +1296,9 @@ impl ManagementApi {
         let settings = self.require_settings()?;
 
         let params = query.map(parse_query).unwrap_or_default();
-        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let key = params
+            .get("key")
+            .ok_or_else(|| bad_request("key parameter required"))?;
         let scope = parse_scope(&params, owner_id)?;
 
         let result = settings
@@ -1202,7 +1334,9 @@ impl ManagementApi {
         let settings = self.require_settings()?;
 
         let params = query.map(parse_query).unwrap_or_default();
-        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let key = params
+            .get("key")
+            .ok_or_else(|| bad_request("key parameter required"))?;
         let scope = parse_scope(&params, owner_id)?;
 
         let body = read_body(req).await?;
@@ -1238,7 +1372,9 @@ impl ManagementApi {
         let settings = self.require_settings()?;
 
         let params = query.map(parse_query).unwrap_or_default();
-        let key = params.get("key").ok_or_else(|| bad_request("key parameter required"))?;
+        let key = params
+            .get("key")
+            .ok_or_else(|| bad_request("key parameter required"))?;
         let scope = parse_scope(&params, owner_id)?;
 
         let deleted = settings
@@ -1299,7 +1435,10 @@ impl ManagementApi {
 
         let params = query.map(parse_query).unwrap_or_default();
         let key = params.get("key").map(|s| s.as_str());
-        let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(100);
+        let limit = params
+            .get("limit")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(100);
 
         let entries = settings
             .get_audit_log(key, None, None, None, limit)
@@ -1390,43 +1529,62 @@ fn bad_request(msg: &str) -> (StatusCode, ApiError) {
 fn settings_error(e: orthic_settings::SettingsError) -> (StatusCode, ApiError) {
     use orthic_settings::SettingsError;
     match &e {
-        SettingsError::UnknownKey(key) => {
-            (StatusCode::NOT_FOUND, ApiError::not_found(&format!("setting '{}'", key)))
-        }
-        SettingsError::ScopeNotAllowed { key, scope, .. } => {
-            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
-                "scope '{}' not allowed for setting '{}'", scope, key
-            )))
-        }
-        SettingsError::TypeMismatch { key, expected, actual } => {
-            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
-                "type mismatch for '{}': expected {}, got {}", key, expected, actual
-            )))
-        }
-        SettingsError::ValidationFailed { key, reason } => {
-            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
-                "validation failed for '{}': {}", key, reason
-            )))
-        }
-        SettingsError::ReadOnly(key) => {
-            (StatusCode::FORBIDDEN, ApiError::forbidden(&format!(
-                "setting '{}' is read-only", key
-            )))
-        }
-        SettingsError::InvalidEnumValue { key, value, allowed } => {
-            (StatusCode::BAD_REQUEST, ApiError::bad_request(&format!(
-                "invalid value '{}' for '{}', allowed: {:?}", value, key, allowed
-            )))
-        }
+        SettingsError::UnknownKey(key) => (
+            StatusCode::NOT_FOUND,
+            ApiError::not_found(&format!("setting '{}'", key)),
+        ),
+        SettingsError::ScopeNotAllowed { key, scope, .. } => (
+            StatusCode::BAD_REQUEST,
+            ApiError::bad_request(&format!(
+                "scope '{}' not allowed for setting '{}'",
+                scope, key
+            )),
+        ),
+        SettingsError::TypeMismatch {
+            key,
+            expected,
+            actual,
+        } => (
+            StatusCode::BAD_REQUEST,
+            ApiError::bad_request(&format!(
+                "type mismatch for '{}': expected {}, got {}",
+                key, expected, actual
+            )),
+        ),
+        SettingsError::ValidationFailed { key, reason } => (
+            StatusCode::BAD_REQUEST,
+            ApiError::bad_request(&format!("validation failed for '{}': {}", key, reason)),
+        ),
+        SettingsError::ReadOnly(key) => (
+            StatusCode::FORBIDDEN,
+            ApiError::forbidden(&format!("setting '{}' is read-only", key)),
+        ),
+        SettingsError::InvalidEnumValue {
+            key,
+            value,
+            allowed,
+        } => (
+            StatusCode::BAD_REQUEST,
+            ApiError::bad_request(&format!(
+                "invalid value '{}' for '{}', allowed: {:?}",
+                value, key, allowed
+            )),
+        ),
         _ => {
             warn_!(error = %e, "settings error");
-            (StatusCode::INTERNAL_SERVER_ERROR, ApiError::internal(&e.to_string()))
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ApiError::internal(&e.to_string()),
+            )
         }
     }
 }
 
 /// Parse scope from query parameters.
-fn parse_scope(params: &HashMap<String, String>, owner_id: &str) -> Result<Scope, (StatusCode, ApiError)> {
+fn parse_scope(
+    params: &HashMap<String, String>,
+    owner_id: &str,
+) -> Result<Scope, (StatusCode, ApiError)> {
     let scope_type = params.get("scope").map(|s| s.as_str()).unwrap_or("global");
     let scope_id = params.get("scope_id").map(|s| s.as_str());
 

@@ -179,8 +179,7 @@ fn extract_signature_info(xml: &str) -> Result<SignatureInfo, AuthError> {
                     "DigestMethod" if in_signed_info => {
                         for attr in e.attributes().flatten() {
                             if attr.key.as_ref() == b"Algorithm" {
-                                digest_algorithm =
-                                    String::from_utf8_lossy(&attr.value).to_string();
+                                digest_algorithm = String::from_utf8_lossy(&attr.value).to_string();
                             }
                         }
                     }
@@ -464,9 +463,9 @@ fn verify_signature_value(
     public_key: &RsaPublicKey,
 ) -> Result<(), AuthError> {
     // Decode signature
-    let signature_bytes = BASE64.decode(&sig_info.signature_value).map_err(|e| {
-        AuthError::SsoFailed(format!("Failed to decode signature value: {}", e))
-    })?;
+    let signature_bytes = BASE64
+        .decode(&sig_info.signature_value)
+        .map_err(|e| AuthError::SsoFailed(format!("Failed to decode signature value: {}", e)))?;
 
     // Get SignedInfo content to verify
     let signed_content = sig_info.signed_info_c14n.as_bytes();
@@ -478,18 +477,22 @@ fn verify_signature_value(
             let signature = Signature::try_from(signature_bytes.as_slice())
                 .map_err(|e| AuthError::SsoFailed(format!("Invalid signature format: {}", e)))?;
 
-            verifying_key.verify(signed_content, &signature).map_err(|_| {
-                AuthError::SsoFailed("RSA-SHA256 signature verification failed".to_string())
-            })
+            verifying_key
+                .verify(signed_content, &signature)
+                .map_err(|_| {
+                    AuthError::SsoFailed("RSA-SHA256 signature verification failed".to_string())
+                })
         }
         algorithms::RSA_SHA1 => {
             let verifying_key: VerifyingKey<Sha1> = VerifyingKey::new(public_key.clone());
             let signature = Signature::try_from(signature_bytes.as_slice())
                 .map_err(|e| AuthError::SsoFailed(format!("Invalid signature format: {}", e)))?;
 
-            verifying_key.verify(signed_content, &signature).map_err(|_| {
-                AuthError::SsoFailed("RSA-SHA1 signature verification failed".to_string())
-            })
+            verifying_key
+                .verify(signed_content, &signature)
+                .map_err(|_| {
+                    AuthError::SsoFailed("RSA-SHA1 signature verification failed".to_string())
+                })
         }
         _ => Err(AuthError::SsoFailed(format!(
             "Unsupported signature algorithm: {}",
@@ -536,7 +539,8 @@ P9hq0gl1y1P9V3vZJ3L3p5L5q3p5r3h5s5t5u5v5w5x5y5z5A5B5C5D5E5F5G5H
 
     #[test]
     fn test_find_element_by_id() {
-        let xml = r#"<Response ID="resp123"><Assertion ID="assert456">content</Assertion></Response>"#;
+        let xml =
+            r#"<Response ID="resp123"><Assertion ID="assert456">content</Assertion></Response>"#;
 
         let result = find_element_by_id(xml, "assert456");
         assert!(result.is_ok());

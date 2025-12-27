@@ -62,6 +62,4 @@ impl ResourcePermissionChangeset {
         self.valid_until = Some(v);
         self
     }
-
 }
-

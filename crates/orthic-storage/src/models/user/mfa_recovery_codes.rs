@@ -41,6 +41,4 @@ impl MfaRecoveryCodeChangeset {
         self.used_at = Some(v);
         self
     }
-
 }
-

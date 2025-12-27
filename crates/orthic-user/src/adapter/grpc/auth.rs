@@ -24,7 +24,10 @@ pub const AUTHORIZATION_KEY: &str = "authorization";
 ///     // Use claims.sub as the authenticated user ID
 /// }
 /// ```
-pub fn authenticate<T>(jwt_service: &Arc<JwtService>, request: &Request<T>) -> Result<Claims, Status> {
+pub fn authenticate<T>(
+    jwt_service: &Arc<JwtService>,
+    request: &Request<T>,
+) -> Result<Claims, Status> {
     let metadata = request.metadata();
 
     let auth_value = metadata
@@ -33,19 +36,17 @@ pub fn authenticate<T>(jwt_service: &Arc<JwtService>, request: &Request<T>) -> R
         .to_str()
         .map_err(|_| Status::unauthenticated("Invalid authorization header encoding"))?;
 
-    let token = auth_value
-        .strip_prefix("Bearer ")
-        .ok_or_else(|| Status::unauthenticated("Invalid authorization format. Expected: Bearer <token>"))?;
+    let token = auth_value.strip_prefix("Bearer ").ok_or_else(|| {
+        Status::unauthenticated("Invalid authorization format. Expected: Bearer <token>")
+    })?;
 
-    jwt_service
-        .verify_access_token(token)
-        .map_err(|e| match e {
-            crate::error::AuthError::TokenExpired => Status::unauthenticated("Token expired"),
-            crate::error::AuthError::TokenInvalid(msg) => {
-                Status::unauthenticated(format!("Invalid token: {}", msg))
-            }
-            _ => Status::unauthenticated("Authentication failed"),
-        })
+    jwt_service.verify_access_token(token).map_err(|e| match e {
+        crate::error::AuthError::TokenExpired => Status::unauthenticated("Token expired"),
+        crate::error::AuthError::TokenInvalid(msg) => {
+            Status::unauthenticated(format!("Invalid token: {}", msg))
+        }
+        _ => Status::unauthenticated("Authentication failed"),
+    })
 }
 
 /// Verify that the authenticated user matches the requested user ID.

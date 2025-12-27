@@ -4,12 +4,7 @@
 //! - `/health` - Liveness probe (service is running)
 //! - `/ready` - Readiness probe (service can accept traffic)
 
-use axum::{
-    http::StatusCode,
-    response::IntoResponse,
-    routing::get,
-    Json, Router,
-};
+use axum::{http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde::Serialize;
 
 /// Health status response.

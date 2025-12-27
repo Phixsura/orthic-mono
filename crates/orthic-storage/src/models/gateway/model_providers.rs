@@ -112,6 +112,4 @@ impl ProviderChangeset {
         self.metadata = Some(v);
         self
     }
-
 }
-

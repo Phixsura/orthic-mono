@@ -2,8 +2,8 @@
 
 use crate::id::{gen_id, IdPrefix};
 use crate::models::{
-    OrganizationChangeset, OrganizationMemberChangeset, TeamChangeset, TeamMemberChangeset, Organization,
-    OrganizationMember, Team, TeamMember,
+    Organization, OrganizationChangeset, OrganizationMember, OrganizationMemberChangeset, Team,
+    TeamChangeset, TeamMember, TeamMemberChangeset,
 };
 use crate::{DbPool, StorageError};
 
@@ -401,7 +401,10 @@ impl OrganizationStore {
         .map_err(Into::into)
     }
 
-    pub async fn add_team_member(&self, m: TeamMemberChangeset) -> Result<TeamMember, StorageError> {
+    pub async fn add_team_member(
+        &self,
+        m: TeamMemberChangeset,
+    ) -> Result<TeamMember, StorageError> {
         let id = gen_id(IdPrefix::TeamMember);
         sqlx::query_as::<_, TeamMember>(
             r#"

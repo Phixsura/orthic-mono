@@ -220,7 +220,7 @@ mod tests {
             nonce: None,
             redirect_url: None,
             created_at_secs: chrono::Utc::now().timestamp() - 700, // 700 seconds ago
-            ttl_secs: 600, // 600 second TTL
+            ttl_secs: 600,                                         // 600 second TTL
         };
 
         // Should be expired
@@ -234,7 +234,7 @@ mod tests {
             nonce: None,
             redirect_url: None,
             created_at_secs: chrono::Utc::now().timestamp() - 100, // 100 seconds ago
-            ttl_secs: 600, // 600 second TTL
+            ttl_secs: 600,                                         // 600 second TTL
         };
 
         // Should not be expired

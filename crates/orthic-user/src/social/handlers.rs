@@ -243,10 +243,13 @@ where
     }
 
     /// Get a registered provider.
-    fn get_provider(&self, provider: SocialProvider) -> Result<&Arc<dyn SocialLoginProvider>, AuthError> {
-        self.providers
-            .get(&provider)
-            .ok_or_else(|| AuthError::SocialLoginFailed(format!("Provider {:?} not configured", provider)))
+    fn get_provider(
+        &self,
+        provider: SocialProvider,
+    ) -> Result<&Arc<dyn SocialLoginProvider>, AuthError> {
+        self.providers.get(&provider).ok_or_else(|| {
+            AuthError::SocialLoginFailed(format!("Provider {:?} not configured", provider))
+        })
     }
 
     /// Initiate social login.
@@ -323,7 +326,11 @@ where
 
         // Get user profile (with nonce verification for OIDC providers)
         let profile = self
-            .get_profile(oauth_provider.as_ref(), &tokens, state_data.nonce.as_deref())
+            .get_profile(
+                oauth_provider.as_ref(),
+                &tokens,
+                state_data.nonce.as_deref(),
+            )
             .await?;
 
         // Process the login
@@ -331,7 +338,10 @@ where
 
         // Handle result
         match result {
-            AccountLinkResult::LoggedIn { user_id, is_new_user } => {
+            AccountLinkResult::LoggedIn {
+                user_id,
+                is_new_user,
+            } => {
                 // Create session and tokens
                 let token_pair = self
                     .create_session_and_tokens(
@@ -391,19 +401,18 @@ where
                 provider: provider.to_string(),
             }),
 
-            AccountLinkResult::AlreadyLinked { .. } => {
-                Ok(CallbackResponse::Error {
-                    code: "already_linked".to_string(),
-                    message: format!("This {} account is already linked to another user", provider),
-                })
-            }
+            AccountLinkResult::AlreadyLinked { .. } => Ok(CallbackResponse::Error {
+                code: "already_linked".to_string(),
+                message: format!(
+                    "This {} account is already linked to another user",
+                    provider
+                ),
+            }),
 
-            AccountLinkResult::EmailConflict { existing_email } => {
-                Ok(CallbackResponse::Error {
-                    code: "email_conflict".to_string(),
-                    message: format!("An account with email {} already exists", existing_email),
-                })
-            }
+            AccountLinkResult::EmailConflict { existing_email } => Ok(CallbackResponse::Error {
+                code: "email_conflict".to_string(),
+                message: format!("An account with email {} already exists", existing_email),
+            }),
 
             AccountLinkResult::RegistrationDisabled => Ok(CallbackResponse::Error {
                 code: "registration_disabled".to_string(),
@@ -453,7 +462,7 @@ where
         let token_pair = self.jwt_service.generate_token_pair(
             user_id,
             email,
-            None, // org_id
+            None,   // org_id
             vec![], // roles
             &session_id,
         )?;

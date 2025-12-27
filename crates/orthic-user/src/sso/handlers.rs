@@ -237,8 +237,8 @@ where
 
         // Create session
         let session_id = format!("sess_{}", uuid::Uuid::new_v4().simple());
-        let expires_at = chrono::Utc::now()
-            + chrono::Duration::seconds(self.config.session_ttl_secs as i64);
+        let expires_at =
+            chrono::Utc::now() + chrono::Duration::seconds(self.config.session_ttl_secs as i64);
 
         let session = self
             .session_store
@@ -263,7 +263,7 @@ where
             user_id: result.user.id,
             is_new_user: result.is_new_user,
             redirect_url,
-            access_token: None, // Would be set if using JWT
+            access_token: None,              // Would be set if using JWT
             refresh_token: Some(session.id), // Session ID as refresh token
         })
     }
@@ -359,14 +359,12 @@ mod tests {
     #[test]
     fn test_list_providers_response() {
         let response = ListProvidersResponse {
-            providers: vec![
-                ProviderInfo {
-                    id: "idp_okta".to_string(),
-                    name: "Okta".to_string(),
-                    protocol: "oidc".to_string(),
-                    login_url: "/auth/sso/idp_okta/login".to_string(),
-                },
-            ],
+            providers: vec![ProviderInfo {
+                id: "idp_okta".to_string(),
+                name: "Okta".to_string(),
+                protocol: "oidc".to_string(),
+                login_url: "/auth/sso/idp_okta/login".to_string(),
+            }],
         };
 
         let json = serde_json::to_string(&response).unwrap();

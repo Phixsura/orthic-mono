@@ -21,7 +21,12 @@ fn unique_request_id(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let count = COUNTER.fetch_add(1, Ordering::SeqCst);
-    format!("{}_{}_{}", prefix, Utc::now().timestamp_nanos_opt().unwrap_or(0), count)
+    format!(
+        "{}_{}_{}",
+        prefix,
+        Utc::now().timestamp_nanos_opt().unwrap_or(0),
+        count
+    )
 }
 
 mod chat_log_store {
@@ -155,7 +160,10 @@ mod chat_log_store {
             ..Default::default()
         };
 
-        let logs = store.list(query.clone()).await.expect("list should succeed");
+        let logs = store
+            .list(query.clone())
+            .await
+            .expect("list should succeed");
 
         // All returned logs should be within the time range
         for log in &logs {
@@ -270,7 +278,14 @@ mod chat_log_store {
             .expect("stats should succeed");
 
         // Verify expected status values
-        let valid_statuses = ["success", "error", "auth_failure", "rate_limited", "quota_exceeded", "blocked"];
+        let valid_statuses = [
+            "success",
+            "error",
+            "auth_failure",
+            "rate_limited",
+            "quota_exceeded",
+            "blocked",
+        ];
         for stat in &stats {
             if let Some(ref status) = stat.group_value {
                 assert!(valid_statuses.contains(&status.as_str()) || status.is_empty());
@@ -418,11 +433,7 @@ mod performance {
         let logs = store.list(query).await.expect("list should succeed");
         let elapsed = start.elapsed();
 
-        println!(
-            "Query for {} records took {:?}",
-            logs.len(),
-            elapsed
-        );
+        println!("Query for {} records took {:?}", logs.len(), elapsed);
 
         // Should complete in under 100ms
         assert!(
@@ -455,11 +466,7 @@ mod performance {
         let logs = store.list(query).await.expect("list should succeed");
         let elapsed = start.elapsed();
 
-        println!(
-            "Query for {} records took {:?}",
-            logs.len(),
-            elapsed
-        );
+        println!("Query for {} records took {:?}", logs.len(), elapsed);
 
         // Should complete in under 500ms even for 1000 records
         assert!(
@@ -483,7 +490,9 @@ mod performance {
         let start = now - Duration::days(7);
 
         // Warm up
-        let _ = store.stats(start, now, StatsGroupBy::Model, None, None).await;
+        let _ = store
+            .stats(start, now, StatsGroupBy::Model, None, None)
+            .await;
 
         let query_start = Instant::now();
         let stats = store
@@ -530,7 +539,11 @@ mod performance {
         }
         let elapsed = start.elapsed();
 
-        println!("10 inserts took {:?} ({:?} per insert)", elapsed, elapsed / 10);
+        println!(
+            "10 inserts took {:?} ({:?} per insert)",
+            elapsed,
+            elapsed / 10
+        );
 
         // Each insert should be under 50ms on average
         assert!(

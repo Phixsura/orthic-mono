@@ -63,6 +63,4 @@ impl RoleChangeset {
         self.is_enabled = Some(v);
         self
     }
-
 }
-

@@ -62,6 +62,4 @@ impl PhoneVerificationCodeChangeset {
         self.verified_at = Some(v);
         self
     }
-
 }
-

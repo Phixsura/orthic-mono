@@ -2,6 +2,7 @@
 //!
 //! Manages DEKs (Data Encryption Keys) and provides encrypt/decrypt operations.
 
+use super::config::DekStrategy;
 use super::{
     master_key::{MasterKeyProvider, SecretBytes, KEY_LENGTH, NONCE_LENGTH},
     EncryptionError,
@@ -10,7 +11,6 @@ use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use super::config::DekStrategy;
 use orthic_telemetry::{debug_, info_};
 use secrecy::{ExposeSecret, SecretBox, SecretString};
 use sqlx::PgPool;
@@ -104,7 +104,10 @@ impl EncryptionService {
     }
 
     /// Get or create DEK based on strategy and org_id.
-    async fn get_or_create_dek(&self, org_id: Option<&str>) -> Result<SecretBytes, EncryptionError> {
+    async fn get_or_create_dek(
+        &self,
+        org_id: Option<&str>,
+    ) -> Result<SecretBytes, EncryptionError> {
         let (scope, scope_id) = self.resolve_scope(org_id);
 
         // Try to get existing DEK
@@ -120,15 +123,17 @@ impl EncryptionService {
     async fn get_dek(&self, org_id: Option<&str>) -> Result<SecretBytes, EncryptionError> {
         let (scope, scope_id) = self.resolve_scope(org_id);
 
-        self.load_dek_with_validation(scope, scope_id.as_deref()).await?.ok_or_else(|| {
-            let scope_desc = match (scope, &scope_id) {
-                (DekScope::Organization, Some(id)) => format!("organization:{}", id),
-                (DekScope::Platform, _) => "platform".to_string(),
-                (DekScope::Instance, _) => "instance".to_string(),
-                _ => "unknown".to_string(),
-            };
-            EncryptionError::DekNotFound(scope_desc)
-        })
+        self.load_dek_with_validation(scope, scope_id.as_deref())
+            .await?
+            .ok_or_else(|| {
+                let scope_desc = match (scope, &scope_id) {
+                    (DekScope::Organization, Some(id)) => format!("organization:{}", id),
+                    (DekScope::Platform, _) => "platform".to_string(),
+                    (DekScope::Instance, _) => "instance".to_string(),
+                    _ => "unknown".to_string(),
+                };
+                EncryptionError::DekNotFound(scope_desc)
+            })
     }
 
     /// Load DEK with integrity validation.
@@ -282,7 +287,11 @@ impl EncryptionService {
     }
 
     /// Encrypt data using DEK.
-    fn encrypt_with_dek(&self, dek: &SecretBytes, plaintext: &[u8]) -> Result<EncryptedData, EncryptionError> {
+    fn encrypt_with_dek(
+        &self,
+        dek: &SecretBytes,
+        plaintext: &[u8],
+    ) -> Result<EncryptedData, EncryptionError> {
         use rand::RngCore;
 
         // Generate random nonce
@@ -373,7 +382,8 @@ impl EncryptionService {
             let plaintext = self.decrypt_with_dek(&old_dek, &old_encrypted)?;
 
             // Encrypt with new DEK
-            let new_encrypted = self.encrypt_with_dek(&new_dek_secret, plaintext.expose_secret())?;
+            let new_encrypted =
+                self.encrypt_with_dek(&new_dek_secret, plaintext.expose_secret())?;
 
             // Update provider
             sqlx::query(

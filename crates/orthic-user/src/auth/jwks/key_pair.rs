@@ -84,9 +84,9 @@ impl KeyPair {
         let public_key = private_key.to_public_key();
 
         // Convert to PEM format
-        let private_pem = private_key
-            .to_pkcs8_pem(LineEnding::LF)
-            .map_err(|e| JwksError::ParseError(format!("Private key PEM encoding failed: {}", e)))?;
+        let private_pem = private_key.to_pkcs8_pem(LineEnding::LF).map_err(|e| {
+            JwksError::ParseError(format!("Private key PEM encoding failed: {}", e))
+        })?;
 
         let public_pem = public_key
             .to_public_key_pem(LineEnding::LF)
@@ -112,7 +112,11 @@ impl KeyPair {
 
     /// Create a new RSA key pair for testing (uses fixed test key).
     #[cfg(test)]
-    pub fn new_rsa_for_testing(kid: String, created_at: DateTime<Utc>, expires_at: DateTime<Utc>) -> Result<Self, JwksError> {
+    pub fn new_rsa_for_testing(
+        kid: String,
+        created_at: DateTime<Utc>,
+        expires_at: DateTime<Utc>,
+    ) -> Result<Self, JwksError> {
         // Use a fixed RSA key for testing
         let private_key_pem = include_bytes!("../../../tests/test_rsa_private.pem");
         let public_key_pem = include_bytes!("../../../tests/test_rsa_public.pem");
@@ -163,11 +167,7 @@ mod tests {
         let now = Utc::now();
         let expires_at = now + Duration::days(7);
 
-        let key = KeyPair::new_rsa_for_testing(
-            "test-key".to_string(),
-            now,
-            expires_at,
-        ).unwrap();
+        let key = KeyPair::new_rsa_for_testing("test-key".to_string(), now, expires_at).unwrap();
 
         // Should not be expired initially
         assert!(!key.is_expired());
@@ -177,7 +177,8 @@ mod tests {
             "expired-key".to_string(),
             now - Duration::days(10),
             now - Duration::days(1),
-        ).unwrap();
+        )
+        .unwrap();
 
         assert!(expired_key.is_expired());
     }
@@ -192,11 +193,8 @@ mod tests {
         let created_at = now - Duration::days(32);
         let expires_at = created_at + rotation_interval + grace_period;
 
-        let key = KeyPair::new_rsa_for_testing(
-            "grace-key".to_string(),
-            created_at,
-            expires_at,
-        ).unwrap();
+        let key =
+            KeyPair::new_rsa_for_testing("grace-key".to_string(), created_at, expires_at).unwrap();
 
         assert!(key.is_in_grace_period(rotation_interval));
         assert!(!key.is_expired());

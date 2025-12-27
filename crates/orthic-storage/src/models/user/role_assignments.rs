@@ -76,6 +76,4 @@ impl RoleAssignmentChangeset {
         self.is_active = Some(v);
         self
     }
-
 }
-

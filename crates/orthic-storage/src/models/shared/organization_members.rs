@@ -56,6 +56,4 @@ impl OrganizationMemberChangeset {
         self.joined_at = Some(v);
         self
     }
-
 }
-

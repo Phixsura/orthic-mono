@@ -30,38 +30,35 @@
 //! ```
 
 #[cfg(feature = "oauth")]
-mod google;
+mod apple;
 #[cfg(feature = "oauth")]
 mod github;
 #[cfg(feature = "oauth")]
-mod wechat;
-#[cfg(feature = "oauth")]
-mod apple;
+mod google;
+mod handlers;
 #[cfg(feature = "oauth")]
 mod jwks_verifier;
 mod service;
-mod handlers;
+#[cfg(feature = "oauth")]
+mod wechat;
 
-#[cfg(feature = "oauth")]
-pub use google::GoogleProvider;
-#[cfg(feature = "oauth")]
-pub use github::GitHubProvider;
-#[cfg(feature = "oauth")]
-pub use wechat::WeChatProvider;
 #[cfg(feature = "oauth")]
 pub use apple::AppleProvider;
 #[cfg(feature = "oauth")]
-pub use jwks_verifier::{JwksVerifier, ProviderJwksConfig, IdTokenClaims};
+pub use github::GitHubProvider;
+#[cfg(feature = "oauth")]
+pub use google::GoogleProvider;
+#[cfg(feature = "oauth")]
+pub use jwks_verifier::{IdTokenClaims, JwksVerifier, ProviderJwksConfig};
+#[cfg(feature = "oauth")]
+pub use wechat::WeChatProvider;
 
-pub use service::{SocialLoginService, SocialLoginConfig, AccountLinkResult};
 pub use handlers::{
-    SocialLoginHandler, SocialHandlerConfig,
-    InitiateLoginRequest, InitiateLoginResponse,
-    CallbackParams, CallbackResponse,
-    ConfirmMergeRequest, ConfirmMergeResponse,
-    UnlinkRequest, UnlinkResponse,
-    LinkedAccountInfo,
+    CallbackParams, CallbackResponse, ConfirmMergeRequest, ConfirmMergeResponse,
+    InitiateLoginRequest, InitiateLoginResponse, LinkedAccountInfo, SocialHandlerConfig,
+    SocialLoginHandler, UnlinkRequest, UnlinkResponse,
 };
+pub use service::{AccountLinkResult, SocialLoginConfig, SocialLoginService};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

@@ -153,6 +153,4 @@ impl ChatLogChangeset {
         self.risk_types = Some(v);
         self
     }
-
 }
-

@@ -277,22 +277,44 @@ mod tests {
         #[async_trait::async_trait]
         impl TokenBlacklist for MockBlacklist {
             async fn revoke(&self, jti: &str, _ttl: Duration) -> Result<(), AuthError> {
-                self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).insert(jti.to_string(), true);
+                self.revoked_jtis
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(jti.to_string(), true);
                 Ok(())
             }
 
             async fn is_revoked(&self, jti: &str) -> Result<bool, AuthError> {
-                Ok(self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).contains_key(jti))
+                Ok(self
+                    .revoked_jtis
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .contains_key(jti))
             }
 
-            async fn revoke_all_for_user(&self, user_id: &str, _ttl: Duration) -> Result<(), AuthError> {
+            async fn revoke_all_for_user(
+                &self,
+                user_id: &str,
+                _ttl: Duration,
+            ) -> Result<(), AuthError> {
                 let now = chrono::Utc::now().timestamp();
-                self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).insert(user_id.to_string(), now);
+                self.user_revoke_timestamps
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(user_id.to_string(), now);
                 Ok(())
             }
 
-            async fn get_user_revoke_before(&self, user_id: &str) -> Result<Option<i64>, AuthError> {
-                Ok(self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).get(user_id).copied())
+            async fn get_user_revoke_before(
+                &self,
+                user_id: &str,
+            ) -> Result<Option<i64>, AuthError> {
+                Ok(self
+                    .user_revoke_timestamps
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(user_id)
+                    .copied())
             }
         }
 
@@ -304,13 +326,21 @@ mod tests {
         let checker = BlacklistChecker::new(mock.clone());
 
         // Token should not be revoked initially
-        assert!(!checker.is_token_revoked("jti_123", "usr_456", 1000).await.unwrap());
+        assert!(!checker
+            .is_token_revoked("jti_123", "usr_456", 1000)
+            .await
+            .unwrap());
 
         // Revoke the JTI
-        mock.revoke("jti_123", Duration::from_secs(60)).await.unwrap();
+        mock.revoke("jti_123", Duration::from_secs(60))
+            .await
+            .unwrap();
 
         // Token should now be revoked
-        assert!(checker.is_token_revoked("jti_123", "usr_456", 1000).await.unwrap());
+        assert!(checker
+            .is_token_revoked("jti_123", "usr_456", 1000)
+            .await
+            .unwrap());
     }
 
     #[tokio::test]
@@ -326,22 +356,44 @@ mod tests {
         #[async_trait::async_trait]
         impl TokenBlacklist for MockBlacklist {
             async fn revoke(&self, jti: &str, _ttl: Duration) -> Result<(), AuthError> {
-                self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).insert(jti.to_string(), true);
+                self.revoked_jtis
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(jti.to_string(), true);
                 Ok(())
             }
 
             async fn is_revoked(&self, jti: &str) -> Result<bool, AuthError> {
-                Ok(self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).contains_key(jti))
+                Ok(self
+                    .revoked_jtis
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .contains_key(jti))
             }
 
-            async fn revoke_all_for_user(&self, user_id: &str, _ttl: Duration) -> Result<(), AuthError> {
+            async fn revoke_all_for_user(
+                &self,
+                user_id: &str,
+                _ttl: Duration,
+            ) -> Result<(), AuthError> {
                 let now = chrono::Utc::now().timestamp();
-                self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).insert(user_id.to_string(), now);
+                self.user_revoke_timestamps
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(user_id.to_string(), now);
                 Ok(())
             }
 
-            async fn get_user_revoke_before(&self, user_id: &str) -> Result<Option<i64>, AuthError> {
-                Ok(self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).get(user_id).copied())
+            async fn get_user_revoke_before(
+                &self,
+                user_id: &str,
+            ) -> Result<Option<i64>, AuthError> {
+                Ok(self
+                    .user_revoke_timestamps
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(user_id)
+                    .copied())
             }
         }
 
@@ -356,16 +408,27 @@ mod tests {
         let new_timestamp = chrono::Utc::now().timestamp();
 
         // Old token should not be revoked initially
-        assert!(!checker.is_token_revoked("jti_123", "usr_456", old_timestamp).await.unwrap());
+        assert!(!checker
+            .is_token_revoked("jti_123", "usr_456", old_timestamp)
+            .await
+            .unwrap());
 
         // Revoke all tokens for user
-        mock.revoke_all_for_user("usr_456", Duration::from_secs(3600)).await.unwrap();
+        mock.revoke_all_for_user("usr_456", Duration::from_secs(3600))
+            .await
+            .unwrap();
 
         // Old token should be revoked (issued before revoke timestamp)
-        assert!(checker.is_token_revoked("jti_123", "usr_456", old_timestamp).await.unwrap());
+        assert!(checker
+            .is_token_revoked("jti_123", "usr_456", old_timestamp)
+            .await
+            .unwrap());
 
         // New token should NOT be revoked (issued after revoke timestamp)
-        assert!(!checker.is_token_revoked("jti_789", "usr_456", new_timestamp).await.unwrap());
+        assert!(!checker
+            .is_token_revoked("jti_789", "usr_456", new_timestamp)
+            .await
+            .unwrap());
     }
 
     #[tokio::test]
@@ -374,7 +437,10 @@ mod tests {
 
         // Multiple revoke calls should succeed but do nothing
         for i in 0..10 {
-            blacklist.revoke(&format!("jti_{}", i), Duration::from_secs(60)).await.unwrap();
+            blacklist
+                .revoke(&format!("jti_{}", i), Duration::from_secs(60))
+                .await
+                .unwrap();
         }
 
         // All should still be "not revoked"
@@ -383,7 +449,14 @@ mod tests {
         }
 
         // User revoke should also do nothing
-        blacklist.revoke_all_for_user("usr_123", Duration::from_secs(3600)).await.unwrap();
-        assert!(blacklist.get_user_revoke_before("usr_123").await.unwrap().is_none());
+        blacklist
+            .revoke_all_for_user("usr_123", Duration::from_secs(3600))
+            .await
+            .unwrap();
+        assert!(blacklist
+            .get_user_revoke_before("usr_123")
+            .await
+            .unwrap()
+            .is_none());
     }
 }

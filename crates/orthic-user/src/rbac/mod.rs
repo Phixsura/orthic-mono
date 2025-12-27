@@ -22,12 +22,15 @@ pub use handlers::{
     AddPermissionRequest, AddPermissionResponse, AssignRoleRequest, AssignRoleResponse,
     CheckPermissionInheritanceRequest, CheckPermissionRequest, CheckPermissionResponse,
     CreateRoleRequest, CreateRoleResponse, DeleteRoleRequest, DeleteRoleResponse, GetRoleRequest,
-    GetRoleResponse, GetUserRolesRequest, GetUserRolesResponse, ListRolesRequest, ListRolesResponse,
-    PermissionInfo, RbacHandler, RemovePermissionRequest, RemovePermissionResponse,
-    RevokeRoleRequest, RevokeRoleResponse, RoleAssignmentInfo, RoleInfo, UpdateRoleRequest,
-    UpdateRoleResponse,
+    GetRoleResponse, GetUserRolesRequest, GetUserRolesResponse, ListRolesRequest,
+    ListRolesResponse, PermissionInfo, RbacHandler, RemovePermissionRequest,
+    RemovePermissionResponse, RevokeRoleRequest, RevokeRoleResponse, RoleAssignmentInfo, RoleInfo,
+    UpdateRoleRequest, UpdateRoleResponse,
 };
-pub use rls::{check_is_super_admin, check_org_access, get_rls_info, with_rls_context, RlsContext, RlsPolicyInfo};
+pub use rls::{
+    check_is_super_admin, check_org_access, get_rls_info, with_rls_context, RlsContext,
+    RlsPolicyInfo,
+};
 pub use service::{RbacService, SharedRbacService};
 
 #[cfg(feature = "redis")]
@@ -201,7 +204,11 @@ impl PermissionContext {
         self
     }
 
-    pub fn with_resource(mut self, resource_type: impl Into<String>, resource_id: impl Into<String>) -> Self {
+    pub fn with_resource(
+        mut self,
+        resource_type: impl Into<String>,
+        resource_id: impl Into<String>,
+    ) -> Self {
         self.resource_type = Some(resource_type.into());
         self.resource_id = Some(resource_id.into());
         self
@@ -276,20 +283,16 @@ pub trait PermissionChecker: Send + Sync {
                 return Ok(result);
             }
         }
-        Ok(PermissionResult::denied("none of the required permissions granted"))
+        Ok(PermissionResult::denied(
+            "none of the required permissions granted",
+        ))
     }
 
     /// Get all permissions for a user in a context.
-    async fn get_permissions(
-        &self,
-        ctx: &PermissionContext,
-    ) -> Result<HashSet<String>, RbacError>;
+    async fn get_permissions(&self, ctx: &PermissionContext) -> Result<HashSet<String>, RbacError>;
 
     /// Get all roles for a user in a context.
-    async fn get_roles(
-        &self,
-        ctx: &PermissionContext,
-    ) -> Result<Vec<Role>, RbacError>;
+    async fn get_roles(&self, ctx: &PermissionContext) -> Result<Vec<Role>, RbacError>;
 }
 
 /// Shared permission checker handle.
@@ -654,7 +657,10 @@ mod tests {
 
     #[test]
     fn test_role_type_from_str_all_variants() {
-        assert_eq!("super_admin".parse::<RoleType>().ok(), Some(RoleType::SuperAdmin));
+        assert_eq!(
+            "super_admin".parse::<RoleType>().ok(),
+            Some(RoleType::SuperAdmin)
+        );
         assert_eq!("owner".parse::<RoleType>().ok(), Some(RoleType::Owner));
         assert_eq!("admin".parse::<RoleType>().ok(), Some(RoleType::Admin));
         assert_eq!("member".parse::<RoleType>().ok(), Some(RoleType::Member));
@@ -702,7 +708,10 @@ mod tests {
 
         let denied = PermissionResult::denied("user not member of organization");
         assert!(!denied.allowed);
-        assert_eq!(denied.reason, Some("user not member of organization".into()));
+        assert_eq!(
+            denied.reason,
+            Some("user not member of organization".into())
+        );
         assert!(denied.granted_by.is_none());
     }
 

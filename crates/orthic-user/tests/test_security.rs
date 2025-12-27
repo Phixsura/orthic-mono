@@ -15,10 +15,7 @@ use orthic_user::auth::{JwtConfig, JwtService, PasswordHasher};
 
 #[test]
 fn test_jwt_rejects_tampering() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
@@ -36,15 +33,11 @@ fn test_jwt_rejects_tampering() {
 
 #[test]
 fn test_jwt_rejects_wrong_algorithm() {
-    let service_hs256 = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service_hs256 =
+        JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
-    let service_hs256_different = JwtService::new_hs256(
-        b"different-secret-key-32-bytes!!",
-        JwtConfig::default(),
-    );
+    let service_hs256_different =
+        JwtService::new_hs256(b"different-secret-key-32-bytes!!", JwtConfig::default());
 
     // Token from one service shouldn't work with another
     let pair = service_hs256
@@ -52,15 +45,15 @@ fn test_jwt_rejects_wrong_algorithm() {
         .unwrap();
 
     let result = service_hs256_different.verify_access_token(&pair.access_token.token);
-    assert!(result.is_err(), "Token with different key should be rejected");
+    assert!(
+        result.is_err(),
+        "Token with different key should be rejected"
+    );
 }
 
 #[test]
 fn test_token_claims_match_generation_params() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
         .generate_token_pair(
@@ -72,7 +65,9 @@ fn test_token_claims_match_generation_params() {
         )
         .unwrap();
 
-    let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+    let claims = service
+        .verify_access_token(&pair.access_token.token)
+        .unwrap();
 
     // Verify claims match exactly what was provided
     assert_eq!(claims.sub, "user_123");
@@ -109,7 +104,10 @@ fn test_password_hash_is_unique() {
     let hash2 = hasher.hash(password).unwrap();
 
     // Same password should produce different hashes (salt)
-    assert_ne!(hash1, hash2, "Same password should have different hashes due to salt");
+    assert_ne!(
+        hash1, hash2,
+        "Same password should have different hashes due to salt"
+    );
 }
 
 #[test]
@@ -120,7 +118,11 @@ fn test_password_verification() {
     let hash = hasher.hash(password).unwrap();
 
     // Correct password should verify (returns Ok(true))
-    assert_eq!(hasher.verify(password, &hash).unwrap(), true, "Correct password should verify");
+    assert_eq!(
+        hasher.verify(password, &hash).unwrap(),
+        true,
+        "Correct password should verify"
+    );
 
     // Wrong password should return Ok(false) - not an error, just wrong password
     let result = hasher.verify("WrongPassword1!", &hash);
@@ -129,10 +131,7 @@ fn test_password_verification() {
 
 #[test]
 fn test_jwt_token_contains_sufficient_entropy() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     // Generate multiple token pairs
     let mut jtis = std::collections::HashSet::new();
@@ -149,7 +148,9 @@ fn test_jwt_token_contains_sufficient_entropy() {
             )
             .unwrap();
 
-        let claims = service.verify_access_token(&pair.access_token.token).unwrap();
+        let claims = service
+            .verify_access_token(&pair.access_token.token)
+            .unwrap();
         jtis.insert(claims.jti.clone());
         families.insert(pair.refresh_token.family.clone());
     }
@@ -173,10 +174,7 @@ fn test_token_expiration_is_enforced() {
         audience: None,
     };
 
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        config,
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", config);
 
     let pair = service
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
@@ -211,15 +209,15 @@ fn test_issuer_validation() {
 
     // Token with different issuer should fail
     let result = service2.verify_access_token(&pair.access_token.token);
-    assert!(result.is_err(), "Token with different issuer should be rejected");
+    assert!(
+        result.is_err(),
+        "Token with different issuer should be rejected"
+    );
 }
 
 #[test]
 fn test_refresh_token_type_validation() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
@@ -227,7 +225,10 @@ fn test_refresh_token_type_validation() {
 
     // Access token should not work as refresh token
     let result = service.verify_refresh_token(&pair.access_token.token);
-    assert!(result.is_err(), "Access token should not be usable as refresh token");
+    assert!(
+        result.is_err(),
+        "Access token should not be usable as refresh token"
+    );
 
     // Refresh token should work
     let result = service.verify_refresh_token(&pair.refresh_token.token);
@@ -244,7 +245,10 @@ fn test_empty_password_rejected() {
 
     // Empty password should be rejected by policy (min 8 chars)
     let result = hasher.hash("");
-    assert!(result.is_err(), "Empty password should be rejected by policy");
+    assert!(
+        result.is_err(),
+        "Empty password should be rejected by policy"
+    );
 }
 
 #[test]
@@ -252,15 +256,24 @@ fn test_password_length_limits_enforced() {
     let hasher = PasswordHasher::new();
 
     // Too short password should fail (min 8 chars)
-    assert!(hasher.hash("Short1!").is_err(), "7-char password should be rejected");
+    assert!(
+        hasher.hash("Short1!").is_err(),
+        "7-char password should be rejected"
+    );
 
     // Password at max length (128 chars) should work
     let max_password = "A".repeat(100) + "Bcdefgh1!"; // 109 chars, valid
-    assert!(hasher.hash(&max_password).is_ok(), "Password within limit should work");
+    assert!(
+        hasher.hash(&max_password).is_ok(),
+        "Password within limit should work"
+    );
 
     // Password over max length should fail
     let too_long = "A".repeat(129);
-    assert!(hasher.hash(&too_long).is_err(), "129-char password should be rejected");
+    assert!(
+        hasher.hash(&too_long).is_err(),
+        "129-char password should be rejected"
+    );
 }
 
 #[test]
@@ -270,7 +283,9 @@ fn test_unicode_password_works() {
     // Unicode password that meets policy requirements
     let unicode_password = "密码🔐Contraseña1!";
 
-    let hash = hasher.hash(unicode_password).expect("Unicode password should hash");
+    let hash = hasher
+        .hash(unicode_password)
+        .expect("Unicode password should hash");
     assert_eq!(hasher.verify(unicode_password, &hash).unwrap(), true);
 }
 
@@ -281,7 +296,9 @@ fn test_password_with_null_bytes() {
     // Password with null byte that meets policy
     let password_with_null = "password\0secret1!";
 
-    let hash = hasher.hash(password_with_null).expect("Password with null byte should hash");
+    let hash = hasher
+        .hash(password_with_null)
+        .expect("Password with null byte should hash");
     assert_eq!(hasher.verify(password_with_null, &hash).unwrap(), true);
 
     // Different null byte position should return false (not error)
@@ -294,36 +311,42 @@ fn test_password_with_null_bytes() {
 
 #[test]
 fn test_session_id_is_unpredictable() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let mut token_hashes = Vec::new();
 
     for i in 0..10 {
         let pair = service
-            .generate_token_pair("user_123", "test@example.com", None, vec![], &format!("sess_{}", i))
+            .generate_token_pair(
+                "user_123",
+                "test@example.com",
+                None,
+                vec![],
+                &format!("sess_{}", i),
+            )
             .unwrap();
 
         // Hash the token for comparison
-        let hash: u64 = pair.access_token.token.bytes().fold(0, |acc, b| {
-            acc.wrapping_mul(31).wrapping_add(b as u64)
-        });
+        let hash: u64 = pair
+            .access_token
+            .token
+            .bytes()
+            .fold(0, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u64));
         token_hashes.push(hash);
     }
 
     // Check for no obvious patterns (all unique)
     let unique_hashes: std::collections::HashSet<_> = token_hashes.iter().collect();
-    assert_eq!(unique_hashes.len(), token_hashes.len(), "All tokens should be unique");
+    assert_eq!(
+        unique_hashes.len(),
+        token_hashes.len(),
+        "All tokens should be unique"
+    );
 }
 
 #[test]
 fn test_token_not_leaked_in_url() {
-    let service = JwtService::new_hs256(
-        b"secret-key-at-least-32-bytes-long",
-        JwtConfig::default(),
-    );
+    let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
         .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")

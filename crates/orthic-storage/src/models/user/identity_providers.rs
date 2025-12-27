@@ -168,6 +168,4 @@ impl IdentityProviderChangeset {
         self.email_domains = Some(v);
         self
     }
-
 }
-

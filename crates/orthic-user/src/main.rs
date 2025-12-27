@@ -101,7 +101,11 @@ async fn main() -> anyhow::Result<()> {
 
             // Read key files
             let private_key = std::fs::read(private_key_path).map_err(|e| {
-                anyhow::anyhow!("Failed to read private key from {}: {}", private_key_path, e)
+                anyhow::anyhow!(
+                    "Failed to read private key from {}: {}",
+                    private_key_path,
+                    e
+                )
             })?;
             let public_key = std::fs::read(public_key_path).map_err(|e| {
                 anyhow::anyhow!("Failed to read public key from {}: {}", public_key_path, e)

@@ -70,19 +70,13 @@ pub fn init_metrics(addr: &str) -> Result<(), Box<dyn std::error::Error>> {
         .install()?;
 
     // Register metrics with descriptions
-    metrics::describe_counter!(
-        names::REQUEST_TOTAL,
-        "Total number of requests processed"
-    );
+    metrics::describe_counter!(names::REQUEST_TOTAL, "Total number of requests processed");
     metrics::describe_histogram!(
         names::REQUEST_DURATION,
         metrics::Unit::Seconds,
         "Request duration in seconds"
     );
-    metrics::describe_counter!(
-        names::PROVIDER_ERRORS,
-        "Total number of provider errors"
-    );
+    metrics::describe_counter!(names::PROVIDER_ERRORS, "Total number of provider errors");
     metrics::describe_gauge!(
         names::CREDIT_BALANCE,
         metrics::Unit::Count,
@@ -156,10 +150,18 @@ pub fn update_quota_usage(endpoint_id: &str, metric_type: &str, current: u64, li
     };
 
     match metric_type {
-        "rpm" => gauge!(names::QUOTA_USAGE_RPM, "endpoint_id" => endpoint_id.to_string()).set(ratio),
-        "tpm" => gauge!(names::QUOTA_USAGE_TPM, "endpoint_id" => endpoint_id.to_string()).set(ratio),
-        "rpd" => gauge!(names::QUOTA_USAGE_RPD, "endpoint_id" => endpoint_id.to_string()).set(ratio),
-        "tpd" => gauge!(names::QUOTA_USAGE_TPD, "endpoint_id" => endpoint_id.to_string()).set(ratio),
+        "rpm" => {
+            gauge!(names::QUOTA_USAGE_RPM, "endpoint_id" => endpoint_id.to_string()).set(ratio)
+        }
+        "tpm" => {
+            gauge!(names::QUOTA_USAGE_TPM, "endpoint_id" => endpoint_id.to_string()).set(ratio)
+        }
+        "rpd" => {
+            gauge!(names::QUOTA_USAGE_RPD, "endpoint_id" => endpoint_id.to_string()).set(ratio)
+        }
+        "tpd" => {
+            gauge!(names::QUOTA_USAGE_TPD, "endpoint_id" => endpoint_id.to_string()).set(ratio)
+        }
         _ => {}
     }
 }
@@ -180,7 +182,8 @@ pub fn record_quota_exceeded(endpoint_id: &str, quota_type: &str) {
 /// * `organization_id` - Organization ID
 /// * `balance` - Current balance in cents
 pub fn update_credit_balance(organization_id: &str, balance: i64) {
-    gauge!(names::CREDIT_BALANCE, "organization_id" => organization_id.to_string()).set(balance as f64);
+    gauge!(names::CREDIT_BALANCE, "organization_id" => organization_id.to_string())
+        .set(balance as f64);
 }
 
 /// Record credit consumption.
@@ -189,7 +192,8 @@ pub fn update_credit_balance(organization_id: &str, balance: i64) {
 /// * `organization_id` - Organization ID
 /// * `amount` - Amount consumed in cents
 pub fn record_credit_consumed(organization_id: &str, amount: u64) {
-    counter!(names::CREDIT_CONSUMED, "organization_id" => organization_id.to_string()).increment(amount);
+    counter!(names::CREDIT_CONSUMED, "organization_id" => organization_id.to_string())
+        .increment(amount);
 }
 
 /// Update active connections gauge.

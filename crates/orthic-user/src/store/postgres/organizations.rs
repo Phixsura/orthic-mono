@@ -10,7 +10,9 @@ use crate::store::{
     CreateOrganization, CreateProject, ListOrgsOptions, OrganizationStore, ProjectStore,
     UpdateOrganization,
 };
-use crate::types::{Organization, OrganizationInvitation, OrganizationMember, Project, ProjectMember};
+use crate::types::{
+    Organization, OrganizationInvitation, OrganizationMember, Project, ProjectMember,
+};
 
 /// PostgreSQL implementation of OrganizationStore.
 #[derive(Clone)]
@@ -62,7 +64,11 @@ impl OrganizationStore for PgOrganizationStore {
         )
         .bind(&id)
         .bind(&org.name)
-        .bind(org.description.clone().unwrap_or_else(|| org.name.to_lowercase().replace(' ', "-")))
+        .bind(
+            org.description
+                .clone()
+                .unwrap_or_else(|| org.name.to_lowercase().replace(' ', "-")),
+        )
         .bind(&org.owner_user_id)
         .execute(&mut *tx)
         .await
@@ -91,7 +97,11 @@ impl OrganizationStore for PgOrganizationStore {
             .ok_or_else(|| UserError::Internal("failed to fetch created organization".into()))
     }
 
-    async fn update(&self, id: &str, update: UpdateOrganization) -> Result<Organization, UserError> {
+    async fn update(
+        &self,
+        id: &str,
+        update: UpdateOrganization,
+    ) -> Result<Organization, UserError> {
         sqlx::query(
             r#"
             UPDATE organizations SET
@@ -182,7 +192,10 @@ impl OrganizationStore for PgOrganizationStore {
         Ok(rows.iter().map(row_to_organization).collect())
     }
 
-    async fn get_personal_workspace(&self, user_id: &str) -> Result<Option<Organization>, UserError> {
+    async fn get_personal_workspace(
+        &self,
+        user_id: &str,
+    ) -> Result<Option<Organization>, UserError> {
         let row = sqlx::query(
             r#"
             SELECT id, name, slug as description, owner_user_id,
@@ -287,13 +300,21 @@ impl OrganizationStore for PgOrganizationStore {
         .map_err(|e| UserError::Internal(e.to_string()))?;
 
         if result.rows_affected() == 0 {
-            return Err(UserError::NotFound(format!("member {}:{}", org_id, user_id)));
+            return Err(UserError::NotFound(format!(
+                "member {}:{}",
+                org_id, user_id
+            )));
         }
 
         Ok(())
     }
 
-    async fn update_member_role(&self, org_id: &str, user_id: &str, role: &str) -> Result<(), UserError> {
+    async fn update_member_role(
+        &self,
+        org_id: &str,
+        user_id: &str,
+        role: &str,
+    ) -> Result<(), UserError> {
         let result = sqlx::query(
             r#"
             UPDATE organization_members SET role = $3, updated_at = NOW()
@@ -308,7 +329,10 @@ impl OrganizationStore for PgOrganizationStore {
         .map_err(|e| UserError::Internal(e.to_string()))?;
 
         if result.rows_affected() == 0 {
-            return Err(UserError::NotFound(format!("member {}:{}", org_id, user_id)));
+            return Err(UserError::NotFound(format!(
+                "member {}:{}",
+                org_id, user_id
+            )));
         }
 
         Ok(())
@@ -330,7 +354,11 @@ impl OrganizationStore for PgOrganizationStore {
         Ok(row.is_some())
     }
 
-    async fn get_member_role(&self, org_id: &str, user_id: &str) -> Result<Option<String>, UserError> {
+    async fn get_member_role(
+        &self,
+        org_id: &str,
+        user_id: &str,
+    ) -> Result<Option<String>, UserError> {
         let row = sqlx::query(
             r#"
             SELECT role FROM organization_members
@@ -390,7 +418,10 @@ impl OrganizationStore for PgOrganizationStore {
         })
     }
 
-    async fn get_invitation_by_code(&self, code: &str) -> Result<Option<OrganizationInvitation>, UserError> {
+    async fn get_invitation_by_code(
+        &self,
+        code: &str,
+    ) -> Result<Option<OrganizationInvitation>, UserError> {
         let row = sqlx::query(
             r#"
             SELECT id, organization_id, code, role, email, max_uses, use_count,
@@ -455,7 +486,10 @@ impl OrganizationStore for PgOrganizationStore {
         Ok(())
     }
 
-    async fn list_invitations(&self, org_id: &str) -> Result<Vec<OrganizationInvitation>, UserError> {
+    async fn list_invitations(
+        &self,
+        org_id: &str,
+    ) -> Result<Vec<OrganizationInvitation>, UserError> {
         let rows = sqlx::query(
             r#"
             SELECT id, organization_id, code, role, email, max_uses, use_count,
@@ -679,7 +713,10 @@ impl ProjectStore for PgProjectStore {
         .map_err(|e| UserError::Internal(e.to_string()))?;
 
         if result.rows_affected() == 0 {
-            return Err(UserError::NotFound(format!("member {}:{}", project_id, user_id)));
+            return Err(UserError::NotFound(format!(
+                "member {}:{}",
+                project_id, user_id
+            )));
         }
 
         Ok(())

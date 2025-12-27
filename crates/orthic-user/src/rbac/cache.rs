@@ -34,7 +34,7 @@ impl Default for PermissionCacheConfig {
     fn default() -> Self {
         Self {
             max_capacity: 10_000,
-            ttl: Duration::from_secs(300), // 5 minutes
+            ttl: Duration::from_secs(300),      // 5 minutes
             tti: Some(Duration::from_secs(60)), // 1 minute idle
         }
     }
@@ -176,7 +176,8 @@ impl<S: RoleStore + 'static> CachedRbacService<S> {
             .await?;
 
         // Invalidate cache for this user
-        self.invalidate_user_org(user_id, scope_id.unwrap_or("_")).await;
+        self.invalidate_user_org(user_id, scope_id.unwrap_or("_"))
+            .await;
 
         Ok(result)
     }
@@ -215,10 +216,7 @@ impl<S: RoleStore + 'static> PermissionChecker for CachedRbacService<S> {
         }
     }
 
-    async fn get_permissions(
-        &self,
-        ctx: &PermissionContext,
-    ) -> Result<HashSet<String>, RbacError> {
+    async fn get_permissions(&self, ctx: &PermissionContext) -> Result<HashSet<String>, RbacError> {
         let cache_key = permissions_cache_key(&ctx.user_id, ctx.organization_id.as_deref());
 
         // Try cache first
@@ -382,8 +380,8 @@ pub mod redis_invalidation {
 mod tests {
     use super::*;
     use crate::rbac::RoleStore;
-    use crate::types::{Permission, RoleAssignment};
     use crate::rbac::{CreateRoleInput, UpdateRoleInput};
+    use crate::types::{Permission, RoleAssignment};
     use chrono::Utc;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -433,10 +431,7 @@ mod tests {
             Ok(vec![])
         }
 
-        async fn get_role_permissions(
-            &self,
-            _role_id: &str,
-        ) -> Result<Vec<Permission>, RbacError> {
+        async fn get_role_permissions(&self, _role_id: &str) -> Result<Vec<Permission>, RbacError> {
             Ok(vec![])
         }
 
@@ -490,10 +485,7 @@ mod tests {
         }
 
         // P2 stub implementations for tests
-        async fn create_role(
-            &self,
-            _input: CreateRoleInput,
-        ) -> Result<Role, RbacError> {
+        async fn create_role(&self, _input: CreateRoleInput) -> Result<Role, RbacError> {
             unimplemented!("not needed for cache tests")
         }
 

@@ -149,7 +149,10 @@ impl AdminService {
 
         // Log the emergency disable
         if let Some(ref audit) = self.audit_service {
-            let audit_reason = format!("emergency_disable: {} (sessions revoked: {})", reason, sessions_revoked);
+            let audit_reason = format!(
+                "emergency_disable: {} (sessions revoked: {})",
+                reason, sessions_revoked
+            );
             let _ = audit
                 .log_user_locked(user_id, ctx, &audit_reason, Some(disabled_by))
                 .await;

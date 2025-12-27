@@ -63,7 +63,11 @@ pub trait SessionStore: Send + Sync {
     async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError>;
 
     /// Revoke all sessions for a user except one.
-    async fn revoke_all_except(&self, user_id: &str, keep_session_id: &str) -> Result<u64, AuthError>;
+    async fn revoke_all_except(
+        &self,
+        user_id: &str,
+        keep_session_id: &str,
+    ) -> Result<u64, AuthError>;
 
     /// List sessions.
     async fn list(&self, options: ListSessionsOptions) -> Result<Vec<Session>, AuthError>;
@@ -75,5 +79,9 @@ pub trait SessionStore: Send + Sync {
     async fn cleanup_expired(&self) -> Result<u64, AuthError>;
 
     /// Check for token family reuse (security: detect token theft).
-    async fn check_family_reuse(&self, family: &str, current_session_id: &str) -> Result<bool, AuthError>;
+    async fn check_family_reuse(
+        &self,
+        family: &str,
+        current_session_id: &str,
+    ) -> Result<bool, AuthError>;
 }
