@@ -92,11 +92,8 @@ impl ContextStore {
     /// Start the background cleanup task.
     ///
     /// Should be called once after creating the store.
-    pub fn start_cleanup_task(&self) {
-        let entries = self.entries.clone();
-        let ttl = self.ttl;
-        let shutdown = self.shutdown.clone();
-        let expired_counter = &self.expired as *const AtomicU64 as usize;
+    pub fn start_cleanup_task(self: &Arc<Self>) {
+        let store = Arc::clone(self);
 
         tokio::spawn(async move {
             loop {
@@ -104,8 +101,8 @@ impl ContextStore {
                     _ = tokio::time::sleep(CLEANUP_INTERVAL) => {
                         let mut expired_count = 0u64;
 
-                        entries.retain(|_, entry| {
-                            let alive = !entry.is_expired(ttl);
+                        store.entries.retain(|_, entry| {
+                            let alive = !entry.is_expired(store.ttl);
                             if !alive {
                                 expired_count += 1;
                             }
@@ -113,12 +110,10 @@ impl ContextStore {
                         });
 
                         if expired_count > 0 {
-                            // Safety: pointer is valid for lifetime of ContextStore
-                            let counter = unsafe { &*(expired_counter as *const AtomicU64) };
-                            counter.fetch_add(expired_count, Ordering::Relaxed);
+                            store.expired.fetch_add(expired_count, Ordering::Relaxed);
                         }
                     }
-                    _ = shutdown.notified() => {
+                    _ = store.shutdown.notified() => {
                         break;
                     }
                 }
@@ -231,6 +226,7 @@ pub struct ContextStoreMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn test_insert_get_remove() {
@@ -291,7 +287,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_ttl_expiration() {
-        let store = ContextStore::with_ttl(Duration::from_millis(50));
+        let store = Arc::new(ContextStore::with_ttl(Duration::from_millis(50)));
         store.start_cleanup_task();
 
         store.insert("req-1", PipelineContext::new("req-1"));
@@ -307,7 +303,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_touch_prevents_expiration() {
-        let store = ContextStore::with_ttl(Duration::from_millis(100));
+        let store = Arc::new(ContextStore::with_ttl(Duration::from_millis(100)));
         store.start_cleanup_task();
 
         store.insert("req-1", PipelineContext::new("req-1"));

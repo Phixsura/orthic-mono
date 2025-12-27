@@ -52,25 +52,36 @@ impl From<OAuthStateData> for RedisOAuthStateData {
 impl RedisOAuthStateData {
     /// Convert back to OAuthStateData.
     ///
-    /// Note: The `created_at` Instant is approximated since we can't
-    /// restore the exact Instant. This is fine because we check
-    /// expiration based on ttl_secs.
+    /// IMPORTANT: The `created_at` Instant is approximated since we can't
+    /// restore the exact Instant across process boundaries. This approximation
+    /// could be unreliable if system time is adjusted. However, this is safe
+    /// because:
+    /// 1. Redis TTL is the primary expiration mechanism
+    /// 2. We call `is_expired()` before `to_oauth_state_data()` in get_and_remove()
+    /// 3. `is_expired()` uses Unix timestamps which are consistent
+    ///
+    /// Callers should NOT rely on `OAuthStateData::is_expired()` after
+    /// deserializing from Redis; use `RedisOAuthStateData::is_expired()` instead.
     fn to_oauth_state_data(&self) -> OAuthStateData {
         let now = chrono::Utc::now().timestamp();
-        let elapsed_secs = (now - self.created_at_secs).max(0) as u64;
+        // Clamp elapsed time to avoid underflow with Instant subtraction
+        let elapsed_secs = (now - self.created_at_secs).clamp(0, self.ttl_secs as i64) as u64;
 
         OAuthStateData {
             provider: self.provider,
             nonce: self.nonce.clone(),
             redirect_url: self.redirect_url.clone(),
             // Approximate the Instant - set it to "elapsed_secs" ago
-            // This makes is_expired() work correctly
+            // Clamped to ttl_secs to avoid creating an already-expired Instant
             created_at: Instant::now() - Duration::from_secs(elapsed_secs),
             ttl: Duration::from_secs(self.ttl_secs),
         }
     }
 
-    /// Check if expired.
+    /// Check if expired using Unix timestamps.
+    ///
+    /// This is more reliable than `OAuthStateData::is_expired()` for Redis
+    /// because it uses wall-clock time consistently stored in Redis.
     fn is_expired(&self) -> bool {
         let now = chrono::Utc::now().timestamp();
         let elapsed_secs = (now - self.created_at_secs).max(0) as u64;

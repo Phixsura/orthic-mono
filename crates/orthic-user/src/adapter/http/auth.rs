@@ -24,6 +24,64 @@ use crate::service::{
 };
 
 // ============================================================
+// Helpers
+// ============================================================
+
+/// Validates email format with domain checking.
+///
+/// Performs basic email validation including:
+/// - Must contain exactly one `@` symbol
+/// - Local part must not be empty
+/// - Domain must have at least one dot
+/// - Domain parts must not be empty and must contain only valid characters
+fn is_valid_email(email: &str) -> bool {
+    // Split at @ - must have exactly one @
+    let parts: Vec<&str> = email.split('@').collect();
+    if parts.len() != 2 {
+        return false;
+    }
+
+    let local = parts[0];
+    let domain = parts[1];
+
+    // Local part checks
+    if local.is_empty() || local.len() > 64 {
+        return false;
+    }
+
+    // Domain checks
+    if domain.is_empty() || domain.len() > 255 {
+        return false;
+    }
+
+    // Domain must have at least one dot (e.g., example.com)
+    let domain_parts: Vec<&str> = domain.split('.').collect();
+    if domain_parts.len() < 2 {
+        return false;
+    }
+
+    // Each domain part must be non-empty and contain only valid characters
+    for part in domain_parts {
+        if part.is_empty() || part.len() > 63 {
+            return false;
+        }
+        // Domain labels must start and end with alphanumeric
+        let chars: Vec<char> = part.chars().collect();
+        if !chars.first().map_or(false, |c| c.is_ascii_alphanumeric())
+            || !chars.last().map_or(false, |c| c.is_ascii_alphanumeric())
+        {
+            return false;
+        }
+        // Only alphanumeric and hyphens allowed
+        if !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return false;
+        }
+    }
+
+    true
+}
+
+// ============================================================
 // Request/Response Types
 // ============================================================
 
@@ -367,21 +425,23 @@ async fn register_handler(
     use crate::auth::PasswordHasher;
     use crate::types::CreateUser;
 
+    use orthic_common::ErrorCode;
+
     // Validate email format
-    if !request.email.contains('@') {
-        return Err(ApiError::new("invalid_email", "Invalid email format"));
+    if !is_valid_email(&request.email) {
+        return Err(ApiError::new(ErrorCode::INVALID_PARAM, "Invalid email format"));
     }
 
     // Check if user already exists
     if let Ok(Some(_)) = state.user_store.get_by_email(&request.email).await {
-        return Err(ApiError::new("user_exists", "User with this email already exists"));
+        return Err(ApiError::new(ErrorCode::USER_ALREADY_EXISTS, "User with this email already exists"));
     }
 
     // Hash password
     let hasher = PasswordHasher::new();
     let password_hash = hasher
         .hash(&request.password)
-        .map_err(|e| ApiError::new("password_error", e.to_string()))?;
+        .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     // Create user
     let create = CreateUser {
@@ -396,7 +456,7 @@ async fn register_handler(
         .user_store
         .create(create)
         .await
-        .map_err(|e| ApiError::new("create_error", e.to_string()))?;
+        .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     // Auto-verify email for now (in production, send verification email)
     let _ = state.user_store.verify_email(&user.id).await;

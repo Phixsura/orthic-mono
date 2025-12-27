@@ -33,6 +33,10 @@ pub struct ProviderConfig {
     pub api_key: Option<String>,
     pub timeout_ms: u64,
     pub max_retries: u32,
+    /// Base delay for retry backoff in milliseconds.
+    pub retry_base_ms: u64,
+    /// Maximum delay for retry backoff in milliseconds.
+    pub retry_cap_ms: u64,
 }
 
 impl Default for ProviderConfig {
@@ -43,6 +47,8 @@ impl Default for ProviderConfig {
             api_key: None,
             timeout_ms: 30000,
             max_retries: 3,
+            retry_base_ms: 1000,
+            retry_cap_ms: 30000,
         }
     }
 }

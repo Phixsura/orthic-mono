@@ -69,8 +69,16 @@ impl PiiValidator for IdCardCnValidator {
             .filter_map(|(c, w)| c.to_digit(10).map(|d| d * w))
             .sum();
 
-        let expected = check_codes[(sum % 11) as usize];
-        let actual = value.chars().last().unwrap().to_ascii_uppercase();
+        // Safe bounds check: sum % 11 is always 0-10, matching check_codes length
+        let index = (sum % 11) as usize;
+        let expected = match check_codes.get(index) {
+            Some(&c) => c,
+            None => return false,
+        };
+        let actual = match value.chars().last() {
+            Some(c) => c.to_ascii_uppercase(),
+            None => return false,
+        };
 
         expected == actual
     }
@@ -87,7 +95,7 @@ impl PiiValidator for IbanValidator {
             return false;
         }
 
-        // Move first 4 chars to end
+        // Move first 4 chars to end (safe due to length check above)
         let rearranged = format!("{}{}", &cleaned[4..], &cleaned[..4]);
 
         // Convert letters to numbers (A=10, B=11, ...)
@@ -105,10 +113,16 @@ impl PiiValidator for IbanValidator {
         // Calculate mod 97 using chunked approach for large numbers
         let mut remainder: u64 = 0;
         for chunk in numeric.as_bytes().chunks(9) {
-            if let Ok(s) = std::str::from_utf8(chunk) {
-                let combined = format!("{}{}", remainder, s);
-                remainder = combined.parse::<u64>().unwrap_or(0) % 97;
-            }
+            let s = match std::str::from_utf8(chunk) {
+                Ok(s) => s,
+                Err(_) => return false,
+            };
+            let combined = format!("{}{}", remainder, s);
+            // Parse error means invalid IBAN - return false instead of treating as 0
+            remainder = match combined.parse::<u64>() {
+                Ok(n) => n % 97,
+                Err(_) => return false,
+            };
         }
 
         remainder == 1

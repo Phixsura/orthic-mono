@@ -447,10 +447,12 @@ impl MfaService {
     // ============================================================
 
     /// Generate a cryptographically secure TOTP secret.
+    ///
+    /// Uses `OsRng` for cryptographically secure random number generation.
     fn generate_secret() -> Vec<u8> {
+        use rand::rngs::OsRng;
         use rand::Rng;
-        let mut rng = rand::thread_rng();
-        (0..20).map(|_| rng.gen()).collect()
+        (0..20).map(|_| OsRng.gen()).collect()
     }
 
     /// Encode bytes as Base32.
@@ -500,15 +502,17 @@ impl MfaService {
     }
 
     /// Generate recovery codes.
+    ///
+    /// Uses `OsRng` for cryptographically secure random number generation.
     fn generate_recovery_codes(&self) -> Vec<String> {
+        use rand::rngs::OsRng;
         use rand::Rng;
-        let mut rng = rand::thread_rng();
 
         (0..self.config.recovery_code_count)
             .map(|_| {
                 let code: String = (0..self.config.recovery_code_length)
                     .map(|_| {
-                        let idx = rng.gen_range(0..36);
+                        let idx = OsRng.gen_range(0..36);
                         if idx < 10 {
                             (b'0' + idx) as char
                         } else {

@@ -54,16 +54,70 @@ impl Default for EmailVerificationConfig {
 
 impl EmailVerificationConfig {
     /// Create config with custom base URL.
+    ///
+    /// # Panics
+    /// Panics if the base_url is not a valid URL.
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
+        let base_url = base_url.into();
+        // Validate URL at construction time
+        if url::Url::parse(&base_url).is_err() {
+            panic!("Invalid base URL: {}", base_url);
+        }
         Self {
-            base_url: base_url.into(),
+            base_url,
             ..Default::default()
         }
     }
 
     /// Build verification link from token.
+    ///
+    /// The token is URL-encoded to prevent injection attacks.
+    /// Uses the `url` crate to properly construct the URL, preventing
+    /// parameter pollution and ensuring proper escaping.
+    ///
+    /// # Panics
+    /// Panics if base_url is not a valid URL (should be caught at config creation).
     pub fn build_verification_link(&self, token: &str) -> String {
-        format!("{}{}?token={}", self.base_url, self.verify_path, token)
+        // Parse base URL and append path + query parameter safely
+        let mut url = url::Url::parse(&self.base_url)
+            .expect("base_url should be validated at config creation");
+
+        // Ensure path doesn't have double slashes
+        let current_path = url.path().trim_end_matches('/');
+        let verify_path = self.verify_path.trim_start_matches('/');
+        url.set_path(&format!("{}/{}", current_path, verify_path));
+
+        // Add token as query parameter (url crate handles encoding)
+        url.query_pairs_mut().append_pair("token", token);
+
+        url.to_string()
+    }
+
+    /// Validate the configuration.
+    ///
+    /// Returns an error if the configuration is invalid.
+    pub fn validate(&self) -> Result<(), String> {
+        // Validate base_url is a proper URL
+        let parsed = url::Url::parse(&self.base_url)
+            .map_err(|e| format!("Invalid base_url '{}': {}", self.base_url, e))?;
+
+        // Warn about HTTP in production (but don't fail)
+        if parsed.scheme() == "http" && !self.base_url.contains("localhost") {
+            tracing::warn!(
+                "Email verification base_url uses HTTP instead of HTTPS: {}",
+                self.base_url
+            );
+        }
+
+        // Validate verify_path starts with /
+        if !self.verify_path.starts_with('/') {
+            return Err(format!(
+                "verify_path must start with '/': {}",
+                self.verify_path
+            ));
+        }
+
+        Ok(())
     }
 }
 
@@ -214,10 +268,12 @@ impl<U: UserStore, R: ResetTokenStore, E: EmailSender> EmailVerificationService<
     // Helper methods
 
     /// Generate a cryptographically secure verification token.
+    ///
+    /// Uses `OsRng` for cryptographically secure random number generation.
     pub fn generate_token() -> String {
+        use rand::rngs::OsRng;
         use rand::Rng;
-        let mut rng = rand::thread_rng();
-        let bytes: Vec<u8> = (0..32).map(|_| rng.gen()).collect();
+        let bytes: Vec<u8> = (0..32).map(|_| OsRng.gen()).collect();
         base64_url_encode(&bytes)
     }
 

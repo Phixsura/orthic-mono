@@ -16,6 +16,7 @@
 //! - Any standard OIDC provider
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use openidconnect::core::{
@@ -26,11 +27,14 @@ use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce,
     OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
 };
-use tokio::sync::RwLock;
+use tokio::sync::{OnceCell, RwLock};
 
 use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
 use crate::error::AuthError;
 use crate::types::{IdentityProvider, SsoProtocol};
+
+/// Default timeout for OIDC discovery (30 seconds).
+const DEFAULT_DISCOVERY_TIMEOUT_SECS: u64 = 30;
 
 // ============================================================
 // OIDC Provider
@@ -44,17 +48,21 @@ pub struct OidcProvider {
     idp: IdentityProvider,
 
     /// OIDC client (lazily initialized after discovery).
-    client: Arc<RwLock<Option<CoreClient>>>,
+    /// Uses OnceCell to ensure single initialization even under concurrent access.
+    client: OnceCell<CoreClient>,
 
     /// Redirect URI for callbacks.
     redirect_uri: String,
 
     /// Client secret (decrypted).
     client_secret: String,
+
+    /// Discovery timeout (configurable).
+    discovery_timeout: Duration,
 }
 
 impl OidcProvider {
-    /// Create a new OIDC provider.
+    /// Create a new OIDC provider with default settings.
     ///
     /// # Arguments
     /// * `idp` - Identity provider configuration
@@ -63,23 +71,50 @@ impl OidcProvider {
     pub fn new(idp: IdentityProvider, client_secret: String, redirect_uri: String) -> Self {
         Self {
             idp,
-            client: Arc::new(RwLock::new(None)),
+            client: OnceCell::new(),
             redirect_uri,
             client_secret,
+            discovery_timeout: Duration::from_secs(DEFAULT_DISCOVERY_TIMEOUT_SECS),
+        }
+    }
+
+    /// Create a new OIDC provider with custom discovery timeout.
+    ///
+    /// # Arguments
+    /// * `idp` - Identity provider configuration
+    /// * `client_secret` - Decrypted client secret
+    /// * `redirect_uri` - Callback URL for OIDC flow
+    /// * `discovery_timeout` - Timeout for OIDC discovery requests
+    pub fn with_timeout(
+        idp: IdentityProvider,
+        client_secret: String,
+        redirect_uri: String,
+        discovery_timeout: Duration,
+    ) -> Self {
+        Self {
+            idp,
+            client: OnceCell::new(),
+            redirect_uri,
+            client_secret,
+            discovery_timeout,
         }
     }
 
     /// Perform OIDC discovery and initialize the client.
+    ///
+    /// Uses `OnceCell` to ensure only one initialization happens even if
+    /// multiple tasks call this method concurrently.
     async fn ensure_client(&self) -> Result<CoreClient, AuthError> {
-        // Check if already initialized
-        {
-            let guard = self.client.read().await;
-            if let Some(ref client) = *guard {
-                return Ok(client.clone());
-            }
-        }
+        self.client
+            .get_or_try_init(|| async {
+                self.do_discovery().await
+            })
+            .await
+            .cloned()
+    }
 
-        // Perform discovery
+    /// Perform the actual OIDC discovery.
+    async fn do_discovery(&self) -> Result<CoreClient, AuthError> {
         let issuer_url = self.idp.oidc_issuer_url.as_ref().ok_or_else(|| {
             AuthError::SsoFailed("OIDC issuer URL not configured".to_string())
         })?;
@@ -92,11 +127,18 @@ impl OidcProvider {
             AuthError::SsoFailed(format!("Invalid issuer URL: {}", e))
         })?;
 
-        // Fetch provider metadata using the async HTTP client
-        let provider_metadata =
-            CoreProviderMetadata::discover_async(issuer, openidconnect::reqwest::async_http_client)
-                .await
-                .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
+        // Fetch provider metadata using the async HTTP client with configurable timeout
+        let discovery_future =
+            CoreProviderMetadata::discover_async(issuer, openidconnect::reqwest::async_http_client);
+        let provider_metadata = tokio::time::timeout(self.discovery_timeout, discovery_future)
+            .await
+            .map_err(|_| {
+                AuthError::SsoFailed(format!(
+                    "OIDC discovery timed out after {} seconds",
+                    self.discovery_timeout.as_secs()
+                ))
+            })?
+            .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
 
         // Build client
         let redirect_url = RedirectUrl::new(self.redirect_uri.clone()).map_err(|e| {
@@ -109,12 +151,6 @@ impl OidcProvider {
             Some(ClientSecret::new(self.client_secret.clone())),
         )
         .set_redirect_uri(redirect_url);
-
-        // Cache the client
-        {
-            let mut guard = self.client.write().await;
-            *guard = Some(client.clone());
-        }
 
         Ok(client)
     }

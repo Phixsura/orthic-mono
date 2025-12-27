@@ -468,13 +468,15 @@ mod tests {
         #[async_trait::async_trait]
         impl SessionStore for MockSessionStore {
             async fn get_by_id(&self, id: &str) -> Result<Option<Session>, AuthError> {
-                Ok(self.sessions.lock().unwrap().get(id).cloned())
+                Ok(self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned())
             }
 
             async fn get_by_token_hash(&self, hash: &str) -> Result<Option<Session>, AuthError> {
-                let session_id = self.sessions_by_hash.lock().unwrap().get(hash).cloned();
-                if let Some(id) = session_id {
-                    Ok(self.sessions.lock().unwrap().get(&id).cloned())
+                // Lock ordering: sessions first, then sessions_by_hash to prevent deadlock
+                let sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let sessions_by_hash = self.sessions_by_hash.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(id) = sessions_by_hash.get(hash) {
+                    Ok(sessions.get(id).cloned())
                 } else {
                     Ok(None)
                 }
@@ -497,13 +499,16 @@ mod tests {
                     created_at: Utc::now(),
                 };
 
-                self.sessions.lock().unwrap().insert(id.clone(), created.clone());
-                self.sessions_by_hash.lock().unwrap().insert(session.token_hash, id);
+                // Lock ordering: sessions first, then sessions_by_hash to prevent deadlock
+                let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let mut sessions_by_hash = self.sessions_by_hash.lock().unwrap_or_else(|e| e.into_inner());
+                sessions.insert(id.clone(), created.clone());
+                sessions_by_hash.insert(session.token_hash, id);
                 Ok(created)
             }
 
             async fn touch(&self, id: &str) -> Result<(), AuthError> {
-                if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+                if let Some(session) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
                     session.last_active_at = Utc::now();
                     Ok(())
                 } else {
@@ -518,10 +523,14 @@ mod tests {
                 new_family: &str,
                 new_expires_at: chrono::DateTime<chrono::Utc>,
             ) -> Result<(), AuthError> {
-                let mut sessions = self.sessions.lock().unwrap();
+                // Lock ordering: sessions first, then sessions_by_hash to prevent deadlock
+                // Also recover from poisoned locks
+                let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let mut sessions_by_hash = self.sessions_by_hash.lock().unwrap_or_else(|e| e.into_inner());
+
                 if let Some(session) = sessions.get_mut(id) {
                     // Remove old hash mapping
-                    self.sessions_by_hash.lock().unwrap().remove(&session.token_hash);
+                    sessions_by_hash.remove(&session.token_hash);
 
                     // Update session
                     session.token_hash = new_hash.to_string();
@@ -529,7 +538,7 @@ mod tests {
                     session.expires_at = new_expires_at;
 
                     // Add new hash mapping
-                    self.sessions_by_hash.lock().unwrap().insert(new_hash.to_string(), id.to_string());
+                    sessions_by_hash.insert(new_hash.to_string(), id.to_string());
                     Ok(())
                 } else {
                     Err(AuthError::SessionNotFound(id.to_string()))
@@ -537,7 +546,7 @@ mod tests {
             }
 
             async fn revoke(&self, id: &str) -> Result<(), AuthError> {
-                if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+                if let Some(session) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id) {
                     session.revoked_at = Some(Utc::now());
                     Ok(())
                 } else {
@@ -547,7 +556,7 @@ mod tests {
 
             async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
                 let mut count = 0;
-                for session in self.sessions.lock().unwrap().values_mut() {
+                for session in self.sessions.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
                     if session.user_id == user_id && session.revoked_at.is_none() {
                         session.revoked_at = Some(Utc::now());
                         count += 1;
@@ -558,7 +567,7 @@ mod tests {
 
             async fn revoke_all_except(&self, user_id: &str, keep_session_id: &str) -> Result<u64, AuthError> {
                 let mut count = 0;
-                for (id, session) in self.sessions.lock().unwrap().iter_mut() {
+                for (id, session) in self.sessions.lock().unwrap_or_else(|e| e.into_inner()).iter_mut() {
                     if session.user_id == user_id && id != keep_session_id && session.revoked_at.is_none() {
                         session.revoked_at = Some(Utc::now());
                         count += 1;
@@ -571,7 +580,7 @@ mod tests {
                 let sessions: Vec<Session> = self
                     .sessions
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(|e| e.into_inner())
                     .values()
                     .filter(|s| {
                         if let Some(ref user_id) = options.user_id {
@@ -596,7 +605,7 @@ mod tests {
                 let count = self
                     .sessions
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(|e| e.into_inner())
                     .values()
                     .filter(|s| s.user_id == user_id && s.is_valid())
                     .count() as u64;
@@ -605,10 +614,8 @@ mod tests {
 
             async fn cleanup_expired(&self) -> Result<u64, AuthError> {
                 let now = Utc::now();
-                let expired_ids: Vec<String> = self
-                    .sessions
-                    .lock()
-                    .unwrap()
+                let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let expired_ids: Vec<String> = sessions
                     .iter()
                     .filter(|(_, s)| s.expires_at < now)
                     .map(|(id, _)| id.clone())
@@ -616,7 +623,7 @@ mod tests {
 
                 let count = expired_ids.len() as u64;
                 for id in expired_ids {
-                    self.sessions.lock().unwrap().remove(&id);
+                    sessions.remove(&id);
                 }
                 Ok(count)
             }
@@ -626,7 +633,7 @@ mod tests {
                 let has_reuse = self
                     .sessions
                     .lock()
-                    .unwrap()
+                    .unwrap_or_else(|e| e.into_inner())
                     .iter()
                     .any(|(id, s)| s.token_family == family && id != current_session_id);
                 Ok(has_reuse)

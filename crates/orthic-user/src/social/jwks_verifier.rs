@@ -355,28 +355,34 @@ impl JwksVerifier {
         Ok(jwks)
     }
 
-    /// Fetch JWKS from a URL.
+    /// Fetch JWKS from a URL with timeout protection.
     async fn fetch_jwks(&self, url: &str) -> Result<ProviderJwks, AuthError> {
-        let response = self
-            .client
-            .get(url)
-            .send()
+        let fetch_future = async {
+            let response = self
+                .client
+                .get(url)
+                .send()
+                .await
+                .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to fetch JWKS: {}", e)))?;
+
+            if !response.status().is_success() {
+                return Err(AuthError::SocialLoginFailed(format!(
+                    "JWKS fetch failed with status: {}",
+                    response.status()
+                )));
+            }
+
+            let jwks: ProviderJwks = response
+                .json()
+                .await
+                .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse JWKS: {}", e)))?;
+
+            Ok(jwks)
+        };
+
+        tokio::time::timeout(std::time::Duration::from_secs(30), fetch_future)
             .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to fetch JWKS: {}", e)))?;
-
-        if !response.status().is_success() {
-            return Err(AuthError::SocialLoginFailed(format!(
-                "JWKS fetch failed with status: {}",
-                response.status()
-            )));
-        }
-
-        let jwks: ProviderJwks = response
-            .json()
-            .await
-            .map_err(|e| AuthError::SocialLoginFailed(format!("Failed to parse JWKS: {}", e)))?;
-
-        Ok(jwks)
+            .map_err(|_| AuthError::SocialLoginFailed("JWKS fetch timed out".to_string()))?
     }
 
     /// Build a decoding key from a JWK.

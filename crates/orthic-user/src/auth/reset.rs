@@ -228,10 +228,12 @@ impl PasswordResetService {
     // Helper methods
 
     /// Generate a cryptographically secure reset token.
+    ///
+    /// Uses `OsRng` for cryptographically secure random number generation.
     pub fn generate_token() -> String {
+        use rand::rngs::OsRng;
         use rand::Rng;
-        let mut rng = rand::thread_rng();
-        let bytes: Vec<u8> = (0..32).map(|_| rng.gen()).collect();
+        let bytes: Vec<u8> = (0..32).map(|_| OsRng.gen()).collect();
         base64_url_encode(&bytes)
     }
 

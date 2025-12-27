@@ -190,33 +190,6 @@ impl Default for JwtConfig {
     }
 }
 
-impl JwtConfig {
-    /// Validate JWT configuration.
-    pub fn validate(&self) -> Result<(), String> {
-        match self.algorithm {
-            JwtAlgorithm::Hs256 => {
-                if self.secret.is_none() {
-                    return Err("jwt.secret is required for HS256 algorithm".into());
-                }
-                if let Some(ref secret) = self.secret {
-                    if secret.len() < 32 {
-                        return Err("jwt.secret must be at least 32 bytes".into());
-                    }
-                }
-            }
-            JwtAlgorithm::Rs256 => {
-                if self.private_key_path.is_none() {
-                    return Err("jwt.private_key_path is required for RS256 algorithm".into());
-                }
-                if self.public_key_path.is_none() {
-                    return Err("jwt.public_key_path is required for RS256 algorithm".into());
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 /// Session configuration.
 #[derive(Debug, Clone, Deserialize)]
 pub struct SessionConfig {
@@ -241,6 +214,158 @@ impl Default for SessionConfig {
         Self {
             max_sessions_per_user: default_max_sessions(),
             ttl_secs: default_session_ttl(),
+        }
+    }
+}
+
+impl JwtConfig {
+    /// Validate JWT configuration.
+    pub fn validate(&self) -> Result<(), String> {
+        match self.algorithm {
+            JwtAlgorithm::Hs256 => {
+                if self.secret.is_none() {
+                    return Err("jwt.secret is required for HS256 algorithm".into());
+                }
+                if let Some(ref secret) = self.secret {
+                    if secret.len() < 32 {
+                        return Err("jwt.secret must be at least 32 bytes".into());
+                    }
+                }
+            }
+            JwtAlgorithm::Rs256 => {
+                if self.private_key_path.is_none() {
+                    return Err("jwt.private_key_path is required for RS256 algorithm".into());
+                }
+                if self.public_key_path.is_none() {
+                    return Err("jwt.public_key_path is required for RS256 algorithm".into());
+                }
+            }
+        }
+
+        // Validate token TTLs
+        if self.access_token_ttl_secs == 0 {
+            return Err("jwt.access_token_ttl_secs must be greater than 0".into());
+        }
+        if self.refresh_token_ttl_secs == 0 {
+            return Err("jwt.refresh_token_ttl_secs must be greater than 0".into());
+        }
+        if self.access_token_ttl_secs >= self.refresh_token_ttl_secs {
+            return Err("jwt.access_token_ttl_secs must be less than refresh_token_ttl_secs".into());
+        }
+
+        Ok(())
+    }
+}
+
+impl DatabaseConfig {
+    /// Validate database configuration.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.url.is_empty() {
+            return Err("database.url is required".into());
+        }
+
+        // Basic URL format validation
+        if !self.url.starts_with("postgres://") && !self.url.starts_with("postgresql://") {
+            return Err("database.url must start with postgres:// or postgresql://".into());
+        }
+
+        if self.max_connections == 0 {
+            return Err("database.max_connections must be greater than 0".into());
+        }
+
+        if self.min_connections > self.max_connections {
+            return Err("database.min_connections cannot exceed max_connections".into());
+        }
+
+        Ok(())
+    }
+}
+
+impl SessionConfig {
+    /// Validate session configuration.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.max_sessions_per_user == 0 {
+            return Err("session.max_sessions_per_user must be greater than 0".into());
+        }
+
+        if self.ttl_secs == 0 {
+            return Err("session.ttl_secs must be greater than 0".into());
+        }
+
+        // Session TTL should be at least as long as refresh token TTL for consistency
+        // (This is a soft recommendation, not enforced here)
+
+        Ok(())
+    }
+}
+
+impl ServerConfig {
+    /// Validate server configuration.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.port == 0 {
+            return Err("server.port must be greater than 0".into());
+        }
+
+        if self.host.is_empty() {
+            return Err("server.host is required".into());
+        }
+
+        Ok(())
+    }
+}
+
+impl Config {
+    /// Validate all configuration sections.
+    ///
+    /// This should be called at startup to catch configuration errors early.
+    pub fn validate(&self) -> Result<(), String> {
+        // Collect all validation errors
+        let mut errors = Vec::new();
+
+        if let Err(e) = self.server.validate() {
+            errors.push(format!("server: {}", e));
+        }
+
+        if let Err(e) = self.database.validate() {
+            errors.push(format!("database: {}", e));
+        }
+
+        if let Err(e) = self.jwt.validate() {
+            errors.push(format!("jwt: {}", e));
+        }
+
+        if let Err(e) = self.session.validate() {
+            errors.push(format!("session: {}", e));
+        }
+
+        // Environment-specific validations
+        if self.env == "production" {
+            // Production-specific checks
+            if self.jwt.algorithm == JwtAlgorithm::Hs256 {
+                if let Some(ref secret) = self.jwt.secret {
+                    // Check for weak/default secrets in production
+                    let weak_secrets = [
+                        "changeme",
+                        "secret",
+                        "password",
+                        "your-secret-here",
+                        "your-jwt-secret",
+                    ];
+                    let secret_lower = secret.to_lowercase();
+                    for weak in &weak_secrets {
+                        if secret_lower.contains(weak) {
+                            errors.push("jwt: secret appears to be a default/weak value - change it for production".into());
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
         }
     }
 }
@@ -349,5 +474,87 @@ mod tests {
 
         jwt.public_key_path = Some("/path/to/public.pem".into());
         assert!(jwt.validate().is_ok());
+    }
+
+    #[test]
+    fn test_jwt_validation_ttl() {
+        let mut jwt = JwtConfig::default();
+        jwt.algorithm = JwtAlgorithm::Hs256;
+        jwt.secret = Some("this-is-a-valid-secret-at-least-32-bytes".into());
+
+        // access_token_ttl must be less than refresh_token_ttl
+        jwt.access_token_ttl_secs = 7200;
+        jwt.refresh_token_ttl_secs = 3600;
+        assert!(jwt.validate().is_err());
+
+        jwt.access_token_ttl_secs = 3600;
+        jwt.refresh_token_ttl_secs = 7200;
+        assert!(jwt.validate().is_ok());
+    }
+
+    #[test]
+    fn test_database_validation() {
+        let mut db = DatabaseConfig::default();
+        assert!(db.validate().is_err()); // empty url
+
+        db.url = "invalid-url".into();
+        assert!(db.validate().is_err()); // invalid format
+
+        db.url = "postgres://localhost:5432/test".into();
+        assert!(db.validate().is_ok());
+
+        db.max_connections = 0;
+        assert!(db.validate().is_err());
+
+        db.max_connections = 10;
+        db.min_connections = 20;
+        assert!(db.validate().is_err()); // min > max
+    }
+
+    #[test]
+    fn test_session_validation() {
+        let mut session = SessionConfig::default();
+        assert!(session.validate().is_ok());
+
+        session.max_sessions_per_user = 0;
+        assert!(session.validate().is_err());
+
+        session.max_sessions_per_user = 10;
+        session.ttl_secs = 0;
+        assert!(session.validate().is_err());
+    }
+
+    #[test]
+    fn test_server_validation() {
+        let mut server = ServerConfig::default();
+        assert!(server.validate().is_ok());
+
+        server.port = 0;
+        assert!(server.validate().is_err());
+
+        server.port = 3000;
+        server.host = "".into();
+        assert!(server.validate().is_err());
+    }
+
+    #[test]
+    fn test_full_config_validation() {
+        let mut config = Config::default();
+        config.database.url = "postgres://localhost:5432/test".into();
+        config.jwt.secret = Some("this-is-a-valid-secret-at-least-32-bytes".into());
+
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn test_production_weak_secret_detection() {
+        let mut config = Config::default();
+        config.env = "production".into();
+        config.database.url = "postgres://localhost:5432/test".into();
+        config.jwt.secret = Some("changeme-this-is-still-32-bytes-long!".into());
+
+        let result = config.validate();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("weak value"));
     }
 }

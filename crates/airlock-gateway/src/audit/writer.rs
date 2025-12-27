@@ -71,7 +71,7 @@ impl AuditWriter for FileWriter {
             std::io::Error::new(std::io::ErrorKind::InvalidData, e)
         })?;
 
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         writeln!(writer, "{}", json)?;
 
         if self.sync_on_write {
@@ -83,7 +83,7 @@ impl AuditWriter for FileWriter {
     }
 
     fn flush(&self) -> std::io::Result<()> {
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         writer.flush()?;
         writer.get_ref().sync_data()?;
         Ok(())

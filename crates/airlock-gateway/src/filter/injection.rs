@@ -45,11 +45,15 @@ impl InjectionDetector {
             system_leak_patterns: AhoCorasick::builder()
                 .ascii_case_insensitive(true)
                 .build(system_patterns)
-                .unwrap(),
+                .unwrap_or_else(|e| {
+                    panic!("Failed to build system_leak_patterns: {}. This is a bug - static patterns should always be valid.", e)
+                }),
             role_switch_patterns: AhoCorasick::builder()
                 .ascii_case_insensitive(true)
                 .build(role_patterns)
-                .unwrap(),
+                .unwrap_or_else(|e| {
+                    panic!("Failed to build role_switch_patterns: {}. This is a bug - static patterns should always be valid.", e)
+                }),
         }
     }
 
