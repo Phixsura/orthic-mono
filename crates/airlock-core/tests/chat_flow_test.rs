@@ -197,8 +197,13 @@ impl TestServerWithProvider {
     }
 
     fn into_test_server(self) -> TestServer {
-        // This is a bit of a hack but necessary for the test structure
-        unsafe { std::mem::transmute(self) }
+        // Safe conversion: both structs have identical field layouts
+        TestServer {
+            addr: self.addr,
+            base_url: self.base_url,
+            _shutdown_tx: self._shutdown_tx,
+            _handle: self._handle,
+        }
     }
 }
 

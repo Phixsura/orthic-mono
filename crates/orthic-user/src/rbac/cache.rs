@@ -328,10 +328,13 @@ pub mod redis_invalidation {
     /// Start a Redis subscription listener for cache invalidation.
     ///
     /// Returns a broadcast sender that emits invalidation messages.
+    /// The channel has a capacity of 1000 messages; if exceeded, older messages
+    /// may be dropped and a warning will be logged.
     pub async fn start_invalidation_listener(
         client: redis::Client,
     ) -> Result<broadcast::Sender<InvalidationMessage>, RbacError> {
-        let (tx, _) = broadcast::channel(100);
+        // Increased from 100 to 1000 to handle high invalidation frequency
+        let (tx, _) = broadcast::channel(1000);
         let tx_clone = tx.clone();
 
         tokio::spawn(async move {
@@ -356,7 +359,13 @@ pub mod redis_invalidation {
 
                 match serde_json::from_str::<InvalidationMessage>(&payload) {
                     Ok(inv_msg) => {
-                        let _ = tx_clone.send(inv_msg);
+                        if let Err(e) = tx_clone.send(inv_msg) {
+                            // Log when broadcast channel is full (no receivers)
+                            tracing::warn!(
+                                "RBAC cache invalidation broadcast failed (no receivers or channel full): {}",
+                                e
+                            );
+                        }
                     }
                     Err(e) => {
                         tracing::warn!("Invalid invalidation message: {}", e);
@@ -397,12 +406,12 @@ mod tests {
         fn set_user_permissions(&self, user_id: &str, perms: HashSet<String>) {
             self.permissions
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
                 .insert(user_id.to_string(), perms);
         }
 
         fn get_call_count(&self) -> u32 {
-            *self.call_count.lock().unwrap()
+            *self.call_count.lock().unwrap_or_else(|e| e.into_inner())
         }
     }
 
@@ -436,7 +445,7 @@ mod tests {
             _user_id: &str,
             _org_id: Option<&str>,
         ) -> Result<Vec<RoleAssignment>, RbacError> {
-            *self.call_count.lock().unwrap() += 1;
+            *self.call_count.lock().unwrap_or_else(|e| e.into_inner()) += 1;
             Ok(vec![])
         }
 
@@ -473,7 +482,7 @@ mod tests {
             _org_id: Option<&str>,
             permission: &str,
         ) -> Result<bool, RbacError> {
-            let perms = self.permissions.lock().unwrap();
+            let perms = self.permissions.lock().unwrap_or_else(|e| e.into_inner());
             Ok(perms
                 .get(user_id)
                 .map(|p| p.contains(permission))
@@ -530,7 +539,7 @@ mod tests {
             _project_id: Option<&str>,
             permission: &str,
         ) -> Result<bool, RbacError> {
-            let perms = self.permissions.lock().unwrap();
+            let perms = self.permissions.lock().unwrap_or_else(|e| e.into_inner());
             Ok(perms
                 .get(user_id)
                 .map(|p| p.contains(permission))

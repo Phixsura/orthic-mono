@@ -9,8 +9,12 @@ use std::time::Duration;
 pub type DbPool = PgPool;
 
 /// Default pool configuration values.
-const DEFAULT_MAX_CONNECTIONS: u32 = 50;
-const DEFAULT_MIN_CONNECTIONS: u32 = 5;
+///
+/// These values are tuned for production workloads:
+/// - Max connections: 100 handles high concurrency without exhausting PostgreSQL limits
+/// - Min connections: 10 ensures quick response under load without cold starts
+const DEFAULT_MAX_CONNECTIONS: u32 = 100;
+const DEFAULT_MIN_CONNECTIONS: u32 = 10;
 const DEFAULT_ACQUIRE_TIMEOUT_SECS: u64 = 30;
 const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 600;
 
@@ -18,8 +22,8 @@ const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 600;
 ///
 /// # Environment Variables
 /// - `DATABASE_URL`: PostgreSQL connection string (required if url not provided)
-/// - `DATABASE_POOL_SIZE`: Maximum number of connections (default: 50)
-/// - `DATABASE_MIN_CONNECTIONS`: Minimum number of connections (default: 5)
+/// - `DATABASE_POOL_SIZE`: Maximum number of connections (default: 100)
+/// - `DATABASE_MIN_CONNECTIONS`: Minimum number of connections (default: 10)
 /// - `DATABASE_ACQUIRE_TIMEOUT_SECS`: Connection acquire timeout in seconds (default: 30)
 ///
 /// # Example

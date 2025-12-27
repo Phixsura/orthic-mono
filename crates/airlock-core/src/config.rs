@@ -157,9 +157,11 @@ impl AirlockConfig {
         let mut config: AirlockConfig = serde_yaml::from_str(content)?;
 
         // Expand environment variables in api_key fields
-        for (_, provider) in config.providers.iter_mut() {
+        for (name, provider) in config.providers.iter_mut() {
             if let Some(ref key) = provider.api_key {
-                provider.api_key = Some(expand_env_var(key));
+                provider.api_key = Some(expand_env_var(key).map_err(|e| {
+                    ConfigError::Config(format!("provider '{}': {}", name, e))
+                })?);
             }
         }
 
@@ -177,6 +179,7 @@ impl AirlockConfig {
                 api_key: provider_cfg.api_key.clone(),
                 timeout_ms: provider_cfg.timeout_ms,
                 max_retries: provider_cfg.max_retries,
+                ..Default::default()
             };
 
             let adapter = CompatibleAdapter::new(cfg);
@@ -195,12 +198,21 @@ impl AirlockConfig {
 /// Expand environment variables in a string.
 ///
 /// Supports ${VAR_NAME} syntax.
-fn expand_env_var(s: &str) -> String {
+///
+/// # Returns
+/// - `Ok(value)` if the env var exists or if `s` is not an env var reference
+/// - `Err(ConfigError)` if the env var reference exists but the variable is not set
+fn expand_env_var(s: &str) -> Result<String, ConfigError> {
     if s.starts_with("${") && s.ends_with('}') {
         let var_name = &s[2..s.len() - 1];
-        std::env::var(var_name).unwrap_or_default()
+        std::env::var(var_name).map_err(|_| {
+            ConfigError::Config(format!(
+                "environment variable '{}' is not set (required by config)",
+                var_name
+            ))
+        })
     } else {
-        s.to_string()
+        Ok(s.to_string())
     }
 }
 
@@ -242,9 +254,18 @@ routing:
     #[test]
     fn test_expand_env_var() {
         std::env::set_var("TEST_API_KEY", "test-key-123");
-        assert_eq!(expand_env_var("${TEST_API_KEY}"), "test-key-123");
-        assert_eq!(expand_env_var("plain-key"), "plain-key");
+        assert_eq!(expand_env_var("${TEST_API_KEY}").unwrap(), "test-key-123");
+        assert_eq!(expand_env_var("plain-key").unwrap(), "plain-key");
         std::env::remove_var("TEST_API_KEY");
+    }
+
+    #[test]
+    fn test_expand_env_var_missing() {
+        let result = expand_env_var("${DEFINITELY_NOT_SET_VAR_12345}");
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("DEFINITELY_NOT_SET_VAR_12345"));
+        assert!(err.contains("not set"));
     }
 
     #[test]

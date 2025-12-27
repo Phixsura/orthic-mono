@@ -21,6 +21,22 @@ use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
 use crate::error::AuthError;
 use crate::types::{IdentityProvider, SsoProtocol};
 
+/// Escape XML special characters to prevent injection attacks.
+fn escape_xml(s: &str) -> String {
+    let mut output = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => output.push_str("&amp;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&quot;"),
+            '\'' => output.push_str("&apos;"),
+            _ => output.push(c),
+        }
+    }
+    output
+}
+
 // ============================================================
 // SAML Provider
 // ============================================================
@@ -62,7 +78,7 @@ impl SamlProvider {
             AuthError::SsoFailed("SAML SSO URL not configured".to_string())
         })?;
 
-        // Build AuthnRequest XML
+        // Build AuthnRequest XML with proper escaping to prevent XML injection
         let authn_request = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <samlp:AuthnRequest
@@ -79,12 +95,12 @@ impl SamlProvider {
         Format="{}"
         AllowCreate="true"/>
 </samlp:AuthnRequest>"#,
-            request_id,
-            issue_instant,
-            idp_sso_url,
-            self.acs_url,
-            self.sp_entity_id,
-            self.get_nameid_format(),
+            escape_xml(request_id),
+            escape_xml(&issue_instant),
+            escape_xml(idp_sso_url),
+            escape_xml(&self.acs_url),
+            escape_xml(&self.sp_entity_id),
+            self.get_nameid_format(),  // Known safe URN value
         );
 
         // Deflate and base64 encode for HTTP-Redirect binding
@@ -394,13 +410,15 @@ fn deflate_compress(data: &[u8]) -> Vec<u8> {
 }
 
 /// Generate a random request ID.
+///
+/// Uses `OsRng` for cryptographically secure random number generation.
 fn generate_request_id() -> String {
+    use rand::rngs::OsRng;
     use rand::Rng;
-    let mut rng = rand::thread_rng();
     (0..32)
         .map(|_| {
-            let idx = rng.gen_range(0..16);
-            char::from_digit(idx, 16).unwrap()
+            let idx = OsRng.gen_range(0..16);
+            char::from_digit(idx, 16).unwrap_or('0')
         })
         .collect()
 }

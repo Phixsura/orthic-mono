@@ -27,8 +27,8 @@ fn get_unique_port() -> u16 {
 pub struct TestServer {
     pub addr: SocketAddr,
     pub base_url: String,
-    _shutdown_tx: oneshot::Sender<()>,
-    _handle: JoinHandle<()>,
+    pub _shutdown_tx: oneshot::Sender<()>,
+    pub _handle: JoinHandle<()>,
 }
 
 impl TestServer {

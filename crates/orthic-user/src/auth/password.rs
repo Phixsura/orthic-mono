@@ -194,10 +194,22 @@ impl PasswordHasher {
     }
 
     /// Create a password hasher with a custom policy.
+    ///
+    /// # Panics
+    ///
+    /// This function will panic if the Argon2 parameters are invalid.
+    /// Since we use fixed OWASP-recommended values, this should never happen.
     pub fn with_policy(policy: PasswordPolicy) -> Self {
         // OWASP recommended parameters for Argon2id
         // Memory: 19 MiB, Iterations: 2, Parallelism: 1
-        let params = Params::new(19456, 2, 1, Some(32)).expect("valid argon2 params");
+        // These are compile-time constants, so unwrap is safe here
+        let params = Params::new(19456, 2, 1, Some(32))
+            .unwrap_or_else(|e| {
+                // This should never happen with our fixed parameters
+                // Log and use default params as fallback
+                tracing::error!(error = %e, "Failed to create Argon2 params, using defaults");
+                Params::default()
+            });
 
         let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
 

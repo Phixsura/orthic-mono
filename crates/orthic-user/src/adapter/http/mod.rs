@@ -20,6 +20,7 @@ mod extract;
 mod health;
 pub mod metrics;
 pub mod middleware;
+mod openapi;
 mod organizations;
 mod users;
 
@@ -29,6 +30,7 @@ pub use extract::{AuthUser, ClientIp, OptionalAuthUser, UserAgent};
 pub use health::{health_routes, HealthStatus, ReadyStatus};
 pub use metrics::{init_metrics, metrics_routes};
 pub use middleware::{auth_middleware, require_auth_middleware};
+pub use openapi::openapi_routes;
 pub use organizations::organizations_routes;
 pub use users::users_routes;
 
@@ -169,6 +171,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(health_routes())
         .merge(metrics_routes())
+        .merge(openapi_routes())
         .merge(public_routes)
         .merge(protected_routes)
 }

@@ -256,11 +256,43 @@ impl LoginService {
     /// - `MfaRequired` if user has MFA enabled
     /// - `OrgSelectionRequired` if user belongs to multiple orgs
     /// - `Err` if authentication fails
+    ///
+    /// # Security
+    /// This method is designed to resist timing attacks by always performing
+    /// password hashing even when the user doesn't exist.
     pub async fn login(&self, request: LoginRequest) -> Result<LoginResponse, AuthError> {
         // 1. Find user by email
-        let user = match self.user_store.get_by_email(&request.email).await {
-            Ok(Some(u)) => u,
-            Ok(None) => {
+        let user_result = self.user_store.get_by_email(&request.email).await;
+
+        // 2. Get password hash (or use dummy hash for timing attack resistance)
+        // We always perform password verification to prevent timing-based user enumeration
+        let (user, password_hash) = match user_result {
+            Ok(Some(u)) => {
+                let hash = self
+                    .user_store
+                    .get_password_hash(&u.id)
+                    .await
+                    .ok()
+                    .flatten();
+                (Some(u), hash)
+            }
+            Ok(None) | Err(_) => (None, None),
+        };
+
+        // Always verify password to make timing consistent, even for non-existent users
+        // Use a dummy hash if user doesn't exist or has no password
+        // This prevents timing attacks that could reveal whether an email is registered
+        let dummy_hash = "$argon2id$v=19$m=19456,t=2,p=1$dummysalt1234567$dummyhashvalue1234567890123456789012345";
+        let hash_to_verify = password_hash.as_deref().unwrap_or(dummy_hash);
+        let password_valid = self
+            .password_hasher
+            .verify(&request.password, hash_to_verify)
+            .unwrap_or(false);
+
+        // Now handle the user not found case after password verification
+        let user = match user {
+            Some(u) => u,
+            None => {
                 // Log failed login for non-existent user
                 self.log_login_failed(
                     None,
@@ -272,10 +304,22 @@ impl LoginService {
                 .await;
                 return Err(AuthError::InvalidCredentials);
             }
-            Err(_) => return Err(AuthError::InvalidCredentials),
         };
 
-        // 2. Check account status
+        // 3. Check if password was set (user registered via SSO may not have password)
+        if password_hash.is_none() {
+            self.log_login_failed(
+                Some(&user.id),
+                &request.email,
+                &request.ip_address,
+                &request.user_agent,
+                "no_password_set",
+            )
+            .await;
+            return Err(AuthError::InvalidCredentials);
+        }
+
+        // 4. Check account status
         if let Err(e) = self.check_account_status(&user) {
             self.log_login_failed(
                 Some(&user.id),
@@ -288,19 +332,7 @@ impl LoginService {
             return Err(e);
         }
 
-        // 3. Get password hash and verify
-        let password_hash = self
-            .user_store
-            .get_password_hash(&user.id)
-            .await
-            .map_err(|_| AuthError::InvalidCredentials)?
-            .ok_or(AuthError::InvalidCredentials)?; // User has no password set
-
-        let password_valid = self
-            .password_hasher
-            .verify(&request.password, &password_hash)
-            .map_err(|_| AuthError::InvalidCredentials)?;
-
+        // 5. Handle invalid password
         if !password_valid {
             // Increment failed login count and log
             return self
@@ -308,19 +340,19 @@ impl LoginService {
                 .await;
         }
 
-        // 4. Reset failed login count on success and record login
+        // 6. Reset failed login count on success and record login
         let ip = request.ip_address.as_deref().and_then(|s| s.parse().ok());
         self.user_store
             .record_successful_login(&user.id, ip)
             .await
             .map_err(|_| AuthError::Internal("Failed to record login".into()))?;
 
-        // 5. Check MFA
+        // 7. Check MFA
         if user.mfa_enabled {
             return self.create_mfa_challenge(&user).await;
         }
 
-        // 6. Create session and return tokens
+        // 8. Create session and return tokens
         self.create_session_and_tokens(
             user,
             request.organization_id,

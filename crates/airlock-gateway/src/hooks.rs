@@ -154,7 +154,7 @@ impl EnterpriseHooks {
         pii_detector: Option<Arc<dyn PiiDetection>>,
     ) -> Self {
         let contexts = Arc::new(ContextStore::new());
-        contexts.start_cleanup_task();
+        contexts.start_cleanup_task(); // Now takes &Arc<Self>
 
         let forwarder = match http_config {
             Some(cfg) => Arc::new(DynamicForwarder::with_config(cfg)),

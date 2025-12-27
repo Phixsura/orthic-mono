@@ -35,17 +35,12 @@ async fn main() -> anyhow::Result<()> {
 
     info_!(env = %config.env, "loaded configuration");
 
-    // Validate JWT configuration
-    if let Err(e) = config.jwt.validate() {
-        error_!(error = %e, "invalid JWT configuration");
-        anyhow::bail!("invalid JWT configuration: {}", e);
+    // Validate all configuration
+    if let Err(e) = config.validate() {
+        error_!(error = %e, "invalid configuration");
+        anyhow::bail!("invalid configuration: {}", e);
     }
-
-    // Create database pool
-    if config.database.url.is_empty() {
-        error_!("database.url is required");
-        anyhow::bail!("database.url is required");
-    }
+    info_!("configuration validated successfully");
 
     info_!(database_url = %config.database.url, "connecting to database");
     let pool = PgPoolOptions::new()

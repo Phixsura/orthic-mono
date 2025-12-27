@@ -6,6 +6,29 @@ use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+/// Escape HTML special characters to prevent XSS attacks.
+///
+/// This function escapes the following characters:
+/// - `&` -> `&amp;`
+/// - `<` -> `&lt;`
+/// - `>` -> `&gt;`
+/// - `"` -> `&quot;`
+/// - `'` -> `&#x27;`
+fn escape_html(s: &str) -> String {
+    let mut output = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => output.push_str("&amp;"),
+            '<' => output.push_str("&lt;"),
+            '>' => output.push_str("&gt;"),
+            '"' => output.push_str("&quot;"),
+            '\'' => output.push_str("&#x27;"),
+            _ => output.push(c),
+        }
+    }
+    output
+}
+
 /// Email message to be sent.
 #[derive(Debug, Clone)]
 pub struct EmailMessage {
@@ -57,8 +80,9 @@ impl EmailTemplate {
     pub fn render(&self, vars: &HashMap<String, String>) -> (String, String) {
         match self {
             EmailTemplate::EmailVerification => {
-                let link = vars.get("verification_link").cloned().unwrap_or_default();
-                let expires = vars.get("expires_in").cloned().unwrap_or_else(|| "24 hours".to_string());
+                // URLs need special handling: we escape for HTML attribute context
+                let link = vars.get("verification_link").map(|s| escape_html(s)).unwrap_or_default();
+                let expires = vars.get("expires_in").map(|s| escape_html(s)).unwrap_or_else(|| "24 hours".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -91,8 +115,8 @@ impl EmailTemplate {
             }
 
             EmailTemplate::PasswordReset => {
-                let link = vars.get("reset_link").cloned().unwrap_or_default();
-                let expires = vars.get("expires_in").cloned().unwrap_or_else(|| "1 hour".to_string());
+                let link = vars.get("reset_link").map(|s| escape_html(s)).unwrap_or_default();
+                let expires = vars.get("expires_in").map(|s| escape_html(s)).unwrap_or_else(|| "1 hour".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -125,7 +149,7 @@ impl EmailTemplate {
             }
 
             EmailTemplate::Welcome => {
-                let name = vars.get("name").cloned().unwrap_or_else(|| "there".to_string());
+                let name = vars.get("name").map(|s| escape_html(s)).unwrap_or_else(|| "there".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -153,9 +177,9 @@ impl EmailTemplate {
             }
 
             EmailTemplate::LoginNotification => {
-                let time = vars.get("login_time").cloned().unwrap_or_default();
-                let ip = vars.get("ip_address").cloned().unwrap_or_else(|| "Unknown".to_string());
-                let device = vars.get("device").cloned().unwrap_or_else(|| "Unknown device".to_string());
+                let time = vars.get("login_time").map(|s| escape_html(s)).unwrap_or_default();
+                let ip = vars.get("ip_address").map(|s| escape_html(s)).unwrap_or_else(|| "Unknown".to_string());
+                let device = vars.get("device").map(|s| escape_html(s)).unwrap_or_else(|| "Unknown device".to_string());
 
                 let html = format!(
                     r#"<!DOCTYPE html>
@@ -397,29 +421,29 @@ impl MockEmailSender {
 
     /// Get all sent emails.
     pub fn get_sent_emails(&self) -> Vec<EmailMessage> {
-        self.sent_emails.lock().unwrap().clone()
+        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Get the last sent email.
     pub fn get_last_email(&self) -> Option<EmailMessage> {
-        self.sent_emails.lock().unwrap().last().cloned()
+        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).last().cloned()
     }
 
     /// Clear all sent emails.
     pub fn clear(&self) {
-        self.sent_emails.lock().unwrap().clear();
+        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     /// Get count of sent emails.
     pub fn count(&self) -> usize {
-        self.sent_emails.lock().unwrap().len()
+        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 }
 
 #[async_trait]
 impl EmailSender for MockEmailSender {
     async fn send(&self, message: EmailMessage) -> Result<(), EmailError> {
-        self.sent_emails.lock().unwrap().push(message);
+        self.sent_emails.lock().unwrap_or_else(|e| e.into_inner()).push(message);
         Ok(())
     }
 }
@@ -427,6 +451,28 @@ impl EmailSender for MockEmailSender {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_escape_html() {
+        assert_eq!(escape_html("Hello"), "Hello");
+        assert_eq!(escape_html("<script>alert('xss')</script>"), "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;");
+        assert_eq!(escape_html("a & b"), "a &amp; b");
+        assert_eq!(escape_html("\"quoted\""), "&quot;quoted&quot;");
+        assert_eq!(escape_html(""), "");
+    }
+
+    #[test]
+    fn test_template_escapes_html_in_name() {
+        let mut vars = HashMap::new();
+        vars.insert("name".to_string(), "<script>alert('xss')</script>".to_string());
+
+        let (html, _text) = EmailTemplate::Welcome.render(&vars);
+
+        // Should NOT contain the raw script tag
+        assert!(!html.contains("<script>"));
+        // Should contain escaped version
+        assert!(html.contains("&lt;script&gt;"));
+    }
 
     #[test]
     fn test_email_template_subjects() {

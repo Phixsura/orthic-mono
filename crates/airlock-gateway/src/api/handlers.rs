@@ -68,7 +68,16 @@ impl ManagementApi {
         pii_rules: PiiRuleStore,
         redis_url: &str,
     ) -> Self {
-        let redis = redis::Client::open(redis_url).ok();
+        let redis = match redis::Client::open(redis_url) {
+            Ok(client) => {
+                info_!(redis_url = %redis_url, "Redis client initialized for PII hot-reload");
+                Some(client)
+            }
+            Err(e) => {
+                warn_!(error = %e, redis_url = %redis_url, "Failed to connect to Redis, PII hot-reload disabled");
+                None
+            }
+        };
         Self { store, billing, chat_logs, pii_rules, settings: None, encryption: None, redis }
     }
 
@@ -81,7 +90,16 @@ impl ManagementApi {
         encryption: Arc<EncryptionService>,
         redis_url: &str,
     ) -> Self {
-        let redis = redis::Client::open(redis_url).ok();
+        let redis = match redis::Client::open(redis_url) {
+            Ok(client) => {
+                info_!(redis_url = %redis_url, "Redis client initialized for PII hot-reload");
+                Some(client)
+            }
+            Err(e) => {
+                warn_!(error = %e, redis_url = %redis_url, "Failed to connect to Redis, PII hot-reload disabled");
+                None
+            }
+        };
         Self { store, billing, chat_logs, pii_rules, settings: None, encryption: Some(encryption), redis }
     }
 
@@ -798,19 +816,37 @@ impl ManagementApi {
             order: params.get("order").cloned(),
         };
 
-        // For now, filter by api_key owner (TODO: proper multi-tenant filter)
-        // In production, should verify that owner_id has access to requested logs
-        let _ = owner_id; // Acknowledge ownership check needed
+        // Authorization: Get user's API keys and filter logs to only those keys
+        let user_api_keys = self.store.list_api_keys(owner_id).await.map_err(storage_error)?;
+        let user_api_key_ids: Vec<String> = user_api_keys.iter().map(|k| k.id.clone()).collect();
 
-        // Get logs and count
+        // If user has no API keys, return empty result
+        if user_api_key_ids.is_empty() {
+            return Ok(json_response(StatusCode::OK, &ListChatLogsResponse {
+                data: vec![],
+                pagination: PaginationResponse {
+                    total: 0,
+                    limit: log_query.limit.unwrap_or(100),
+                    offset: log_query.offset.unwrap_or(0),
+                    has_more: false,
+                },
+            }));
+        }
+
+        // Get logs and filter by user's API keys
         let logs = self.chat_logs.list(log_query.clone()).await.map_err(storage_error)?;
-        let total = self.chat_logs.count(log_query.clone()).await.map_err(storage_error)?;
+        let filtered_logs: Vec<ChatLog> = logs.into_iter()
+            .filter(|log| log.api_key_id.as_ref().is_some_and(|id| user_api_key_ids.contains(id)))
+            .collect();
+
+        // Count is also filtered (approximate - in production, add owner_id filter to SQL query)
+        let total = filtered_logs.len() as i64;
 
         let limit = log_query.limit.unwrap_or(100);
         let offset = log_query.offset.unwrap_or(0);
 
         let response = ListChatLogsResponse {
-            data: logs.into_iter().map(Into::into).collect(),
+            data: filtered_logs.into_iter().map(Into::into).collect(),
             pagination: PaginationResponse {
                 total,
                 limit,
@@ -825,8 +861,16 @@ impl ManagementApi {
     async fn get_chat_log(&self, request_id: &str, owner_id: &str) -> ApiResult {
         let log = self.chat_logs.get(request_id).await.map_err(storage_error)?;
 
-        // TODO: Verify owner has access to this log
-        let _ = owner_id;
+        // Authorization: Verify the log belongs to one of the user's API keys
+        let user_api_keys = self.store.list_api_keys(owner_id).await.map_err(storage_error)?;
+        let user_api_key_ids: Vec<String> = user_api_keys.iter().map(|k| k.id.clone()).collect();
+
+        let is_authorized = log.api_key_id.as_ref()
+            .is_some_and(|id| user_api_key_ids.contains(id));
+
+        if !is_authorized {
+            return Err((StatusCode::FORBIDDEN, ApiError::forbidden("access denied to this chat log")));
+        }
 
         Ok(json_response(StatusCode::OK, &ChatLogResponse::from(log)))
     }
@@ -857,12 +901,28 @@ impl ManagementApi {
 
         let org_id = params.get("organization_id").map(|s| s.as_str());
 
-        // TODO: Verify owner has access
-        let _ = owner_id;
+        // Authorization: Get user's API keys and filter stats to only those keys
+        let user_api_keys = self
+            .store
+            .list_api_keys(owner_id)
+            .await
+            .map_err(storage_error)?;
+        let user_api_key_ids: Vec<String> = user_api_keys.iter().map(|k| k.id.clone()).collect();
+
+        // If user has no API keys, return empty stats
+        if user_api_key_ids.is_empty() {
+            return Ok(json_response(
+                StatusCode::OK,
+                &ChatLogsStatsResponse {
+                    data: vec![],
+                    period: PeriodResponse { start, end },
+                },
+            ));
+        }
 
         let stats = self
             .chat_logs
-            .stats(start, end, group_by, org_id)
+            .stats(start, end, group_by, org_id, Some(&user_api_key_ids))
             .await
             .map_err(storage_error)?;
 

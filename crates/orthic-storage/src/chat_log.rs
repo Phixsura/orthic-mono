@@ -267,12 +267,17 @@ impl ChatLogStore {
     }
 
     /// Get aggregated statistics.
+    ///
+    /// # Authorization
+    /// - `api_key_ids`: If provided, only include logs for these API keys (for user-scoped access)
+    /// - `organization_id`: If provided, only include logs for this organization
     pub async fn stats(
         &self,
         start_time: DateTime<Utc>,
         end_time: DateTime<Utc>,
         group_by: StatsGroupBy,
         organization_id: Option<&str>,
+        api_key_ids: Option<&[String]>,
     ) -> Result<Vec<ChatLogStats>, StorageError> {
         let group_column = match group_by {
             StatsGroupBy::Model => "model",
@@ -289,60 +294,73 @@ impl ChatLogStore {
             _ => format!("{group_column} as group_value"),
         };
 
-        let sql = if organization_id.is_some() {
-            format!(
-                r#"
-                SELECT
-                    {select_group},
-                    COUNT(*) as request_count,
-                    COUNT(*) FILTER (WHERE status = 'success') as success_count,
-                    COUNT(*) FILTER (WHERE status != 'success') as error_count,
-                    COALESCE(SUM(tokens_in), 0)::int8 as total_tokens_in,
-                    COALESCE(SUM(tokens_out), 0)::int8 as total_tokens_out,
-                    COALESCE(SUM(cost_microcents), 0)::int8 as total_cost_microcents,
-                    AVG(latency_ms)::float8 as avg_latency_ms,
-                    PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms)::int4 as p95_latency_ms
-                FROM chat_logs
-                WHERE created_at >= $1 AND created_at <= $2 AND organization_id = $3
-                GROUP BY {group_column}
-                ORDER BY request_count DESC
-                "#
-            )
-        } else {
-            format!(
-                r#"
-                SELECT
-                    {select_group},
-                    COUNT(*) as request_count,
-                    COUNT(*) FILTER (WHERE status = 'success') as success_count,
-                    COUNT(*) FILTER (WHERE status != 'success') as error_count,
-                    COALESCE(SUM(tokens_in), 0)::int8 as total_tokens_in,
-                    COALESCE(SUM(tokens_out), 0)::int8 as total_tokens_out,
-                    COALESCE(SUM(cost_microcents), 0)::int8 as total_cost_microcents,
-                    AVG(latency_ms)::float8 as avg_latency_ms,
-                    PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms)::int4 as p95_latency_ms
-                FROM chat_logs
-                WHERE created_at >= $1 AND created_at <= $2
-                GROUP BY {group_column}
-                ORDER BY request_count DESC
-                "#
-            )
+        // Build WHERE clause based on filters
+        let (where_clause, param_count) = match (organization_id.is_some(), api_key_ids) {
+            (true, Some(keys)) if !keys.is_empty() => {
+                let placeholders: Vec<String> =
+                    (4..=3 + keys.len()).map(|i| format!("${i}")).collect();
+                (
+                    format!(
+                        "created_at >= $1 AND created_at <= $2 AND organization_id = $3 AND api_key_id = ANY(ARRAY[{}])",
+                        placeholders.join(", ")
+                    ),
+                    3 + keys.len(),
+                )
+            }
+            (true, _) => (
+                "created_at >= $1 AND created_at <= $2 AND organization_id = $3".to_string(),
+                3,
+            ),
+            (false, Some(keys)) if !keys.is_empty() => {
+                let placeholders: Vec<String> =
+                    (3..=2 + keys.len()).map(|i| format!("${i}")).collect();
+                (
+                    format!(
+                        "created_at >= $1 AND created_at <= $2 AND api_key_id = ANY(ARRAY[{}])",
+                        placeholders.join(", ")
+                    ),
+                    2 + keys.len(),
+                )
+            }
+            (false, _) => ("created_at >= $1 AND created_at <= $2".to_string(), 2),
         };
+        let _ = param_count; // Used in building placeholders above
 
-        let rows: Vec<ChatLogStats> = if let Some(org_id) = organization_id {
-            sqlx::query_as(&sql)
-                .bind(start_time)
-                .bind(end_time)
-                .bind(org_id)
-                .fetch_all(&self.pool)
-                .await?
-        } else {
-            sqlx::query_as(&sql)
-                .bind(start_time)
-                .bind(end_time)
-                .fetch_all(&self.pool)
-                .await?
-        };
+        let sql = format!(
+            r#"
+            SELECT
+                {select_group},
+                COUNT(*) as request_count,
+                COUNT(*) FILTER (WHERE status = 'success') as success_count,
+                COUNT(*) FILTER (WHERE status != 'success') as error_count,
+                COALESCE(SUM(tokens_in), 0)::int8 as total_tokens_in,
+                COALESCE(SUM(tokens_out), 0)::int8 as total_tokens_out,
+                COALESCE(SUM(cost_microcents), 0)::int8 as total_cost_microcents,
+                AVG(latency_ms)::float8 as avg_latency_ms,
+                PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms)::int4 as p95_latency_ms
+            FROM chat_logs
+            WHERE {where_clause}
+            GROUP BY {group_column}
+            ORDER BY request_count DESC
+            "#
+        );
+
+        // Build and execute query with appropriate bindings
+        let mut query = sqlx::query_as::<_, ChatLogStats>(&sql)
+            .bind(start_time)
+            .bind(end_time);
+
+        if let Some(org_id) = organization_id {
+            query = query.bind(org_id);
+        }
+
+        if let Some(keys) = api_key_ids {
+            for key in keys {
+                query = query.bind(key);
+            }
+        }
+
+        let rows: Vec<ChatLogStats> = query.fetch_all(&self.pool).await?;
 
         Ok(rows)
     }

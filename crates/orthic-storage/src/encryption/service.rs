@@ -120,7 +120,7 @@ impl EncryptionService {
     async fn get_dek(&self, org_id: Option<&str>) -> Result<SecretBytes, EncryptionError> {
         let (scope, scope_id) = self.resolve_scope(org_id);
 
-        self.load_dek(scope, scope_id.as_deref()).await?.ok_or_else(|| {
+        self.load_dek_with_validation(scope, scope_id.as_deref()).await?.ok_or_else(|| {
             let scope_desc = match (scope, &scope_id) {
                 (DekScope::Organization, Some(id)) => format!("organization:{}", id),
                 (DekScope::Platform, _) => "platform".to_string(),
@@ -129,6 +129,68 @@ impl EncryptionService {
             };
             EncryptionError::DekNotFound(scope_desc)
         })
+    }
+
+    /// Load DEK with integrity validation.
+    /// Verifies that DEK metadata (version, scope) is consistent.
+    async fn load_dek_with_validation(
+        &self,
+        scope: DekScope,
+        scope_id: Option<&str>,
+    ) -> Result<Option<SecretBytes>, EncryptionError> {
+        let row: Option<(Vec<u8>, Vec<u8>, i32, String)> = sqlx::query_as(
+            r#"
+            SELECT encrypted_dek, dek_nonce, version, scope_type
+            FROM encryption_keys
+            WHERE scope_type = $1 AND (scope_id = $2 OR (scope_id IS NULL AND $2 IS NULL))
+            "#,
+        )
+        .bind(scope.as_str())
+        .bind(scope_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match row {
+            Some((encrypted_dek, nonce_vec, version, stored_scope)) => {
+                // Validate scope type integrity
+                if stored_scope != scope.as_str() {
+                    return Err(EncryptionError::Decrypt(format!(
+                        "DEK scope mismatch: expected {}, got {}",
+                        scope.as_str(),
+                        stored_scope
+                    )));
+                }
+
+                // Validate version is positive
+                if version <= 0 {
+                    return Err(EncryptionError::Decrypt(format!(
+                        "Invalid DEK version: {}",
+                        version
+                    )));
+                }
+
+                // Convert nonce
+                let nonce: [u8; NONCE_LENGTH] = nonce_vec
+                    .try_into()
+                    .map_err(|_| EncryptionError::Decrypt("invalid nonce length".into()))?;
+
+                // Decrypt DEK using master key
+                let dek = self.master_key.decrypt(&encrypted_dek, &nonce).await?;
+
+                // Validate DEK length
+                if dek.expose_secret().len() != KEY_LENGTH {
+                    return Err(EncryptionError::Decrypt(format!(
+                        "Invalid DEK length: expected {}, got {}",
+                        KEY_LENGTH,
+                        dek.expose_secret().len()
+                    )));
+                }
+
+                debug_!(scope = %scope.as_str(), scope_id = ?scope_id, version = version, "loaded and validated DEK");
+                Ok(Some(dek))
+            }
+            None => Ok(None),
+        }
     }
 
     /// Resolve DEK scope based on strategy and org_id.

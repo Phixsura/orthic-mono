@@ -25,6 +25,8 @@ fn make_config(base_url: &str, timeout_ms: u64, max_retries: u32) -> ProviderCon
         api_key: Some("test-key".to_string()),
         timeout_ms,
         max_retries,
+        retry_base_ms: 1000,
+        retry_cap_ms: 30000,
     }
 }
 

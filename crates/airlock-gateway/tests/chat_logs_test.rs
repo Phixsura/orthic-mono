@@ -211,7 +211,7 @@ mod chat_log_store {
         let start = now - Duration::days(7);
 
         let stats = store
-            .stats(start, now, StatsGroupBy::Model, None)
+            .stats(start, now, StatsGroupBy::Model, None, None)
             .await
             .expect("stats should succeed");
 
@@ -238,7 +238,7 @@ mod chat_log_store {
         let start = now - Duration::days(1);
 
         let stats = store
-            .stats(start, now, StatsGroupBy::Provider, None)
+            .stats(start, now, StatsGroupBy::Provider, None, None)
             .await
             .expect("stats should succeed");
 
@@ -265,7 +265,7 @@ mod chat_log_store {
         let start = now - Duration::days(1);
 
         let stats = store
-            .stats(start, now, StatsGroupBy::Status, None)
+            .stats(start, now, StatsGroupBy::Status, None, None)
             .await
             .expect("stats should succeed");
 
@@ -483,11 +483,11 @@ mod performance {
         let start = now - Duration::days(7);
 
         // Warm up
-        let _ = store.stats(start, now, StatsGroupBy::Model, None).await;
+        let _ = store.stats(start, now, StatsGroupBy::Model, None, None).await;
 
         let query_start = Instant::now();
         let stats = store
-            .stats(start, now, StatsGroupBy::Model, None)
+            .stats(start, now, StatsGroupBy::Model, None, None)
             .await
             .expect("stats should succeed");
         let elapsed = query_start.elapsed();

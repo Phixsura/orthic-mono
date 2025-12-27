@@ -78,6 +78,7 @@ fn register_openai(registry: &mut ProviderRegistry, api_key: String, mode: Provi
         api_key: Some(api_key),
         timeout_ms: 60000,
         max_retries: 3,
+        ..Default::default()
     };
 
     match mode {
@@ -103,6 +104,7 @@ fn register_anthropic(registry: &mut ProviderRegistry, api_key: String, mode: Pr
         api_key: Some(api_key),
         timeout_ms: 60000,
         max_retries: 3,
+        ..Default::default()
     };
 
     match mode {

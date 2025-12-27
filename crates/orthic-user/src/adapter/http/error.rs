@@ -1,21 +1,23 @@
 //! HTTP error handling.
 //!
 //! Converts internal errors to HTTP responses with proper status codes.
+//! Uses numeric error codes from OrthicError for consistency.
 
 use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
+use orthic_common::ErrorCode;
 use serde::Serialize;
 
 use crate::error::{AuthError, RbacError, UserError};
 
-/// API error response.
+/// API error response with numeric error code.
 #[derive(Debug, Serialize)]
 pub struct ApiError {
-    /// Error code (machine-readable).
-    pub code: String,
+    /// Numeric error code (machine-readable).
+    pub code: i32,
 
     /// Error message (human-readable).
     pub message: String,
@@ -23,15 +25,20 @@ pub struct ApiError {
     /// Additional error details.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<serde_json::Value>,
+
+    /// HTTP status code (not serialized, used internally).
+    #[serde(skip)]
+    status: StatusCode,
 }
 
 impl ApiError {
-    /// Create a new API error.
-    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+    /// Create a new API error from ErrorCode.
+    pub fn new(error_code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
-            code: code.into(),
+            code: error_code.code(),
             message: message.into(),
             details: None,
+            status: error_code.status(),
         }
     }
 
@@ -44,132 +51,120 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        // Determine status code based on error code
-        let status = match self.code.as_str() {
-            "unauthorized" | "invalid_credentials" | "token_expired" | "token_invalid" => {
-                StatusCode::UNAUTHORIZED
-            }
-            "forbidden" | "permission_denied" => StatusCode::FORBIDDEN,
-            "not_found" | "user_not_found" | "org_not_found" | "session_not_found" => {
-                StatusCode::NOT_FOUND
-            }
-            "validation_error" | "invalid_request" => StatusCode::BAD_REQUEST,
-            "rate_limited" => StatusCode::TOO_MANY_REQUESTS,
-            "account_locked" => StatusCode::LOCKED,
-            "conflict" | "already_exists" => StatusCode::CONFLICT,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-
-        (status, Json(self)).into_response()
+        (self.status, Json(self)).into_response()
     }
 }
 
 impl From<AuthError> for ApiError {
     fn from(err: AuthError) -> Self {
+        let error_code = err.error_code();
         match err {
             AuthError::InvalidCredentials => {
-                ApiError::new("invalid_credentials", "Invalid email or password")
+                ApiError::new(error_code, "Invalid email or password")
             }
-            AuthError::TokenExpired => ApiError::new("token_expired", "Token has expired"),
+            AuthError::TokenExpired => ApiError::new(error_code, "Token has expired"),
             AuthError::TokenInvalid(msg) => {
-                ApiError::new("token_invalid", format!("Invalid token: {}", msg))
+                ApiError::new(error_code, format!("Invalid token: {}", msg))
             }
-            AuthError::TokenRevoked => ApiError::new("token_revoked", "Token has been revoked"),
+            AuthError::TokenRevoked => ApiError::new(error_code, "Token has been revoked"),
             AuthError::SessionNotFound(_) => {
-                ApiError::new("session_not_found", "Session not found")
+                ApiError::new(error_code, "Session not found")
             }
-            AuthError::SessionExpired => ApiError::new("session_expired", "Session has expired"),
+            AuthError::SessionExpired => ApiError::new(error_code, "Session has expired"),
             AuthError::SessionLimitExceeded(limit) => ApiError::new(
-                "session_limit",
+                error_code,
                 format!("Maximum session limit ({}) exceeded", limit),
             ),
             AuthError::AccountLocked(until) => {
-                ApiError::new("account_locked", "Account is locked").with_details(
+                ApiError::new(error_code, "Account is locked").with_details(
                     serde_json::json!({
                         "locked_until": until.to_rfc3339()
                     }),
                 )
             }
             AuthError::AccountSuspended => {
-                ApiError::new("account_suspended", "Account has been suspended")
+                ApiError::new(error_code, "Account has been suspended")
             }
             AuthError::AccountNotActivated(reason) => ApiError::new(
-                "account_not_activated",
+                error_code,
                 format!("Account not activated: {}", reason),
             ),
             AuthError::MfaRequired => {
-                ApiError::new("mfa_required", "Multi-factor authentication required")
+                ApiError::new(error_code, "Multi-factor authentication required")
             }
-            AuthError::MfaInvalidCode => ApiError::new("mfa_invalid", "Invalid MFA code"),
+            AuthError::MfaInvalidCode => ApiError::new(error_code, "Invalid MFA code"),
             AuthError::MfaNotEnabled => {
-                ApiError::new("mfa_not_enabled", "MFA is not enabled for this account")
+                ApiError::new(error_code, "MFA is not enabled for this account")
             }
             AuthError::MfaAlreadyEnabled => {
-                ApiError::new("mfa_already_enabled", "MFA is already enabled for this account")
+                ApiError::new(error_code, "MFA is already enabled for this account")
             }
             AuthError::MfaInvalidSecret => {
-                ApiError::new("mfa_invalid_secret", "Invalid MFA secret format")
+                ApiError::new(error_code, "Invalid MFA secret format")
             }
             AuthError::MfaNoRecoveryCodes => {
-                ApiError::new("mfa_no_recovery_codes", "No recovery codes remaining")
+                ApiError::new(error_code, "No recovery codes remaining")
             }
-            AuthError::PasswordResetExpired | AuthError::InvalidResetToken => {
-                ApiError::new("reset_invalid", "Invalid or expired password reset token")
+            AuthError::PasswordResetExpired => {
+                ApiError::new(error_code, "Password reset link has expired")
+            }
+            AuthError::InvalidResetToken => {
+                ApiError::new(error_code, "Invalid or expired password reset token")
             }
             AuthError::ResetTokenUsed => {
-                ApiError::new("reset_used", "Password reset token has already been used")
+                ApiError::new(error_code, "Password reset token has already been used")
             }
-            AuthError::PasswordTooWeak(msg) => ApiError::new("password_policy", msg),
+            AuthError::PasswordTooWeak(msg) => ApiError::new(error_code, msg),
             AuthError::InvalidPhoneFormat => {
-                ApiError::new("invalid_phone", "Invalid phone number format")
+                ApiError::new(error_code, "Invalid phone number format")
             }
             AuthError::PhoneCodeExpired => {
-                ApiError::new("phone_code_expired", "Phone verification code has expired")
+                ApiError::new(error_code, "Phone verification code has expired")
             }
             AuthError::PhoneCodeInvalid => {
-                ApiError::new("phone_code_invalid", "Invalid phone verification code")
+                ApiError::new(error_code, "Invalid phone verification code")
             }
             AuthError::PhoneCodeRateLimited => ApiError::new(
-                "rate_limited",
+                error_code,
                 "Please wait before requesting a new code",
             ),
             AuthError::PhoneCodeAlreadyUsed => {
-                ApiError::new("phone_code_used", "Phone verification code already used")
+                ApiError::new(error_code, "Phone verification code already used")
             }
             AuthError::PhoneCodeMaxAttemptsExceeded => {
-                ApiError::new("max_attempts", "Maximum verification attempts exceeded")
+                ApiError::new(error_code, "Maximum verification attempts exceeded")
             }
             AuthError::SsoRequired(org) => ApiError::new(
-                "sso_required",
+                error_code,
                 format!("SSO is required for organization: {}", org),
             ),
             AuthError::SsoFailed(msg) => {
-                ApiError::new("sso_failed", format!("SSO authentication failed: {}", msg))
+                ApiError::new(error_code, format!("SSO authentication failed: {}", msg))
             }
             AuthError::SocialLoginFailed(msg) => {
-                ApiError::new("social_login_failed", format!("Social login failed: {}", msg))
+                ApiError::new(error_code, format!("Social login failed: {}", msg))
             }
             AuthError::UserNotFound(id) => {
-                ApiError::new("user_not_found", format!("User not found: {}", id))
+                ApiError::new(error_code, format!("User not found: {}", id))
             }
             AuthError::EmailAlreadyVerified => {
-                ApiError::new("already_verified", "Email is already verified")
+                ApiError::new(error_code, "Email is already verified")
             }
             AuthError::InvalidVerificationToken => {
-                ApiError::new("invalid_verification_token", "Invalid email verification token")
+                ApiError::new(error_code, "Invalid email verification token")
             }
             AuthError::VerificationTokenExpired => {
-                ApiError::new("verification_token_expired", "Email verification token has expired")
+                ApiError::new(error_code, "Email verification token has expired")
             }
             AuthError::VerificationTokenUsed => {
-                ApiError::new("verification_token_used", "Email verification token has already been used")
+                ApiError::new(error_code, "Email verification token has already been used")
             }
             AuthError::RefreshTokenReused => {
-                ApiError::new("token_reused", "Refresh token has been reused (potential security issue)")
+                ApiError::new(error_code, "Refresh token has been reused (potential security issue)")
             }
             AuthError::Internal(msg) => {
                 tracing::error!(error = %msg, "Internal error");
-                ApiError::new("internal_error", "An internal error occurred")
+                ApiError::new(error_code, "An internal error occurred")
             }
         }
     }
@@ -177,47 +172,48 @@ impl From<AuthError> for ApiError {
 
 impl From<UserError> for ApiError {
     fn from(err: UserError) -> Self {
+        let error_code = err.error_code();
         match err {
             UserError::NotFound(id) => {
-                ApiError::new("not_found", format!("Resource not found: {}", id))
+                ApiError::new(error_code, format!("Resource not found: {}", id))
             }
-            UserError::AlreadyExists(msg) => ApiError::new("already_exists", msg),
-            UserError::NotAuthorized(msg) => ApiError::new("forbidden", msg),
-            UserError::LimitExceeded(msg) => ApiError::new("limit_exceeded", msg),
-            UserError::InvalidData(msg) => ApiError::new("validation_error", msg),
+            UserError::AlreadyExists(msg) => ApiError::new(error_code, msg),
+            UserError::NotAuthorized(msg) => ApiError::new(error_code, msg),
+            UserError::LimitExceeded(msg) => ApiError::new(error_code, msg),
+            UserError::InvalidData(msg) => ApiError::new(error_code, msg),
             UserError::InvitationNotFound(_) => {
-                ApiError::new("invitation_not_found", "Invitation not found or revoked")
+                ApiError::new(error_code, "Invitation not found or revoked")
             }
             UserError::InvitationExpired(_) => {
-                ApiError::new("invitation_expired", "Invitation has expired")
+                ApiError::new(error_code, "Invitation has expired")
             }
             UserError::InvitationEmailMismatch { .. } => {
-                ApiError::new("invitation_email_mismatch", "Email does not match invitation")
+                ApiError::new(error_code, "Email does not match invitation")
             }
             UserError::OrganizationNotFound(id) => {
-                ApiError::new("org_not_found", format!("Organization not found: {}", id))
+                ApiError::new(error_code, format!("Organization not found: {}", id))
             }
             UserError::OrganizationAlreadyExists(name) => {
-                ApiError::new("already_exists", format!("Organization already exists: {}", name))
+                ApiError::new(error_code, format!("Organization already exists: {}", name))
             }
             UserError::CannotDeletePersonalWorkspace => {
-                ApiError::new("forbidden", "Cannot delete personal workspace")
+                ApiError::new(error_code, "Cannot delete personal workspace")
             }
             UserError::MemberNotFound { org_id, user_id } => ApiError::new(
-                "member_not_found",
+                error_code,
                 format!("Member {} not found in organization {}", user_id, org_id),
             ),
             UserError::AlreadyMember { org_id, user_id } => ApiError::new(
-                "already_member",
+                error_code,
                 format!("User {} is already a member of organization {}", user_id, org_id),
             ),
-            UserError::InvalidInvitation(msg) => ApiError::new("invalid_invitation", msg),
+            UserError::InvalidInvitation(msg) => ApiError::new(error_code, msg),
             UserError::LastOwner(org) => ApiError::new(
-                "forbidden",
+                error_code,
                 format!("Cannot remove the last owner of organization {}", org),
             ),
             UserError::Suspended(id) => {
-                ApiError::new("account_suspended", format!("User {} is suspended", id))
+                ApiError::new(error_code, format!("User {} is suspended", id))
             }
             UserError::Locked { user_id, until } => {
                 let msg = if let Some(until) = until {
@@ -225,22 +221,22 @@ impl From<UserError> for ApiError {
                 } else {
                     format!("User {} is locked", user_id)
                 };
-                ApiError::new("account_locked", msg)
+                ApiError::new(error_code, msg)
             }
             UserError::EmailNotVerified(id) => {
-                ApiError::new("email_not_verified", format!("Email not verified for user {}", id))
+                ApiError::new(error_code, format!("Email not verified for user {}", id))
             }
             UserError::InvalidStatus { from, to } => ApiError::new(
-                "invalid_status",
+                error_code,
                 format!("Cannot transition from {} to {}", from, to),
             ),
             UserError::UpdateFailed(msg) | UserError::DeleteFailed(msg) => {
                 tracing::error!(error = %msg, "Operation failed");
-                ApiError::new("internal_error", "An internal error occurred")
+                ApiError::new(error_code, "An internal error occurred")
             }
             UserError::Database(msg) | UserError::Internal(msg) => {
                 tracing::error!(error = %msg, "Internal error");
-                ApiError::new("internal_error", "An internal error occurred")
+                ApiError::new(error_code, "An internal error occurred")
             }
         }
     }
@@ -248,6 +244,7 @@ impl From<UserError> for ApiError {
 
 impl From<RbacError> for ApiError {
     fn from(err: RbacError) -> Self {
+        let error_code = err.error_code();
         match err {
             RbacError::PermissionDenied {
                 user_id,
@@ -262,37 +259,37 @@ impl From<RbacError> for ApiError {
                 } else {
                     format!("User {} does not have permission '{}'", user_id, permission)
                 };
-                ApiError::new("permission_denied", msg)
+                ApiError::new(error_code, msg)
             }
             RbacError::RoleNotFound(id) => {
-                ApiError::new("role_not_found", format!("Role not found: {}", id))
+                ApiError::new(error_code, format!("Role not found: {}", id))
             }
             RbacError::RoleAlreadyAssigned { user_id, role_id } => ApiError::new(
-                "role_already_assigned",
+                error_code,
                 format!("User {} already has role {}", user_id, role_id),
             ),
             RbacError::CannotModifyBuiltin(role) => ApiError::new(
-                "cannot_modify_builtin",
+                error_code,
                 format!("Cannot modify built-in role: {}", role),
             ),
             RbacError::InvalidScope { scope_type, scope_id } => ApiError::new(
-                "invalid_scope",
+                error_code,
                 format!("Invalid scope: {}:{}", scope_type, scope_id),
             ),
             RbacError::PermissionNotFound(name) => {
-                ApiError::new("permission_not_found", format!("Permission not found: {}", name))
+                ApiError::new(error_code, format!("Permission not found: {}", name))
             }
             RbacError::RoleDuplicate { name, org_id } => ApiError::new(
-                "role_duplicate",
+                error_code,
                 format!("Role '{}' already exists in organization {:?}", name, org_id),
             ),
             RbacError::RoleInUse(role) => ApiError::new(
-                "role_in_use",
+                error_code,
                 format!("Role {} is in use and cannot be deleted", role),
             ),
             RbacError::Database(msg) | RbacError::Internal(msg) => {
                 tracing::error!(error = %msg, "Internal error");
-                ApiError::new("internal_error", "An internal error occurred")
+                ApiError::new(error_code, "An internal error occurred")
             }
         }
     }
@@ -304,37 +301,48 @@ mod tests {
 
     #[test]
     fn test_api_error_new() {
-        let err = ApiError::new("test_code", "Test message");
-        assert_eq!(err.code, "test_code");
+        let err = ApiError::new(ErrorCode::INTERNAL, "Test message");
+        assert_eq!(err.code, ErrorCode::INTERNAL.code());
         assert_eq!(err.message, "Test message");
         assert!(err.details.is_none());
     }
 
     #[test]
     fn test_api_error_with_details() {
-        let err =
-            ApiError::new("test", "message").with_details(serde_json::json!({"key": "value"}));
+        let err = ApiError::new(ErrorCode::INTERNAL, "message")
+            .with_details(serde_json::json!({"key": "value"}));
         assert!(err.details.is_some());
     }
 
     #[test]
     fn test_auth_error_conversion() {
         let err: ApiError = AuthError::InvalidCredentials.into();
-        assert_eq!(err.code, "invalid_credentials");
+        assert_eq!(err.code, ErrorCode::AUTH_INVALID_CREDENTIALS.code());
 
         let err: ApiError = AuthError::TokenExpired.into();
-        assert_eq!(err.code, "token_expired");
+        assert_eq!(err.code, ErrorCode::AUTH_TOKEN_EXPIRED.code());
 
         let err: ApiError = AuthError::MfaRequired.into();
-        assert_eq!(err.code, "mfa_required");
+        assert_eq!(err.code, ErrorCode::AUTH_MFA_REQUIRED.code());
     }
 
     #[test]
     fn test_user_error_conversion() {
         let err: ApiError = UserError::NotFound("user_123".into()).into();
-        assert_eq!(err.code, "not_found");
+        assert_eq!(err.code, ErrorCode::USER_NOT_FOUND.code());
 
         let err: ApiError = UserError::NotAuthorized("access denied".into()).into();
-        assert_eq!(err.code, "forbidden");
+        assert_eq!(err.code, ErrorCode::ORG_NOT_AUTHORIZED.code());
+    }
+
+    #[test]
+    fn test_rbac_error_conversion() {
+        let err: ApiError = RbacError::PermissionDenied {
+            user_id: "usr_123".into(),
+            permission: "read".into(),
+            resource: None,
+        }
+        .into();
+        assert_eq!(err.code, ErrorCode::RBAC_PERMISSION_DENIED.code());
     }
 }

@@ -31,12 +31,15 @@ impl ApiKeyAuth {
     }
 
     /// Create authenticator from raw store (for backward compatibility).
-    /// Note: This creates a store without caching.
+    ///
+    /// # Errors
+    /// Always returns an error - use `new()` with `CachedStore` instead.
     #[deprecated(note = "Use new() with CachedStore instead")]
-    pub fn from_store(_store: Store) -> Self {
-        // For backward compatibility, we'll need CachedStore here
-        // This is a temporary workaround - callers should use new() with CachedStore
-        panic!("ApiKeyAuth requires CachedStore - use new() with CachedStore instead")
+    pub fn from_store(_store: Store) -> Result<Self, OrthicError> {
+        Err(OrthicError::new(
+            ErrorCode::INTERNAL,
+            "ApiKeyAuth requires CachedStore - use new() with CachedStore instead",
+        ))
     }
 
     /// Validate an API key and resolve the endpoint.
@@ -110,11 +113,17 @@ impl ApiKeyAuth {
                 _ => OrthicError::from(e),
             })?;
 
-        // Update last used timestamp (fire and forget)
+        // Update last used timestamp in background
         let cached_store = self.cached_store.clone();
         let key_id = api_key.id.clone();
         tokio::spawn(async move {
-            let _ = cached_store.update_api_key_last_used(&key_id).await;
+            if let Err(e) = cached_store.update_api_key_last_used(&key_id).await {
+                tracing::warn!(
+                    key_id = %key_id,
+                    error = %e,
+                    "Failed to update API key last_used timestamp"
+                );
+            }
         });
 
         Ok(AuthContext {

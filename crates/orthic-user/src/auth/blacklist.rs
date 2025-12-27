@@ -277,22 +277,22 @@ mod tests {
         #[async_trait::async_trait]
         impl TokenBlacklist for MockBlacklist {
             async fn revoke(&self, jti: &str, _ttl: Duration) -> Result<(), AuthError> {
-                self.revoked_jtis.lock().unwrap().insert(jti.to_string(), true);
+                self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).insert(jti.to_string(), true);
                 Ok(())
             }
 
             async fn is_revoked(&self, jti: &str) -> Result<bool, AuthError> {
-                Ok(self.revoked_jtis.lock().unwrap().contains_key(jti))
+                Ok(self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).contains_key(jti))
             }
 
             async fn revoke_all_for_user(&self, user_id: &str, _ttl: Duration) -> Result<(), AuthError> {
                 let now = chrono::Utc::now().timestamp();
-                self.user_revoke_timestamps.lock().unwrap().insert(user_id.to_string(), now);
+                self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).insert(user_id.to_string(), now);
                 Ok(())
             }
 
             async fn get_user_revoke_before(&self, user_id: &str) -> Result<Option<i64>, AuthError> {
-                Ok(self.user_revoke_timestamps.lock().unwrap().get(user_id).copied())
+                Ok(self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).get(user_id).copied())
             }
         }
 
@@ -326,22 +326,22 @@ mod tests {
         #[async_trait::async_trait]
         impl TokenBlacklist for MockBlacklist {
             async fn revoke(&self, jti: &str, _ttl: Duration) -> Result<(), AuthError> {
-                self.revoked_jtis.lock().unwrap().insert(jti.to_string(), true);
+                self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).insert(jti.to_string(), true);
                 Ok(())
             }
 
             async fn is_revoked(&self, jti: &str) -> Result<bool, AuthError> {
-                Ok(self.revoked_jtis.lock().unwrap().contains_key(jti))
+                Ok(self.revoked_jtis.lock().unwrap_or_else(|e| e.into_inner()).contains_key(jti))
             }
 
             async fn revoke_all_for_user(&self, user_id: &str, _ttl: Duration) -> Result<(), AuthError> {
                 let now = chrono::Utc::now().timestamp();
-                self.user_revoke_timestamps.lock().unwrap().insert(user_id.to_string(), now);
+                self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).insert(user_id.to_string(), now);
                 Ok(())
             }
 
             async fn get_user_revoke_before(&self, user_id: &str) -> Result<Option<i64>, AuthError> {
-                Ok(self.user_revoke_timestamps.lock().unwrap().get(user_id).copied())
+                Ok(self.user_revoke_timestamps.lock().unwrap_or_else(|e| e.into_inner()).get(user_id).copied())
             }
         }
 

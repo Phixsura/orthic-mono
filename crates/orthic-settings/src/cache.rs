@@ -14,6 +14,7 @@ use orthic_telemetry::{debug_, info_};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 /// Cache key combining setting key and scope.
@@ -33,29 +34,36 @@ impl CacheKey {
 }
 
 /// A cached value with expiration.
+///
+/// Uses monotonic time (`Instant`) for expiration checks to be immune to
+/// system clock adjustments (NTP sync, manual changes, DST, etc.).
 #[derive(Debug, Clone)]
 struct CacheEntry {
     value: SettingValue,
-    cached_at: DateTime<Utc>,
-    ttl_seconds: u64,
+    /// When this entry was cached (monotonic time).
+    cached_at: Instant,
+    /// Time-to-live duration.
+    ttl: Duration,
 }
 
 impl CacheEntry {
     fn new(value: SettingValue, ttl_seconds: u64) -> Self {
         Self {
             value,
-            cached_at: Utc::now(),
-            ttl_seconds,
+            cached_at: Instant::now(),
+            ttl: Duration::from_secs(ttl_seconds),
         }
     }
 
-    /// Checks if this entry has expired.
+    /// Checks if this entry has expired using monotonic time.
+    ///
+    /// This is immune to system clock adjustments, ensuring consistent
+    /// cache behavior regardless of NTP sync or manual time changes.
     fn is_expired(&self) -> bool {
-        if self.ttl_seconds == 0 {
+        if self.ttl.is_zero() {
             return true; // TTL=0 means immediately expired
         }
-        let age = Utc::now().signed_duration_since(self.cached_at);
-        age.num_seconds() as u64 >= self.ttl_seconds
+        self.cached_at.elapsed() >= self.ttl
     }
 }
 

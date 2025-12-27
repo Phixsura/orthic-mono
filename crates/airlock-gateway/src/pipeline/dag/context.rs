@@ -289,7 +289,3 @@ impl PipelineContext {
         self.extensions.remove(key).is_some()
     }
 }
-
-// Ensure PipelineContext is Send + Sync for concurrent access
-unsafe impl Send for PipelineContext {}
-unsafe impl Sync for PipelineContext {}

@@ -2,7 +2,7 @@
 
 > Phase 1 / Milestone 1.4 / 用户认证与权限管理
 
-## 当前状态: **✅ M1.4.1-M1.4.8 已完成，M1.4.9 P0 已完成**
+## 当前状态: **✅ M1.4.1-M1.4.10 已完成 (P0/P1/P2)**
 
 ---
 
@@ -184,17 +184,17 @@
 
 **详细进度:** [progress-m1.4.7.md](./progress-m1.4.7.md)
 
-### Phase 1.4.8: 审计与安全 (Audit & Security)
+### Phase 1.4.8: 审计与安全 (Audit & Security) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 认证审计日志 | ⏳ | P1 | auth_audit_logs 表 |
-| 登录失败计数 | ⏳ | P1 | 暴力破解防护 |
-| 可疑活动检测 | ⏳ | P2 | IP 异常、设备异常 |
-| 会话强制撤销 | ⏳ | P1 | 管理员操作 |
-| 紧急用户禁用 | ⏳ | P1 | emergency_revoke_user |
+| 认证审计日志 | ✅ | P1 | AuditService + AuthAuditStore + 15+ 事件类型 |
+| 登录失败计数 | ✅ | P1 | BruteForceStatus + should_block_login() |
+| 可疑活动检测 | ✅ | P2 | is_known_ip/device + SecurityAlert |
+| 会话强制撤销 | ✅ | P1 | AdminService.revoke_session/all |
+| 紧急用户禁用 | ✅ | P1 | AdminService.emergency_disable_user() |
 
-### Phase 1.4.9: HTTP/gRPC 服务 (Service Layer)
+### Phase 1.4.9: HTTP/gRPC 服务 (Service Layer) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
@@ -202,23 +202,23 @@
 | Health/Ready 端点 | ✅ | P0 | /health, /ready |
 | 请求提取器 | ✅ | P0 | AuthUser, ClientIp, UserAgent |
 | 错误响应映射 | ✅ | P0 | ApiError + From impls |
-| gRPC 服务定义 | ⏳ | P1 | user.proto |
-| gRPC 服务实现 | ⏳ | P1 | UserService impl |
-| Auth 中间件 | ⏳ | P1 | JWT 验证 + Claims 注入 |
-| Metrics 端点 | ⏳ | P1 | Prometheus 格式 |
-| API 文档 (OpenAPI) | ⏳ | P2 | Swagger/ReDoc |
+| gRPC 服务定义 | ✅ | P1 | user.proto (288 行, 16 RPC 方法) |
+| gRPC 服务实现 | ✅ | P1 | UserServiceImpl (617 行) |
+| Auth 中间件 | ✅ | P1 | JWT 验证 + authenticate/authenticate_self |
+| Metrics 端点 | ✅ | P1 | Prometheus (20+ metrics) |
+| API 文档 (OpenAPI) | ✅ | P2 | Swagger UI + utoipa (1070 行) |
 
 **详细进度:** [progress-m1.4.9.md](./progress-m1.4.9.md)
 
-### Phase 1.4.10: 测试与集成 (Testing & Integration)
+### Phase 1.4.10: 测试与集成 (Testing & Integration) ✅
 
 | 任务 | 状态 | 优先级 | 备注 |
 |------|------|--------|------|
-| 单元测试 | ⏳ | P0 | 各模块独立测试 |
-| 集成测试 | ⏳ | P0 | 数据库测试 |
-| E2E 测试 | ⏳ | P1 | 完整登录流程 |
-| 性能基准测试 | ⏳ | P2 | JWT 签发/验证 TPS |
-| 安全测试 | ⏳ | P2 | OWASP 检查清单 |
+| 单元测试 | ✅ | P0 | 373 个测试通过 (228 单元 + 外部测试) |
+| 集成测试 | ✅ | P0 | 6 个测试 (需 PostgreSQL) |
+| E2E 测试 | ✅ | P1 | 8 个测试 (需运行服务) |
+| 性能基准测试 | ✅ | P2 | 生成 50.5万 TPS, 验证 85.5万 TPS |
+| 安全测试 | ✅ | P2 | 16 个 OWASP 测试 (A01/A02/A07) |
 
 ---
 
@@ -397,8 +397,9 @@ orthic-user
 | M1.4.5 | 企业 SSO (OIDC + SAML) | ✅ |
 | M1.4.6 | RBAC 权限系统 | ✅ |
 | M1.4.7 | 组织管理 (个人工作区/成员/邀请/切换) | ✅ |
-| M1.4.8 | 审计与安全 (Audit & Security) | ✅ |
-| M1.4.9 | HTTP API (P0 完成) + gRPC | ⏳ |
+| M1.4.8 | 审计与安全 (AuditService + AdminService) | ✅ |
+| M1.4.9 | HTTP/gRPC 服务 + OpenAPI | ✅ |
+| M1.4.10 | 测试与集成 (373 测试 + 性能基准) | ✅ |
 
 ---
 
@@ -704,4 +705,45 @@ orthic-user
 
 ---
 
-*最后更新: 2025-12-25*
+### 2025-12-27 (M1.4 完成)
+- **M1.4.9 P2 完成 (OpenAPI 文档)**:
+
+  **OpenAPI/Swagger UI:**
+  - ✅ `openapi.rs` 模块 (1070+ 行)
+  - ✅ utoipa 5 + utoipa-swagger-ui 9 集成
+  - ✅ 30+ API 端点文档化
+  - ✅ JWT Bearer 认证安全定义
+  - ✅ 完整的请求/响应 Schema 定义
+  - ✅ Swagger UI 端点: `/swagger-ui/`
+  - ✅ OpenAPI JSON: `/api-docs/openapi.json`
+
+  **文档化的 API:**
+  - 认证: register, login, logout, refresh, password reset, MFA
+  - 用户: profile, update, change password, sessions
+  - 组织: CRUD, members, invitations, switch
+  - 健康检查: health, ready
+
+- **M1.4.9 P1 完成 (gRPC + Metrics)**:
+
+  **gRPC 服务:**
+  - ✅ user.proto (288 行, 16 RPC 方法)
+    - 认证: Login, Logout, Register, RefreshToken, GetJwks
+    - 用户: GetCurrentUser, UpdateUser, ChangePassword
+    - 会话: ListSessions, RevokeSession
+    - MFA: SetupMfa, VerifyMfa, DisableMfa
+    - 组织: ListOrganizations, SwitchOrganization, CreateOrganization
+  - ✅ UserServiceImpl (617 行)
+  - ✅ 完整的 gRPC 类型转换
+
+  **Auth 中间件:**
+  - ✅ authenticate() - 验证任意有效 JWT
+  - ✅ authenticate_self() - 验证用户自身操作权限
+
+  **Prometheus Metrics:**
+  - ✅ 20+ 指标定义 (metrics.rs)
+    - 认证: login_total, login_errors, token_refresh_total
+    - 会话: sessions_active, sessions_created, sessions_revoked
+    - 用户: users_total, users_registered
+    - HTTP: requests_total, request_duration, active_connections
+
+*最后更新: 2025-12-27*
