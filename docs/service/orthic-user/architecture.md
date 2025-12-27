@@ -19,6 +19,8 @@ orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管�
 
 ## 系统架构
 
+### 整体架构
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              客户端                                      │
@@ -31,12 +33,20 @@ orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管�
 │                      (Nginx / Cloud LB / K8s Ingress)                   │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
+                                    ▼
+                        ┌───────────────────┐
+                        │   orthic-admin    │  ◄── Dashboard BFF
+                        │   (HTTP API)      │      前端直接调用
+                        └───────────────────┘
+                                    │
+                                    │ gRPC
+                                    ▼
                     ┌───────────────┴───────────────┐
                     ▼                               ▼
         ┌───────────────────┐           ┌───────────────────┐
         │   orthic-user     │           │   orthic-user     │
-        │   Instance 1      │           │   Instance 2      │
-        │   (Port 3000)     │           │   (Port 3000)     │
+        │   gRPC Instance 1 │           │   gRPC Instance 2 │
+        │   (Port 50051)    │           │   (Port 50051)    │
         └───────────────────┘           └───────────────────┘
                     │                               │
                     └───────────────┬───────────────┘
@@ -49,6 +59,42 @@ orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管�
     └───────────────┘       └───────────────┘       └───────────────┘
 ```
 
+### 服务职责划分
+
+| 服务 | 职责 | 对外接口 |
+|------|------|----------|
+| **orthic-admin** | Dashboard 后端 (BFF)，聚合调用后端服务，处理前端请求 | HTTP REST API |
+| **orthic-user** | 用户认证与授权核心逻辑，不直接暴露给前端 | gRPC (供 orthic-admin 调用) |
+| **airlock-gateway** | LLM 请求代理，API Key 验证，与 orthic-user 无交互 | HTTP REST API |
+
+### 为什么需要 orthic-admin？
+
+1. **BFF 模式**: 前端只需要对接一个后端服务 (orthic-admin)，简化前端逻辑
+2. **聚合层**: orthic-admin 可聚合多个微服务的调用 (user, billing, settings 等)
+3. **安全隔离**: orthic-user 的 gRPC 接口不暴露给公网
+4. **协议转换**: HTTP ↔ gRPC 协议转换在 orthic-admin 层完成
+
+### 直接 HTTP 模式 (开发/简单部署)
+
+对于开发环境或简单部署，orthic-user 也提供 HTTP 接口：
+
+```
+┌─────────────────┐
+│    客户端        │
+└─────────────────┘
+         │
+         ▼
+┌─────────────────┐
+│  orthic-user    │
+│  HTTP (3000)    │  ◄── 直接暴露 HTTP API
+└─────────────────┘
+         │
+         ▼
+    ┌──────────┐
+    │PostgreSQL│
+    └──────────┘
+```
+
 ---
 
 ## 模块结构
@@ -56,14 +102,17 @@ orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管�
 ```
 orthic-user/
 ├── src/
-│   ├── main.rs                 # 服务入口
+│   ├── bin/
+│   │   ├── http.rs             # HTTP 服务入口
+│   │   └── grpc.rs             # gRPC 服务入口
 │   ├── lib.rs                  # 库根
 │   ├── config.rs               # 配置加载
+│   ├── init.rs                 # 服务初始化
 │   ├── error.rs                # 错误类型
 │   ├── types.rs                # 核心类型定义
 │   │
 │   ├── adapter/                # 传输层适配器
-│   │   ├── http/               # HTTP/REST API
+│   │   ├── http/               # HTTP/REST API (feature: http)
 │   │   │   ├── mod.rs          # 路由构建
 │   │   │   ├── auth.rs         # 认证端点
 │   │   │   ├── users.rs        # 用户端点
@@ -74,8 +123,10 @@ orthic-user/
 │   │   │   ├── health.rs       # 健康检查
 │   │   │   └── metrics.rs      # Prometheus 指标
 │   │   │
-│   │   └── grpc/               # gRPC 服务 (可选)
-│   │       └── ...
+│   │   └── grpc/               # gRPC 服务 (feature: grpc)
+│   │       ├── mod.rs          # gRPC 服务实现
+│   │       ├── service.rs      # UserService 实现
+│   │       └── gen/            # protobuf 生成代码
 │   │
 │   ├── auth/                   # 认证核心模块
 │   │   ├── jwt.rs              # JWT 生成/验证

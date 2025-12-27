@@ -335,16 +335,33 @@ logging:
 
 ### 5. 编译运行
 
+orthic-user 提供两个独立的服务入口：HTTP 和 gRPC。
+
 ```bash
 # 开发模式编译
 cargo build -p orthic-user
 
-# 运行
-./target/debug/orthic-user --config config/user.development.yaml
+# 启动 HTTP 服务 (RESTful API)
+cargo run --bin orthic-user-http --features http
 
-# 或使用环境变量
-USER_CONFIG=config/user.development.yaml ./target/debug/orthic-user
+# 启动 gRPC 服务 (供 orthic-admin 调用)
+cargo run --bin orthic-user-grpc --features grpc
+
+# 使用环境变量覆盖配置
+ORTHIC_USER__SERVER__PORT=3000 cargo run --bin orthic-user-http --features http
+ORTHIC_USER__GRPC__PORT=50051 cargo run --bin orthic-user-grpc --features grpc
 ```
+
+**Feature 说明**:
+| Feature | 说明 |
+|---------|------|
+| `http` | 启用 HTTP/REST API 服务 (Axum) |
+| `grpc` | 启用 gRPC 服务 (Tonic) |
+| `redis` | 启用 Redis 缓存支持 |
+| `oauth` | 启用 OAuth 2.0 社交登录 |
+| `email` | 启用 SMTP 邮件发送 |
+| `sms` | 启用短信服务 (Twilio/Aliyun) |
+| `full` | 启用所有功能 |
 
 ### 6. 验证
 

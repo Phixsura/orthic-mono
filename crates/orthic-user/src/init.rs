@@ -30,6 +30,9 @@ use crate::store::{
 #[cfg(feature = "http")]
 use crate::http::AppState;
 
+#[cfg(feature = "grpc")]
+use crate::grpc::GrpcState;
+
 /// Initialized services and stores.
 pub struct Services {
     pub jwt_service: Arc<JwtService>,
@@ -61,6 +64,22 @@ impl InitContext {
     #[cfg(feature = "http")]
     pub fn into_app_state(self) -> AppState {
         AppState::new(
+            self.services.jwt_service,
+            self.services.user_store,
+            self.services.session_store,
+            self.services.org_store,
+            self.services.mfa_token_store,
+            self.services.session_service,
+            self.services.login_service,
+            self.services.mfa_service,
+            self.services.reset_service,
+        )
+    }
+
+    /// Build gRPC State from the initialization context.
+    #[cfg(feature = "grpc")]
+    pub fn into_grpc_state(self) -> GrpcState {
+        GrpcState::new(
             self.services.jwt_service,
             self.services.user_store,
             self.services.session_store,
