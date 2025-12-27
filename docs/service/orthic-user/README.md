@@ -40,8 +40,18 @@ sqlx migrate run --source crates/orthic-storage/migrations
 # 3. 编译
 cargo build -p orthic-user
 
-# 4. 运行
-./target/debug/orthic-user --config config/user.development.yaml
+# 4. 启动 HTTP 服务
+cargo run --bin orthic-user-http --features http
+
+# 或启动 gRPC 服务
+cargo run --bin orthic-user-grpc --features grpc
+```
+
+**环境变量覆盖**:
+```bash
+# 自定义端口
+ORTHIC_USER__SERVER__PORT=3000 cargo run --bin orthic-user-http --features http
+ORTHIC_USER__GRPC__PORT=50051 cargo run --bin orthic-user-grpc --features grpc
 ```
 
 ### Docker 运行
@@ -163,11 +173,14 @@ orthic_user_active_sessions_gauge
 ```
 crates/orthic-user/
 ├── src/
-│   ├── main.rs           # 入口
+│   ├── bin/
+│   │   ├── http.rs       # HTTP 服务入口
+│   │   └── grpc.rs       # gRPC 服务入口
+│   ├── lib.rs            # 库入口
 │   ├── config.rs         # 配置
 │   ├── adapter/          # HTTP/gRPC 适配器
-│   ├── auth/             # 认证模块
-│   ├── service/          # 业务逻辑
+│   ├── auth/             # 认证模块 (含 admin.rs)
+│   ├── service/          # 业务逻辑 (含 user_admin.rs)
 │   ├── rbac/             # 访问控制
 │   ├── social/           # 社交登录
 │   ├── sso/              # 企业 SSO
@@ -175,16 +188,35 @@ crates/orthic-user/
 │   ├── store/            # 数据访问
 │   ├── notify/           # 通知服务
 │   └── dto/              # 数据传输对象
+├── proto/
+│   └── user.proto        # gRPC 服务定义
 ├── Cargo.toml
 └── config/
     ├── user.development.yaml
     └── user.release.yaml
 ```
 
+## 服务架构
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Dashboard Flow (JWT-based)                                  │
+│                                                             │
+│ Browser ──(JWT)──→ orthic-admin ──(gRPC)──→ orthic-user     │
+│                                               │             │
+│                                    ├── User login/SSO       │
+│                                    ├── RBAC permission      │
+│                                    └── Organization mgmt    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**说明**: `orthic-admin` 是 Dashboard 后端 (BFF)，通过 gRPC 调用 `orthic-user` 进行用户认证和管理。HTTP 接口可用于开发调试或直接暴露给前端。
+
 ## 相关服务
 
 | 服务 | 说明 |
 |------|------|
+| orthic-admin | Dashboard 后端 (BFF)，调用 orthic-user gRPC 接口 |
 | airlock-gateway | API 网关，验证 API Key，转发 LLM 请求 |
 | orthic-storage | 共享数据库模型和迁移 |
 

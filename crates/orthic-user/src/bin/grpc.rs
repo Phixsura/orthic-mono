@@ -20,40 +20,21 @@ async fn main() -> anyhow::Result<()> {
     // Initialize all services
     let context = init::initialize().await?;
 
-    // TODO: Get gRPC port from config (add grpc config section)
-    let grpc_addr = format!("{}:{}", context.config.server.host, 50051);
+    // Get gRPC address from config (uses grpc_port if set, otherwise defaults to 50051)
+    let grpc_port = context.config.server.grpc_port.unwrap_or(50051);
+    let grpc_addr = format!("{}:{}", context.config.server.host, grpc_port);
 
     info_!(addr = %grpc_addr, "starting gRPC server");
 
-    // TODO: Implement gRPC service
-    // The gRPC service would use context.services directly
-    // Example:
-    //
-    // let user_service = UserServiceImpl::new(
-    //     context.services.user_store,
-    //     context.services.jwt_service,
-    //     context.services.login_service,
-    // );
-    //
-    // tonic::transport::Server::builder()
-    //     .add_service(user_service_server::UserServiceServer::new(user_service))
-    //     .serve(grpc_addr.parse()?)
-    //     .await?;
+    // Build gRPC state and server
+    let grpc_state = context.into_grpc_state();
+    let user_service = grpc_state.into_server();
 
-    // Placeholder: keep the server running
-    info_!("gRPC service not yet implemented, server ready for development");
-    info_!(
-        jwt_service = "ready",
-        user_store = "ready",
-        session_service = "ready",
-        login_service = "ready",
-        mfa_service = "ready",
-        "all services initialized"
-    );
-
-    // Keep alive for development
-    tokio::signal::ctrl_c().await?;
-    info_!("shutting down gRPC server");
+    // Start gRPC server
+    tonic::transport::Server::builder()
+        .add_service(user_service)
+        .serve(grpc_addr.parse()?)
+        .await?;
 
     Ok(())
 }

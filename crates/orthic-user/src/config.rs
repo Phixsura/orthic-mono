@@ -64,6 +64,9 @@ pub struct ServerConfig {
     pub host: String,
     #[serde(default = "default_port")]
     pub port: u16,
+    /// Optional gRPC port (defaults to 50051 if not specified)
+    #[serde(default)]
+    pub grpc_port: Option<u16>,
 }
 
 fn default_host() -> String {
@@ -79,6 +82,7 @@ impl Default for ServerConfig {
         Self {
             host: default_host(),
             port: default_port(),
+            grpc_port: None,
         }
     }
 }
