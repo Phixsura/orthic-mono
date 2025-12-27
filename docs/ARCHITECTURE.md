@@ -188,6 +188,41 @@ Client Request
 - **Versioning** (`nexus-platform/versioning`): Canary deployments
 - **Billing** (`nexus-platform/billing`): Cost tracking
 
+## FE 
+```
+Framework:
+- Next.js (App Router)
+
+UI:
+- shadcn/ui
+- Tailwind CSS
+- React Flow
+
+State & Data:
+- TanStack Query
+- Zustand
+- Axios
+
+Forms & Schema:
+- React Hook Form
+- Zod
+
+Visualization:
+- Recharts / ECharts
+- TanStack Table
+
+Workflow:
+- react-flow
+
+Auth & Permission:
+- better-auth
+
+Engineering:
+- Biome
+- Playwright
+- MSW
+
+```
 ## Data Flow
 
 ### Chat Completion Request

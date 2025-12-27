@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": ["./dashboard/src/*"],
+      "@/components/*": ["./dashboard/src/components/*"],
+      "@/lib/*": ["./dashboard/src/lib/*"],
+      "@/hooks/*": ["./dashboard/src/hooks/*"],
+      "@/store/*": ["./dashboard/src/store/*"],
+      "@/types/*": ["./dashboard/src/types/*"]
+    }
+  },
+  "include": [
+    "dashboard/next-env.d.ts",
+    "dashboard/**/*.ts",
+    "dashboard/**/*.tsx",
+    "dashboard/.next/types/**/*.ts",
+    "dashboard/.next/dev/types/**/*.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}
