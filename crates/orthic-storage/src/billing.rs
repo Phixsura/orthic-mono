@@ -479,10 +479,10 @@ impl BillingStore {
         let row = sqlx::query_as::<_, UsageSummaryRow>(
             r#"
             SELECT
-                COALESCE(SUM(input_tokens), 0) as total_input_tokens,
-                COALESCE(SUM(output_tokens), 0) as total_output_tokens,
-                COALESCE(SUM(total_cost), 0) as total_cost,
-                COALESCE(SUM(service_fee), 0) as total_service_fee,
+                COALESCE(SUM(input_tokens)::BIGINT, 0) as total_input_tokens,
+                COALESCE(SUM(output_tokens)::BIGINT, 0) as total_output_tokens,
+                COALESCE(SUM(total_cost)::BIGINT, 0) as total_cost,
+                COALESCE(SUM(service_fee)::BIGINT, 0) as total_service_fee,
                 COUNT(*) as request_count
             FROM usage_costs
             WHERE owner_id = $1 AND created_at >= $2 AND created_at < $3
