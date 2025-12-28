@@ -2,40 +2,147 @@
 
 ## 概述
 
-本文档介绍如何将 orthic-user 服务集成到您的应用中，包括前端集成、后端集成、以及与其他 Orthic 服务的集成。
+本文档介绍如何将 orthic-user 服务集成到您的应用中，包括前端集成、后端集成 (orthic-console)、以及与其他 Orthic 服务的集成。
 
 ## 架构概览
 
+Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
+
 ```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│    Dashboard    │────▶│   orthic-user   │────▶│   PostgreSQL    │
-│   (Frontend)    │     │   (Auth API)    │     │                 │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-                              │  ▲
-                              │  │
-                              ▼  │
-┌─────────────────┐     ┌─────────────────┐
-│ airlock-gateway │────▶│     Redis       │
-│   (API Gateway) │     │   (Cache)       │
-└─────────────────┘     └─────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         Dashboard (Web Frontend)                         │
+└─────────────────────────────────────────────────────────────────────────┘
+        │ HTTP                  │ HTTP                  │ HTTP
+        ▼                       ▼                       ▼
+┌───────────────────┐   ┌───────────────────┐   ┌───────────────────────┐
+│   orthic-user     │   │  orthic-console   │   │   airlock-gateway     │
+│   (HTTP:3001)     │   │   (HTTP:3002)     │   │     (HTTP:8080)       │
+│                   │   │                   │   │                       │
+│  /auth/*          │   │  /api-keys/*      │   │  /v1/chat/completions │
+│  /users/*         │   │  /endpoints/*     │   │  /v1/embeddings       │
+│  /orgs/*          │   │  /usage/*         │   │                       │
+│  /rbac/*          │   │  /billing/*       │   │                       │
+│                   │   │                   │   │                       │
+│  (gRPC:50051)     │◄──│  内部调用          │   │                       │
+└───────────────────┘   └───────────────────┘   └───────────────────────┘
+        │                       │                       │
+        ▼                       ▼                       ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                            PostgreSQL                                    │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-**关键点**:
-- orthic-user 仅用于 Dashboard 用户认证
-- LLM API 请求使用 API Key，由 airlock-gateway 直接验证
-- 两个系统共享同一个 PostgreSQL 数据库
+**服务职责**:
+
+| 服务 | 职责 | 路由 |
+|------|------|------|
+| **orthic-user** | 用户认证、RBAC、SSO、组织管理 | `/auth/*`, `/users/*`, `/orgs/*`, `/rbac/*` |
+| **orthic-console** | API Key 管理、用量统计、计费账单 | `/api-keys/*`, `/endpoints/*`, `/usage/*`, `/billing/*` |
+| **airlock-gateway** | LLM 请求代理 | `/v1/*` |
+
+**服务间通信**:
+- 前端直接访问三个服务 (HTTP)
+- orthic-console 需要用户信息时，通过 gRPC 调用 orthic-user (内网)
 
 ---
 
 ## 前端集成
+
+### API 客户端配置
+
+前端需要配置三个独立的 API 客户端：
+
+```typescript
+// config/api.ts
+
+// 服务端点配置
+const API_ENDPOINTS = {
+  // 用户认证服务
+  user: process.env.NEXT_PUBLIC_USER_API || 'https://user.orthic.io',
+  // API 管理服务
+  console: process.env.NEXT_PUBLIC_CONSOLE_API || 'https://console.orthic.io',
+  // LLM 代理服务
+  gateway: process.env.NEXT_PUBLIC_GATEWAY_API || 'https://api.orthic.io',
+};
+
+// 创建 API 客户端
+function createClient(baseUrl: string) {
+  return {
+    async request(path: string, options: RequestInit = {}) {
+      const token = localStorage.getItem('access_token');
+      const headers = new Headers(options.headers);
+
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      headers.set('Content-Type', 'application/json');
+
+      const response = await fetch(`${baseUrl}${path}`, {
+        ...options,
+        headers,
+      });
+
+      if (response.status === 401) {
+        // Token 过期，尝试刷新
+        await refreshToken();
+        return this.request(path, options);
+      }
+
+      return response;
+    },
+
+    get: (path: string) => this.request(path),
+    post: (path: string, body: any) => this.request(path, { method: 'POST', body: JSON.stringify(body) }),
+    put: (path: string, body: any) => this.request(path, { method: 'PUT', body: JSON.stringify(body) }),
+    delete: (path: string) => this.request(path, { method: 'DELETE' }),
+  };
+}
+
+// 导出三个客户端
+export const userApi = createClient(API_ENDPOINTS.user);
+export const consoleApi = createClient(API_ENDPOINTS.console);
+export const gatewayApi = createClient(API_ENDPOINTS.gateway);
+```
+
+### 使用示例
+
+```typescript
+// 登录 (orthic-user)
+await userApi.post('/auth/login', { email, password });
+
+// 获取用户信息 (orthic-user)
+await userApi.get('/users/me');
+
+// 获取 API Keys (orthic-console)
+await consoleApi.get('/api-keys');
+
+// 获取用量统计 (orthic-console)
+await consoleApi.get('/usage/summary');
+
+// 调用 LLM (airlock-gateway) - 通常使用 API Key 而非 JWT
+await fetch('https://api.orthic.io/v1/chat/completions', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ model: 'gpt-4', messages: [...] }),
+});
+```
 
 ### 登录流程
 
 #### 1. 邮箱密码登录
 
 ```typescript
-// 1. 登录请求
-const response = await fetch('/auth/login', {
+// 1. 登录请求 (orthic-user)
+const response = await userApi.post('/auth/login', {
+  email: 'user@example.com',
+  password: 'password123'
+});
+
+// 原始 fetch 写法
+const response = await fetch(`${API_ENDPOINTS.user}/auth/login`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
@@ -250,6 +357,135 @@ async function switchOrganization(orgId: string) {
 ---
 
 ## 后端集成
+
+### orthic-console 集成 orthic-user
+
+orthic-console 需要获取用户信息或验证权限时，通过 gRPC 调用 orthic-user。
+
+#### Rust gRPC 客户端
+
+```rust
+// orthic-console/src/user_client.rs
+
+use tonic::transport::Channel;
+
+// 从 proto 生成的代码
+pub mod user_v1 {
+    tonic::include_proto!("orthic.user.v1");
+}
+
+use user_v1::user_service_client::UserServiceClient;
+use user_v1::{GetUserRequest, CheckPermissionRequest};
+
+/// orthic-user gRPC 客户端
+pub struct UserClient {
+    client: UserServiceClient<Channel>,
+}
+
+impl UserClient {
+    /// 连接到 orthic-user gRPC 服务
+    pub async fn connect(addr: &str) -> Result<Self, tonic::transport::Error> {
+        let channel = Channel::from_shared(addr.to_string())?
+            .connect()
+            .await?;
+
+        Ok(Self {
+            client: UserServiceClient::new(channel),
+        })
+    }
+
+    /// 获取用户信息
+    pub async fn get_user(&mut self, user_id: &str) -> Result<UserInfo, tonic::Status> {
+        let request = GetUserRequest {
+            user_id: user_id.to_string(),
+        };
+        let response = self.client.get_user(request).await?;
+        Ok(response.into_inner().user.unwrap())
+    }
+
+    /// 检查用户权限
+    pub async fn check_permission(
+        &mut self,
+        user_id: &str,
+        org_id: &str,
+        permission: &str,
+    ) -> Result<bool, tonic::Status> {
+        let request = CheckPermissionRequest {
+            user_id: user_id.to_string(),
+            organization_id: org_id.to_string(),
+            permission: permission.to_string(),
+        };
+        let response = self.client.check_permission(request).await?;
+        Ok(response.into_inner().allowed)
+    }
+}
+```
+
+#### 在 orthic-console 中使用
+
+```rust
+// orthic-console/src/handlers/api_keys.rs
+
+use axum::{extract::State, Json};
+use crate::user_client::UserClient;
+use crate::auth::Claims;
+
+/// 获取 API Keys 列表
+pub async fn list_api_keys(
+    State(state): State<AppState>,
+    claims: Claims,  // 从 JWT 解析
+) -> Result<Json<Vec<ApiKey>>, ApiError> {
+    // 1. 通过 gRPC 检查用户权限
+    let mut user_client = state.user_client.lock().await;
+    let allowed = user_client
+        .check_permission(&claims.sub, &claims.org_id.unwrap_or_default(), "api_keys:read")
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if !allowed {
+        return Err(ApiError::Forbidden);
+    }
+
+    // 2. 从数据库查询 API Keys
+    let api_keys = sqlx::query_as::<_, ApiKey>(
+        "SELECT * FROM api_keys WHERE owner_id = $1"
+    )
+    .bind(&claims.sub)
+    .fetch_all(&state.db)
+    .await?;
+
+    Ok(Json(api_keys))
+}
+```
+
+#### 典型调用流程
+
+```
+┌──────────┐     ┌───────────────┐     ┌─────────────┐     ┌──────────┐
+│Dashboard │────▶│orthic-console │────▶│ orthic-user │     │PostgreSQL│
+└──────────┘     └───────────────┘     └─────────────┘     └──────────┘
+     │                  │                     │                  │
+     │  GET /api-keys   │                     │                  │
+     │  (带 JWT)        │                     │                  │
+     │─────────────────▶│                     │                  │
+     │                  │                     │                  │
+     │                  │ CheckPermission     │                  │
+     │                  │ (gRPC)              │                  │
+     │                  │────────────────────▶│                  │
+     │                  │                     │                  │
+     │                  │     allowed: true   │                  │
+     │                  │◀────────────────────│                  │
+     │                  │                     │                  │
+     │                  │ SELECT * FROM api_keys                 │
+     │                  │────────────────────────────────────────▶│
+     │                  │                                        │
+     │                  │◀────────────────────────────────────────│
+     │                  │                     │                  │
+     │  API Keys 列表   │                     │                  │
+     │◀─────────────────│                     │                  │
+```
+
+---
 
 ### JWT 验证
 
