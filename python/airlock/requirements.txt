@@ -1,0 +1,8 @@
+# Core dependencies
+httpx>=0.25
+pydantic>=2.0
+
+# Optional: OpenAI compatibility
+# openai>=1.0
+
+# Dev dependencies (install with: pip install -r requirements-dev.txt)
