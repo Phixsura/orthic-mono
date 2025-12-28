@@ -170,7 +170,11 @@ impl EndpointService {
                 }
                 // Filter by model contains
                 if let Some(ref model_filter) = query.model_contains {
-                    if !e.model.to_lowercase().contains(&model_filter.to_lowercase()) {
+                    if !e
+                        .model
+                        .to_lowercase()
+                        .contains(&model_filter.to_lowercase())
+                    {
                         return false;
                     }
                 }
@@ -185,7 +189,11 @@ impl EndpointService {
 
         // Apply pagination
         let start = ((page - 1) * per_page) as usize;
-        let items: Vec<Endpoint> = filtered.into_iter().skip(start).take(per_page as usize).collect();
+        let items: Vec<Endpoint> = filtered
+            .into_iter()
+            .skip(start)
+            .take(per_page as usize)
+            .collect();
 
         Ok(PaginatedEndpoints {
             items,
@@ -231,7 +239,12 @@ impl EndpointService {
         // For full update we might need to enhance the store
         let updated = self
             .store
-            .update_endpoint(endpoint_id, params.rpm_limit, params.tpm_limit, params.enabled)
+            .update_endpoint(
+                endpoint_id,
+                params.rpm_limit,
+                params.tpm_limit,
+                params.enabled,
+            )
             .await
             .map_err(ConsoleError::from)?;
 

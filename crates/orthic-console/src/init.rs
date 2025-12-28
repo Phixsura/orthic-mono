@@ -104,7 +104,8 @@ async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
 
 /// Create JWT validator from configuration.
 fn create_jwt_validator(config: &Config) -> anyhow::Result<JwtValidator> {
-    JwtValidator::from_config(&config.jwt).map_err(|e| anyhow::anyhow!("JWT validator error: {}", e))
+    JwtValidator::from_config(&config.jwt)
+        .map_err(|e| anyhow::anyhow!("JWT validator error: {}", e))
 }
 
 /// Build the complete router with all routes.

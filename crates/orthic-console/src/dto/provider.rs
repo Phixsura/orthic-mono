@@ -166,7 +166,11 @@ pub struct ProviderListResponse {
 impl From<PaginatedProviders> for ProviderListResponse {
     fn from(paginated: PaginatedProviders) -> Self {
         ProviderListResponse {
-            providers: paginated.items.into_iter().map(ProviderResponse::from).collect(),
+            providers: paginated
+                .items
+                .into_iter()
+                .map(ProviderResponse::from)
+                .collect(),
             total: paginated.total,
             page: paginated.page,
             per_page: paginated.per_page,

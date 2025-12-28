@@ -304,24 +304,22 @@ impl Config {
         }
 
         // Environment-specific validations
-        if self.env == "production" {
-            if self.jwt.algorithm == JwtAlgorithm::Hs256 {
-                if let Some(ref secret) = self.jwt.secret {
-                    let weak_secrets = [
-                        "changeme",
-                        "secret",
-                        "password",
-                        "your-secret-here",
-                        "development",
-                    ];
-                    let secret_lower = secret.to_lowercase();
-                    for weak in &weak_secrets {
-                        if secret_lower.contains(weak) {
-                            errors.push(
-                                "jwt: secret appears to be a default/weak value - change it for production".into()
-                            );
-                            break;
-                        }
+        if self.env == "production" && self.jwt.algorithm == JwtAlgorithm::Hs256 {
+            if let Some(ref secret) = self.jwt.secret {
+                let weak_secrets = [
+                    "changeme",
+                    "secret",
+                    "password",
+                    "your-secret-here",
+                    "development",
+                ];
+                let secret_lower = secret.to_lowercase();
+                for weak in &weak_secrets {
+                    if secret_lower.contains(weak) {
+                        errors.push(
+                            "jwt: secret appears to be a default/weak value - change it for production".into()
+                        );
+                        break;
                     }
                 }
             }

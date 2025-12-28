@@ -158,7 +158,11 @@ impl ProviderService {
 
         // Apply pagination
         let start = ((page - 1) * per_page) as usize;
-        let items: Vec<Provider> = filtered.into_iter().skip(start).take(per_page as usize).collect();
+        let items: Vec<Provider> = filtered
+            .into_iter()
+            .skip(start)
+            .take(per_page as usize)
+            .collect();
 
         Ok(PaginatedProviders {
             items,

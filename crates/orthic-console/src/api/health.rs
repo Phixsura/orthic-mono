@@ -4,13 +4,7 @@
 //! - `/health` - Simple health check
 //! - `/ready` - Readiness check (includes database connectivity)
 
-use axum::{
-    extract::State,
-    http::StatusCode,
-    response::IntoResponse,
-    routing::get,
-    Json, Router,
-};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -67,7 +61,11 @@ pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         },
     };
 
-    let status = if db_status.connected { "ok" } else { "degraded" };
+    let status = if db_status.connected {
+        "ok"
+    } else {
+        "degraded"
+    };
     let status_code = if db_status.connected {
         StatusCode::OK
     } else {
@@ -101,7 +99,12 @@ mod tests {
         let app = Router::new().route("/health", get(health));
 
         let response = app
-            .oneshot(Request::builder().uri("/health").body(Body::empty()).unwrap())
+            .oneshot(
+                Request::builder()
+                    .uri("/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
 

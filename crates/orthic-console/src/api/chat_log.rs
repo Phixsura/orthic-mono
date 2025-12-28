@@ -56,7 +56,11 @@ async fn list_chat_logs(
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListChatLogsResponse {
-                data: result.items.into_iter().map(ChatLogResponse::from).collect(),
+                data: result
+                    .items
+                    .into_iter()
+                    .map(ChatLogResponse::from)
+                    .collect(),
                 pagination: PaginationResponse {
                     total: result.total,
                     limit: result.limit,

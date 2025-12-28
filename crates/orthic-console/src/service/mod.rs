@@ -42,9 +42,8 @@ pub use usage::{
     UsageDataPoint, UsageOverview, UsageQuery, UsageService,
 };
 pub use webhook::{
-    CreateWebhookParams, DeliveryInfo, ListDeliveriesQuery, ListWebhooksQuery,
-    PaginatedDeliveries, PaginatedWebhooks, TestWebhookResult, UpdateWebhookParams, WebhookInfo,
-    WebhookService,
+    CreateWebhookParams, DeliveryInfo, ListDeliveriesQuery, ListWebhooksQuery, PaginatedDeliveries,
+    PaginatedWebhooks, TestWebhookResult, UpdateWebhookParams, WebhookInfo, WebhookService,
 };
 
 // M8: Chat logs, PII rules, Settings

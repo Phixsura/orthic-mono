@@ -30,7 +30,9 @@ pub fn pii_rule_routes() -> Router<Arc<AppState>> {
         .route("/reload", post(reload_pii_rules))
         .route(
             "/{id}",
-            get(get_pii_rule).put(update_pii_rule).delete(delete_pii_rule),
+            get(get_pii_rule)
+                .put(update_pii_rule)
+                .delete(delete_pii_rule),
         )
 }
 

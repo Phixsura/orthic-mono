@@ -178,8 +178,8 @@ impl JwtValidator {
                     .public_key_path
                     .as_ref()
                     .ok_or("jwt.public_key_path is required for RS256")?;
-                let public_key =
-                    std::fs::read(key_path).map_err(|e| format!("failed to read public key: {}", e))?;
+                let public_key = std::fs::read(key_path)
+                    .map_err(|e| format!("failed to read public key: {}", e))?;
                 Self::new_rs256(&public_key, config)
             }
         }
@@ -187,8 +187,8 @@ impl JwtValidator {
 
     /// Verify and decode a JWT token.
     pub fn verify(&self, token: &str) -> Result<Claims, JwtError> {
-        let token_data: TokenData<Claims> =
-            decode(token, &self.decoding_key, &self.validation).map_err(|e| match e.kind() {
+        let token_data: TokenData<Claims> = decode(token, &self.decoding_key, &self.validation)
+            .map_err(|e| match e.kind() {
                 jsonwebtoken::errors::ErrorKind::ExpiredSignature => JwtError::Expired,
                 jsonwebtoken::errors::ErrorKind::InvalidSignature => {
                     JwtError::Invalid("invalid signature".into())
@@ -401,12 +401,9 @@ mod tests {
     async fn test_require_auth_middleware_no_header() {
         let validator = test_validator();
 
-        let app = Router::new()
-            .route("/test", get(protected_handler))
-            .layer(middleware::from_fn_with_state(
-                validator,
-                require_auth_middleware,
-            ));
+        let app = Router::new().route("/test", get(protected_handler)).layer(
+            middleware::from_fn_with_state(validator, require_auth_middleware),
+        );
 
         let response = app
             .oneshot(Request::builder().uri("/test").body(Body::empty()).unwrap())
