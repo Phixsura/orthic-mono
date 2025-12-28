@@ -1,7 +1,7 @@
 //! Handler trait for pipeline processing units.
 
-use crate::StepError;
 use async_trait::async_trait;
+use orthic_common::OrthicError;
 
 /// A boxed handler for a specific context type.
 pub type BoxHandler<Ctx> = Box<dyn Handler<Ctx>>;
@@ -9,25 +9,36 @@ pub type BoxHandler<Ctx> = Box<dyn Handler<Ctx>>;
 /// Handler trait for processing pipeline steps.
 ///
 /// Handlers are the actual processing units in a pipeline. They receive
-/// a mutable context and can read/write data to it.
+/// an immutable reference to the context, which uses interior mutability
+/// for concurrent-safe writes.
 ///
 /// # Type Parameter
 ///
 /// - `Ctx`: The context type that handlers operate on. This allows
 ///   different applications to define their own context types with
-///   domain-specific fields.
+///   domain-specific fields. The context should use interior mutability
+///   (e.g., `OnceLock`, `AtomicI32`, `DashMap`) for concurrent access.
+///
+/// # Concurrency
+///
+/// Handlers receive `&Ctx` (immutable reference) to enable parallel execution.
+/// Multiple handlers can run concurrently using `join_all` or similar.
+/// The context must implement thread-safe interior mutability.
 #[async_trait]
 pub trait Handler<Ctx>: Send + Sync
 where
-    Ctx: Send,
+    Ctx: Send + Sync,
 {
     /// Returns the handler name for logging/debugging.
     fn name(&self) -> &'static str;
 
     /// Execute the handler logic.
     ///
-    /// Returns `Ok(())` on success, or `Err(StepError)` on failure.
-    async fn handle(&self, ctx: &mut Ctx) -> Result<(), StepError>;
+    /// Receives an immutable reference to the context. Use interior mutability
+    /// patterns (OnceLock, Atomic*, DashMap) in the context for writes.
+    ///
+    /// Returns `Ok(())` on success, or `Err(OrthicError)` on failure.
+    async fn handle(&self, ctx: &Ctx) -> Result<(), OrthicError>;
 
     /// Called when the overall request succeeds.
     ///
@@ -37,7 +48,7 @@ where
     /// Called when the overall request fails.
     ///
     /// Use this for rollback, cleanup, or error-specific logic.
-    async fn on_error(&self, _ctx: &Ctx, _error: &StepError) {}
+    async fn on_error(&self, _ctx: &Ctx, _error: &OrthicError) {}
 
     /// Whether this handler is required.
     ///

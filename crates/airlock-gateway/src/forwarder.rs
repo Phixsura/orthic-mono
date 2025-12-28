@@ -1,4 +1,4 @@
-//! Dynamic request forwarder.
+//! Dynamic request forwarder with configurable HTTP connection pool.
 //!
 //! Instead of using a static ProviderRegistry, this module dynamically
 //! forwards requests based on provider info from the database (via RequestContext).
@@ -8,20 +8,24 @@
 //! - No need to register each provider type separately
 //! - Supports any OpenAI-compatible API out of the box
 //! - Only special providers (e.g., Anthropic native) need custom adapters
+//! - Configurable connection pool for high concurrency
+//! - HTTP/2 support for multiplexed connections
 //!
 //! API Key Resolution:
 //! - For BYOK providers: api_key from database
 //! - For platform providers: api_key from environment variable (e.g., OPENAI_API_KEY)
 
+use crate::config::HttpClientConfig;
 use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
 use orthic_storage::Provider;
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, info_, warn_};
+use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -29,43 +33,133 @@ use tokio::time::timeout;
 type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
-const DEFAULT_TIMEOUT_MS: u64 = 60000;
-const RETRY_BASE_MS: u64 = 1000;
-const RETRY_CAP_MS: u64 = 30000;
-const MAX_RETRIES: u32 = 3;
+/// Retry configuration for hooks layer.
+#[derive(Debug, Clone)]
+pub struct RetryConfig {
+    pub max_retries: u32,
+    pub base_delay_ms: u64,
+    pub max_delay_ms: u64,
+}
+
+impl Default for RetryConfig {
+    fn default() -> Self {
+        Self {
+            max_retries: 3,
+            base_delay_ms: 1000,
+            max_delay_ms: 30000,
+        }
+    }
+}
+
+impl RetryConfig {
+    /// Calculate retry delay with exponential backoff.
+    pub fn delay(&self, attempt: u32) -> std::time::Duration {
+        let delay = self.base_delay_ms * 2u64.pow(attempt);
+        std::time::Duration::from_millis(delay.min(self.max_delay_ms))
+    }
+}
 
 /// Dynamic forwarder that creates requests on-the-fly based on provider config.
 #[derive(Clone)]
 pub struct DynamicForwarder {
     client: Arc<HttpClient>,
+    request_timeout: Duration,
+    connect_timeout: Duration,
 }
 
 impl DynamicForwarder {
+    /// Create with default configuration.
     pub fn new() -> Self {
-        let connector = hyper_rustls::HttpsConnectorBuilder::new()
+        Self::with_config(&HttpClientConfig::default())
+    }
+
+    /// Create with custom HTTP client configuration.
+    ///
+    /// Configures:
+    /// - Connection pool (max_idle_per_host, idle_timeout)
+    /// - Timeouts (connect, request)
+    /// - HTTP/2 settings (keep_alive_interval, keep_alive_timeout)
+    pub fn with_config(config: &HttpClientConfig) -> Self {
+        // Configure HTTP connector with connect timeout
+        // enforce_http(false) allows https URLs through the connector
+        // (TLS will be handled by rustls layer)
+        let mut http_connector = HttpConnector::new();
+        http_connector.enforce_http(false);
+        http_connector.set_connect_timeout(Some(Duration::from_millis(config.timeout.connect_ms)));
+
+        // Build HTTPS connector with HTTP/1 and HTTP/2 support
+        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
             .expect("native roots")
             .https_or_http()
             .enable_http1()
             .enable_http2()
-            .build();
+            .wrap_connector(http_connector);
 
-        let client = Client::builder(TokioExecutor::new()).build(connector);
+        // Configure client builder with pool and HTTP/2 settings
+        let mut builder = Client::builder(TokioExecutor::new());
+
+        // Timer is required for timeouts in hyper 1.x
+        builder.timer(TokioTimer::new());
+
+        // Connection pool configuration
+        builder
+            .pool_max_idle_per_host(config.pool.max_idle_per_host)
+            .pool_idle_timeout(Duration::from_secs(config.pool.idle_timeout_secs));
+
+        // HTTP/2 keep-alive configuration
+        if config.http2.enabled {
+            builder
+                .http2_keep_alive_interval(Some(Duration::from_secs(
+                    config.http2.keep_alive_interval_secs,
+                )))
+                .http2_keep_alive_timeout(Duration::from_secs(
+                    config.http2.keep_alive_timeout_secs,
+                ));
+        }
+
+        let client = builder.build(https_connector);
+
+        info_!(
+            max_idle_per_host = config.pool.max_idle_per_host,
+            idle_timeout_secs = config.pool.idle_timeout_secs,
+            connect_timeout_ms = config.timeout.connect_ms,
+            request_timeout_ms = config.timeout.request_ms,
+            http2_enabled = config.http2.enabled,
+            "http client configured"
+        );
 
         Self {
             client: Arc::new(client),
+            request_timeout: Duration::from_millis(config.timeout.request_ms),
+            connect_timeout: Duration::from_millis(config.timeout.connect_ms),
         }
     }
 
-    /// Forward a chat request using provider info from the database.
+    /// Forward a chat request (single attempt, no retry).
+    ///
+    /// Use this with hooks-layer retry logic for full control.
     ///
     /// # Arguments
     /// * `provider` - Provider info from database (via RequestContext)
     /// * `req` - The chat request (with model already set to actual model name)
-    pub async fn chat(
+    pub async fn chat_once(
         &self,
         provider: &Provider,
         req: &ChatRequest,
+    ) -> Result<ChatResponse, ProviderError> {
+        self.chat_once_with_key(provider, req, None).await
+    }
+
+    /// Forward a chat request with an optional decrypted API key.
+    ///
+    /// Use this when the provider has an encrypted API key that has been
+    /// decrypted by the EncryptionService.
+    pub async fn chat_once_with_key(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+        decrypted_key: Option<&str>,
     ) -> Result<ChatResponse, ProviderError> {
         let endpoint = format!(
             "{}/chat/completions",
@@ -73,45 +167,23 @@ impl DynamicForwarder {
         );
         let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let mut last_err = ProviderError::Unavailable("no attempts made".into());
+        let (status, resp_body) = self
+            .do_request_with_key(&endpoint, provider, body, decrypted_key)
+            .await?;
+        Self::parse_response(status, resp_body)
+    }
 
-        for attempt in 0..=MAX_RETRIES {
-            if attempt > 0 {
-                let delay = Self::retry_delay(attempt - 1);
-                debug_!(attempt, delay_ms = delay.as_millis(), "retrying request");
-                tokio::time::sleep(delay).await;
-            }
+    /// Check if an error is retryable.
+    pub fn is_retryable_error(error: &ProviderError) -> bool {
+        matches!(
+            error,
+            ProviderError::Timeout | ProviderError::Unavailable(_)
+        )
+    }
 
-            match self.do_request(&endpoint, provider, body.clone()).await {
-                Ok((status, resp_body)) => {
-                    if Self::is_retryable(status) && attempt < MAX_RETRIES {
-                        warn_!(status = %status, attempt, "retryable error");
-                        last_err = ProviderError::Request(format!(
-                            "status {}: {}",
-                            status,
-                            String::from_utf8_lossy(&resp_body)
-                        ));
-                        continue;
-                    }
-                    return Self::parse_response(status, resp_body);
-                }
-                Err(ProviderError::Timeout) if attempt < MAX_RETRIES => {
-                    warn_!(attempt, "request timeout, retrying");
-                    last_err = ProviderError::Timeout;
-                    continue;
-                }
-                Err(e) => {
-                    if matches!(&e, ProviderError::Request(_)) && attempt < MAX_RETRIES {
-                        warn_!(attempt, error = %e, "connection error, retrying");
-                        last_err = e;
-                        continue;
-                    }
-                    return Err(e);
-                }
-            }
-        }
-
-        Err(last_err)
+    /// Check if a status code is retryable.
+    pub fn is_retryable_status(status: http::StatusCode) -> bool {
+        status.is_server_error()
     }
 
     /// Forward a streaming chat request.
@@ -119,6 +191,16 @@ impl DynamicForwarder {
         &self,
         provider: &Provider,
         req: &ChatRequest,
+    ) -> Result<ChatStream, ProviderError> {
+        self.chat_stream_with_key(provider, req, None).await
+    }
+
+    /// Forward a streaming chat request with an optional decrypted API key.
+    pub async fn chat_stream_with_key(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+        decrypted_key: Option<&str>,
     ) -> Result<ChatStream, ProviderError> {
         let endpoint = format!(
             "{}/chat/completions",
@@ -130,13 +212,16 @@ impl DynamicForwarder {
 
         let body =
             serde_json::to_vec(&stream_req).map_err(|e| ProviderError::Request(e.to_string()))?;
-        let request = self.build_request(&endpoint, provider, body)?;
+        let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
-        let connect_timeout = Duration::from_secs(30);
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.connect_timeout.as_millis(),
+            "sending stream request"
+        );
 
-        debug_!(uri = %endpoint, provider = %provider.name, "sending stream request");
-
-        let resp = timeout(connect_timeout, self.client.request(request))
+        let resp = timeout(self.connect_timeout, self.client.request(request))
             .await
             .map_err(|_| ProviderError::Timeout)?
             .map_err(|e| ProviderError::Request(e.to_string()))?;
@@ -179,19 +264,22 @@ impl DynamicForwarder {
         Ok(Box::pin(stream))
     }
 
-    fn build_request(
+    fn build_request_with_key(
         &self,
         endpoint: &str,
         provider: &Provider,
         body: Vec<u8>,
+        decrypted_key: Option<&str>,
     ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
         let mut builder = hyper::Request::builder()
             .method("POST")
             .uri(endpoint)
             .header("content-type", "application/json");
 
-        // Resolve API key: database first, then environment variable fallback
-        let api_key = self.resolve_api_key(provider);
+        // Use decrypted key if provided, otherwise resolve from provider
+        let api_key = decrypted_key
+            .map(|k| k.to_string())
+            .or_else(|| self.resolve_api_key(provider));
         if let Some(key) = api_key {
             builder = builder.header("authorization", format!("Bearer {}", key));
         }
@@ -211,10 +299,11 @@ impl DynamicForwarder {
     ///    - Provider name (uppercase) + _API_KEY (e.g., DEEPSEEK_API_KEY)
     ///
     /// Security notes:
-    /// - API keys are never logged in full
-    /// - Only key source and prefix are logged for audit
+    /// - API keys use `Secret<String>` for memory protection (auto-zeroize on drop)
+    /// - Keys are never logged in full, only prefix is logged for audit
+    /// - Brief exposure via expose_secret() only when building HTTP headers
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
-        // First try database
+        // First try database plaintext key
         if let Some(ref key) = provider.api_key {
             debug_!(
                 provider_id = %provider.id,
@@ -264,44 +353,45 @@ impl DynamicForwarder {
         }
     }
 
-    async fn do_request(
+    async fn do_request_with_key(
         &self,
         endpoint: &str,
         provider: &Provider,
         body: Vec<u8>,
+        decrypted_key: Option<&str>,
     ) -> Result<(StatusCode, Bytes), ProviderError> {
-        let request = self.build_request(endpoint, provider, body)?;
-        let timeout_duration = Duration::from_millis(DEFAULT_TIMEOUT_MS);
+        let request = self.build_request_with_key(endpoint, provider, body, decrypted_key)?;
 
         debug_!(
             uri = %endpoint,
             provider = %provider.name,
-            timeout_ms = DEFAULT_TIMEOUT_MS,
+            timeout_ms = self.request_timeout.as_millis(),
             "sending request"
         );
 
-        let resp = timeout(timeout_duration, self.client.request(request))
+        let resp = timeout(self.request_timeout, self.client.request(request))
             .await
             .map_err(|_| ProviderError::Timeout)?
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+            .map_err(|e| {
+                // Log full error chain for debugging
+                let mut msg = e.to_string();
+                let mut source = e.source();
+                while let Some(cause) = source {
+                    msg.push_str(&format!(" caused by: {}", cause));
+                    source = cause.source();
+                }
+                warn_!(%msg, "http request failed");
+                ProviderError::Request(e.to_string())
+            })?;
 
         let status = resp.status();
-        let body = timeout(timeout_duration, resp.collect())
+        let body = timeout(self.request_timeout, resp.collect())
             .await
             .map_err(|_| ProviderError::Timeout)?
             .map_err(|e| ProviderError::Request(e.to_string()))?
             .to_bytes();
 
         Ok((status, body))
-    }
-
-    fn is_retryable(status: StatusCode) -> bool {
-        status.is_server_error()
-    }
-
-    fn retry_delay(attempt: u32) -> Duration {
-        let delay = RETRY_BASE_MS * 2u64.pow(attempt);
-        Duration::from_millis(delay.min(RETRY_CAP_MS))
     }
 
     fn parse_response(status: StatusCode, body: Bytes) -> Result<ChatResponse, ProviderError> {
@@ -344,10 +434,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_retry_delay() {
-        assert_eq!(DynamicForwarder::retry_delay(0).as_millis(), 1000);
-        assert_eq!(DynamicForwarder::retry_delay(1).as_millis(), 2000);
-        assert_eq!(DynamicForwarder::retry_delay(2).as_millis(), 4000);
-        assert_eq!(DynamicForwarder::retry_delay(10).as_millis(), 30000); // capped
+    fn test_retry_config_delay() {
+        let config = RetryConfig::default();
+        assert_eq!(config.delay(0).as_millis(), 1000);
+        assert_eq!(config.delay(1).as_millis(), 2000);
+        assert_eq!(config.delay(2).as_millis(), 4000);
+        assert_eq!(config.delay(10).as_millis(), 30000); // capped
+    }
+
+    #[test]
+    fn test_is_retryable() {
+        use airlock_providers::ProviderError;
+
+        assert!(DynamicForwarder::is_retryable_error(
+            &ProviderError::Timeout
+        ));
+        assert!(DynamicForwarder::is_retryable_error(
+            &ProviderError::Unavailable("test".into())
+        ));
+        assert!(!DynamicForwarder::is_retryable_error(
+            &ProviderError::RateLimited
+        ));
+        assert!(!DynamicForwarder::is_retryable_error(&ProviderError::Auth(
+            "test".into()
+        )));
     }
 }

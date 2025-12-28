@@ -17,8 +17,9 @@ thiserror.workspace = true
 tracing.workspace = true
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "json", "chrono"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "json", "chrono", "rust_decimal"] }
 chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1.36", features = ["db-postgres"] }
 
 # ID generation
 nanoid = "0.4"
@@ -27,5 +28,35 @@ nanoid = "0.4"
 sha2 = "0.10"
 hex = "0.4"
 
+# Secrets
+secrecy = { version = "0.10", features = ["serde"] }
+
+# Encryption
+aes-gcm = "0.10"
+rand = "0.8"
+base64 = "0.22"
+
+# AWS KMS (optional, for production encryption)
+aws-config = { version = "1.5", optional = true }
+aws-sdk-kms = { version = "1.50", optional = true }
+
+# GCP Cloud KMS (optional, for production encryption)
+google-cloud-kms = { version = "0.6", optional = true }
+
+# Caching
+moka = { version = "0.12", features = ["future"] }
+
+# Redis for cache invalidation
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+
+# Async utilities
+futures.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[features]
+default = []
+aws-kms = ["aws-config", "aws-sdk-kms"]
+gcp-kms = ["google-cloud-kms"]
+user = []  # User-specific types, enums, and business methods

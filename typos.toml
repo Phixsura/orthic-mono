@@ -1,0 +1,26 @@
+# typos configuration
+# See: https://github.com/crate-ci/typos
+
+[default.extend-words]
+# HashiCorp is a company name
+Hashi = "Hashi"
+# serde flatten attribute
+flate = "flate"
+# Common abbreviations in code
+typ = "typ"
+# Base64 encoding
+ba = "ba"
+# UUID prefix in generated IDs
+Uiu = "Uiu"
+# Path notation
+Pn = "Pn"
+# vim mode (visual inner word)
+viw = "viw"
+
+[files]
+# Ignore generated files
+extend-exclude = [
+    "Cargo.lock",
+    "target/",
+    "*.sql",
+]

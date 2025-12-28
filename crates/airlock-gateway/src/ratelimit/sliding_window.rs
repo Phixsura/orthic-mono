@@ -4,6 +4,7 @@ use super::{RateLimitConfig, RateLimitResult, RateLimiter};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use tracing::warn;
 
 struct Window {
     count: u32,
@@ -29,7 +30,10 @@ impl SlidingWindow {
     pub fn cleanup(&self) {
         let mut windows = match self.windows.lock() {
             Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
+            Err(poisoned) => {
+                warn!("Rate limiter mutex was poisoned during cleanup, recovering");
+                poisoned.into_inner()
+            }
         };
         let now = Instant::now();
         windows.retain(|_, window| now.duration_since(window.start) < Duration::from_secs(60));
@@ -39,7 +43,7 @@ impl SlidingWindow {
 impl RateLimiter for SlidingWindow {
     fn check(&self, key: &str) -> RateLimitResult {
         let windows = self.windows.lock().unwrap_or_else(|poisoned| {
-            // Recover from poisoned mutex - still allow operation
+            warn!(key = %key, "Rate limiter mutex was poisoned during check, recovering");
             poisoned.into_inner()
         });
         let now = Instant::now();
@@ -58,7 +62,7 @@ impl RateLimiter for SlidingWindow {
 
     fn record(&self, key: &str) {
         let mut windows = self.windows.lock().unwrap_or_else(|poisoned| {
-            // Recover from poisoned mutex - still allow operation
+            warn!(key = %key, "Rate limiter mutex was poisoned during record, recovering");
             poisoned.into_inner()
         });
         let now = Instant::now();

@@ -1,0 +1,96 @@
+[package]
+name = "orthic-console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Unified management console backend for Orthic platform"
+
+[[bin]]
+name = "orthic-console"
+path = "src/main.rs"
+
+[lib]
+name = "orthic_console"
+path = "src/lib.rs"
+
+[dependencies]
+# Workspace dependencies
+orthic-common.workspace = true
+orthic-telemetry = { workspace = true, features = ["otel"] }
+orthic-storage.workspace = true
+orthic-settings.workspace = true
+
+# Async runtime
+tokio.workspace = true
+async-trait.workspace = true
+
+# HTTP framework
+axum = { version = "0.8", features = ["macros"] }
+tower = { version = "0.5", features = ["timeout", "limit"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "request-id"] }
+http.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml = "0.9"
+
+# Configuration
+figment.workspace = true
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "uuid"] }
+
+# JWT
+jsonwebtoken = "9"
+
+# Time
+chrono.workspace = true
+
+# UUID
+uuid.workspace = true
+
+# Error handling
+thiserror.workspace = true
+anyhow = "1"
+
+# Tracing
+tracing.workspace = true
+
+# Password hashing (for API key generation)
+argon2 = "0.5"
+rand = "0.8"
+
+# Encryption (for provider API keys)
+aes-gcm = "0.10"
+base64 = "0.22"
+
+# HTTP client (for webhook delivery)
+reqwest = { version = "0.12", features = ["json"] }
+
+# Cryptography (for webhook signatures)
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+
+# Redis (for PII rules hot-reload)
+redis = { version = "0.27", features = ["tokio-comp"] }
+
+# Metrics (optional)
+metrics = { workspace = true, optional = true }
+metrics-exporter-prometheus = { workspace = true, optional = true }
+
+# OpenAPI documentation (optional)
+utoipa = { version = "5", features = ["axum_extras"], optional = true }
+utoipa-swagger-ui = { version = "9", features = ["axum"], optional = true }
+
+[features]
+default = []
+metrics = ["dep:metrics", "dep:metrics-exporter-prometheus"]
+openapi = ["dep:utoipa", "dep:utoipa-swagger-ui"]
+full = ["metrics", "openapi"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+reqwest = { version = "0.12", features = ["json"] }

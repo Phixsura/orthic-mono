@@ -11,19 +11,37 @@
 //!     ↓
 //! API Key (access credential)
 //! ```
+//!
+//! # Security
+//!
+//! Provider API keys use `SecretString` for memory protection:
+//! - Auto-zeroized on drop
+//! - Redacted in Debug/Display
+//! - Use `provider.api_key_plaintext()` for brief exposure
 
 mod audit;
 mod billing;
+mod cached;
+mod chat_log;
+pub mod encryption;
 mod error;
 mod id;
-mod models;
+pub mod models;
 mod organization;
+mod pii_rule;
 mod pool;
 mod store;
 mod webhook;
 
 pub use audit::*;
-pub use billing::*;
+pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
+pub use pii_rule::PiiRuleStore;
+// Explicit exports from billing to avoid ambiguous glob re-exports with models
+pub use billing::{
+    BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
+    UsageSummary,
+};
+pub use cached::{CacheConfig, CacheMetrics, CachedStore};
 pub use error::StorageError;
 pub use id::{gen_id, hash_key, IdPrefix};
 pub use models::*;

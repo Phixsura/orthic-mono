@@ -1,7 +1,7 @@
 //! Webhook storage operations.
 
 use crate::id::{gen_id, IdPrefix};
-use crate::models::{NewWebhook, NewWebhookDelivery, Webhook, WebhookDelivery};
+use crate::models::{Webhook, WebhookChangeset, WebhookDelivery, WebhookDeliveryChangeset};
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 
@@ -58,7 +58,7 @@ impl WebhookStore {
     }
 
     /// Create a new webhook.
-    pub async fn create_webhook(&self, w: NewWebhook) -> Result<Webhook, StorageError> {
+    pub async fn create_webhook(&self, w: WebhookChangeset) -> Result<Webhook, StorageError> {
         let id = gen_id(IdPrefix::Webhook);
         sqlx::query_as::<_, Webhook>(
             r#"
@@ -205,7 +205,7 @@ impl WebhookStore {
     // ========================================================
 
     /// Create a new delivery record.
-    pub async fn create_delivery(&self, d: NewWebhookDelivery) -> Result<i64, StorageError> {
+    pub async fn create_delivery(&self, d: WebhookDeliveryChangeset) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO webhook_deliveries

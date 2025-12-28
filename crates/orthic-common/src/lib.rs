@@ -1,12 +1,16 @@
 //! Orthic common types and traits.
 
-mod error;
 mod id;
 mod logid;
+mod orthic_error;
+pub mod redis_keys;
 
-pub use error::{Error, Result};
 pub use id::Id;
 pub use logid::LogId;
+pub use orthic_error::{ErrorCode, IntoOrthicError, OrthicError};
+
+/// Result type using OrthicError.
+pub type Result<T> = std::result::Result<T, OrthicError>;
 
 /// Request context passed through the pipeline.
 #[derive(Debug, Clone)]

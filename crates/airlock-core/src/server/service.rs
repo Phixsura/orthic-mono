@@ -1,19 +1,27 @@
 //! Proxy service with hook support.
 
 use super::handler::{self, BoxBody};
-use crate::hooks::{HookContext, HookError, Hooks, NoopHooks, ProxyError, Usage};
+use crate::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
 use airlock_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use bytes::Bytes;
 use futures::StreamExt;
 use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use hyper::body::Frame;
-use orthic_common::LogId;
+use orthic_common::{LogId, OrthicError};
 use orthic_telemetry::{debug_, info_span_, warn_};
+use sha2::{Digest, Sha256};
 use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use tracing::Instrument;
+
+/// Compute SHA256 hash of data.
+fn sha2_hash(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(data);
+    hasher.finalize().into()
+}
 
 /// Proxy service with configurable hooks.
 ///
@@ -83,13 +91,33 @@ impl<H: Hooks> ProxyService<H> {
     }
 
     async fn chat(&self, req: Request<hyper::body::Incoming>, logid: &LogId) -> Response<BoxBody> {
-        // Extract API key from Authorization header before consuming body
+        // Extract headers before consuming body
         let api_key = req
             .headers()
             .get("authorization")
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.strip_prefix("Bearer "))
             .map(|s| s.to_string());
+
+        // Extract signature headers for enterprise verification
+        let sig_timestamp = req
+            .headers()
+            .get("x-signature-timestamp")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let sig_nonce = req
+            .headers()
+            .get("x-signature-nonce")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let sig_value = req
+            .headers()
+            .get("x-signature")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+
+        let method = req.method().to_string();
+        let path = req.uri().path().to_string();
 
         let body = match req.collect().await {
             Ok(b) => b.to_bytes(),
@@ -117,6 +145,21 @@ impl<H: Hooks> ProxyService<H> {
         // Add API key to extensions for hooks to access
         if let Some(key) = api_key {
             ctx.extensions.insert("api_key", key);
+        }
+
+        // Add signature data to extensions for enterprise signature verification
+        ctx.extensions.insert("http_method", method);
+        ctx.extensions.insert("http_path", path);
+        ctx.extensions
+            .insert("body_hash", hex::encode(sha2_hash(&body)));
+        if let Some(ts) = sig_timestamp {
+            ctx.extensions.insert("sig_timestamp", ts);
+        }
+        if let Some(nonce) = sig_nonce {
+            ctx.extensions.insert("sig_nonce", nonce);
+        }
+        if let Some(sig) = sig_value {
+            ctx.extensions.insert("sig_value", sig);
         }
 
         debug_!(model = %chat_req.model, stream = chat_req.stream, "chat request");
@@ -224,14 +267,21 @@ impl<H: Hooks> ProxyService<H> {
                 let mut ctx_for_completion = ctx.clone();
                 let tracker_for_completion = tracker;
                 tokio::spawn(async move {
-                    // Wait briefly for stream to complete
-                    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+                    // Wait for stream to complete (30s timeout for long responses like deep research)
+                    let completed = tracker_for_completion
+                        .wait_for_completion(std::time::Duration::from_secs(30))
+                        .await;
+
+                    if !completed {
+                        warn_!("stream completion timeout, using partial usage");
+                    }
 
                     // Get actual usage from tracker
                     let usage = tracker_for_completion.get_usage();
                     debug_!(
                         input_tokens = usage.input_tokens,
                         output_tokens = usage.output_tokens,
+                        completed = completed,
                         "stream completed with usage"
                     );
 
@@ -259,15 +309,11 @@ impl<H: Hooks> ProxyService<H> {
         }
     }
 
-    fn hook_error_response(e: &HookError) -> Response<BoxBody> {
-        let status = StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    fn hook_error_response(e: &OrthicError) -> Response<BoxBody> {
         Response::builder()
-            .status(status)
+            .status(e.status())
             .header("content-type", "application/json")
-            .body(handler::full(format!(
-                r#"{{"error":{{"code":"{}","message":"{}"}}}}"#,
-                e.code, e.message
-            )))
+            .body(handler::full(e.to_json()))
             .unwrap()
     }
 

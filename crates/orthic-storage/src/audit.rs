@@ -1,6 +1,6 @@
 //! Audit log storage operations.
 
-use crate::models::{AuditLog, NewAuditLog};
+use crate::models::{AuditLog, AuditLogChangeset};
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 
@@ -32,7 +32,7 @@ impl AuditStore {
     }
 
     /// Record an audit log entry.
-    pub async fn log(&self, entry: NewAuditLog) -> Result<i64, StorageError> {
+    pub async fn log(&self, entry: AuditLogChangeset) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO audit_logs

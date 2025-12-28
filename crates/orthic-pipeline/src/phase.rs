@@ -1,6 +1,8 @@
 //! Phase containing one or more steps.
 
-use crate::{Execution, Step, StepError};
+use crate::{Execution, Step};
+use futures::future::join_all;
+use orthic_common::OrthicError;
 use tracing::debug;
 
 /// A phase in the pipeline containing steps.
@@ -13,7 +15,7 @@ pub struct Phase<Ctx> {
     execution: Execution,
 }
 
-impl<Ctx: Send> Phase<Ctx> {
+impl<Ctx: Send + Sync> Phase<Ctx> {
     /// Create a new phase with the given name and execution mode.
     pub fn new(name: &'static str, execution: Execution) -> Self {
         Self {
@@ -50,19 +52,16 @@ impl<Ctx: Send> Phase<Ctx> {
     }
 
     /// Execute all steps in this phase.
-    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    pub async fn execute(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
         debug!(phase = self.name, "executing phase");
 
         match self.execution {
             Execution::Sequential => self.execute_sequential(ctx).await,
-            Execution::Parallel => {
-                // For safety, falls back to sequential with mutable context
-                self.execute_sequential(ctx).await
-            }
+            Execution::Parallel => self.execute_parallel(ctx).await,
         }
     }
 
-    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    async fn execute_sequential(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
         for step in &self.steps {
             debug!(phase = self.name, step = step.name(), "executing step");
             step.execute(ctx).await?;
@@ -70,17 +69,71 @@ impl<Ctx: Send> Phase<Ctx> {
         Ok(())
     }
 
-    /// Notify all steps of success.
-    pub async fn notify_success(&self, ctx: &Ctx) {
-        for step in &self.steps {
-            step.notify_success(ctx).await;
+    async fn execute_parallel(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+        debug!(
+            phase = self.name,
+            step_count = self.steps.len(),
+            "executing steps in parallel"
+        );
+
+        // Execute all steps concurrently
+        let futures: Vec<_> = self
+            .steps
+            .iter()
+            .map(|step| async move {
+                debug!(
+                    phase = self.name,
+                    step = step.name(),
+                    "executing step (parallel)"
+                );
+                (step.name(), step.execute(ctx).await)
+            })
+            .collect();
+
+        let results = join_all(futures).await;
+
+        // Collect all errors from all steps
+        let errors: Vec<OrthicError> = results
+            .into_iter()
+            .filter_map(|(name, result)| match result {
+                Ok(()) => None,
+                Err(errs) => {
+                    debug!(
+                        phase = self.name,
+                        step = name,
+                        error_count = errs.len(),
+                        "step failed in parallel execution"
+                    );
+                    Some(errs)
+                }
+            })
+            .flatten()
+            .collect();
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
         }
     }
 
-    /// Notify all steps of error.
-    pub async fn notify_error(&self, ctx: &Ctx, error: &StepError) {
-        for step in &self.steps {
-            step.notify_error(ctx, error).await;
-        }
+    /// Notify all steps of success (parallel).
+    pub async fn notify_success(&self, ctx: &Ctx) {
+        let futures: Vec<_> = self
+            .steps
+            .iter()
+            .map(|step| step.notify_success(ctx))
+            .collect();
+        join_all(futures).await;
+    }
+
+    /// Notify all steps of error (parallel).
+    pub async fn notify_error(&self, ctx: &Ctx, error: &OrthicError) {
+        let futures: Vec<_> = self
+            .steps
+            .iter()
+            .map(|step| step.notify_error(ctx, error))
+            .collect();
+        join_all(futures).await;
     }
 }
