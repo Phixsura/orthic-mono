@@ -1,8 +1,8 @@
 //! Usage recording handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
-use orthic_storage::{NewUsageRecord, Store};
+use orthic_storage::{Store, UsageRecordChangeset};
 use orthic_telemetry::{debug_, warn_};
 
 /// Handler for recording usage to database.
@@ -22,43 +22,45 @@ impl Handler<PipelineContext> for UsageHandler {
         "usage"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
-            .auth
-            .as_ref()
-            .ok_or_else(|| StepError::internal("usage", "auth context not set"))?;
+            .auth()
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
-        let record = NewUsageRecord {
-            api_key_id: auth.api_key.id.clone(),
-            endpoint_id: ctx
-                .original_endpoint_id
-                .clone()
-                .unwrap_or_else(|| auth.endpoint.id.clone()),
-            provider_id: auth.provider.id.clone(),
-            owner_id: auth.api_key.owner_id.clone(),
-            model: auth.endpoint.model.clone(),
-            input_tokens: ctx.input_tokens,
-            output_tokens: ctx.output_tokens,
-            latency_ms: Some(ctx.elapsed_ms() as i32),
-            status: "success".to_string(),
-            error_code: None,
-            provider_cost: if ctx.provider_cost > 0 {
-                Some(ctx.provider_cost)
+        let endpoint_id = ctx
+            .original_endpoint_id()
+            .cloned()
+            .unwrap_or_else(|| auth.endpoint.id.clone());
+
+        let (provider_cost, service_fee) = ctx.cost();
+
+        let record = UsageRecordChangeset::new()
+            .api_key_id(&auth.api_key.id)
+            .endpoint_id(&endpoint_id)
+            .provider_id(&auth.provider.id)
+            .owner_id(&auth.api_key.owner_id)
+            .model(&auth.endpoint.model)
+            .input_tokens(ctx.input_tokens())
+            .output_tokens(ctx.output_tokens())
+            .latency_ms(Some(ctx.elapsed_ms() as i32))
+            .status("success")
+            .error_code(None)
+            .provider_cost(if provider_cost > 0 {
+                Some(provider_cost)
             } else {
                 None
-            },
-            service_fee: if ctx.service_fee > 0 {
-                Some(ctx.service_fee)
+            })
+            .service_fee(if service_fee > 0 {
+                Some(service_fee)
             } else {
                 None
-            },
-            total_cost: if ctx.provider_cost > 0 || ctx.service_fee > 0 {
-                Some(ctx.provider_cost + ctx.service_fee)
+            })
+            .total_cost(if provider_cost > 0 || service_fee > 0 {
+                Some(provider_cost + service_fee)
             } else {
                 None
-            },
-            is_byok: ctx.is_byok,
-        };
+            })
+            .is_byok(Some(ctx.is_byok()));
 
         match self.store.record_usage(record).await {
             Ok(id) => {
@@ -103,31 +105,26 @@ impl Handler<PipelineContext> for UsageErrorHandler {
         "usage_error"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         // This handler is only called on error paths
         // The error info should be in context extensions
-        let error_code = ctx
+        let error_code: String = ctx
             .get::<String>("error_code")
-            .map(|s| s.as_str())
-            .unwrap_or("unknown_error");
+            .unwrap_or_else(|| "unknown_error".to_string());
 
-        if let Some(auth) = &ctx.auth {
-            let record = NewUsageRecord {
-                api_key_id: auth.api_key.id.clone(),
-                endpoint_id: auth.endpoint.id.clone(),
-                provider_id: auth.provider.id.clone(),
-                owner_id: auth.api_key.owner_id.clone(),
-                model: auth.endpoint.model.clone(),
-                input_tokens: 0,
-                output_tokens: 0,
-                latency_ms: Some(ctx.elapsed_ms() as i32),
-                status: "error".to_string(),
-                error_code: Some(error_code.to_string()),
-                provider_cost: None,
-                service_fee: None,
-                total_cost: None,
-                is_byok: ctx.is_byok,
-            };
+        if let Some(auth) = ctx.auth() {
+            let record = UsageRecordChangeset::new()
+                .api_key_id(&auth.api_key.id)
+                .endpoint_id(&auth.endpoint.id)
+                .provider_id(&auth.provider.id)
+                .owner_id(&auth.api_key.owner_id)
+                .model(&auth.endpoint.model)
+                .input_tokens(0)
+                .output_tokens(0)
+                .latency_ms(Some(ctx.elapsed_ms() as i32))
+                .status("error")
+                .error_code(Some(error_code.clone()))
+                .is_byok(Some(ctx.is_byok()));
 
             if let Err(e) = self.store.record_usage(record).await {
                 warn_!(

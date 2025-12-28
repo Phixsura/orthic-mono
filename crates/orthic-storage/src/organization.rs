@@ -2,8 +2,8 @@
 
 use crate::id::{gen_id, IdPrefix};
 use crate::models::{
-    NewOrganization, NewOrganizationMember, NewTeam, NewTeamMember, Organization,
-    OrganizationMember, Team, TeamMember,
+    Organization, OrganizationChangeset, OrganizationMember, OrganizationMemberChangeset, Team,
+    TeamChangeset, TeamMember, TeamMemberChangeset,
 };
 use crate::{DbPool, StorageError};
 
@@ -78,7 +78,7 @@ impl OrganizationStore {
 
     pub async fn create_organization(
         &self,
-        o: NewOrganization,
+        o: OrganizationChangeset,
     ) -> Result<Organization, StorageError> {
         let id = gen_id(IdPrefix::Organization);
         sqlx::query_as::<_, Organization>(
@@ -188,7 +188,7 @@ impl OrganizationStore {
 
     pub async fn add_organization_member(
         &self,
-        m: NewOrganizationMember,
+        m: OrganizationMemberChangeset,
     ) -> Result<OrganizationMember, StorageError> {
         let id = gen_id(IdPrefix::OrganizationMember);
         sqlx::query_as::<_, OrganizationMember>(
@@ -328,7 +328,7 @@ impl OrganizationStore {
         .ok_or_else(|| StorageError::NotFound(format!("team: {id}")))
     }
 
-    pub async fn create_team(&self, t: NewTeam) -> Result<Team, StorageError> {
+    pub async fn create_team(&self, t: TeamChangeset) -> Result<Team, StorageError> {
         let id = gen_id(IdPrefix::Team);
         sqlx::query_as::<_, Team>(
             r#"
@@ -401,7 +401,10 @@ impl OrganizationStore {
         .map_err(Into::into)
     }
 
-    pub async fn add_team_member(&self, m: NewTeamMember) -> Result<TeamMember, StorageError> {
+    pub async fn add_team_member(
+        &self,
+        m: TeamMemberChangeset,
+    ) -> Result<TeamMember, StorageError> {
         let id = gen_id(IdPrefix::TeamMember);
         sqlx::query_as::<_, TeamMember>(
             r#"

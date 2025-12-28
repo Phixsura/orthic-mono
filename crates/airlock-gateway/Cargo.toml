@@ -14,14 +14,15 @@ path = "src/main.rs"
 
 [dependencies]
 orthic-common.workspace = true
-orthic-config.workspace = true
-orthic-telemetry.workspace = true
+orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
 orthic-pipeline.workspace = true
+orthic-settings.workspace = true
 airlock-core.workspace = true
 airlock-providers.workspace = true
 
 tokio.workspace = true
+dashmap.workspace = true
 tracing.workspace = true
 redis.workspace = true
 async-trait.workspace = true
@@ -29,6 +30,8 @@ parking_lot.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_yaml.workspace = true
+figment.workspace = true
 thiserror.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 aho-corasick.workspace = true
@@ -43,3 +46,21 @@ futures.workspace = true
 uuid.workspace = true
 tiktoken-rs.workspace = true
 once_cell.workspace = true
+rust_decimal = "1.36"
+
+# Signature verification
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+subtle = "2.5"
+hex = "0.4"
+
+# Encryption support
+secrecy = "0.10"
+
+# Optional for Redis hot reload
+futures-util = { version = "0.3", optional = true }
+
+[features]
+default = []
+redis-reload = ["futures-util"]

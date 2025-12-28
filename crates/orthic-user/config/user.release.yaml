@@ -1,0 +1,43 @@
+# orthic-user Release Configuration
+# Embedded at compile time for release builds
+#
+# Configuration priority (highest to lowest):
+# 1. Environment variables (USER_<key> or USER_<section>__<key>)
+# 2. Config file (--config or USER_CONFIG env var)
+# 3. This embedded config
+
+env: production
+
+server:
+  host: "0.0.0.0"
+  port: 3000
+
+database:
+  # Override via USER_DATABASE__URL or config file
+  url: ""
+  max_connections: 50
+  min_connections: 5
+
+# JWT configuration
+# MUST configure secret or RSA keys before production use
+jwt:
+  algorithm: hs256
+  # Override via USER_JWT__SECRET or config file (required in production)
+  # Generate with: openssl rand -base64 32
+  secret: ""
+  # For RS256, set these paths instead:
+  # algorithm: rs256
+  # private_key_path: "/path/to/private.pem"
+  # public_key_path: "/path/to/public.pem"
+  issuer: "orthic-user"
+  audience: "orthic"
+  access_token_ttl_secs: 3600      # 1 hour
+  refresh_token_ttl_secs: 604800   # 7 days
+
+# Session configuration
+session:
+  max_sessions_per_user: 10
+  ttl_secs: 2592000  # 30 days
+
+logging:
+  level: info

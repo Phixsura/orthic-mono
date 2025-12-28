@@ -3,7 +3,9 @@
 mod injection;
 mod pii;
 mod sensitive;
+mod validators;
 
 pub use injection::InjectionDetector;
-pub use pii::PiiFilter;
+pub use pii::{PiiDetection, PiiDetector, PiiError, PiiMatch};
 pub use sensitive::SensitiveWordFilter;
+pub use validators::{IbanValidator, IdCardCnValidator, LuhnValidator, PiiValidator};

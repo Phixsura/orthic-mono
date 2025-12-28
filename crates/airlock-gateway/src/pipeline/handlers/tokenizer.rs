@@ -1,6 +1,6 @@
 //! Tokenizer handler for counting tokens.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::pipeline::Tokenizer;
 use async_trait::async_trait;
 use orthic_telemetry::debug_;
@@ -29,16 +29,14 @@ impl Handler<PipelineContext> for TokenizerHandler {
         "tokenizer"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let request = ctx
-            .request
-            .as_ref()
-            .ok_or_else(|| StepError::internal("tokenizer", "request not set"))?;
+            .request()
+            .ok_or_else(|| OrthicError::internal("request not set"))?;
 
         let auth = ctx
-            .auth
-            .as_ref()
-            .ok_or_else(|| StepError::internal("tokenizer", "auth context not set"))?;
+            .auth()
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let model = &auth.endpoint.model;
 
