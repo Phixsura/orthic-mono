@@ -198,26 +198,39 @@ crates/orthic-user/
 
 ## 服务架构
 
+Dashboard 前端直接访问三个后端服务：
+
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ Dashboard Flow (JWT-based)                                  │
-│                                                             │
-│ Browser ──(JWT)──→ orthic-admin ──(gRPC)──→ orthic-user     │
-│                                               │             │
-│                                    ├── User login/SSO       │
-│                                    ├── RBAC permission      │
-│                                    └── Organization mgmt    │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                      Dashboard (Web Frontend)                        │
+└─────────────────────────────────────────────────────────────────────┘
+        │ HTTP                  │ HTTP                  │ HTTP
+        ▼                       ▼                       ▼
+┌───────────────┐       ┌───────────────┐       ┌─────────────────┐
+│  orthic-user  │       │orthic-console │       │ airlock-gateway │
+│               │       │               │       │                 │
+│  /auth/*      │       │  /api-keys/*  │       │  /v1/chat/*     │
+│  /users/*     │       │  /usage/*     │       │  /v1/embeddings │
+│  /orgs/*      │       │  /billing/*   │       │                 │
+│  /rbac/*      │       │               │       │                 │
+│               │       │               │       │                 │
+│  (gRPC:50051) │◄──────│ 内部调用       │       │                 │
+└───────────────┘       └───────────────┘       └─────────────────┘
 ```
 
-**说明**: `orthic-admin` 是 Dashboard 后端 (BFF)，通过 gRPC 调用 `orthic-user` 进行用户认证和管理。HTTP 接口可用于开发调试或直接暴露给前端。
+**服务职责**:
+- **orthic-user**: 用户认证、RBAC、SSO、组织管理
+- **orthic-console**: API Key 管理、用量统计、计费账单
+- **airlock-gateway**: LLM 请求代理
+
+**服务间通信**: orthic-console 需要用户信息时，通过 gRPC 调用 orthic-user (内网)。
 
 ## 相关服务
 
 | 服务 | 说明 |
 |------|------|
-| orthic-admin | Dashboard 后端 (BFF)，调用 orthic-user gRPC 接口 |
-| airlock-gateway | API 网关，验证 API Key，转发 LLM 请求 |
+| orthic-console | API 管理与计费服务，通过 gRPC 调用 orthic-user |
+| airlock-gateway | LLM 请求代理，API Key 验证，配额计费 |
 | orthic-storage | 共享数据库模型和迁移 |
 
 ## 许可证

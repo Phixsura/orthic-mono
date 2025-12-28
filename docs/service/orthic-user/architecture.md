@@ -21,78 +21,126 @@ orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管�
 
 ### 整体架构
 
+Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                              客户端                                      │
-│                    (Web Dashboard / Mobile App)                          │
+│                         Dashboard (Web Frontend)                         │
 └─────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
+        │ HTTP                  │ HTTP                  │ HTTP
+        ▼                       ▼                       ▼
+┌───────────────────┐   ┌───────────────────┐   ┌───────────────────────┐
+│   orthic-user     │   │  orthic-console   │   │   airlock-gateway     │
+│   (HTTP:3001)     │   │   (HTTP:3002)     │   │     (HTTP:8080)       │
+│                   │   │                   │   │                       │
+│  用户认证与授权     │   │  API 管理与计费     │   │     LLM 请求代理        │
+│                   │   │                   │   │                       │
+│  /auth/*          │   │  /api-keys/*      │   │  /v1/chat/completions │
+│  /users/*         │   │  /endpoints/*     │   │  /v1/embeddings       │
+│  /orgs/*          │   │  /providers/*     │   │  /v1/images/*         │
+│  /rbac/*          │   │  /usage/*         │   │                       │
+│  /sessions/*      │   │  /billing/*       │   │                       │
+│                   │   │                   │   │                       │
+│  (gRPC:50051)     │◄──│  内部调用获取       │   │                       │
+│                   │   │  用户信息/权限      │   │                       │
+└───────────────────┘   └───────────────────┘   └───────────────────────┘
+        │                       │                       │
+        ▼                       ▼                       ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                           Load Balancer                                  │
-│                      (Nginx / Cloud LB / K8s Ingress)                   │
+│                            PostgreSQL                                   │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐     │
+│  │   users     │  │  api_keys   │  │usage_records│  │  endpoints  │     │
+│  │   orgs      │  │  providers  │  │ usage_costs │  │   quotas    │     │
+│  │   roles     │  │  billing    │  │   credits   │  │             │     │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────┘     │
+│   orthic-user      orthic-console   共享 (写/读)     airlock-gateway     │
 └─────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-                        ┌───────────────────┐
-                        │   orthic-admin    │  ◄── Dashboard BFF
-                        │   (HTTP API)      │      前端直接调用
-                        └───────────────────┘
-                                    │
-                                    │ gRPC
-                                    ▼
-                    ┌───────────────┴───────────────┐
-                    ▼                               ▼
-        ┌───────────────────┐           ┌───────────────────┐
-        │   orthic-user     │           │   orthic-user     │
-        │   gRPC Instance 1 │           │   gRPC Instance 2 │
-        │   (Port 50051)    │           │   (Port 50051)    │
-        └───────────────────┘           └───────────────────┘
-                    │                               │
-                    └───────────────┬───────────────┘
-                                    │
-            ┌───────────────────────┼───────────────────────┐
-            ▼                       ▼                       ▼
-    ┌───────────────┐       ┌───────────────┐       ┌───────────────┐
-    │  PostgreSQL   │       │    Redis      │       │  SMTP Server  │
-    │  (用户数据)    │       │  (会话缓存)   │       │  (邮件通知)    │
-    └───────────────┘       └───────────────┘       └───────────────┘
 ```
 
 ### 服务职责划分
 
-| 服务 | 职责 | 对外接口 |
-|------|------|----------|
-| **orthic-admin** | Dashboard 后端 (BFF)，聚合调用后端服务，处理前端请求 | HTTP REST API |
-| **orthic-user** | 用户认证与授权核心逻辑，不直接暴露给前端 | gRPC (供 orthic-admin 调用) |
-| **airlock-gateway** | LLM 请求代理，API Key 验证，与 orthic-user 无交互 | HTTP REST API |
+| 服务 | 职责 | 对外接口 | 路由前缀 |
+|------|------|----------|----------|
+| **orthic-user** | 用户认证、RBAC、SSO、组织管理 | HTTP (公网) + gRPC (内网) | `/auth/*`, `/users/*`, `/orgs/*`, `/rbac/*` |
+| **orthic-console** | API Key 管理、用量统计、计费账单 | HTTP (公网) | `/api-keys/*`, `/endpoints/*`, `/usage/*`, `/billing/*` |
+| **airlock-gateway** | LLM 请求代理、API Key 验证、配额计费 | HTTP (公网) | `/v1/*` |
 
-### 为什么需要 orthic-admin？
+### 服务间通信
 
-1. **BFF 模式**: 前端只需要对接一个后端服务 (orthic-admin)，简化前端逻辑
-2. **聚合层**: orthic-admin 可聚合多个微服务的调用 (user, billing, settings 等)
-3. **安全隔离**: orthic-user 的 gRPC 接口不暴露给公网
-4. **协议转换**: HTTP ↔ gRPC 协议转换在 orthic-admin 层完成
+| 调用方 | 被调用方 | 协议 | 场景 |
+|--------|----------|------|------|
+| Dashboard | orthic-user | HTTP | 用户登录、个人信息、组织管理 |
+| Dashboard | orthic-console | HTTP | API Key、用量、计费 |
+| Dashboard | airlock-gateway | HTTP | LLM 请求 |
+| orthic-console | orthic-user | **gRPC** | 获取用户信息、验证权限 |
 
-### 直接 HTTP 模式 (开发/简单部署)
+### 为什么这样设计？
 
-对于开发环境或简单部署，orthic-user 也提供 HTTP 接口：
+1. **职责分离**: 每个服务专注于自己的领域
+   - orthic-user: 用户身份领域
+   - orthic-console: API 管理领域
+   - airlock-gateway: LLM 代理领域
+
+2. **前端直连**: 前端直接访问各服务，无需聚合层，减少延迟
+
+3. **内部 gRPC**: orthic-console 需要用户信息时，通过 gRPC 调用 orthic-user，避免暴露敏感接口
+
+4. **共享数据库**: 各服务共享 PostgreSQL，但操作不同的表，避免数据同步问题
+
+### 典型请求流程
+
+**用户查看 API Keys 列表**:
 
 ```
-┌─────────────────┐
-│    客户端        │
-└─────────────────┘
-         │
-         ▼
-┌─────────────────┐
-│  orthic-user    │
-│  HTTP (3000)    │  ◄── 直接暴露 HTTP API
-└─────────────────┘
-         │
-         ▼
-    ┌──────────┐
-    │PostgreSQL│
-    └──────────┘
+1. Dashboard → orthic-console: GET /api-keys (带 JWT)
+2. orthic-console 解析 JWT 得到 user_id
+3. orthic-console → orthic-user (gRPC): CheckPermission(user_id, "api_keys:read")
+4. orthic-console → PostgreSQL: SELECT * FROM api_keys WHERE owner_id = ?
+5. orthic-console → Dashboard: 返回 API Keys 列表
+```
+
+**用户调用 LLM API**:
+
+```
+1. Client → airlock-gateway: POST /v1/chat/completions (带 API Key)
+2. airlock-gateway → PostgreSQL: 验证 API Key、检查配额
+3. airlock-gateway → LLM Provider: 转发请求
+4. airlock-gateway → PostgreSQL: 记录用量
+5. airlock-gateway → Client: 返回响应
+```
+
+### 部署拓扑
+
+**开发环境 (单机)**:
+
+```bash
+# 启动所有服务
+orthic-user     --port 3001
+orthic-console  --port 3002
+airlock-gateway --port 8080
+```
+
+**生产环境 (多域名)**:
+
+```
+user.orthic.io    → orthic-user (HTTP)
+console.orthic.io → orthic-console (HTTP)
+api.orthic.io     → airlock-gateway (HTTP)
+
+# 内网
+orthic-user:50051 → gRPC (仅 orthic-console 访问)
+```
+
+**生产环境 (单域名 + 路由)**:
+
+```
+app.orthic.io/auth/*      → orthic-user
+app.orthic.io/users/*     → orthic-user
+app.orthic.io/orgs/*      → orthic-user
+app.orthic.io/api-keys/*  → orthic-console
+app.orthic.io/usage/*     → orthic-console
+app.orthic.io/billing/*   → orthic-console
+api.orthic.io/v1/*        → airlock-gateway
 ```
 
 ---
