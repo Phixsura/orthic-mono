@@ -1,15 +1,10 @@
-//! Gateway service combining ProxyService with ManagementApi.
+//! Gateway service for LLM proxy.
 //!
 //! This is the main entry point for enterprise mode, providing:
 //! - Chat completions via `ProxyService<EnterpriseHooks>` (with auth, quota, billing)
-//! - Management API for endpoint/provider/key management
 //!
-//! This replaces the deprecated `EnterpriseService` by composing:
-//! - `airlock_core::ProxyService` (open-source core)
-//! - `EnterpriseHooks` (enterprise extensions via hooks)
-//! - `ManagementApi` (enterprise admin endpoints)
+//! Note: Management API has been moved to orthic-console crate.
 
-use crate::api::ManagementApi;
 use crate::config::HttpClientConfig;
 use crate::filter::PiiDetection;
 use crate::hooks::EnterpriseHooks;
@@ -20,10 +15,8 @@ use airlock_providers::ProviderRegistry;
 use http::{header::HeaderValue, Request, Response, StatusCode};
 use orthic_common::LogId;
 use orthic_settings::{CachedSettingsStore, PgSettingsStore};
-use orthic_storage::{
-    encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore,
-};
-use orthic_telemetry::{debug_, info_span_, warn_};
+use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore};
+use orthic_telemetry::{debug_, info_span_};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Instant;
@@ -31,12 +24,9 @@ use tracing::Instrument;
 
 /// Gateway service for enterprise mode.
 ///
-/// Combines:
-/// - `ProxyService<EnterpriseHooks>` for chat completions with enterprise features
-/// - `ManagementApi` for admin endpoints (`/api/v1/*`)
+/// Uses `ProxyService<EnterpriseHooks>` for chat completions with enterprise features.
 pub struct GatewayService {
     proxy: Arc<ProxyService<EnterpriseHooks>>,
-    management_api: ManagementApi,
 }
 
 impl GatewayService {
@@ -85,7 +75,7 @@ impl GatewayService {
         )
     }
 
-    /// Create a new gateway service with all options including Redis, settings, and PII detector.
+    /// Create a new gateway service with all options including settings and PII detector.
     #[allow(clippy::too_many_arguments)]
     pub fn with_all_options(
         cached_store: Arc<CachedStore>,
@@ -93,7 +83,7 @@ impl GatewayService {
         billing: BillingStore,
         encryption: Option<Arc<EncryptionService>>,
         http_config: Option<&HttpClientConfig>,
-        redis_url: Option<&str>,
+        _redis_url: Option<&str>,
         settings: Option<Arc<CachedSettingsStore<PgSettingsStore>>>,
         pii_detector: Option<Arc<dyn PiiDetection>>,
     ) -> Self {
@@ -102,70 +92,25 @@ impl GatewayService {
         let hooks = EnterpriseHooks::with_all_options(
             cached_store.clone(),
             quota,
-            billing.clone(),
+            billing,
             crate::forwarder::RetryConfig::default(),
             None, // signature_verifier
-            encryption.clone(),
+            encryption,
             http_config,
-            settings.clone(),
+            settings,
             pii_detector,
         );
-
-        // Create chat log store for log queries
-        let chat_logs = ChatLogStore::new(cached_store.store().pool().clone());
-
-        // Create PII rule store
-        let pii_rules = PiiRuleStore::new(cached_store.store().pool().clone());
-
-        // Create management API with underlying store (for direct database access)
-        let management_api = match (encryption, redis_url) {
-            (Some(enc), Some(url)) => ManagementApi::with_encryption_and_redis(
-                cached_store.store().clone(),
-                billing,
-                chat_logs,
-                pii_rules,
-                enc,
-                url,
-            ),
-            (Some(enc), None) => ManagementApi::with_encryption(
-                cached_store.store().clone(),
-                billing,
-                chat_logs,
-                pii_rules,
-                enc,
-            ),
-            (None, Some(url)) => ManagementApi::with_redis(
-                cached_store.store().clone(),
-                billing,
-                chat_logs,
-                pii_rules,
-                url,
-            ),
-            (None, None) => {
-                ManagementApi::new(cached_store.store().clone(), billing, chat_logs, pii_rules)
-            }
-        };
-
-        // Add settings store if provided
-        let management_api = if let Some(settings_store) = settings {
-            management_api.with_settings(settings_store)
-        } else {
-            management_api
-        };
 
         // Create empty provider registry (hooks handle forwarding dynamically)
         let empty_registry = ProviderRegistry::new();
         let proxy = Arc::new(ProxyService::with_hooks(empty_registry, hooks));
 
-        Self {
-            proxy,
-            management_api,
-        }
+        Self { proxy }
     }
 
     /// Handle incoming HTTP requests.
     ///
-    /// Routes to either ManagementApi or ProxyService based on path.
+    /// Routes to ProxyService for chat completions.
     pub async fn handle(
         &self,
         req: Request<hyper::body::Incoming>,
@@ -180,11 +125,6 @@ impl GatewayService {
         debug_!(method = %method, path = %path, "incoming request");
 
         let mut response = async {
-            // Handle management API (/api/v1/*) with authentication
-            if path.starts_with("/api/v1/") {
-                return self.handle_management_api(req).await;
-            }
-
             // Delegate to ProxyService for chat completions
             // First, extract API key from Authorization header and add to extensions
             self.handle_proxy_request(req).await
@@ -218,37 +158,6 @@ impl GatewayService {
         Ok(response)
     }
 
-    /// Handle management API requests.
-    async fn handle_management_api(
-        &self,
-        req: Request<hyper::body::Incoming>,
-    ) -> Response<BoxBody> {
-        // Extract owner_id from X-Owner-Id header
-        let owner_id = req
-            .headers()
-            .get("x-owner-id")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-
-        match owner_id {
-            Some(id) if !id.is_empty() => {
-                if let Some(resp) = self.management_api.route(req, &id).await {
-                    resp
-                } else {
-                    self.not_found()
-                }
-            }
-            _ => {
-                warn_!("management API request without authentication");
-                self.error_response(
-                    StatusCode::UNAUTHORIZED,
-                    "unauthorized",
-                    "Authentication required. Please provide X-Owner-Id header.",
-                )
-            }
-        }
-    }
-
     /// Handle proxy requests by delegating to ProxyService.
     ///
     /// Extracts API key from Authorization header and injects it into
@@ -278,24 +187,6 @@ impl GatewayService {
                 .body(airlock_core::server::full("internal error"))
                 .unwrap()
         })
-    }
-
-    fn not_found(&self) -> Response<BoxBody> {
-        Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .body(airlock_core::server::full("not found"))
-            .unwrap()
-    }
-
-    fn error_response(&self, status: StatusCode, code: &str, msg: &str) -> Response<BoxBody> {
-        Response::builder()
-            .status(status)
-            .header("content-type", "application/json")
-            .body(airlock_core::server::full(format!(
-                r#"{{"error":{{"code":"{}","message":"{}"}}}}"#,
-                code, msg
-            )))
-            .unwrap()
     }
 }
 
