@@ -14,7 +14,7 @@
 use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
-use std::fmt;
+use orthic_common::OrthicError;
 use thiserror::Error;
 
 /// Minimal request context for hooks.
@@ -74,66 +74,17 @@ pub struct Usage {
     pub output_tokens: i32,
 }
 
-/// Hook error type.
-#[derive(Debug, Clone)]
-pub struct HookError {
-    /// Error code for API response.
-    pub code: String,
-    /// Human-readable error message.
-    pub message: String,
-    /// HTTP status code.
-    pub status: u16,
-}
-
-impl HookError {
-    pub fn new(code: impl Into<String>, message: impl Into<String>, status: u16) -> Self {
-        Self {
-            code: code.into(),
-            message: message.into(),
-            status,
-        }
-    }
-
-    /// Unauthorized error (401).
-    pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new("unauthorized", message, 401)
-    }
-
-    /// Forbidden error (403).
-    pub fn forbidden(message: impl Into<String>) -> Self {
-        Self::new("forbidden", message, 403)
-    }
-
-    /// Rate limited error (429).
-    pub fn rate_limited(message: impl Into<String>) -> Self {
-        Self::new("rate_limited", message, 429)
-    }
-
-    /// Bad request error (400).
-    pub fn bad_request(message: impl Into<String>) -> Self {
-        Self::new("bad_request", message, 400)
-    }
-
-    /// Internal error (500).
-    pub fn internal(message: impl Into<String>) -> Self {
-        Self::new("internal_error", message, 500)
-    }
-}
-
-impl fmt::Display for HookError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.code, self.message)
-    }
-}
-
-impl std::error::Error for HookError {}
+/// Hook error type alias for OrthicError.
+///
+/// This provides backward compatibility while using the unified error type.
+pub type HookError = OrthicError;
 
 /// Proxy error for hook error handling.
 #[derive(Debug, Error)]
 pub enum ProxyError {
     /// Hook returned an error.
     #[error(transparent)]
-    Hook(#[from] HookError),
+    Hook(#[from] OrthicError),
     /// Provider error.
     #[error("provider error: {0}")]
     Provider(String),
@@ -156,7 +107,7 @@ pub trait Hooks: Send + Sync + 'static {
     /// - Rate limiting checks
     ///
     /// Return `Err` to reject the request.
-    async fn on_request(&self, _ctx: &mut HookContext) -> Result<(), HookError> {
+    async fn on_request(&self, _ctx: &mut HookContext) -> Result<(), OrthicError> {
         Ok(())
     }
 
@@ -172,7 +123,7 @@ pub trait Hooks: Send + Sync + 'static {
         &self,
         _ctx: &mut HookContext,
         _request: &mut ChatRequest,
-    ) -> Result<(), HookError> {
+    ) -> Result<(), OrthicError> {
         Ok(())
     }
 
@@ -184,7 +135,7 @@ pub trait Hooks: Send + Sync + 'static {
     /// - Progress tracking
     ///
     /// Return `Err` to abort the stream.
-    async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<(), HookError> {
+    async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<(), OrthicError> {
         Ok(())
     }
 
@@ -198,7 +149,7 @@ pub trait Hooks: Send + Sync + 'static {
         &self,
         _ctx: &mut HookContext,
         _usage: &Usage,
-    ) -> Result<(), HookError> {
+    ) -> Result<(), OrthicError> {
         Ok(())
     }
 
@@ -291,15 +242,17 @@ mod tests {
 
     #[test]
     fn test_hook_error_constructors() {
-        let err = HookError::unauthorized("invalid token");
-        assert_eq!(err.status, 401);
-        assert_eq!(err.code, "unauthorized");
+        let err = OrthicError::unauthorized("invalid token");
+        assert_eq!(err.status().as_u16(), 401);
+        assert_eq!(err.error_code(), 1010001);
 
-        let err = HookError::rate_limited("too many requests");
-        assert_eq!(err.status, 429);
+        let err = OrthicError::rate_limited("too many requests");
+        assert_eq!(err.status().as_u16(), 429);
+        assert_eq!(err.error_code(), 1030001);
 
-        let err = HookError::forbidden("access denied");
-        assert_eq!(err.status, 403);
+        let err = OrthicError::forbidden("access denied");
+        assert_eq!(err.status().as_u16(), 403);
+        assert_eq!(err.error_code(), 1010002);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Usage recorder for persisting request metrics to database.
 
 use crate::auth::AuthContext;
-use orthic_storage::{NewUsageRecord, Store};
+use orthic_storage::{Store, UsageRecordChangeset};
 use orthic_telemetry::{debug_, warn_};
 
 /// Usage recorder for persisting request metrics.
@@ -27,22 +27,18 @@ impl UsageRecorder {
         error_code: Option<&str>,
     ) {
         let is_byok = ctx.provider.source == "byok";
-        let record = NewUsageRecord {
-            api_key_id: ctx.api_key.id.clone(),
-            endpoint_id: ctx.endpoint.id.clone(),
-            provider_id: ctx.provider.id.clone(),
-            owner_id: ctx.api_key.owner_id.clone(),
-            model: ctx.endpoint.model.clone(),
-            input_tokens,
-            output_tokens,
-            latency_ms,
-            status: status.to_string(),
-            error_code: error_code.map(|s| s.to_string()),
-            provider_cost: None,
-            service_fee: None,
-            total_cost: None,
-            is_byok,
-        };
+        let record = UsageRecordChangeset::new()
+            .api_key_id(&ctx.api_key.id)
+            .endpoint_id(&ctx.endpoint.id)
+            .provider_id(&ctx.provider.id)
+            .owner_id(&ctx.api_key.owner_id)
+            .model(&ctx.endpoint.model)
+            .input_tokens(input_tokens)
+            .output_tokens(output_tokens)
+            .latency_ms(latency_ms)
+            .status(status)
+            .error_code(error_code.map(|s| s.to_string()))
+            .is_byok(Some(is_byok));
 
         let store = self.store.clone();
         tokio::spawn(async move {

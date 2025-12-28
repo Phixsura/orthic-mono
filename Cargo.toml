@@ -19,14 +19,9 @@ futures = "0.3"
 # HTTP - Airlock uses hyper directly
 hyper = { version = "1", features = ["server", "client", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "http2"] }
-hyper-rustls = { version = "0.27", features = ["http1", "http2", "tls12", "ring"] }
+hyper-rustls = { version = "0.27", features = ["http1", "http2", "tls12", "ring", "native-tokio"] }
 http = "1"
 http-body-util = "0.1"
-
-# HTTP - Nexus uses axum
-axum = { version = "0.8", features = ["macros"] }
-tower = { version = "0.5", features = ["util", "timeout"] }
-tower-http = { version = "0.6", features = ["trace", "cors"] }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
@@ -38,13 +33,20 @@ thiserror = "2"
 anyhow = "1"
 
 # Config
-figment = { version = "0.10", features = ["toml", "env"] }
-toml = "0.8"
+figment = { version = "0.10", features = ["yaml", "env"] }
+serde_yaml = "0.9"
 
 # Observability
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 metrics = "0.24"
+metrics-exporter-prometheus = "0.16"
+
+# OpenTelemetry
+opentelemetry = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.27", features = ["grpc-tonic"] }
+tracing-opentelemetry = "0.28"
 
 # Security
 aho-corasick = "1"
@@ -54,6 +56,15 @@ regex = "1"
 uuid = { version = "1", features = ["v4", "fast-rng"] }
 dashmap = "6"
 parking_lot = "0.12"
+
+# Testing/Benchmarking
+criterion = { version = "0.5", features = ["html_reports", "async_tokio"] }
+wiremock = "0.6"
+
+# Proc-macro
+syn = { version = "2", features = ["full", "parsing", "extra-traits"] }
+quote = "1"
+proc-macro2 = "1"
 
 # Tokenization
 tiktoken-rs = "0.6"
@@ -68,25 +79,16 @@ redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 
 # Internal - Shared
 orthic-common = { path = "crates/orthic-common" }
-orthic-config = { path = "crates/orthic-config" }
 orthic-telemetry = { path = "crates/orthic-telemetry" }
 orthic-storage = { path = "crates/orthic-storage" }
 orthic-pipeline = { path = "crates/orthic-pipeline" }
+orthic-settings = { path = "crates/orthic-settings" }
+orthic-user = { path = "crates/orthic-user" }
 
 # Internal - Airlock
 airlock-core = { path = "crates/airlock-core" }
 airlock-providers = { path = "crates/airlock-providers" }
 airlock-gateway = { path = "crates/airlock-gateway" }
-
-# Internal - Nexus
-nexus-core = { path = "crates/nexus-core" }
-nexus-adapters = { path = "crates/nexus-adapters" }
-nexus-platform = { path = "crates/nexus-platform" }
-
-# Internal - Helix (Phase 3)
-helix-core = { path = "crates/helix-core" }
-helix-tools = { path = "crates/helix-tools" }
-helix-python = { path = "crates/helix-python" }
 
 [profile.release]
 opt-level = 3

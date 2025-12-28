@@ -1,6 +1,6 @@
 //! Rate limiting handler.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::ratelimit::{RateLimitResult, RateLimiter};
 use async_trait::async_trait;
 use orthic_telemetry::{debug_, warn_};
@@ -34,19 +34,19 @@ impl<L: RateLimiter + 'static> RateLimitHandler<L> {
 
 /// Default key extraction: uses api_key_id from auth context.
 fn default_key_fn(ctx: &PipelineContext) -> Option<String> {
-    ctx.auth.as_ref().map(|a| a.api_key.id.clone())
+    ctx.auth().map(|a| a.api_key.id.clone())
 }
 
 /// Key extraction by owner_id (for per-tenant limits).
 #[allow(dead_code)]
 pub fn owner_key_fn(ctx: &PipelineContext) -> Option<String> {
-    ctx.auth.as_ref().map(|a| a.api_key.owner_id.clone())
+    ctx.auth().map(|a| a.api_key.owner_id.clone())
 }
 
 /// Key extraction by endpoint_id (for per-endpoint limits).
 #[allow(dead_code)]
 pub fn endpoint_key_fn(ctx: &PipelineContext) -> Option<String> {
-    ctx.auth.as_ref().map(|a| a.endpoint.id.clone())
+    ctx.auth().map(|a| a.endpoint.id.clone())
 }
 
 #[async_trait]
@@ -55,7 +55,7 @@ impl<L: RateLimiter + 'static> Handler<PipelineContext> for RateLimitHandler<L> 
         "ratelimit"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let key = match (self.key_fn)(ctx) {
             Some(k) => k,
             None => {
@@ -95,13 +95,10 @@ impl<L: RateLimiter + 'static> Handler<PipelineContext> for RateLimitHandler<L> 
                 // Store retry-after in context for response headers
                 ctx.insert("rate_limit_retry_after", retry_after.as_secs());
 
-                Err(StepError::rate_limited(
-                    "ratelimit",
-                    format!(
-                        "Rate limit exceeded. Retry after {} seconds.",
-                        retry_after.as_secs()
-                    ),
-                ))
+                Err(OrthicError::rate_limited(format!(
+                    "Rate limit exceeded. Retry after {} seconds.",
+                    retry_after.as_secs()
+                )))
             }
         }
     }

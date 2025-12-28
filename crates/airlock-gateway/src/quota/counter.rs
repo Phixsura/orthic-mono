@@ -1,16 +1,11 @@
 //! Redis-based quota counter with atomic operations.
 //!
-//! Key structure:
-//! - `quota:rpm:{entity_type}:{entity_id}:{minute}` - Requests per minute
-//! - `quota:tpm:{entity_type}:{entity_id}:{minute}` - Tokens per minute
-//! - `quota:rpd:{entity_type}:{entity_id}:{day}` - Requests per day
-//! - `quota:tpd:{entity_type}:{entity_id}:{day}` - Tokens per day
-//! - `quota:tpm_monthly:{entity_type}:{entity_id}:{month}` - Tokens per month
+//! Key structure defined in `orthic_common::redis_keys::quota`.
 
 use chrono::Utc;
+use orthic_common::{redis_keys, ErrorCode, OrthicError};
 use redis::aio::ConnectionManager;
 use redis::{AsyncCommands, Script};
-use thiserror::Error;
 
 /// Lua script for atomic check-then-increment.
 /// This prevents rejected requests from being counted against the quota.
@@ -32,20 +27,6 @@ end
 
 return {new_val, 1}
 "#;
-
-/// Quota counter errors.
-#[derive(Error, Debug)]
-pub enum QuotaError {
-    #[error("redis error: {0}")]
-    Redis(#[from] redis::RedisError),
-
-    #[error("quota exceeded: {quota_type} limit {limit}, current {current}")]
-    Exceeded {
-        quota_type: String,
-        limit: i64,
-        current: i64,
-    },
-}
 
 /// Entity type for quota tracking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +81,7 @@ impl QuotaCounter {
     }
 
     /// Connect to Redis and create a quota counter.
-    pub async fn connect(redis_url: &str) -> Result<Self, redis::RedisError> {
+    pub async fn connect(redis_url: &str) -> Result<Self, OrthicError> {
         let conn = create_redis_connection(redis_url).await?;
         Ok(Self::new(conn))
     }
@@ -114,19 +95,15 @@ impl QuotaCounter {
         entity_type: EntityType,
         entity_id: &str,
         rpm_limit: Option<i32>,
-    ) -> Result<i64, QuotaError> {
+    ) -> Result<i64, OrthicError> {
         let limit = match rpm_limit {
             Some(l) => l as i64,
             None => return Ok(0), // No limit set
         };
 
         let now = Utc::now();
-        let minute_key = format!(
-            "quota:rpm:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d%H%M")
-        );
+        let bucket = now.format("%Y%m%d%H%M").to_string();
+        let minute_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &bucket);
 
         let mut conn = self.redis.clone();
 
@@ -139,16 +116,16 @@ impl QuotaCounter {
             .arg(1) // ARGV[2]: increment amount
             .arg(120) // ARGV[3]: expire time (2 minutes)
             .invoke_async(&mut conn)
-            .await?;
+            .await
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
         let (current, allowed) = result;
 
         if allowed == 0 {
-            return Err(QuotaError::Exceeded {
-                quota_type: "rpm".to_string(),
-                limit,
-                current,
-            });
+            return Err(OrthicError::new(
+                ErrorCode::RATE_LIMITED,
+                format!("rpm limit {} exceeded, current {}", limit, current),
+            ));
         }
 
         Ok(current)
@@ -162,101 +139,109 @@ impl QuotaCounter {
         entity_id: &str,
         tokens: i32,
         limits: &QuotaLimits,
-    ) -> Result<(), QuotaError> {
+    ) -> Result<(), OrthicError> {
         let now = Utc::now();
         let mut conn = self.redis.clone();
 
         // TPM check
         if let Some(tpm_limit) = limits.tpm {
-            let minute_key = format!(
-                "quota:tpm:{}:{}:{}",
-                entity_type.as_str(),
-                entity_id,
-                now.format("%Y%m%d%H%M")
-            );
+            let bucket = now.format("%Y%m%d%H%M").to_string();
+            let minute_key = redis_keys::quota::tpm(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn.incr(&minute_key, tokens as i64).await?;
+            let current: i64 = conn
+                .incr(&minute_key, tokens as i64)
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             if current == tokens as i64 {
-                let _: () = conn.expire(&minute_key, 120).await?;
+                let _: () = conn
+                    .expire(&minute_key, 120)
+                    .await
+                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             }
 
             if current > tpm_limit as i64 {
-                return Err(QuotaError::Exceeded {
-                    quota_type: "tpm".to_string(),
-                    limit: tpm_limit as i64,
-                    current,
-                });
+                return Err(OrthicError::new(
+                    ErrorCode::QUOTA_EXCEEDED,
+                    format!("tpm limit {} exceeded, current {}", tpm_limit, current),
+                ));
             }
         }
 
         // RPD check
         if let Some(rpd_limit) = limits.rpd {
-            let day_key = format!(
-                "quota:rpd:{}:{}:{}",
-                entity_type.as_str(),
-                entity_id,
-                now.format("%Y%m%d")
-            );
+            let bucket = now.format("%Y%m%d").to_string();
+            let day_key = redis_keys::quota::rpd(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn.incr(&day_key, 1).await?;
+            let current: i64 = conn
+                .incr(&day_key, 1)
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             if current == 1 {
                 // Expire at end of day + 1 hour buffer
-                let _: () = conn.expire(&day_key, 90000).await?;
+                let _: () = conn
+                    .expire(&day_key, 90000)
+                    .await
+                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             }
 
             if current > rpd_limit as i64 {
-                return Err(QuotaError::Exceeded {
-                    quota_type: "rpd".to_string(),
-                    limit: rpd_limit as i64,
-                    current,
-                });
+                return Err(OrthicError::new(
+                    ErrorCode::QUOTA_EXCEEDED,
+                    format!("rpd limit {} exceeded, current {}", rpd_limit, current),
+                ));
             }
         }
 
         // TPD check
         if let Some(tpd_limit) = limits.tpd {
-            let day_key = format!(
-                "quota:tpd:{}:{}:{}",
-                entity_type.as_str(),
-                entity_id,
-                now.format("%Y%m%d")
-            );
+            let bucket = now.format("%Y%m%d").to_string();
+            let day_key = redis_keys::quota::tpd(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn.incr(&day_key, tokens as i64).await?;
+            let current: i64 = conn
+                .incr(&day_key, tokens as i64)
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             if current == tokens as i64 {
-                let _: () = conn.expire(&day_key, 90000).await?;
+                let _: () = conn
+                    .expire(&day_key, 90000)
+                    .await
+                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             }
 
             if current > tpd_limit {
-                return Err(QuotaError::Exceeded {
-                    quota_type: "tpd".to_string(),
-                    limit: tpd_limit,
-                    current,
-                });
+                return Err(OrthicError::new(
+                    ErrorCode::QUOTA_EXCEEDED,
+                    format!("tpd limit {} exceeded, current {}", tpd_limit, current),
+                ));
             }
         }
 
         // Monthly TPM check
         if let Some(monthly_limit) = limits.tpm_monthly {
-            let month_key = format!(
-                "quota:tpm_monthly:{}:{}:{}",
-                entity_type.as_str(),
-                entity_id,
-                now.format("%Y%m")
-            );
+            let bucket = now.format("%Y%m").to_string();
+            let month_key =
+                redis_keys::quota::tpm_monthly(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn.incr(&month_key, tokens as i64).await?;
+            let current: i64 = conn
+                .incr(&month_key, tokens as i64)
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             if current == tokens as i64 {
                 // Expire after 35 days
-                let _: () = conn.expire(&month_key, 3024000).await?;
+                let _: () = conn
+                    .expire(&month_key, 3024000)
+                    .await
+                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
             }
 
             if current > monthly_limit {
-                return Err(QuotaError::Exceeded {
-                    quota_type: "tpm_monthly".to_string(),
-                    limit: monthly_limit,
-                    current,
-                });
+                return Err(OrthicError::new(
+                    ErrorCode::QUOTA_EXCEEDED,
+                    format!(
+                        "monthly token limit {} exceeded, current {}",
+                        monthly_limit, current
+                    ),
+                ));
             }
         }
 
@@ -268,34 +253,17 @@ impl QuotaCounter {
         &self,
         entity_type: EntityType,
         entity_id: &str,
-    ) -> Result<QuotaCheckResult, QuotaError> {
+    ) -> Result<QuotaCheckResult, OrthicError> {
         let now = Utc::now();
         let mut conn = self.redis.clone();
 
-        let rpm_key = format!(
-            "quota:rpm:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d%H%M")
-        );
-        let tpm_key = format!(
-            "quota:tpm:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d%H%M")
-        );
-        let rpd_key = format!(
-            "quota:rpd:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d")
-        );
-        let tpd_key = format!(
-            "quota:tpd:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d")
-        );
+        let minute_bucket = now.format("%Y%m%d%H%M").to_string();
+        let day_bucket = now.format("%Y%m%d").to_string();
+
+        let rpm_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &minute_bucket);
+        let tpm_key = redis_keys::quota::tpm(entity_type.as_str(), entity_id, &minute_bucket);
+        let rpd_key = redis_keys::quota::rpd(entity_type.as_str(), entity_id, &day_bucket);
+        let tpd_key = redis_keys::quota::tpd(entity_type.as_str(), entity_id, &day_bucket);
 
         let rpm_current: Option<i64> = conn.get(&rpm_key).await.ok();
         let tpm_current: Option<i64> = conn.get(&tpm_key).await.ok();
@@ -320,25 +288,49 @@ impl QuotaCounter {
         &self,
         entity_type: EntityType,
         entity_id: &str,
-    ) -> Result<(), QuotaError> {
+    ) -> Result<(), OrthicError> {
         let now = Utc::now();
-        let minute_key = format!(
-            "quota:rpm:{}:{}:{}",
-            entity_type.as_str(),
-            entity_id,
-            now.format("%Y%m%d%H%M")
-        );
+        let bucket = now.format("%Y%m%d%H%M").to_string();
+        let minute_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &bucket);
 
         let mut conn = self.redis.clone();
-        let _: () = conn.decr(&minute_key, 1).await?;
+        let _: () = conn
+            .decr(&minute_key, 1)
+            .await
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
         Ok(())
+    }
+
+    /// Check if a retry is allowed (without incrementing counters).
+    /// Used by hooks layer to decide whether to retry a failed request.
+    pub async fn retry_allowed(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+        rpm_limit: Option<i32>,
+    ) -> bool {
+        let limit = match rpm_limit {
+            Some(l) => l as i64,
+            None => return true, // No limit set, always allow
+        };
+
+        let now = Utc::now();
+        let bucket = now.format("%Y%m%d%H%M").to_string();
+        let minute_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &bucket);
+
+        let mut conn = self.redis.clone();
+        let current: i64 = conn.get(&minute_key).await.unwrap_or(0);
+
+        // Allow retry if current count is below limit
+        current < limit
     }
 }
 
 /// Create Redis connection manager.
-pub async fn create_redis_connection(
-    redis_url: &str,
-) -> Result<ConnectionManager, redis::RedisError> {
-    let client = redis::Client::open(redis_url)?;
-    ConnectionManager::new(client).await
+pub async fn create_redis_connection(redis_url: &str) -> Result<ConnectionManager, OrthicError> {
+    let client = redis::Client::open(redis_url)
+        .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+    ConnectionManager::new(client)
+        .await
+        .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))
 }

@@ -18,9 +18,7 @@ mod context;
 pub use context::PipelineContext;
 
 // Re-export generic framework types from orthic_pipeline
-pub use orthic_pipeline::{
-    BoxHandler, Execution, Handler, Phase, Pipeline, PipelineBuilder, Step, StepError,
-};
+pub use orthic_pipeline::{BoxHandler, Execution, Handler, Phase, Pipeline, PipelineBuilder, Step};
 
 // Type aliases for gateway-specific pipeline
 pub type GatewayPipeline = Pipeline<PipelineContext>;
@@ -28,5 +26,8 @@ pub type GatewayPhase = Phase<PipelineContext>;
 pub type GatewayStep = Step<PipelineContext>;
 pub type GatewayHandler = BoxHandler<PipelineContext>;
 
+// Re-export OrthicError for handlers
+pub use orthic_common::OrthicError;
+
 /// Result type for handler operations.
-pub type HandlerResult = Result<(), StepError>;
+pub type HandlerResult = Result<(), OrthicError>;

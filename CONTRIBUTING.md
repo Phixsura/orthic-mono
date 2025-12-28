@@ -60,6 +60,31 @@ fix(nexus): handle workflow timeout correctly
 refactor(common): eliminate special case for empty context
 ```
 
+## Testing
+
+See [Testing Guide](./docs/guides/testing.md) for complete documentation.
+
+```bash
+# Run all tests
+cargo test
+
+# Run specific crate tests
+cargo test -p airlock-core
+
+# Run benchmarks
+cargo bench -p airlock-core
+
+# Run load tests (requires k6)
+k6 run tests/load/health.js
+```
+
+**Test Coverage:**
+
+- Unit tests: inline in `src/` with `#[cfg(test)]`
+- Integration tests: in `tests/` directory
+- Benchmarks: in `benches/` directory using Criterion
+- Load tests: in `tests/load/` using k6
+
 ## Pull Request Checklist
 
 - [ ] Solves a real, documented problem

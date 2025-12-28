@@ -1,6 +1,8 @@
 //! Step containing one or more handlers.
 
-use crate::{BoxHandler, Execution, StepError};
+use crate::{BoxHandler, Execution};
+use futures::future::join_all;
+use orthic_common::OrthicError;
 use tracing::debug;
 
 /// A step in a pipeline phase containing handlers.
@@ -13,7 +15,7 @@ pub struct Step<Ctx> {
     execution: Execution,
 }
 
-impl<Ctx: Send> Step<Ctx> {
+impl<Ctx: Send + Sync> Step<Ctx> {
     /// Create a new step with the given name.
     pub fn new(name: &'static str) -> Self {
         Self {
@@ -54,21 +56,16 @@ impl<Ctx: Send> Step<Ctx> {
     }
 
     /// Execute all handlers in this step.
-    pub async fn execute(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    pub async fn execute(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
         debug!(step = self.name, "executing step");
 
         match self.execution {
             Execution::Sequential => self.execute_sequential(ctx).await,
-            Execution::Parallel => {
-                // For safety, parallel execution falls back to sequential
-                // when we have mutable context. True parallel requires
-                // immutable or cloneable context.
-                self.execute_sequential(ctx).await
-            }
+            Execution::Parallel => self.execute_parallel(ctx).await,
         }
     }
 
-    async fn execute_sequential(&self, ctx: &mut Ctx) -> Result<(), Vec<StepError>> {
+    async fn execute_sequential(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
         for handler in &self.handlers {
             debug!(
                 step = self.name,
@@ -91,17 +88,75 @@ impl<Ctx: Send> Step<Ctx> {
         Ok(())
     }
 
-    /// Notify all handlers of success.
-    pub async fn notify_success(&self, ctx: &Ctx) {
-        for handler in &self.handlers {
-            handler.on_success(ctx).await;
+    async fn execute_parallel(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+        debug!(
+            step = self.name,
+            handler_count = self.handlers.len(),
+            "executing handlers in parallel"
+        );
+
+        // Execute all handlers concurrently
+        let futures: Vec<_> = self
+            .handlers
+            .iter()
+            .map(|handler| async move {
+                debug!(
+                    step = self.name,
+                    handler = handler.name(),
+                    "executing handler (parallel)"
+                );
+                (
+                    handler.name(),
+                    handler.required(),
+                    handler.handle(ctx).await,
+                )
+            })
+            .collect();
+
+        let results = join_all(futures).await;
+
+        // Collect errors from required handlers
+        let errors: Vec<OrthicError> = results
+            .into_iter()
+            .filter_map(|(name, required, result)| match result {
+                Ok(()) => None,
+                Err(e) if required => Some(e),
+                Err(e) => {
+                    debug!(
+                        step = self.name,
+                        handler = name,
+                        error = %e,
+                        "optional handler failed, continuing"
+                    );
+                    None
+                }
+            })
+            .collect();
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
         }
     }
 
-    /// Notify all handlers of error.
-    pub async fn notify_error(&self, ctx: &Ctx, error: &StepError) {
-        for handler in &self.handlers {
-            handler.on_error(ctx, error).await;
-        }
+    /// Notify all handlers of success (parallel).
+    pub async fn notify_success(&self, ctx: &Ctx) {
+        let futures: Vec<_> = self
+            .handlers
+            .iter()
+            .map(|handler| handler.on_success(ctx))
+            .collect();
+        join_all(futures).await;
+    }
+
+    /// Notify all handlers of error (parallel).
+    pub async fn notify_error(&self, ctx: &Ctx, error: &OrthicError) {
+        let futures: Vec<_> = self
+            .handlers
+            .iter()
+            .map(|handler| handler.on_error(ctx, error))
+            .collect();
+        join_all(futures).await;
     }
 }

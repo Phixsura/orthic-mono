@@ -13,7 +13,8 @@ CREATE TABLE model_providers (
     api_key TEXT,
     source VARCHAR(32) NOT NULL DEFAULT 'byok',
     owner_id VARCHAR(64),
-    organization_id VARCHAR(32),
+    owner_type VARCHAR(32) NOT NULL DEFAULT 'user',
+    organization_id VARCHAR(64),
     enabled BOOLEAN NOT NULL DEFAULT true,
     metadata JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -34,7 +35,8 @@ CREATE TABLE endpoints (
     model VARCHAR(255) NOT NULL,
     provider_id VARCHAR(32) NOT NULL REFERENCES model_providers(id) ON DELETE CASCADE,
     owner_id VARCHAR(64) NOT NULL,
-    organization_id VARCHAR(32),
+    owner_type VARCHAR(32) NOT NULL DEFAULT 'user',
+    organization_id VARCHAR(64),
     rpm_limit INT,
     tpm_limit INT,
     rpd_limit INT,
@@ -64,7 +66,7 @@ CREATE TABLE api_keys (
     name VARCHAR(255),
     owner_id VARCHAR(64) NOT NULL,
     owner_type VARCHAR(32) NOT NULL DEFAULT 'user',
-    organization_id VARCHAR(32),
+    organization_id VARCHAR(64),
     allowed_endpoint_ids TEXT[],
     rpm_limit INT,
     tpm_limit INT,
@@ -210,7 +212,7 @@ CREATE INDEX idx_byok_owner ON byok_monthly_usage(owner_id);
 -- Organizations (multi-tenancy)
 -- ============================================================
 CREATE TABLE organizations (
-    id VARCHAR(32) PRIMARY KEY,              -- org_xxx
+    id VARCHAR(64) PRIMARY KEY,              -- org_xxx
     name VARCHAR(255) NOT NULL,
     slug VARCHAR(64) NOT NULL UNIQUE,        -- URL-friendly identifier
     owner_user_id VARCHAR(64) NOT NULL,      -- Organization owner
@@ -231,7 +233,7 @@ CREATE INDEX idx_organizations_owner ON organizations(owner_user_id);
 -- ============================================================
 CREATE TABLE organization_members (
     id VARCHAR(32) PRIMARY KEY,
-    organization_id VARCHAR(32) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     user_id VARCHAR(64) NOT NULL,
     role VARCHAR(32) NOT NULL DEFAULT 'member',  -- owner, admin, member, viewer
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -247,7 +249,7 @@ CREATE INDEX idx_org_members_user ON organization_members(user_id);
 -- ============================================================
 CREATE TABLE teams (
     id VARCHAR(32) PRIMARY KEY,              -- team_xxx
-    organization_id VARCHAR(32) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     description TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -279,7 +281,7 @@ CREATE TABLE audit_logs (
     actor_id VARCHAR(64) NOT NULL,           -- User or API Key ID
     actor_type VARCHAR(32) NOT NULL,         -- user, api_key, system
     actor_ip VARCHAR(45),                    -- IPv4 or IPv6
-    organization_id VARCHAR(32),
+    organization_id VARCHAR(64),
     action VARCHAR(64) NOT NULL,             -- e.g., endpoint.create, api_key.delete
     resource_type VARCHAR(64) NOT NULL,      -- e.g., endpoint, api_key, provider
     resource_id VARCHAR(64),

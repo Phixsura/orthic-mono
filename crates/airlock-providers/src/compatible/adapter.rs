@@ -16,9 +16,6 @@ use tokio::time::timeout;
 type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
-const RETRY_BASE_MS: u64 = 1000;
-const RETRY_CAP_MS: u64 = 30000;
-
 /// Generic adapter for any OpenAI-compatible provider.
 pub struct CompatibleAdapter {
     cfg: ProviderConfig,
@@ -69,9 +66,9 @@ impl CompatibleAdapter {
         status.is_server_error() // 5xx
     }
 
-    fn retry_delay(attempt: u32) -> Duration {
-        let delay = RETRY_BASE_MS * 2u64.pow(attempt);
-        Duration::from_millis(delay.min(RETRY_CAP_MS))
+    fn retry_delay(&self, attempt: u32) -> Duration {
+        let delay = self.cfg.retry_base_ms * 2u64.pow(attempt);
+        Duration::from_millis(delay.min(self.cfg.retry_cap_ms))
     }
 
     async fn do_request(&self, body: Vec<u8>) -> Result<(StatusCode, Bytes), ProviderError> {
@@ -137,7 +134,7 @@ impl Provider for CompatibleAdapter {
 
         for attempt in 0..=self.cfg.max_retries {
             if attempt > 0 {
-                let delay = Self::retry_delay(attempt - 1);
+                let delay = self.retry_delay(attempt - 1);
                 debug_!(attempt, delay_ms = delay.as_millis(), "retrying request");
                 tokio::time::sleep(delay).await;
             }

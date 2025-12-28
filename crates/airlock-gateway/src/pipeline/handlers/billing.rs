@@ -1,10 +1,10 @@
 //! Billing handler for credit deduction.
 
-use crate::pipeline::dag::{Handler, PipelineContext, StepError};
+use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, Utc};
 use orthic_storage::{BillingStore, Store};
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, metrics, warn_};
 
 /// BYOK free tier limit per month.
 const BYOK_FREE_LIMIT: i64 = 1_000_000;
@@ -30,26 +30,25 @@ impl Handler<PipelineContext> for BillingHandler {
         "billing"
     }
 
-    async fn handle(&self, ctx: &mut PipelineContext) -> Result<(), StepError> {
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let auth = ctx
-            .auth
-            .as_ref()
-            .ok_or_else(|| StepError::internal("billing", "auth context not set"))?;
+            .auth()
+            .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         let owner_id = auth.api_key.owner_id.clone();
-        let input_tokens = ctx.input_tokens;
-        let output_tokens = ctx.output_tokens;
+        let input_tokens = ctx.input_tokens();
+        let output_tokens = ctx.output_tokens();
         let provider_type = auth.provider.provider_type.clone();
         let model = auth.endpoint.model.clone();
         let endpoint_id = auth.endpoint.id.clone();
-        let is_byok = ctx.is_byok;
+        let is_byok = ctx.is_byok();
 
         // Get pricing
         let pricing = self
             .billing
             .get_pricing(&provider_type, &model)
             .await
-            .map_err(|e| StepError::internal("billing", format!("Failed to get pricing: {}", e)))?;
+            .map_err(|e| OrthicError::internal(format!("Failed to get pricing: {}", e)))?;
 
         // Calculate cost
         let (input_cost, output_cost, total_cost) =
@@ -61,7 +60,7 @@ impl Handler<PipelineContext> for BillingHandler {
             let (service_fee, should_charge) = self
                 .calculate_byok_fee(&owner_id, total_cost)
                 .await
-                .map_err(|e| StepError::internal("billing", e))?;
+                .map_err(OrthicError::internal)?;
 
             if should_charge && service_fee > 0 {
                 self.billing
@@ -74,8 +73,11 @@ impl Handler<PipelineContext> for BillingHandler {
                     .await
                     .map_err(|e| {
                         warn_!(error = %e, "failed to charge BYOK service fee");
-                        StepError::internal("billing", format!("Charge failed: {}", e))
+                        OrthicError::internal(format!("Charge failed: {}", e))
                     })?;
+
+                // Record credit consumption metric
+                metrics::record_credit_consumed(&owner_id, service_fee as u64);
             }
 
             ctx.set_cost(0, service_fee);
@@ -100,8 +102,11 @@ impl Handler<PipelineContext> for BillingHandler {
                 .await
                 .map_err(|e| {
                     warn_!(error = %e, "failed to charge credits");
-                    StepError::internal("billing", format!("Charge failed: {}", e))
+                    OrthicError::internal(format!("Charge failed: {}", e))
                 })?;
+
+            // Record credit consumption metric
+            metrics::record_credit_consumed(&owner_id, total_cost as u64);
 
             ctx.set_cost(total_cost, 0);
             debug_!(

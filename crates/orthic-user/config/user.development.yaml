@@ -1,0 +1,36 @@
+# orthic-user Development Configuration
+# Embedded at compile time for debug builds
+#
+# Configuration priority (highest to lowest):
+# 1. Environment variables (USER_<key> or USER_<section>__<key>)
+# 2. Config file (--config or USER_CONFIG env var)
+# 3. This embedded config
+
+env: development
+
+server:
+  host: "0.0.0.0"
+  port: 3000
+
+database:
+  url: "postgres://localhost:5432/airlock"
+  max_connections: 10
+  min_connections: 2
+
+# JWT configuration
+jwt:
+  algorithm: hs256
+  # Development secret - MUST be changed in production
+  secret: "dev-secret-key-change-me-in-prod-32bytes"
+  issuer: "orthic-user"
+  audience: "orthic"
+  access_token_ttl_secs: 3600      # 1 hour
+  refresh_token_ttl_secs: 604800   # 7 days
+
+# Session configuration
+session:
+  max_sessions_per_user: 10
+  ttl_secs: 2592000  # 30 days
+
+logging:
+  level: debug

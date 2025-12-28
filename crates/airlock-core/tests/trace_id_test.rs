@@ -1,126 +1,170 @@
-//! Tests for trace_id generation and X-Trace-Id response header.
+//! Tests for logid generation and X-Log-Id response header.
+//!
+//! Uses in-process test server - no manual server startup required.
 
-use airlock_core::ProxyService;
-use airlock_providers::ProviderRegistry;
-use bytes::Bytes;
-use http::Request;
-use http_body_util::Empty;
+mod common;
+
+use common::{TestClient, TestServer};
 use std::collections::HashSet;
 
-/// Test trace_id format validation helper.
-fn is_valid_uuid(s: &str) -> bool {
-    // UUID format: 8-4-4-4-12 (36 chars total)
-    if s.len() != 36 {
+/// The header name for the log/trace ID.
+const LOG_ID_HEADER: &str = "X-Log-Id";
+
+/// Validate LogId format.
+///
+/// Format: timestamp(14) + ip(12) + millis(3) + random_hex(3) = 32 chars
+/// Example: `20251222074822010200057207311001`
+fn is_valid_logid(s: &str) -> bool {
+    // Should be 32 characters
+    if s.len() != 32 {
         return false;
     }
 
-    let parts: Vec<&str> = s.split('-').collect();
-    if parts.len() != 5 {
+    // First 14 chars: timestamp (all digits)
+    if !s[..14].chars().all(|c| c.is_ascii_digit()) {
         return false;
     }
 
-    let expected_lens = [8, 4, 4, 4, 12];
-    for (part, &expected_len) in parts.iter().zip(&expected_lens) {
-        if part.len() != expected_len {
-            return false;
-        }
-        if !part.chars().all(|c| c.is_ascii_hexdigit()) {
-            return false;
-        }
+    // Next 12 chars: IP (all digits)
+    if !s[14..26].chars().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+
+    // Next 3 chars: milliseconds (all digits)
+    if !s[26..29].chars().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+
+    // Last 3 chars: random hex (all hex digits)
+    if !s[29..].chars().all(|c| c.is_ascii_hexdigit()) {
+        return false;
     }
 
     true
 }
 
 #[test]
-fn test_uuid_validation_helper() {
-    assert!(is_valid_uuid("550e8400-e29b-41d4-a716-446655440000"));
-    assert!(is_valid_uuid("123e4567-e89b-12d3-a456-426614174000"));
-    assert!(!is_valid_uuid("not-a-uuid"));
-    assert!(!is_valid_uuid("550e8400-e29b-41d4-a716")); // too short
-    assert!(!is_valid_uuid("550e8400-e29b-41d4-a716-446655440000-extra")); // too long
+fn test_logid_format_validation() {
+    // Valid format
+    assert!(is_valid_logid("20251222074822010200057207311001"));
+    assert!(is_valid_logid("20170111104055010006131078058EAC"));
+
+    // Invalid formats
+    assert!(!is_valid_logid("not-a-logid"));
+    assert!(!is_valid_logid("123")); // too short
+    assert!(!is_valid_logid("20251222074822010200057207311001extra")); // too long
 }
 
-/// Integration test: start server and make real HTTP requests.
-/// Run with: cargo test --test trace_id_test -- --ignored
+/// Integration test: health endpoint returns logid.
 #[tokio::test]
-#[ignore = "requires running server"]
-async fn test_health_returns_trace_id_integration() {
-    use hyper_util::client::legacy::Client;
-    use hyper_util::rt::TokioExecutor;
-    use std::time::Duration;
+async fn test_health_returns_logid() {
+    let server = TestServer::start().await;
+    let client = TestClient::new();
 
-    let client = Client::builder(TokioExecutor::new()).build_http();
-
-    // Assumes server is running on localhost:8080
-    let req = Request::builder()
-        .method("GET")
-        .uri("http://localhost:8080/health")
-        .body(Empty::<Bytes>::new())
-        .unwrap();
-
-    let response = tokio::time::timeout(Duration::from_secs(5), client.request(req))
+    let response = client
+        .get(&server.health_url())
         .await
-        .expect("request timeout")
         .expect("request failed");
 
-    let trace_id = response
+    let logid = response
         .headers()
-        .get("X-Trace-Id")
-        .expect("X-Trace-Id header missing");
+        .get(LOG_ID_HEADER)
+        .expect("X-Log-Id header missing");
 
-    let trace_id_str = trace_id.to_str().expect("invalid header value");
+    let logid_str = logid.to_str().expect("invalid header value");
     assert!(
-        is_valid_uuid(trace_id_str),
-        "trace_id '{}' is not valid UUID format",
-        trace_id_str
+        is_valid_logid(logid_str),
+        "logid '{}' is not valid format (expected 32 chars: timestamp+ip+millis+hex)",
+        logid_str
     );
 }
 
-/// Integration test: verify unique trace_ids per request.
+/// Integration test: verify unique logids per request.
 #[tokio::test]
-#[ignore = "requires running server"]
-async fn test_unique_trace_ids_integration() {
-    use hyper_util::client::legacy::Client;
-    use hyper_util::rt::TokioExecutor;
-    use std::time::Duration;
-
-    let client = Client::builder(TokioExecutor::new()).build_http();
-    let mut trace_ids = HashSet::new();
+async fn test_unique_logids() {
+    let server = TestServer::start().await;
+    let client = TestClient::new();
+    let mut logids = HashSet::new();
 
     for _ in 0..10 {
-        let req = Request::builder()
-            .method("GET")
-            .uri("http://localhost:8080/health")
-            .body(Empty::<Bytes>::new())
-            .unwrap();
-
-        let response = tokio::time::timeout(Duration::from_secs(5), client.request(req))
+        let response = client
+            .get(&server.health_url())
             .await
-            .expect("request timeout")
             .expect("request failed");
 
-        let trace_id = response
+        let logid = response
             .headers()
-            .get("X-Trace-Id")
-            .expect("X-Trace-Id header missing")
+            .get(LOG_ID_HEADER)
+            .expect("X-Log-Id header missing")
             .to_str()
             .expect("invalid header value")
             .to_string();
 
+        assert!(logids.insert(logid.clone()), "duplicate logid: {}", logid);
+    }
+
+    assert_eq!(logids.len(), 10, "should have 10 unique logids");
+}
+
+/// Integration test: concurrent requests get unique logids.
+#[tokio::test]
+async fn test_concurrent_requests_unique_logids() {
+    let server = TestServer::start().await;
+
+    // Make 50 concurrent requests
+    let mut handles = Vec::new();
+    for _ in 0..50 {
+        let url = server.health_url();
+        handles.push(tokio::spawn(async move {
+            let client = TestClient::new();
+            let response = client.get(&url).await.expect("request failed");
+            response
+                .headers()
+                .get(LOG_ID_HEADER)
+                .expect("X-Log-Id header missing")
+                .to_str()
+                .expect("invalid header value")
+                .to_string()
+        }));
+    }
+
+    let mut logids = HashSet::new();
+    for handle in handles {
+        let logid = handle.await.expect("task panicked");
         assert!(
-            trace_ids.insert(trace_id.clone()),
-            "duplicate trace_id: {}",
-            trace_id
+            logids.insert(logid.clone()),
+            "duplicate logid under concurrency: {}",
+            logid
         );
     }
 
-    assert_eq!(trace_ids.len(), 10, "should have 10 unique trace_ids");
+    assert_eq!(logids.len(), 50, "should have 50 unique logids");
 }
 
-/// Unit test: verify ProxyService can be created.
-#[test]
-fn test_proxy_service_creation() {
-    let providers = ProviderRegistry::new();
-    let _service = ProxyService::new(providers);
+/// Integration test: health endpoint returns 200 OK.
+#[tokio::test]
+async fn test_health_endpoint_status() {
+    let server = TestServer::start().await;
+    let client = TestClient::new();
+
+    let response = client
+        .get(&server.health_url())
+        .await
+        .expect("request failed");
+
+    assert_eq!(response.status(), 200);
+}
+
+/// Integration test: unknown endpoint returns 404.
+#[tokio::test]
+async fn test_not_found() {
+    let server = TestServer::start().await;
+    let client = TestClient::new();
+
+    let response = client
+        .get(&format!("{}/unknown/path", server.base_url))
+        .await
+        .expect("request failed");
+
+    assert_eq!(response.status(), 404);
 }
