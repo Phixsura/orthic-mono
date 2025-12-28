@@ -1,96 +1,174 @@
-# Orthic Dashboard
+# Orthic Mono Frontend
 
-Unified control center for Airlock, Nexus, and Helix.
+## 技术栈
 
-## Tech Stack
+| 分类 | 技术 |
+|------|------|
+| 框架 | Next.js 16 (App Router) |
+| UI | shadcn/ui + Tailwind CSS + React Flow |
+| 状态管理 | TanStack Query + Zustand |
+| 网络 | Axios |
+| 表单 | React Hook Form + Zod |
+| 可视化 | Recharts + TanStack Table |
+| 认证 | better-auth |
+| 工程化 | Biome + Playwright + MSW |
 
-- **Framework**: Next.js 16 (App Router)
-- **UI**: shadcn/ui, Tailwind CSS, React Flow
-- **State & Data**: TanStack Query, Zustand, Axios
-- **Forms & Schema**: React Hook Form, Zod
-- **Visualization**: Recharts, ECharts, TanStack Table
-- **Auth**: better-auth
-- **Engineering**: Biome, Playwright, MSW
-
-## Getting Started
-
-### Prerequisites
+## 环境要求
 
 - Node.js 18+
-- pnpm 8+
+- pnpm 9+
 
-### Installation
+## 安装依赖
 
 ```bash
-# Install dependencies
+cd apps
 pnpm install
 ```
 
-### Development
+## 开发命令
 
-```bash
-# Start development server
-pnpm dev
-```
+| 命令 | 说明 |
+|------|------|
+| `pnpm dev` | 启动开发服务器 |
+| `pnpm build` | 构建生产版本 |
+| `pnpm start` | 启动生产服务器 |
+| `pnpm lint` | ESLint 检查 |
+| `pnpm format` | Biome 格式化 |
+| `pnpm check` | Biome 检查 |
+| `pnpm test` | Playwright 测试 |
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### Build
-
-```bash
-# Build for production
-pnpm build
-
-# Start production server
-pnpm start
-```
-
-### Code Quality
-
-```bash
-# Format code
-pnpm format
-
-# Check code
-pnpm check
-
-# Lint
-pnpm lint
-```
-
-### Testing
-
-```bash
-# Run tests
-pnpm test
-
-# Run tests with UI
-pnpm test:ui
-```
-
-## Project Structure
+## 项目结构
 
 ```
-apps/dashboard/
+apps/
 ├── src/
-│   ├── app/              # Next.js App Router
-│   ├── components/       # React components
-│   ├── lib/              # Utility functions
-│   ├── hooks/            # Custom hooks
-│   ├── store/            # Zustand stores
-│   └── types/            # TypeScript types
-├── tests/                # Playwright tests
-└── public/               # Static assets
+│   ├── app/              # Next.js App Router 页面
+│   ├── components/       # React 组件
+│   ├── lib/              # 工具函数
+│   ├── hooks/            # 自定义 Hooks
+│   ├── stores/           # Zustand 状态
+│   ├── services/         # API 服务
+│   └── types/            # TypeScript 类型
+├── public/               # 静态资源
+├── biome.json            # Biome 配置
+├── components.json       # shadcn/ui 配置
+└── tailwind.config.ts    # Tailwind 配置
 ```
 
-## Environment Variables
+## shadcn/ui 组件使用
 
-Copy `.env.example` to `.env.local` and configure:
+添加新组件：
 
 ```bash
-cp .env.example .env.local
+pnpm dlx shadcn@latest add button
+pnpm dlx shadcn@latest add card
+pnpm dlx shadcn@latest add dialog
 ```
 
-## License
+## 代码规范
 
-BSL-1.1 (Business Source License)
+### 格式化
+
+```bash
+pnpm format
+```
+
+### 检查
+
+```bash
+pnpm check
+```
+
+### 修复
+
+```bash
+pnpm biome check --write
+```
+
+## API 服务封装
+
+使用 Axios 封装请求，示例：
+
+```typescript
+import { api } from '@/lib/api'
+
+// GET 请求
+const { data } = await api.get('/users')
+
+// POST 请求
+const { data } = await api.post('/users', { name: 'test' })
+```
+
+## 状态管理
+
+### 全局状态 (Zustand)
+
+```typescript
+import { useStore } from '@/stores/counter'
+
+function Component() {
+  const count = useStore((state) => state.count)
+}
+```
+
+### 服务器状态 (TanStack Query)
+
+```typescript
+import { useQuery } from '@tanstack/react-query'
+
+function useUsers() {
+  return useQuery({
+    queryKey: ['users'],
+    queryFn: () => api.get('/users'),
+  })
+}
+```
+
+## 表单验证
+
+```typescript
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+
+const schema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+})
+
+function LoginForm() {
+  const form = useForm({
+    resolver: zodResolver(schema),
+  })
+}
+```
+
+## 测试
+
+### 单元测试
+
+```bash
+pnpm test
+```
+
+### E2E 测试
+
+```bash
+pnpm exec playwright install
+pnpm test:e2e
+```
+
+### Mock 数据 (MSW)
+
+在 `src/mocks/` 目录下定义 Mock 处理器。
+
+## 认证 (better-auth)
+
+```typescript
+import { useAuth } from 'better-auth/react'
+
+function UserInfo() {
+  const { data: session } = useAuth()
+  return <div>{session?.user.name}</div>
+}
+```

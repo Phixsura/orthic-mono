@@ -1,11 +1,7 @@
-import type { NextConfig } from 'next'
+import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  reactStrictMode: true,
-  transpilePackages: [],
-  experimental: {
-    optimizePackageImports: ['lucide-react', '@radix-ui/react-icons'],
-  },
-}
+  /* config options here */
+};
 
-export default nextConfig
+export default nextConfig;
