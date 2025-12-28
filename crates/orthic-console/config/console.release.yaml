@@ -1,0 +1,26 @@
+# orthic-console Production Configuration
+env: production
+
+server:
+  host: "0.0.0.0"
+  port: 3002
+
+database:
+  url: ""  # Required via environment variable
+  max_connections: 50
+  min_connections: 5
+
+jwt:
+  algorithm: rs256
+  # Key paths required via environment variable
+  # private_key_path: "/path/to/private.pem"
+  # public_key_path: "/path/to/public.pem"
+  issuer: "orthic-user"
+  audience: "orthic"
+
+logging:
+  level: info
+
+cors:
+  enabled: true
+  origins: []  # Configure via environment variable
