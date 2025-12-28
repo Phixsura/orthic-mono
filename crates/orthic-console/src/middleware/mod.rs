@@ -8,6 +8,6 @@
 pub mod auth;
 
 pub use auth::{
-    auth_middleware, require_auth_middleware, require_org_middleware,
-    Claims, JwtValidator, OrgContext, UserContext,
+    auth_middleware, require_auth_middleware, require_org_middleware, Claims, JwtValidator,
+    OrgContext, UserContext,
 };

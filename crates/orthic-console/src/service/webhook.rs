@@ -225,7 +225,11 @@ impl WebhookService {
     }
 
     /// Get a webhook by ID.
-    pub async fn get_webhook(&self, owner_id: &str, webhook_id: &str) -> ConsoleResult<WebhookInfo> {
+    pub async fn get_webhook(
+        &self,
+        owner_id: &str,
+        webhook_id: &str,
+    ) -> ConsoleResult<WebhookInfo> {
         let webhook = self
             .webhook_store
             .get_webhook(webhook_id)
@@ -369,7 +373,13 @@ impl WebhookService {
 
         // Send test request
         let start = std::time::Instant::now();
-        let result = send_webhook_request(&webhook.url, &payload, webhook.secret.as_deref(), webhook.timeout_seconds).await;
+        let result = send_webhook_request(
+            &webhook.url,
+            &payload,
+            webhook.secret.as_deref(),
+            webhook.timeout_seconds,
+        )
+        .await;
         let response_time_ms = start.elapsed().as_millis() as i32;
 
         match result {
@@ -494,7 +504,8 @@ fn generate_secret() -> String {
 #[allow(dead_code)]
 fn generate_signature(payload: &[u8], secret: &str) -> String {
     type HmacSha256 = Hmac<Sha256>;
-    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC can take key of any size");
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC can take key of any size");
     mac.update(payload);
     let result = mac.finalize();
     format!("sha256={}", hex::encode(result.into_bytes()))

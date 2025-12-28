@@ -8,7 +8,7 @@
 //! - Rotate API keys (create new secret, keep config)
 
 use chrono::{DateTime, Utc};
-use orthic_storage::{ApiKey, ApiKeyChangeset, ApiKeyWithSecret, Store, StorageError};
+use orthic_storage::{ApiKey, ApiKeyChangeset, ApiKeyWithSecret, StorageError, Store};
 
 use crate::error::{ConsoleError, ConsoleResult};
 
@@ -165,7 +165,11 @@ impl ApiKeyService {
 
         // Apply pagination
         let start = ((page - 1) * per_page) as usize;
-        let items: Vec<ApiKey> = filtered.into_iter().skip(start).take(per_page as usize).collect();
+        let items: Vec<ApiKey> = filtered
+            .into_iter()
+            .skip(start)
+            .take(per_page as usize)
+            .collect();
 
         Ok(PaginatedApiKeys {
             items,

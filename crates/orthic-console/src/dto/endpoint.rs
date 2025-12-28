@@ -201,7 +201,11 @@ pub struct EndpointListResponse {
 impl From<PaginatedEndpoints> for EndpointListResponse {
     fn from(paginated: PaginatedEndpoints) -> Self {
         EndpointListResponse {
-            endpoints: paginated.items.into_iter().map(EndpointResponse::from).collect(),
+            endpoints: paginated
+                .items
+                .into_iter()
+                .map(EndpointResponse::from)
+                .collect(),
             total: paginated.total,
             page: paginated.page,
             per_page: paginated.per_page,

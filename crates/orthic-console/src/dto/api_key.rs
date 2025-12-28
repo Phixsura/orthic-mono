@@ -188,7 +188,11 @@ pub struct ApiKeyListResponse {
 impl From<PaginatedApiKeys> for ApiKeyListResponse {
     fn from(paginated: PaginatedApiKeys) -> Self {
         ApiKeyListResponse {
-            keys: paginated.items.into_iter().map(ApiKeyResponse::from).collect(),
+            keys: paginated
+                .items
+                .into_iter()
+                .map(ApiKeyResponse::from)
+                .collect(),
             total: paginated.total,
             page: paginated.page,
             per_page: paginated.per_page,

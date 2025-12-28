@@ -176,7 +176,11 @@ pub struct EndpointUsageListResponse {
 impl From<PaginatedEndpointUsage> for EndpointUsageListResponse {
     fn from(p: PaginatedEndpointUsage) -> Self {
         EndpointUsageListResponse {
-            items: p.items.into_iter().map(EndpointUsageResponse::from).collect(),
+            items: p
+                .items
+                .into_iter()
+                .map(EndpointUsageResponse::from)
+                .collect(),
             total: p.total,
             page: p.page,
             per_page: p.per_page,

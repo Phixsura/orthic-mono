@@ -263,10 +263,7 @@ impl SettingsService {
             .await
             .map_err(|e| ConsoleError::internal(e.to_string()))?;
 
-        Ok(values
-            .into_iter()
-            .map(|(k, v)| (k, v.as_json()))
-            .collect())
+        Ok(values.into_iter().map(|(k, v)| (k, v.as_json())).collect())
     }
 
     /// Get audit log.
@@ -291,10 +288,7 @@ impl SettingsService {
             .await
             .map_err(|e| ConsoleError::internal(e.to_string()))?;
 
-        Ok(entries
-            .into_iter()
-            .map(AuditLogEntryInfo::from)
-            .collect())
+        Ok(entries.into_iter().map(AuditLogEntryInfo::from).collect())
     }
 }
 

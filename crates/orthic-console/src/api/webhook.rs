@@ -189,6 +189,8 @@ async fn get_delivery(
     Path((id, delivery_id)): Path<(String, i64)>,
 ) -> ConsoleResult<Json<DeliveryResponse>> {
     let service = WebhookService::new(state.store.clone());
-    let delivery = service.get_delivery(&user.user_id, &id, delivery_id).await?;
+    let delivery = service
+        .get_delivery(&user.user_id, &id, delivery_id)
+        .await?;
     Ok(Json(DeliveryResponse::from(delivery)))
 }

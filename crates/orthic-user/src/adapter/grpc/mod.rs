@@ -36,9 +36,7 @@ use std::sync::Arc;
 
 use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, SessionService};
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService, UserAdminService};
-use crate::store::{
-    MfaTokenStore, OrganizationStore, SessionStore, UserStore,
-};
+use crate::store::{MfaTokenStore, OrganizationStore, SessionStore, UserStore};
 
 /// gRPC service state.
 ///

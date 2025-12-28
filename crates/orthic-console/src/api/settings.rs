@@ -11,11 +11,10 @@
 //! - GET /api/settings/audit - Get audit log
 
 use crate::dto::settings::{
-    AuditLogEntryResponse, AuditLogListResponse, AuditLogParams, BatchGetRequest,
-    BatchGetResponse, DeleteValueParams, DeleteValueResponse, GetValueParams,
-    ListDefinitionsParams, SetValueRequest, SettingDefinitionResponse,
-    SettingDefinitionsListResponse, SettingScopeResponse, SettingValueResponse,
-    SettingValueWithSourceResponse,
+    AuditLogEntryResponse, AuditLogListResponse, AuditLogParams, BatchGetRequest, BatchGetResponse,
+    DeleteValueParams, DeleteValueResponse, GetValueParams, ListDefinitionsParams, SetValueRequest,
+    SettingDefinitionResponse, SettingDefinitionsListResponse, SettingScopeResponse,
+    SettingValueResponse, SettingValueWithSourceResponse,
 };
 use crate::middleware::UserContext;
 use crate::service::{
@@ -36,7 +35,10 @@ pub fn settings_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/definitions", get(list_definitions))
         .route("/definitions/{key}", get(get_definition))
-        .route("/values", get(get_value).put(set_value).delete(delete_value))
+        .route(
+            "/values",
+            get(get_value).put(set_value).delete(delete_value),
+        )
         .route("/values/source", get(get_value_with_source))
         .route("/batch", post(batch_get))
         .route("/audit", get(get_audit_log))
