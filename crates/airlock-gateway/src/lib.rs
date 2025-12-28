@@ -5,7 +5,6 @@
 //! - Quota management (RPM, TPM, TPD)
 //! - Credit/billing tracking
 //! - Dynamic provider forwarding
-//! - Management API
 //!
 //! ## Architecture
 //!
@@ -21,9 +20,9 @@
 //!
 //! This composes:
 //! - `airlock_core::ProxyService<EnterpriseHooks>` for chat completions
-//! - `ManagementApi` for admin endpoints (`/api/v1/*`)
+//!
+//! Note: Management API has been moved to orthic-console crate.
 
-pub mod api;
 pub mod audit;
 pub mod auth;
 pub mod config;
@@ -39,7 +38,6 @@ pub mod ratelimit;
 pub mod retention;
 pub mod signature;
 
-pub use api::ManagementApi;
 pub use config::{load_from_args, Config, Mode};
 pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;
