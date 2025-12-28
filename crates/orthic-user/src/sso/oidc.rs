@@ -15,7 +15,6 @@
 //! - Keycloak
 //! - Any standard OIDC provider
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -27,7 +26,7 @@ use openidconnect::{
     AuthorizationCode, ClientId, ClientSecret, CsrfToken, IssuerUrl, Nonce, OAuth2TokenResponse,
     PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
 };
-use tokio::sync::{OnceCell, RwLock};
+use tokio::sync::OnceCell;
 
 use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
 use crate::error::AuthError;
@@ -283,9 +282,9 @@ impl SsoProvider for OidcProvider {
         let scopes: Vec<Scope> = self
             .idp
             .oidc_scopes
-            .iter()
-            .map(|s| Scope::new(s.clone()))
-            .collect();
+            .as_ref()
+            .map(|s| s.iter().map(|scope| Scope::new(scope.clone())).collect())
+            .unwrap_or_default();
 
         // Generate PKCE challenge
         let (pkce_challenge, _pkce_verifier) = PkceCodeChallenge::new_random_sha256();
@@ -436,29 +435,33 @@ impl OidcAuthState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::IdpStatus;
 
     fn create_test_idp() -> IdentityProvider {
         IdentityProvider {
             id: "idp_test123".to_string(),
             organization_id: "org_test".to_string(),
             name: "Test OIDC Provider".to_string(),
-            protocol: SsoProtocol::Oidc,
-            status: IdpStatus::Active,
+            protocol: "oidc".to_string(),
+            status: "active".to_string(),
+            nonce: None,
             oidc_issuer_url: Some("https://example.okta.com".to_string()),
             oidc_client_id: Some("test_client_id".to_string()),
-            oidc_scopes: vec![
+            oidc_client_secret: None,
+            oidc_client_secret_encrypted: None,
+            oidc_client_secret_nonce: None,
+            oidc_scopes: Some(vec![
                 "openid".to_string(),
                 "email".to_string(),
                 "profile".to_string(),
-            ],
+            ]),
             saml_entity_id: None,
             saml_sso_url: None,
+            saml_slo_url: None,
             saml_certificate: None,
-            saml_nameid_format: "emailAddress".to_string(),
-            saml_sign_requests: false,
-            saml_require_signed_response: true,
-            auto_provision_users: true,
+            saml_nameid_format: Some("emailAddress".to_string()),
+            saml_sign_requests: Some(false),
+            saml_require_signed_response: Some(true),
+            auto_provision_users: Some(true),
             default_role_id: None,
             email_domains: None,
             created_at: chrono::Utc::now(),
