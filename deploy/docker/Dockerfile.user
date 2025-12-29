@@ -1,0 +1,39 @@
+# orthic-user - User Authentication Service (HTTP + gRPC)
+FROM rust:1.75-bookworm AS builder
+
+WORKDIR /app
+COPY . .
+
+# Build both HTTP and gRPC binaries with all features
+RUN cargo build --release --package orthic-user --features full
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy binaries
+COPY --from=builder /app/target/release/orthic-user-http /usr/local/bin/
+COPY --from=builder /app/target/release/orthic-user-grpc /usr/local/bin/
+
+# Copy default config
+COPY --from=builder /app/crates/orthic-user/config/user.release.yaml /etc/orthic/user.yaml
+
+# Create non-root user
+RUN useradd -r -s /bin/false orthic
+USER orthic
+
+# Expose HTTP and gRPC ports
+EXPOSE 3000 50051
+
+# Health check (HTTP)
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3000/health || exit 1
+
+ENV RUST_LOG=info
+
+# Default to HTTP server; override CMD for gRPC
+ENTRYPOINT ["orthic-user-http"]
+CMD ["--config", "/etc/orthic/user.yaml"]

@@ -1,0 +1,19 @@
+{{- if and .Values.user.enabled .Values.user.grpc.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "orthic.fullname" . }}-user-grpc
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: user-grpc
+spec:
+  type: {{ .Values.user.grpc.service.type }}
+  ports:
+    - port: {{ .Values.user.grpc.service.port }}
+      targetPort: grpc
+      protocol: TCP
+      name: grpc
+  selector:
+    {{- include "orthic.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: user-grpc
+{{- end }}
