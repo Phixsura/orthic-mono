@@ -1,0 +1,36 @@
+# orthic-console - Management Dashboard API
+FROM rust:1.75-bookworm AS builder
+
+WORKDIR /app
+COPY . .
+
+# Build with release optimizations
+RUN cargo build --release --package orthic-console
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy binary
+COPY --from=builder /app/target/release/orthic-console /usr/local/bin/
+
+# Copy default config
+COPY --from=builder /app/crates/orthic-console/config/console.release.yaml /etc/orthic/console.yaml
+
+# Create non-root user
+RUN useradd -r -s /bin/false orthic
+USER orthic
+
+# Expose HTTP port
+EXPOSE 3002
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:3002/health || exit 1
+
+ENV RUST_LOG=info
+
+ENTRYPOINT ["orthic-console"]
+CMD ["--config", "/etc/orthic/console.yaml"]

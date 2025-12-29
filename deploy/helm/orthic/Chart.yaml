@@ -1,0 +1,27 @@
+apiVersion: v2
+name: orthic
+description: Orthic Platform - LLM Gateway & Management Console
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+
+keywords:
+  - llm
+  - gateway
+  - api
+  - authentication
+  - management
+
+maintainers:
+  - name: Orthic Team
+    email: dev@orthic.dev
+
+dependencies:
+  - name: postgresql
+    version: "15.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: "19.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
