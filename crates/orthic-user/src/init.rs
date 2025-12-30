@@ -134,9 +134,6 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
     // Connect to database
     let pool = connect_database(&config).await?;
 
-    // Run migrations
-    run_migrations(&pool).await?;
-
     // Initialize services
     let services = init_services(&config, pool.clone()).await?;
 
@@ -160,27 +157,6 @@ async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
         .await?;
 
     Ok(pool)
-}
-
-/// Run database migrations.
-async fn run_migrations(pool: &PgPool) -> anyhow::Result<()> {
-    use orthic_telemetry::info_;
-
-    info_!("checking migrations");
-
-    if let Err(e) = sqlx::migrate!("../orthic-storage/migrations")
-        .run(pool)
-        .await
-    {
-        // Ignore "relation already exists" errors - database was already initialized
-        let err_str = e.to_string();
-        if !err_str.contains("already exists") {
-            return Err(e.into());
-        }
-        info_!("migrations already applied, continuing");
-    }
-
-    Ok(())
 }
 
 /// Initialize all services from configuration.

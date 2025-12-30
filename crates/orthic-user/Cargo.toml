@@ -15,6 +15,10 @@ name = "orthic-user-grpc"
 path = "src/bin/grpc.rs"
 required-features = ["grpc"]
 
+[[bin]]
+name = "orthic-user-migrate"
+path = "src/bin/migrate.rs"
+
 [lib]
 name = "orthic_user"
 path = "src/lib.rs"
@@ -76,6 +80,7 @@ moka = { version = "0.12", features = ["future"] }
 
 # Tracing
 tracing = "0.1"
+tracing-subscriber = "0.3"
 
 # Internal crates
 orthic-common = { path = "../orthic-common" }

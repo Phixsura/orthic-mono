@@ -25,6 +25,10 @@ spec:
       serviceAccountName: {{ include "orthic.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command: ['sh', '-c', 'until nc -z {{ include "orthic.fullname" . }}-postgresql 5432; do echo "Waiting for PostgreSQL..."; sleep 2; done; echo "PostgreSQL is ready!"']
       containers:
         - name: user-http
           securityContext:
@@ -39,6 +43,8 @@ spec:
           env:
             - name: RUST_LOG
               value: {{ .Values.user.env.RUST_LOG | quote }}
+            - name: USER_ENV
+              value: "development"
             - name: USER_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             - name: USER_JWT__SECRET
