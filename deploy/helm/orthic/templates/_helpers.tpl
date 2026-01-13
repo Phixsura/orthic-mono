@@ -60,7 +60,7 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Database URL
+Database URL - uses secret reference for password to avoid exposing in templates
 */}}
 {{- define "orthic.databaseUrl" -}}
 {{- if .Values.secrets.database.existingSecret }}
@@ -71,8 +71,18 @@ valueFrom:
 {{- else if .Values.secrets.database.url }}
 value: {{ .Values.secrets.database.url | quote }}
 {{- else if .Values.postgresql.enabled }}
-value: "postgres://{{ .Values.postgresql.auth.username }}:{{ .Values.postgresql.auth.password }}@{{ include "orthic.fullname" . }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
+value: "postgres://{{ .Values.postgresql.auth.username }}:$(DATABASE_PASSWORD)@{{ include "orthic.fullname" . }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
 {{- end }}
+{{- end }}
+
+{{/*
+Database password from PostgreSQL secret
+*/}}
+{{- define "orthic.databasePassword" -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "orthic.fullname" . }}-postgresql
+    key: password
 {{- end }}
 
 {{/*

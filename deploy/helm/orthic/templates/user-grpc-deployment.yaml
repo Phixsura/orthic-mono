@@ -45,6 +45,8 @@ spec:
               value: {{ .Values.user.env.RUST_LOG | quote }}
             - name: USER_ENV
               value: "development"
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
             - name: USER_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             - name: USER_SERVER__GRPC_PORT

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usageApi } from '@/api/console';
 import { Card, CardHeader, Button } from '@/components/ui';
 import { formatNumber } from '@/lib/utils';
-import { Download } from 'lucide-react';
+import { Download, FlaskConical } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -37,31 +37,35 @@ function formatCost(microCents: number): string {
 export function UsagePage() {
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
   const [bucketSize, setBucketSize] = useState<BucketSize>('day');
+  const [includeSynthetic, setIncludeSynthetic] = useState(false);
+
+  // Common query params
+  const queryParams = { include_synthetic: includeSynthetic };
 
   // Fetch usage overview
   const { data: overview, isLoading: overviewLoading } = useQuery({
-    queryKey: ['usage', 'overview', timeRange],
-    queryFn: () => usageApi.getOverview(),
+    queryKey: ['usage', 'overview', timeRange, includeSynthetic],
+    queryFn: () => usageApi.getOverview(queryParams),
   });
 
   // Fetch timeseries data
   const { data: timeseriesData, isLoading: timeseriesLoading } = useQuery({
-    queryKey: ['usage', 'timeseries', timeRange, bucketSize],
-    queryFn: () => usageApi.getTimeseries({ bucket_size: bucketSize }),
+    queryKey: ['usage', 'timeseries', timeRange, bucketSize, includeSynthetic],
+    queryFn: () => usageApi.getTimeseries({ bucket_size: bucketSize, ...queryParams }),
   });
   const timeseries = timeseriesData?.data ?? [];
 
   // Fetch by model data
   const { data: byModelData, isLoading: modelLoading } = useQuery({
-    queryKey: ['usage', 'by-model', timeRange],
-    queryFn: () => usageApi.getByModel(),
+    queryKey: ['usage', 'by-model', timeRange, includeSynthetic],
+    queryFn: () => usageApi.getByModel(queryParams),
   });
   const byModel = byModelData?.items ?? [];
 
   // Fetch by API key data
   const { data: byApiKeyData } = useQuery({
-    queryKey: ['usage', 'by-api-key', timeRange],
-    queryFn: () => usageApi.getByApiKey(),
+    queryKey: ['usage', 'by-api-key', timeRange, includeSynthetic],
+    queryFn: () => usageApi.getByApiKey(queryParams),
   });
   const byApiKey = byApiKeyData?.items ?? [];
 
@@ -124,9 +128,23 @@ export function UsagePage() {
             ))}
           </div>
         </div>
-        <Button variant="secondary" icon={<Download className="h-4 w-4" />}>
-          Export CSV
-        </Button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIncludeSynthetic(!includeSynthetic)}
+            className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+              includeSynthetic
+                ? 'border-amber-500 bg-amber-50 text-amber-700 dark:border-amber-400 dark:bg-amber-900/20 dark:text-amber-400'
+                : 'border-gray-200 text-gray-500 hover:border-gray-300 dark:border-gray-700 dark:text-gray-400'
+            }`}
+            title={includeSynthetic ? 'Showing synthetic traffic' : 'Synthetic traffic hidden'}
+          >
+            <FlaskConical className="h-4 w-4" />
+            {includeSynthetic ? 'Synthetic' : 'Real only'}
+          </button>
+          <Button variant="secondary" icon={<Download className="h-4 w-4" />}>
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {/* Stats Grid */}
@@ -173,7 +191,7 @@ export function UsagePage() {
                   <XAxis
                     dataKey="time_bucket"
                     tickFormatter={(value) =>
-                      new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                      new Date(value).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' })
                     }
                     tick={{ fill: '#6b7280', fontSize: 12 }}
                   />
@@ -184,7 +202,7 @@ export function UsagePage() {
                       border: '1px solid #e5e7eb',
                       borderRadius: '8px',
                     }}
-                    labelFormatter={(value) => new Date(value).toLocaleString()}
+                    labelFormatter={(value) => new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
                   />
                   <Area
                     type="monotone"
@@ -277,7 +295,7 @@ export function UsagePage() {
                 <XAxis
                   dataKey="time_bucket"
                   tickFormatter={(value) =>
-                    new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                    new Date(value).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' })
                   }
                   tick={{ fill: '#6b7280', fontSize: 12 }}
                 />

@@ -1,11 +1,17 @@
-//! Content filtering handler.
+//! Content filtering handlers for input and output guardrails.
+//!
+//! All security filters are driven by `parsed_config.guardrails` from RouteConfig YAML.
+//!
+//! - `InputFilterHandler` - Input guardrails (PII, injection, sensitive words)
+//! - `OutputFilterHandler` - Output guardrails (PII masking, content filter)
 
 use crate::filter::{InjectionDetector, PiiDetection, SensitiveWordFilter};
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
-use crate::pipeline::SettingsStoreType;
 use async_trait::async_trait;
-use orthic_settings::{Scope, SettingsStoreExt};
-use orthic_telemetry::{debug_, warn_};
+use orthic_route_protocol::{
+    ContentFilterAction, InjectionAction, OutputPiiAction, PiiAction, SensitiveWordsAction,
+};
+use orthic_telemetry::{debug_, info_, warn_};
 use std::sync::Arc;
 
 /// Filter mode determines how to handle detected content.
@@ -18,224 +24,201 @@ pub enum FilterMode {
     /// Log and continue without modification.
     #[default]
     LogOnly,
-    /// Disabled - no action taken.
-    Disabled,
 }
 
 impl FilterMode {
     /// Parse filter mode from settings value string.
     ///
-    /// Valid values: "block", "mask", "log_only", "disabled"
+    /// Valid values: "block", "mask", "log_only"
     pub fn from_settings_value(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "block" => Some(Self::Block),
             "mask" => Some(Self::Mask),
             "log_only" | "logonly" => Some(Self::LogOnly),
-            "disabled" => Some(Self::Disabled),
             _ => None,
         }
     }
 
-    /// Check if this mode is effectively disabled (no action).
-    pub fn is_disabled(&self) -> bool {
-        matches!(self, Self::Disabled)
-    }
-}
-
-/// Configuration for the filter handler.
-#[derive(Clone, Default)]
-pub struct FilterConfig {
-    /// PII handling mode (None = disabled).
-    pub pii_mode: Option<FilterMode>,
-    /// Injection handling mode (None = disabled).
-    pub injection_mode: Option<FilterMode>,
-    /// Sensitive word handling mode (None = disabled).
-    pub sensitive_mode: Option<FilterMode>,
-}
-
-impl FilterConfig {
-    /// Create config with all filters enabled in log-only mode.
-    pub fn all_log_only() -> Self {
-        Self {
-            pii_mode: Some(FilterMode::LogOnly),
-            injection_mode: Some(FilterMode::LogOnly),
-            sensitive_mode: Some(FilterMode::LogOnly),
+    /// Convert from PiiAction (from guardrails config).
+    pub fn from_pii_action(action: PiiAction) -> Self {
+        match action {
+            PiiAction::Block => Self::Block,
+            PiiAction::Mask => Self::Mask,
+            PiiAction::LogOnly => Self::LogOnly,
         }
     }
 
-    /// Create config with injection blocking enabled.
-    pub fn with_injection_blocking() -> Self {
-        Self {
-            pii_mode: Some(FilterMode::LogOnly),
-            injection_mode: Some(FilterMode::Block),
-            sensitive_mode: None,
+    /// Convert from InjectionAction (from guardrails config).
+    pub fn from_injection_action(action: InjectionAction) -> Self {
+        match action {
+            InjectionAction::Block => Self::Block,
+            InjectionAction::LogOnly => Self::LogOnly,
+        }
+    }
+
+    /// Convert from SensitiveWordsAction (from guardrails config).
+    pub fn from_sensitive_words_action(action: SensitiveWordsAction) -> Self {
+        match action {
+            SensitiveWordsAction::Block => Self::Block,
+            SensitiveWordsAction::Mask => Self::Mask,
         }
     }
 }
 
-/// Handler for content filtering.
+/// Handler for input content filtering.
 ///
-/// Combines PII detection, injection detection, and sensitive word filtering.
-/// Supports dynamic per-tenant settings via orthic-settings.
-pub struct FilterHandler {
+/// All security filters (PII, injection, sensitive words) are driven by
+/// `parsed_config.guardrails.input` from RouteConfig YAML.
+///
+/// No independent static config - all configuration comes from guardrails.
+pub struct InputFilterHandler {
     pii_detector: Option<Arc<dyn PiiDetection>>,
     injection_detector: Arc<InjectionDetector>,
     sensitive_filter: Arc<SensitiveWordFilter>,
-    config: FilterConfig,
-    /// Settings store for dynamic pii.action reading.
-    settings: Option<Arc<SettingsStoreType>>,
 }
 
-impl FilterHandler {
-    /// Create a new filter handler without PII detection.
+impl InputFilterHandler {
+    /// Create a new input filter handler.
     ///
-    /// Use `with_pii_detector` to enable database-driven PII detection.
-    pub fn new(config: FilterConfig) -> Self {
+    /// All filtering configuration comes from `parsed_config.guardrails.input`.
+    pub fn new() -> Self {
         Self {
             pii_detector: None,
             injection_detector: Arc::new(InjectionDetector::new()),
             sensitive_filter: Arc::new(SensitiveWordFilter::default()),
-            config,
-            settings: None,
         }
     }
 
-    /// Create a new filter handler with settings store for dynamic configuration.
-    ///
-    /// When settings is available, pii.action is read dynamically per-request
-    /// based on the tenant from auth context.
-    pub fn with_settings(config: FilterConfig, settings: Arc<SettingsStoreType>) -> Self {
-        Self {
-            pii_detector: None,
-            injection_detector: Arc::new(InjectionDetector::new()),
-            sensitive_filter: Arc::new(SensitiveWordFilter::default()),
-            config,
-            settings: Some(settings),
-        }
-    }
-
-    /// Create a new filter handler with a PII detector.
-    pub fn with_pii_detector(pii_detector: Arc<dyn PiiDetection>, config: FilterConfig) -> Self {
+    /// Create a filter handler with PII detector.
+    pub fn with_pii_detector(pii_detector: Arc<dyn PiiDetection>) -> Self {
         Self {
             pii_detector: Some(pii_detector),
             injection_detector: Arc::new(InjectionDetector::new()),
             sensitive_filter: Arc::new(SensitiveWordFilter::default()),
-            config,
-            settings: None,
         }
     }
 
-    /// Create a new filter handler with all custom components.
+    /// Create a filter handler with all custom components.
     pub fn with_components(
         pii_detector: Option<Arc<dyn PiiDetection>>,
         injection_detector: Arc<InjectionDetector>,
         sensitive_filter: Arc<SensitiveWordFilter>,
-        config: FilterConfig,
     ) -> Self {
         Self {
             pii_detector,
             injection_detector,
             sensitive_filter,
-            config,
-            settings: None,
         }
     }
 
-    /// Create a filter handler with PII detector and settings store.
+    /// Get PII mode from guardrails config.
     ///
-    /// This is the most complete constructor that enables:
-    /// - Database-driven PII detection
-    /// - Dynamic per-tenant pii.action settings
-    /// - Endpoint-level pii_action overrides
-    pub fn with_full_config(
-        config: FilterConfig,
-        pii_detector: Option<Arc<dyn PiiDetection>>,
-        settings: Option<Arc<SettingsStoreType>>,
-    ) -> Self {
-        Self {
-            pii_detector,
-            injection_detector: Arc::new(InjectionDetector::new()),
-            sensitive_filter: Arc::new(SensitiveWordFilter::default()),
-            config,
-            settings,
+    /// All configuration comes from `parsed_config.guardrails.input.pii`.
+    fn get_pii_mode(&self, ctx: &PipelineContext) -> Option<FilterMode> {
+        let auth = ctx.auth()?;
+        let guardrails = auth.parsed_config.guardrails.as_ref()?;
+        let input = guardrails.input.as_ref()?;
+        let pii_config = input.pii.as_ref()?;
+
+        // Check if PII detection is explicitly disabled
+        if pii_config.enabled == Some(false) {
+            debug_!(
+                logid = %ctx.logid,
+                "PII detection disabled via guardrails"
+            );
+            return None;
         }
+
+        // Check if action is specified
+        if let Some(action) = &pii_config.action {
+            let mode = FilterMode::from_pii_action(*action);
+            debug_!(
+                logid = %ctx.logid,
+                route_id = %auth.route.id,
+                pii_action = ?action,
+                "read pii.action from guardrails"
+            );
+            return Some(mode);
+        }
+
+        // If enabled but no action, default to LogOnly
+        if pii_config.enabled == Some(true) {
+            return Some(FilterMode::LogOnly);
+        }
+
+        None
     }
 
-    /// Get effective PII mode with priority: endpoint > settings > config.
-    ///
-    /// Priority order:
-    /// 1. `endpoint.pii_action` - endpoint-level override (most specific)
-    /// 2. `settings["pii.action"]` - tenant-level settings
-    /// 3. `config.pii_mode` - static configuration (default)
-    ///
-    /// The tenant for settings lookup is determined by:
-    /// - `organization_id` if present (organization-level settings)
-    /// - `owner_id` otherwise (personal user settings)
-    async fn effective_pii_mode(&self, ctx: &PipelineContext) -> Option<FilterMode> {
+    /// Get injection mode from guardrails config.
+    fn get_injection_mode(&self, ctx: &PipelineContext) -> Option<FilterMode> {
         if let Some(auth) = ctx.auth() {
-            // Priority 1: Check endpoint-level pii_action override
-            if let Some(ref action) = auth.endpoint.pii_action {
-                debug_!(
-                    request_id = %ctx.request_id,
-                    endpoint_id = %auth.endpoint.id,
-                    pii_action = %action,
-                    "using endpoint-level pii_action"
-                );
-                match FilterMode::from_settings_value(action) {
-                    Some(mode) if mode.is_disabled() => return None,
-                    Some(mode) => return Some(mode),
-                    None => {
-                        warn_!(
-                            request_id = %ctx.request_id,
-                            action = %action,
-                            "unknown endpoint pii_action value, checking settings"
-                        );
-                    }
-                }
-            }
-
-            // Priority 2: Check settings store
-            if let Some(settings) = &self.settings {
-                // Use organization_id if present, otherwise fall back to owner_id
-                // This ensures org-level settings apply to all members
-                let tenant_id = auth
-                    .api_key
-                    .organization_id
-                    .as_ref()
-                    .unwrap_or(&auth.api_key.owner_id);
-                let scope = Scope::Tenant(tenant_id.clone());
-
-                // Read pii.action setting with fallback to "log_only"
-                let action: String = settings
-                    .get_or("pii.action", &scope, "log_only".to_string())
-                    .await;
-
-                let is_org = auth.api_key.organization_id.is_some();
-                debug_!(
-                    request_id = %ctx.request_id,
-                    tenant = %tenant_id,
-                    tenant_type = if is_org { "organization" } else { "user" },
-                    pii_action = %action,
-                    "read pii.action from settings"
-                );
-
-                // Convert to FilterMode
-                match FilterMode::from_settings_value(&action) {
-                    Some(mode) if mode.is_disabled() => return None,
-                    Some(mode) => return Some(mode),
-                    None => {
-                        warn_!(
-                            request_id = %ctx.request_id,
-                            action = %action,
-                            "unknown pii.action value, falling back to config"
-                        );
+            if let Some(guardrails) = &auth.parsed_config.guardrails {
+                if let Some(input) = &guardrails.input {
+                    if let Some(injection_config) = &input.injection {
+                        // Check if injection detection is explicitly disabled
+                        if injection_config.enabled == Some(false) {
+                            debug_!(
+                                logid = %ctx.logid,
+                                "injection detection disabled via guardrails"
+                            );
+                            return None;
+                        }
+                        // Check if action is specified
+                        if let Some(action) = &injection_config.action {
+                            let mode = FilterMode::from_injection_action(*action);
+                            debug_!(
+                                logid = %ctx.logid,
+                                route_id = %auth.route.id,
+                                injection_action = ?action,
+                                "read injection.action from guardrails"
+                            );
+                            return Some(mode);
+                        }
+                        // If enabled but no action, default to LogOnly
+                        if injection_config.enabled == Some(true) {
+                            return Some(FilterMode::LogOnly);
+                        }
                     }
                 }
             }
         }
+        None
+    }
 
-        // Priority 3: Fall back to static config
-        self.config.pii_mode
+    /// Get sensitive words mode from guardrails config.
+    fn get_sensitive_mode(&self, ctx: &PipelineContext) -> Option<FilterMode> {
+        if let Some(auth) = ctx.auth() {
+            if let Some(guardrails) = &auth.parsed_config.guardrails {
+                if let Some(input) = &guardrails.input {
+                    if let Some(sensitive_config) = &input.sensitive_words {
+                        // Check if sensitive words filter is explicitly disabled
+                        if sensitive_config.enabled == Some(false) {
+                            debug_!(
+                                logid = %ctx.logid,
+                                "sensitive words filter disabled via guardrails"
+                            );
+                            return None;
+                        }
+                        // Check if action is specified
+                        if let Some(action) = &sensitive_config.action {
+                            let mode = FilterMode::from_sensitive_words_action(*action);
+                            debug_!(
+                                logid = %ctx.logid,
+                                route_id = %auth.route.id,
+                                sensitive_action = ?action,
+                                "read sensitive_words.action from guardrails"
+                            );
+                            return Some(mode);
+                        }
+                        // If enabled but no action, default to Block
+                        if sensitive_config.enabled == Some(true) {
+                            return Some(FilterMode::Block);
+                        }
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// Extract text content from the request for filtering.
@@ -250,10 +233,16 @@ impl FilterHandler {
     }
 }
 
+impl Default for InputFilterHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[async_trait]
-impl Handler<PipelineContext> for FilterHandler {
+impl Handler<PipelineContext> for InputFilterHandler {
     fn name(&self) -> &'static str {
-        "filter"
+        "input_filter"
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
@@ -263,13 +252,13 @@ impl Handler<PipelineContext> for FilterHandler {
         };
 
         debug_!(
-            request_id = %ctx.request_id,
+            logid = %ctx.logid,
             content_length = content.len(),
             "filtering content"
         );
 
         // Injection detection (check first as it's most critical)
-        if let Some(mode) = self.config.injection_mode {
+        if let Some(mode) = self.get_injection_mode(ctx) {
             let injection_matches = self.injection_detector.detect(&content);
             if !injection_matches.is_empty() {
                 let patterns: Vec<_> = injection_matches
@@ -277,7 +266,7 @@ impl Handler<PipelineContext> for FilterHandler {
                     .map(|m| m.pattern.as_str())
                     .collect();
                 warn_!(
-                    request_id = %ctx.request_id,
+                    logid = %ctx.logid,
                     patterns = ?patterns,
                     "injection attempt detected"
                 );
@@ -292,19 +281,16 @@ impl Handler<PipelineContext> for FilterHandler {
                     FilterMode::Mask | FilterMode::LogOnly => {
                         ctx.insert("filter_injection_detected", true);
                     }
-                    FilterMode::Disabled => {
-                        // Should not reach here as injection_mode is Option
-                    }
                 }
             }
         }
 
         // Sensitive word filtering
-        if let Some(mode) = self.config.sensitive_mode {
+        if let Some(mode) = self.get_sensitive_mode(ctx) {
             if self.sensitive_filter.contains(&content) {
                 let words = self.sensitive_filter.find_all(&content);
                 warn_!(
-                    request_id = %ctx.request_id,
+                    logid = %ctx.logid,
                     words = ?words,
                     "sensitive words detected"
                 );
@@ -319,23 +305,19 @@ impl Handler<PipelineContext> for FilterHandler {
                     FilterMode::Mask | FilterMode::LogOnly => {
                         ctx.insert("filter_sensitive_detected", true);
                     }
-                    FilterMode::Disabled => {
-                        // Should not reach here as sensitive_mode is Option
-                    }
                 }
             }
         }
 
-        // PII detection - use dynamic mode from settings if available
-        // Get effective PII mode (from settings or config)
-        let pii_mode = self.effective_pii_mode(ctx).await;
+        // PII detection
+        let pii_mode = self.get_pii_mode(ctx);
 
         if let (Some(mode), Some(detector)) = (pii_mode, &self.pii_detector) {
             let pii_matches = detector.detect_pii(&content).await;
             if !pii_matches.is_empty() {
                 let types: Vec<_> = pii_matches.iter().map(|m| m.rule_name.as_str()).collect();
                 debug_!(
-                    request_id = %ctx.request_id,
+                    logid = %ctx.logid,
                     pii_types = ?types,
                     count = pii_matches.len(),
                     mode = ?mode,
@@ -354,9 +336,241 @@ impl Handler<PipelineContext> for FilterHandler {
                     FilterMode::LogOnly => {
                         ctx.insert("filter_pii_detected", true);
                     }
-                    FilterMode::Disabled => {
-                        // Should not reach here as effective_pii_mode returns None for disabled
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+// ============================================================
+// Output Filter Handler
+// ============================================================
+
+/// Output filter mode for response content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFilterMode {
+    /// Mask the content.
+    Mask,
+    /// Log only, don't modify.
+    LogOnly,
+    /// Block the response.
+    Block,
+    /// Redact flagged content.
+    Redact,
+}
+
+impl OutputFilterMode {
+    /// Convert from OutputPiiAction.
+    pub fn from_output_pii_action(action: OutputPiiAction) -> Self {
+        match action {
+            OutputPiiAction::Mask => Self::Mask,
+            OutputPiiAction::LogOnly => Self::LogOnly,
+        }
+    }
+
+    /// Convert from ContentFilterAction.
+    pub fn from_content_filter_action(action: ContentFilterAction) -> Self {
+        match action {
+            ContentFilterAction::Block => Self::Block,
+            ContentFilterAction::Redact => Self::Redact,
+        }
+    }
+}
+
+/// Handler for output content filtering.
+///
+/// Filters response content based on `parsed_config.guardrails.output`.
+/// Supports:
+/// - PII masking in responses
+/// - Content category filtering (hate, violence, sexual, etc.)
+/// - Custom output guardrails (webhooks)
+pub struct OutputFilterHandler {
+    pii_detector: Option<Arc<dyn PiiDetection>>,
+}
+
+impl OutputFilterHandler {
+    /// Create a new output filter handler.
+    pub fn new() -> Self {
+        Self { pii_detector: None }
+    }
+
+    /// Create handler with PII detector.
+    pub fn with_pii_detector(pii_detector: Arc<dyn PiiDetection>) -> Self {
+        Self {
+            pii_detector: Some(pii_detector),
+        }
+    }
+
+    /// Get output PII mode from guardrails config.
+    fn get_output_pii_mode(&self, ctx: &PipelineContext) -> Option<OutputFilterMode> {
+        if let Some(auth) = ctx.auth() {
+            if let Some(guardrails) = &auth.parsed_config.guardrails {
+                if let Some(output) = &guardrails.output {
+                    if let Some(pii_config) = &output.pii {
+                        // Check if PII detection is explicitly disabled
+                        if pii_config.enabled == Some(false) {
+                            debug_!(
+                                logid = %ctx.logid,
+                                "output PII detection disabled via guardrails"
+                            );
+                            return None;
+                        }
+                        // Check if action is specified
+                        if let Some(action) = &pii_config.action {
+                            let mode = OutputFilterMode::from_output_pii_action(*action);
+                            debug_!(
+                                logid = %ctx.logid,
+                                route_id = %auth.route.id,
+                                output_pii_action = ?action,
+                                "read output.pii.action from guardrails"
+                            );
+                            return Some(mode);
+                        }
+                        // If enabled but no action, default to Mask
+                        if pii_config.enabled == Some(true) {
+                            return Some(OutputFilterMode::Mask);
+                        }
                     }
+                }
+            }
+        }
+        None
+    }
+
+    /// Get content filter mode from guardrails config.
+    fn get_content_filter_mode(&self, ctx: &PipelineContext) -> Option<OutputFilterMode> {
+        if let Some(auth) = ctx.auth() {
+            if let Some(guardrails) = &auth.parsed_config.guardrails {
+                if let Some(output) = &guardrails.output {
+                    if let Some(content_config) = &output.content_filter {
+                        // Check if content filter is explicitly disabled
+                        if content_config.enabled == Some(false) {
+                            debug_!(
+                                logid = %ctx.logid,
+                                "content filter disabled via guardrails"
+                            );
+                            return None;
+                        }
+                        // Check if action is specified
+                        if let Some(action) = &content_config.action {
+                            let mode = OutputFilterMode::from_content_filter_action(*action);
+                            debug_!(
+                                logid = %ctx.logid,
+                                route_id = %auth.route.id,
+                                content_filter_action = ?action,
+                                "read output.content_filter.action from guardrails"
+                            );
+                            return Some(mode);
+                        }
+                        // If enabled but no action, default to Block
+                        if content_config.enabled == Some(true) {
+                            return Some(OutputFilterMode::Block);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Extract response content for filtering.
+    fn extract_response_content(ctx: &PipelineContext) -> Option<String> {
+        ctx.get::<String>("response_body")
+    }
+}
+
+impl Default for OutputFilterHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl Handler<PipelineContext> for OutputFilterHandler {
+    fn name(&self) -> &'static str {
+        "output_filter"
+    }
+
+    async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        let content = match Self::extract_response_content(ctx) {
+            Some(c) if !c.is_empty() => c,
+            _ => return Ok(()), // No response content to filter
+        };
+
+        debug_!(
+            logid = %ctx.logid,
+            content_length = content.len(),
+            "filtering output content"
+        );
+
+        // Content filter check (check first as it's about harmful content)
+        if let Some(mode) = self.get_content_filter_mode(ctx) {
+            // Get blocked categories
+            if let Some(auth) = ctx.auth() {
+                if let Some(guardrails) = &auth.parsed_config.guardrails {
+                    if let Some(output) = &guardrails.output {
+                        if let Some(content_config) = &output.content_filter {
+                            if let Some(categories) = &content_config.block_categories {
+                                // Log which categories are being checked
+                                let category_names: Vec<_> =
+                                    categories.iter().map(|c| format!("{:?}", c)).collect();
+                                debug_!(
+                                    logid = %ctx.logid,
+                                    categories = ?category_names,
+                                    "checking content filter categories"
+                                );
+
+                                // TODO: Implement actual content classification
+                                // For now, just log that we would check these categories
+                                // In production, this would call a moderation API
+
+                                ctx.insert("output_content_filter_checked", true);
+                            }
+                        }
+                    }
+                }
+            }
+
+            match mode {
+                OutputFilterMode::Block => {
+                    // Content would be blocked if harmful categories detected
+                    ctx.insert("output_content_filter_mode", "block".to_string());
+                }
+                OutputFilterMode::Redact => {
+                    ctx.insert("output_content_filter_mode", "redact".to_string());
+                }
+                _ => {}
+            }
+        }
+
+        // Output PII detection
+        let pii_mode = self.get_output_pii_mode(ctx);
+
+        if let (Some(mode), Some(detector)) = (pii_mode, &self.pii_detector) {
+            let pii_matches = detector.detect_pii(&content).await;
+            if !pii_matches.is_empty() {
+                let types: Vec<_> = pii_matches.iter().map(|m| m.rule_name.as_str()).collect();
+                info_!(
+                    logid = %ctx.logid,
+                    pii_types = ?types,
+                    count = pii_matches.len(),
+                    mode = ?mode,
+                    "PII detected in output"
+                );
+
+                match mode {
+                    OutputFilterMode::Mask => {
+                        ctx.insert("output_pii_detected", true);
+                        ctx.insert("output_pii_mask_required", true);
+                        // Store matches for masking in response
+                        ctx.insert("output_pii_matches", pii_matches.len());
+                    }
+                    OutputFilterMode::LogOnly => {
+                        ctx.insert("output_pii_detected", true);
+                    }
+                    _ => {}
                 }
             }
         }

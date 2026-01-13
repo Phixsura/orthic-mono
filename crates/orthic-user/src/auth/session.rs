@@ -20,6 +20,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
+use orthic_storage::WorkspaceStore;
+use orthic_telemetry::{debug_, info_, warn_};
 
 use crate::auth::{JwtService, TokenPair};
 use crate::error::AuthError;
@@ -56,6 +58,7 @@ impl Default for SessionConfig {
 pub struct SessionService {
     store: Arc<dyn SessionStore>,
     jwt_service: Arc<JwtService>,
+    workspace_store: Option<Arc<WorkspaceStore>>,
     config: SessionConfig,
 }
 
@@ -69,6 +72,22 @@ impl SessionService {
         Self {
             store,
             jwt_service,
+            workspace_store: None,
+            config,
+        }
+    }
+
+    /// Create a new session service with workspace store.
+    pub fn with_workspace_store(
+        store: Arc<dyn SessionStore>,
+        jwt_service: Arc<JwtService>,
+        workspace_store: Arc<WorkspaceStore>,
+        config: SessionConfig,
+    ) -> Self {
+        Self {
+            store,
+            jwt_service,
+            workspace_store: Some(workspace_store),
             config,
         }
     }
@@ -106,10 +125,27 @@ impl SessionService {
         // Generate session ID
         let session_id = format!("sess_{}", uuid::Uuid::new_v4().simple());
 
+        // Get the default workspace for the organization
+        let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
+            ws_store
+                .get_default_workspace(org,&user_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|ws| ws.id)
+        } else {
+            None
+        };
+
         // Generate token pair
-        let token_pair =
-            self.jwt_service
-                .generate_token_pair(user_id, email, org_id, roles, &session_id)?;
+        let token_pair = self.jwt_service.generate_token_pair(
+            user_id,
+            email,
+            org_id,
+            workspace_id.as_deref(),
+            roles,
+            &session_id,
+        )?;
 
         // Hash the refresh token for storage
         let token_hash = hash_token(&token_pair.refresh_token.token);
@@ -131,7 +167,7 @@ impl SessionService {
 
         let session = self.store.create(create_session).await?;
 
-        tracing::info!(
+        info_!(
             session_id = %session.id,
             user_id = %user_id,
             auth_method = ?auth_method,
@@ -180,7 +216,7 @@ impl SessionService {
             .await?
         {
             // Token family reuse detected - revoke all sessions for this user
-            tracing::warn!(
+            warn_!(
                 user_id = %user_id,
                 family = %token_info.family,
                 "Token family reuse detected, revoking all sessions"
@@ -189,10 +225,27 @@ impl SessionService {
             return Err(AuthError::RefreshTokenReused);
         }
 
+        // Get the default workspace for the organization
+        let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
+            ws_store
+                .get_default_workspace(org,&user_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|ws| ws.id)
+        } else {
+            None
+        };
+
         // Generate new token pair
-        let new_token_pair =
-            self.jwt_service
-                .generate_token_pair(user_id, email, org_id, roles, &session.id)?;
+        let new_token_pair = self.jwt_service.generate_token_pair(
+            user_id,
+            email,
+            org_id,
+            workspace_id.as_deref(),
+            roles,
+            &session.id,
+        )?;
 
         // Update session with new token hash (rotation)
         let new_hash = hash_token(&new_token_pair.refresh_token.token);
@@ -210,7 +263,7 @@ impl SessionService {
         // Touch session to update last_active_at
         self.store.touch(&session.id).await?;
 
-        tracing::debug!(
+        debug_!(
             session_id = %session.id,
             user_id = %user_id,
             "Session refreshed"
@@ -222,14 +275,14 @@ impl SessionService {
     /// Revoke a specific session.
     pub async fn revoke_session(&self, session_id: &str) -> Result<(), AuthError> {
         self.store.revoke(session_id).await?;
-        tracing::info!(session_id = %session_id, "Session revoked");
+        info_!(session_id = %session_id, "Session revoked");
         Ok(())
     }
 
     /// Revoke all sessions for a user.
     pub async fn revoke_all_sessions(&self, user_id: &str) -> Result<u64, AuthError> {
         let count = self.store.revoke_all_for_user(user_id).await?;
-        tracing::info!(user_id = %user_id, count = %count, "All sessions revoked");
+        info_!(user_id = %user_id, count = %count, "All sessions revoked");
         Ok(count)
     }
 
@@ -243,7 +296,7 @@ impl SessionService {
             .store
             .revoke_all_except(user_id, keep_session_id)
             .await?;
-        tracing::info!(
+        info_!(
             user_id = %user_id,
             keep_session_id = %keep_session_id,
             count = %count,
@@ -274,7 +327,7 @@ impl SessionService {
     pub async fn cleanup_expired(&self) -> Result<u64, AuthError> {
         let count = self.store.cleanup_expired().await?;
         if count > 0 {
-            tracing::info!(count = %count, "Cleaned up expired sessions");
+            info_!(count = %count, "Cleaned up expired sessions");
         }
         Ok(count)
     }
@@ -294,7 +347,7 @@ impl SessionService {
         // Find oldest session by created_at
         if let Some(oldest) = sessions.iter().min_by_key(|s| s.created_at) {
             self.store.revoke(&oldest.id).await?;
-            tracing::debug!(
+            debug_!(
                 session_id = %oldest.id,
                 user_id = %user_id,
                 "Revoked oldest session to make room for new one"

@@ -10,7 +10,7 @@ pub struct OrganizationMember {
     pub id: String,
     pub organization_id: String,
     pub user_id: String,
-    pub role: String,
+    pub role_id: String,
     pub invited_by: Option<String>,
     pub joined_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
@@ -22,7 +22,7 @@ pub struct OrganizationMember {
 pub struct OrganizationMemberChangeset {
     pub organization_id: Option<String>,
     pub user_id: Option<String>,
-    pub role: Option<String>,
+    pub role_id: Option<String>,
     pub invited_by: Option<Option<String>>,
     pub joined_at: Option<DateTime<Utc>>,
 }
@@ -42,8 +42,8 @@ impl OrganizationMemberChangeset {
         self
     }
 
-    pub fn role(mut self, v: impl Into<String>) -> Self {
-        self.role = Some(v.into());
+    pub fn role_id(mut self, v: impl Into<String>) -> Self {
+        self.role_id = Some(v.into());
         self
     }
 

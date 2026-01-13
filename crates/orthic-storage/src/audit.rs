@@ -38,7 +38,7 @@ impl AuditStore {
             INSERT INTO audit_logs
                 (actor_id, actor_type, actor_ip, organization_id,
                  action, resource_type, resource_id, details,
-                 request_id, user_agent, status, error_message)
+                 logid, user_agent, status, error_message)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING id
             "#,
@@ -51,7 +51,7 @@ impl AuditStore {
         .bind(&entry.resource_type)
         .bind(&entry.resource_id)
         .bind(&entry.details)
-        .bind(&entry.request_id)
+        .bind(&entry.logid)
         .bind(&entry.user_agent)
         .bind(&entry.status)
         .bind(&entry.error_message)
@@ -70,7 +70,7 @@ impl AuditStore {
             r#"
             SELECT id, actor_id, actor_type, actor_ip, organization_id,
                    action, resource_type, resource_id, details,
-                   request_id, user_agent, status, error_message, created_at
+                   logid, user_agent, status, error_message, created_at
             FROM audit_logs
             WHERE 1=1
             "#,
@@ -160,7 +160,7 @@ impl AuditStore {
             r#"
             SELECT id, actor_id, actor_type, actor_ip, organization_id,
                    action, resource_type, resource_id, details,
-                   request_id, user_agent, status, error_message, created_at
+                   logid, user_agent, status, error_message, created_at
             FROM audit_logs
             WHERE id = $1
             "#,
@@ -213,7 +213,7 @@ impl AuditStore {
             r#"
             SELECT id, actor_id, actor_type, actor_ip, organization_id,
                    action, resource_type, resource_id, details,
-                   request_id, user_agent, status, error_message, created_at
+                   logid, user_agent, status, error_message, created_at
             FROM audit_logs
             WHERE resource_type = $1 AND resource_id = $2
             ORDER BY created_at DESC
@@ -239,7 +239,7 @@ impl AuditStore {
             r#"
             SELECT id, actor_id, actor_type, actor_ip, organization_id,
                    action, resource_type, resource_id, details,
-                   request_id, user_agent, status, error_message, created_at
+                   logid, user_agent, status, error_message, created_at
             FROM audit_logs
             WHERE actor_id = $1
             ORDER BY created_at DESC

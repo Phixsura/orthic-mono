@@ -21,7 +21,7 @@ pub struct PiiRuleService {
 
 /// Query parameters for listing PII rules.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListPiiRulesQuery {
     pub category: Option<String>,
     pub enabled_only: Option<bool>,
@@ -29,7 +29,7 @@ pub struct ListPiiRulesQuery {
 
 /// Parameters for creating a PII rule.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CreatePiiRuleParams {
     pub name: String,
     pub display_name: String,
@@ -47,7 +47,7 @@ pub struct CreatePiiRuleParams {
 
 /// Parameters for updating a PII rule.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct UpdatePiiRuleParams {
     pub name: Option<String>,
     pub display_name: Option<String>,
@@ -65,7 +65,7 @@ pub struct UpdatePiiRuleParams {
 
 /// PII rule info for API responses.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRuleInfo {
     pub id: i32,
     pub name: String,
@@ -87,7 +87,7 @@ pub struct PiiRuleInfo {
 
 /// List of PII rules response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRulesList {
     pub items: Vec<PiiRuleInfo>,
     pub total: usize,

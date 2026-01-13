@@ -133,6 +133,7 @@ const STRATEGY_OPTIONS: { value: RoutingStrategy; label: string; description: st
 const PII_TYPES = ['email', 'phone', 'id_card', 'credit_card', 'address', 'name', 'ssn'];
 const SENSITIVE_CATEGORIES = ['politics', 'violence', 'adult', 'gambling', 'drugs'];
 const CONTENT_FILTER_CATEGORIES = ['hate', 'violence', 'sexual', 'self_harm', 'harassment'];
+const COMMON_TAGS = ['production', 'staging', 'internal', 'customer-facing', 'enterprise', 'dev', 'test', 'high-priority'];
 
 // ============================================================================
 // Helpers
@@ -225,6 +226,8 @@ export function RouteCreatePage() {
   // ─────────────────────────────────────────────────────────────────────────
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState('');
   // Auto-set initial version - not user-editable
   const configTag = 'v1.0.0';
   const [configAlias, setConfigAlias] = useState('');
@@ -350,7 +353,27 @@ export function RouteCreatePage() {
     }
   };
 
-  const getModelsForProvider = (providerId: string): ModelInfo[] => providerModels[providerId] || [];
+  // Get models for a provider, filtered by enabled_models if set
+  const getModelsForProvider = (providerId: string): ModelInfo[] => {
+    const allModels = providerModels[providerId] || [];
+
+    // Find the provider to check enabled_models
+    const provider = providers.find((p: Provider) => p.id === providerId);
+    if (!provider) return allModels;
+
+    // Check if provider has enabled_models configured
+    const metadata = provider.metadata as { enabled_models?: string[] } | null;
+    const enabledModels = metadata?.enabled_models;
+
+    // If no enabled_models set, return all models
+    if (!enabledModels || !Array.isArray(enabledModels) || enabledModels.length === 0) {
+      return allModels;
+    }
+
+    // Filter to only enabled models
+    const enabledSet = new Set(enabledModels);
+    return allModels.filter((m) => enabledSet.has(m.id));
+  };
 
   // ─────────────────────────────────────────────────────────────────────────
   // Create Mutation
@@ -661,6 +684,7 @@ export function RouteCreatePage() {
     const request: CreateRouteRequest = {
       name: name.trim(),
       description: description.trim() || undefined,
+      tags: tags.length > 0 ? tags : undefined,
       rpm_limit: quota.rpm ? parseInt(quota.rpm) : undefined,
       tpm_limit: quota.tpm ? parseInt(quota.tpm) : undefined,
       rpd_limit: quota.rpd ? parseInt(quota.rpd) : undefined,
@@ -771,6 +795,82 @@ export function RouteCreatePage() {
                   onChange={(e) => setDescription(e.target.value)}
                   className="input min-h-[60px]"
                 />
+              </div>
+              {/* Tags Input */}
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Tags</label>
+                <div className="space-y-2">
+                  {/* Display current tags */}
+                  {tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-400"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => setTags(tags.filter((t) => t !== tag))}
+                            className="ml-0.5 rounded-full p-0.5 hover:bg-primary-200 dark:hover:bg-primary-800"
+                          >
+                            <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {/* Tag input field */}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add tag and press Enter..."
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const newTag = tagInput.trim().toLowerCase();
+                          if (newTag && !tags.includes(newTag)) {
+                            setTags([...tags, newTag]);
+                            setTagInput('');
+                          }
+                        }
+                      }}
+                      className="input flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        const newTag = tagInput.trim().toLowerCase();
+                        if (newTag && !tags.includes(newTag)) {
+                          setTags([...tags, newTag]);
+                          setTagInput('');
+                        }
+                      }}
+                      disabled={!tagInput.trim()}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                  {/* Common tags suggestions */}
+                  <div className="flex flex-wrap gap-1">
+                    <span className="text-xs text-gray-500">Common:</span>
+                    {COMMON_TAGS.filter((t) => !tags.includes(t)).slice(0, 6).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setTags([...tags, tag])}
+                        className="rounded border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-600 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:border-primary-600 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </Card>

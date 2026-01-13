@@ -1,39 +1,39 @@
 import { HTMLAttributes, forwardRef } from 'react';
 import { cn } from '@/lib/utils';
-import { useTheme } from '@/contexts/ThemeContext';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   padding?: 'none' | 'sm' | 'md' | 'lg';
+  /** Enable hover effects */
+  hover?: boolean;
 }
 
-const Card = forwardRef<HTMLDivElement, CardProps>(({ className, padding = 'md', children, ...props }, ref) => {
-  const { theme } = useTheme();
+const Card = forwardRef<HTMLDivElement, CardProps>(
+  ({ className, padding = 'md', hover = false, children, ...props }, ref) => {
+    const paddings = {
+      none: '',
+      sm: 'p-4',
+      md: 'p-6',
+      lg: 'p-8',
+    };
 
-  const paddings = {
-    none: '',
-    sm: 'p-4',
-    md: 'p-6',
-    lg: 'p-8',
-  };
-
-  return (
-    <div
-      ref={ref}
-      className={cn(
-        'rounded-xl border transition-colors duration-300',
-        theme.border_base,
-        theme.mode === 'light'
-          ? 'bg-white/90 backdrop-blur-sm shadow-sm'
-          : 'bg-white/5 backdrop-blur-sm',
-        paddings[padding],
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-});
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'relative overflow-hidden rounded-xl',
+          'border border-slate-200 bg-white',
+          'shadow-sm transition-all duration-300',
+          hover && 'group hover:shadow-md hover:border-slate-300',
+          paddings[padding],
+          className
+        )}
+        {...props}
+      >
+        <div className="relative z-10">{children}</div>
+      </div>
+    );
+  }
+);
 
 Card.displayName = 'Card';
 
@@ -46,13 +46,17 @@ interface CardHeaderProps extends HTMLAttributes<HTMLDivElement> {
 
 const CardHeader = forwardRef<HTMLDivElement, CardHeaderProps>(
   ({ className, title, description, action, ...props }, ref) => {
-    const { theme } = useTheme();
-
     return (
-      <div ref={ref} className={cn('flex items-start justify-between', className)} {...props}>
+      <div
+        ref={ref}
+        className={cn('flex items-start justify-between', className)}
+        {...props}
+      >
         <div>
-          <h3 className={cn('text-lg font-semibold', theme.text_primary)}>{title}</h3>
-          {description && <p className={cn('mt-1 text-sm', theme.text_secondary)}>{description}</p>}
+          <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
+          {description && (
+            <p className="mt-1 text-sm text-slate-500">{description}</p>
+          )}
         </div>
         {action && <div>{action}</div>}
       </div>

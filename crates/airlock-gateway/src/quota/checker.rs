@@ -1,6 +1,7 @@
-//! Quota checker that combines API Key and Endpoint quota limits.
+//! Quota checker that combines API Key and Route quota limits.
 //!
-//! Both API Key and Endpoint quotas must pass (additive check).
+//! Both API Key and Route quotas must pass (additive check).
+//! Route-level limits are read from `parsed_config.quota` in RouteConfig's config_yaml.
 //!
 //! Supports two rate limiting algorithms:
 //! - **Fixed Window** (default): Simple counter per time bucket
@@ -8,11 +9,11 @@
 
 use super::bucket::{BucketConfig, TokenBucket};
 use super::counter::{EntityType, QuotaCounter, QuotaLimits};
-use crate::auth::AuthContext;
+use crate::routing::RouteAuthContext;
 use orthic_common::{ErrorCode, OrthicError};
 use orthic_telemetry::{debug_, metrics, warn_};
 
-/// Quota checker that validates both API Key and Endpoint limits.
+/// Quota checker that validates both API Key and Route limits.
 #[derive(Clone)]
 pub struct QuotaChecker {
     counter: QuotaCounter,
@@ -56,10 +57,10 @@ impl QuotaChecker {
     }
 
     /// Check if a request is allowed based on RPM limits.
-    /// Both API Key RPM and Endpoint RPM must pass.
+    /// Both API Key RPM and Route RPM must pass.
     ///
     /// Uses token bucket algorithm if enabled, otherwise fixed window.
-    pub async fn check_request(&self, ctx: &AuthContext) -> Result<(), OrthicError> {
+    pub async fn check_request(&self, ctx: &RouteAuthContext) -> Result<(), OrthicError> {
         if self.use_bucket {
             self.check_request_bucket(ctx).await
         } else {
@@ -68,7 +69,7 @@ impl QuotaChecker {
     }
 
     /// Check request using fixed window counter.
-    async fn check_request_counter(&self, ctx: &AuthContext) -> Result<(), OrthicError> {
+    async fn check_request_counter(&self, ctx: &RouteAuthContext) -> Result<(), OrthicError> {
         // Check API Key RPM
         if let Some(rpm_limit) = ctx.api_key.rpm_limit {
             let current = self
@@ -81,31 +82,38 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "api key rpm check passed (counter)"
             );
-            // Record API key RPM usage metric
-            metrics::update_quota_usage(&ctx.api_key.id, "rpm", current as u64, rpm_limit as u64);
+            // Record quota usage metrics
+            let quota_labels = metrics::QuotaLabels {
+                org_id: &ctx.api_key.organization_id,
+                workspace_id: &ctx.api_key.workspace_id,
+                quota_type: "rpm",
+            };
+            metrics::set_quota_remaining(&quota_labels, (rpm_limit as i64) - (current as i64));
+            metrics::set_quota_limit(&quota_labels, rpm_limit as i64);
         }
 
-        // Check Endpoint RPM
-        if let Some(rpm_limit) = ctx.endpoint.rpm_limit {
-            let current = self
-                .counter
-                .check_request(EntityType::Endpoint, &ctx.endpoint.id, Some(rpm_limit))
-                .await?;
-            debug_!(
-                endpoint_id = %ctx.endpoint.id,
-                rpm_current = current,
-                rpm_limit = rpm_limit,
-                "endpoint rpm check passed (counter)"
-            );
-            // Record endpoint RPM usage metric
-            metrics::update_quota_usage(&ctx.endpoint.id, "rpm", current as u64, rpm_limit as u64);
+        // Check Route RPM from parsed_config.quota
+        if let Some(quota) = &ctx.parsed_config.quota {
+            if let Some(rpm_limit) = quota.rpm {
+                let current = self
+                    .counter
+                    .check_request(EntityType::Route, &ctx.route.id, Some(rpm_limit))
+                    .await?;
+                debug_!(
+                    route_id = %ctx.route.id,
+                    rpm_current = current,
+                    rpm_limit = rpm_limit,
+                    "route rpm check passed (counter)"
+                );
+                // Route quota metrics are recorded at workspace level in hooks.rs
+            }
         }
 
         Ok(())
     }
 
     /// Check request using token bucket algorithm.
-    async fn check_request_bucket(&self, ctx: &AuthContext) -> Result<(), OrthicError> {
+    async fn check_request_bucket(&self, ctx: &RouteAuthContext) -> Result<(), OrthicError> {
         let bucket = self
             .bucket
             .as_ref()
@@ -116,6 +124,12 @@ impl QuotaChecker {
             let config = BucketConfig::from_rpm(rpm_limit);
             let result = bucket.acquire_rpm("key", &ctx.api_key.id, &config).await?;
 
+            let quota_labels = metrics::QuotaLabels {
+                org_id: &ctx.api_key.organization_id,
+                workspace_id: &ctx.api_key.workspace_id,
+                quota_type: "rpm",
+            };
+
             if !result.allowed {
                 debug_!(
                     api_key_id = %ctx.api_key.id,
@@ -123,8 +137,7 @@ impl QuotaChecker {
                     rpm_limit = rpm_limit,
                     "api key rpm check failed (bucket)"
                 );
-                // Record quota exceeded metric
-                metrics::record_quota_exceeded(&ctx.api_key.id, "rpm");
+                metrics::record_quota_exceeded(&quota_labels);
                 return Err(OrthicError::new(
                     ErrorCode::RATE_LIMITED,
                     format!("api key rpm limit {} exceeded", rpm_limit),
@@ -137,50 +150,54 @@ impl QuotaChecker {
                 rpm_limit = rpm_limit,
                 "api key rpm check passed (bucket)"
             );
-            // Record usage metric (remaining tokens out of limit)
-            let used = rpm_limit as u64 - result.remaining as u64;
-            metrics::update_quota_usage(&ctx.api_key.id, "rpm", used, rpm_limit as u64);
+            metrics::set_quota_remaining(&quota_labels, result.remaining as i64);
+            metrics::set_quota_limit(&quota_labels, rpm_limit as i64);
         }
 
-        // Check Endpoint RPM
-        if let Some(rpm_limit) = ctx.endpoint.rpm_limit {
-            let config = BucketConfig::from_rpm(rpm_limit);
-            let result = bucket.acquire_rpm("ep", &ctx.endpoint.id, &config).await?;
+        // Check Route RPM from parsed_config.quota
+        if let Some(quota) = &ctx.parsed_config.quota {
+            if let Some(rpm_limit) = quota.rpm {
+                let config = BucketConfig::from_rpm(rpm_limit);
+                let result = bucket.acquire_rpm("route", &ctx.route.id, &config).await?;
 
-            if !result.allowed {
+                let quota_labels = metrics::QuotaLabels {
+                    org_id: &ctx.api_key.organization_id,
+                    workspace_id: &ctx.api_key.workspace_id,
+                    quota_type: "rpm",
+                };
+
+                if !result.allowed {
+                    debug_!(
+                        route_id = %ctx.route.id,
+                        remaining = result.remaining,
+                        rpm_limit = rpm_limit,
+                        "route rpm check failed (bucket)"
+                    );
+                    metrics::record_quota_exceeded(&quota_labels);
+                    return Err(OrthicError::new(
+                        ErrorCode::RATE_LIMITED,
+                        format!("route rpm limit {} exceeded", rpm_limit),
+                    ));
+                }
+
                 debug_!(
-                    endpoint_id = %ctx.endpoint.id,
+                    route_id = %ctx.route.id,
                     remaining = result.remaining,
                     rpm_limit = rpm_limit,
-                    "endpoint rpm check failed (bucket)"
+                    "route rpm check passed (bucket)"
                 );
-                // Record quota exceeded metric
-                metrics::record_quota_exceeded(&ctx.endpoint.id, "rpm");
-                return Err(OrthicError::new(
-                    ErrorCode::RATE_LIMITED,
-                    format!("endpoint rpm limit {} exceeded", rpm_limit),
-                ));
+                // Route quota metrics recorded at workspace level
             }
-
-            debug_!(
-                endpoint_id = %ctx.endpoint.id,
-                remaining = result.remaining,
-                rpm_limit = rpm_limit,
-                "endpoint rpm check passed (bucket)"
-            );
-            // Record usage metric
-            let used = rpm_limit as u64 - result.remaining as u64;
-            metrics::update_quota_usage(&ctx.endpoint.id, "rpm", used, rpm_limit as u64);
         }
 
         Ok(())
     }
 
     /// Record token usage after response.
-    /// Both API Key and Endpoint token limits are checked.
+    /// Both API Key and Route token limits are checked.
     pub async fn record_usage(
         &self,
-        ctx: &AuthContext,
+        ctx: &RouteAuthContext,
         input_tokens: i32,
         output_tokens: i32,
     ) -> Result<(), OrthicError> {
@@ -210,53 +227,53 @@ impl QuotaChecker {
                 error = %e,
                 "api key quota exceeded"
             );
-            // Record quota exceeded metric for token limits
-            if api_key_limits.tpm.is_some() {
-                metrics::record_quota_exceeded(&ctx.api_key.id, "tpm");
-            }
-            if api_key_limits.tpd.is_some() {
-                metrics::record_quota_exceeded(&ctx.api_key.id, "tpd");
-            }
+            let quota_labels = metrics::QuotaLabels {
+                org_id: &ctx.api_key.organization_id,
+                workspace_id: &ctx.api_key.workspace_id,
+                quota_type: "tpm",
+            };
+            metrics::record_quota_exceeded(&quota_labels);
             return Err(e);
         }
 
-        // Record Endpoint token usage
-        let endpoint_limits = QuotaLimits {
-            rpm: None, // Already checked in check_request
-            tpm: ctx.endpoint.tpm_limit,
-            rpd: ctx.endpoint.rpd_limit,
-            tpd: ctx.endpoint.tpd_limit,
-            tpm_monthly: ctx.endpoint.tpm_limit_monthly,
-        };
+        // Record Route token usage from parsed_config.quota
+        if let Some(quota) = &ctx.parsed_config.quota {
+            let route_limits = QuotaLimits {
+                rpm: None, // Already checked in check_request
+                tpm: quota.tpm,
+                rpd: quota.rpd,
+                tpd: quota.tpd,
+                tpm_monthly: None,
+            };
 
-        if let Err(e) = self
-            .counter
-            .record_tokens(
-                EntityType::Endpoint,
-                &ctx.endpoint.id,
-                total_tokens,
-                &endpoint_limits,
-            )
-            .await
-        {
-            warn_!(
-                endpoint_id = %ctx.endpoint.id,
-                error = %e,
-                "endpoint quota exceeded"
-            );
-            // Record quota exceeded metric for token limits
-            if endpoint_limits.tpm.is_some() {
-                metrics::record_quota_exceeded(&ctx.endpoint.id, "tpm");
+            if let Err(e) = self
+                .counter
+                .record_tokens(
+                    EntityType::Route,
+                    &ctx.route.id,
+                    total_tokens,
+                    &route_limits,
+                )
+                .await
+            {
+                warn_!(
+                    route_id = %ctx.route.id,
+                    error = %e,
+                    "route quota exceeded"
+                );
+                let quota_labels = metrics::QuotaLabels {
+                    org_id: &ctx.api_key.organization_id,
+                    workspace_id: &ctx.api_key.workspace_id,
+                    quota_type: "tpm",
+                };
+                metrics::record_quota_exceeded(&quota_labels);
+                return Err(e);
             }
-            if endpoint_limits.tpd.is_some() {
-                metrics::record_quota_exceeded(&ctx.endpoint.id, "tpd");
-            }
-            return Err(e);
         }
 
         debug_!(
             api_key_id = %ctx.api_key.id,
-            endpoint_id = %ctx.endpoint.id,
+            route_id = %ctx.route.id,
             input_tokens = input_tokens,
             output_tokens = output_tokens,
             "usage recorded"
@@ -266,7 +283,7 @@ impl QuotaChecker {
     }
 
     /// Rollback RPM counters on request failure.
-    pub async fn rollback_request(&self, ctx: &AuthContext) {
+    pub async fn rollback_request(&self, ctx: &RouteAuthContext) {
         // Rollback API Key RPM if it was counted
         if ctx.api_key.rpm_limit.is_some() {
             let _ = self
@@ -275,18 +292,20 @@ impl QuotaChecker {
                 .await;
         }
 
-        // Rollback Endpoint RPM if it was counted
-        if ctx.endpoint.rpm_limit.is_some() {
-            let _ = self
-                .counter
-                .rollback_request(EntityType::Endpoint, &ctx.endpoint.id)
-                .await;
+        // Rollback Route RPM if it was counted
+        if let Some(quota) = &ctx.parsed_config.quota {
+            if quota.rpm.is_some() {
+                let _ = self
+                    .counter
+                    .rollback_request(EntityType::Route, &ctx.route.id)
+                    .await;
+            }
         }
     }
 
     /// Check if retry is allowed based on current quota usage.
-    /// Returns true if both API Key and Endpoint RPM limits allow retry.
-    pub async fn retry_allowed(&self, ctx: &AuthContext) -> bool {
+    /// Returns true if both API Key and Route RPM limits allow retry.
+    pub async fn retry_allowed(&self, ctx: &RouteAuthContext) -> bool {
         // Check API Key RPM headroom
         let api_key_ok = self
             .counter
@@ -301,39 +320,24 @@ impl QuotaChecker {
             return false;
         }
 
-        // Check Endpoint RPM headroom
-        let endpoint_ok = self
-            .counter
-            .retry_allowed(
-                EntityType::Endpoint,
-                &ctx.endpoint.id,
-                ctx.endpoint.rpm_limit,
-            )
-            .await;
+        // Check Route RPM headroom from parsed_config.quota
+        if let Some(quota) = &ctx.parsed_config.quota {
+            if let Some(rpm_limit) = quota.rpm {
+                let route_ok = self
+                    .counter
+                    .retry_allowed(EntityType::Route, &ctx.route.id, Some(rpm_limit))
+                    .await;
 
-        if !endpoint_ok {
-            debug_!(
-                endpoint_id = %ctx.endpoint.id,
-                "retry blocked: endpoint rpm limit reached"
-            );
-            return false;
+                if !route_ok {
+                    debug_!(
+                        route_id = %ctx.route.id,
+                        "retry blocked: route rpm limit reached"
+                    );
+                    return false;
+                }
+            }
         }
 
         true
-    }
-
-    /// Get underlying counter reference.
-    pub fn counter(&self) -> &QuotaCounter {
-        &self.counter
-    }
-
-    /// Get token bucket reference if enabled.
-    pub fn bucket(&self) -> Option<&TokenBucket> {
-        self.bucket.as_ref()
-    }
-
-    /// Check if token bucket mode is enabled.
-    pub fn is_bucket_enabled(&self) -> bool {
-        self.use_bucket
     }
 }

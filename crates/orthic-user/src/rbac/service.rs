@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use orthic_telemetry::{debug_, info_, warn_};
 
 use super::{
     default_permissions_for_role, scope_types, CreateRoleInput, PermissionChecker,
@@ -71,22 +72,33 @@ impl<S: RoleStore> RbacService<S> {
         scope_id: Option<&str>,
         assigned_by: Option<&str>,
     ) -> Result<RoleAssignment, RbacError> {
+        debug_!(user_id = %user_id, role_id = %role_id, scope_type = %scope_type, "Assigning role");
+
         let role = self
             .store
             .get_role_by_id(role_id)
             .await?
-            .ok_or_else(|| RbacError::RoleNotFound(role_id.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(role_id = %role_id, "Role not found for assignment");
+                RbacError::RoleNotFound(role_id.to_string())
+            })?;
 
         self.validate_scope(&role, scope_type, scope_id)?;
 
-        self.store
+        let assignment = self.store
             .assign_role(user_id, role_id, scope_type, scope_id, assigned_by)
-            .await
+            .await?;
+
+        info_!(user_id = %user_id, role_id = %role_id, assignment_id = %assignment.id, "Role assigned successfully");
+        Ok(assignment)
     }
 
     /// Revoke a role assignment.
     pub async fn revoke_role(&self, assignment_id: &str) -> Result<(), RbacError> {
-        self.store.revoke_role(assignment_id).await
+        debug_!(assignment_id = %assignment_id, "Revoking role assignment");
+        self.store.revoke_role(assignment_id).await?;
+        info_!(assignment_id = %assignment_id, "Role assignment revoked");
+        Ok(())
     }
 
     /// Get all role assignments for a user.
@@ -116,6 +128,7 @@ impl<S: RoleStore> RbacService<S> {
         permission: &str,
     ) -> Result<(), RbacError> {
         if !self.has_permission(user_id, org_id, permission).await? {
+            warn_!(user_id = %user_id, permission = %permission, org_id = ?org_id, "Permission denied");
             return Err(RbacError::PermissionDenied {
                 user_id: user_id.to_string(),
                 permission: permission.to_string(),
@@ -131,7 +144,10 @@ impl<S: RoleStore> RbacService<S> {
 
     /// Create a custom role.
     pub async fn create_role(&self, input: CreateRoleInput) -> Result<Role, RbacError> {
-        self.store.create_role(input).await
+        debug_!(name = %input.name, org_id = ?input.organization_id, "Creating custom role");
+        let role = self.store.create_role(input).await?;
+        info_!(role_id = %role.id, name = %role.name, "Custom role created");
+        Ok(role)
     }
 
     /// Update a custom role.
@@ -140,12 +156,18 @@ impl<S: RoleStore> RbacService<S> {
         role_id: &str,
         input: UpdateRoleInput,
     ) -> Result<Role, RbacError> {
-        self.store.update_role(role_id, input).await
+        debug_!(role_id = %role_id, "Updating custom role");
+        let role = self.store.update_role(role_id, input).await?;
+        info_!(role_id = %role_id, "Custom role updated");
+        Ok(role)
     }
 
     /// Delete a custom role.
     pub async fn delete_role(&self, role_id: &str) -> Result<(), RbacError> {
-        self.store.delete_role(role_id).await
+        debug_!(role_id = %role_id, "Deleting custom role");
+        self.store.delete_role(role_id).await?;
+        info_!(role_id = %role_id, "Custom role deleted");
+        Ok(())
     }
 
     /// Add a permission to a role.
@@ -154,13 +176,20 @@ impl<S: RoleStore> RbacService<S> {
         role_id: &str,
         permission_name: &str,
     ) -> Result<(), RbacError> {
+        debug_!(role_id = %role_id, permission = %permission_name, "Adding permission to role");
+
         let perm = self
             .store
             .get_permission_by_name(permission_name)
             .await?
-            .ok_or_else(|| RbacError::PermissionNotFound(permission_name.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(permission = %permission_name, "Permission not found");
+                RbacError::PermissionNotFound(permission_name.to_string())
+            })?;
 
-        self.store.add_permission_to_role(role_id, &perm.id).await
+        self.store.add_permission_to_role(role_id, &perm.id).await?;
+        info_!(role_id = %role_id, permission = %permission_name, "Permission added to role");
+        Ok(())
     }
 
     /// Remove a permission from a role.
@@ -169,15 +198,22 @@ impl<S: RoleStore> RbacService<S> {
         role_id: &str,
         permission_name: &str,
     ) -> Result<(), RbacError> {
+        debug_!(role_id = %role_id, permission = %permission_name, "Removing permission from role");
+
         let perm = self
             .store
             .get_permission_by_name(permission_name)
             .await?
-            .ok_or_else(|| RbacError::PermissionNotFound(permission_name.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(permission = %permission_name, "Permission not found");
+                RbacError::PermissionNotFound(permission_name.to_string())
+            })?;
 
         self.store
             .remove_permission_from_role(role_id, &perm.id)
-            .await
+            .await?;
+        info_!(role_id = %role_id, permission = %permission_name, "Permission removed from role");
+        Ok(())
     }
 
     // ========================================================
@@ -210,6 +246,7 @@ impl<S: RoleStore> RbacService<S> {
             .has_permission_with_inheritance(user_id, org_id, project_id, permission)
             .await?
         {
+            warn_!(user_id = %user_id, permission = %permission, org_id = ?org_id, project_id = ?project_id, "Permission denied (with inheritance check)");
             return Err(RbacError::PermissionDenied {
                 user_id: user_id.to_string(),
                 permission: permission.to_string(),

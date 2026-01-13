@@ -15,10 +15,6 @@ name = "orthic-user-grpc"
 path = "src/bin/grpc.rs"
 required-features = ["grpc"]
 
-[[bin]]
-name = "orthic-user-migrate"
-path = "src/bin/migrate.rs"
-
 [lib]
 name = "orthic_user"
 path = "src/lib.rs"
@@ -75,6 +71,9 @@ subtle = "2.5"  # Constant-time comparison for security-sensitive code
 thiserror = "2"
 anyhow = "1"
 
+# Regex (for sensitive field masking in logs)
+regex = "1"
+
 # Cache
 moka = { version = "0.12", features = ["future"] }
 
@@ -99,6 +98,7 @@ axum = { version = "0.8", optional = true }
 tower = { version = "0.5", optional = true }
 tower-http = { version = "0.6", features = ["cors", "trace"], optional = true }
 http = { version = "1.0", optional = true }
+http-body-util = { version = "0.1", optional = true }
 metrics = { version = "0.24", optional = true }
 metrics-exporter-prometheus = { version = "0.16", optional = true }
 
@@ -130,7 +130,7 @@ oauth = ["dep:oauth2", "dep:reqwest"]
 oidc = ["dep:openidconnect", "dep:reqwest"]
 email = ["dep:lettre"]
 sms = ["dep:reqwest"]
-http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:http", "dep:metrics", "dep:metrics-exporter-prometheus", "dep:utoipa", "dep:utoipa-swagger-ui"]
+http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:http", "dep:http-body-util", "dep:metrics", "dep:metrics-exporter-prometheus", "dep:utoipa", "dep:utoipa-swagger-ui"]
 grpc = ["dep:tonic", "dep:prost", "dep:prost-types", "dep:tonic-build"]
 full = ["redis", "oauth", "oidc", "email", "sms", "http", "grpc"]
 

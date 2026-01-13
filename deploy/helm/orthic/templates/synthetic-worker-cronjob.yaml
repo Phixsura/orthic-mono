@@ -1,0 +1,56 @@
+{{- if .Values.syntheticWorker.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "orthic.fullname" . }}-synthetic-worker
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: synthetic-worker
+spec:
+  schedule: "{{ .Values.syntheticWorker.schedule }}"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.syntheticWorker.successfulJobsHistoryLimit | default 3 }}
+  failedJobsHistoryLimit: {{ .Values.syntheticWorker.failedJobsHistoryLimit | default 3 }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.syntheticWorker.backoffLimit | default 2 }}
+      activeDeadlineSeconds: {{ .Values.syntheticWorker.activeDeadlineSeconds | default 60 }}
+      template:
+        metadata:
+          labels:
+            {{- include "orthic.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: synthetic-worker
+        spec:
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: synthetic-worker
+              image: "{{ .Values.console.image.repository }}:{{ .Values.console.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.console.image.pullPolicy }}
+              command: ["/usr/local/bin/synthetic-worker"]
+              args: ["--once"]
+              env:
+                - name: DATABASE_PASSWORD
+                  {{- include "orthic.databasePassword" . | nindent 18 }}
+                - name: DATABASE_URL
+                  {{- include "orthic.databaseUrl" . | nindent 18 }}
+                - name: RUST_LOG
+                  value: "{{ .Values.syntheticWorker.logLevel | default "info" }}"
+              resources:
+                {{- toYaml .Values.syntheticWorker.resources | nindent 16 }}
+          {{- with .Values.syntheticWorker.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.syntheticWorker.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.syntheticWorker.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { chatLogsApi, ChatLog } from '@/api/console';
 import { Card, Button, StatusBadge, Modal, ModalFooter } from '@/components/ui';
@@ -6,6 +7,7 @@ import { Search, RefreshCw, Eye, ChevronLeft, ChevronRight, Clock } from 'lucide
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 
 export function LogsPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -52,24 +54,24 @@ export function LogsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search logs..."
+              placeholder={t('logs.searchLogs')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="input pl-9"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="input w-32"
+            className="h-10 w-32 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           >
-            <option value="all">All Status</option>
-            <option value="success">Success</option>
-            <option value="error">Error</option>
-            <option value="pending">Pending</option>
+            <option value="all">{t('logs.allStatus')}</option>
+            <option value="success">{t('logs.success')}</option>
+            <option value="error">{t('logs.error')}</option>
+            <option value="pending">{t('logs.pending')}</option>
           </select>
         </div>
         <Button
@@ -78,7 +80,7 @@ export function LogsPage() {
           loading={isFetching}
           icon={<RefreshCw className="h-4 w-4" />}
         >
-          Refresh
+          {t('common.refresh')}
         </Button>
       </div>
 
@@ -87,87 +89,53 @@ export function LogsPage() {
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/50">
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Request ID
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Model
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Tokens
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Latency
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Time
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
-                  Actions
-                </th>
+              <tr className="border-b border-slate-200 bg-slate-50">
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.requestId')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.model')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('common.status')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.tokens')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.latency')}</th>
+                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.time')}</th>
+                <th className="px-4 py-3 text-right text-xs font-medium uppercase text-slate-500">{t('logs.actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+            <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <tr key={i}>
-                    <td className="px-6 py-4">
-                      <div className="h-4 w-32 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-4 w-24 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-5 w-16 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-4 w-16 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-4 w-12 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-4 w-20 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="h-8 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                    </td>
+                    <td className="px-4 py-3"><div className="h-4 w-32 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-5 w-16 animate-pulse rounded-full bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-16 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-12 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-20 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-8 w-8 animate-pulse rounded bg-slate-100" /></td>
                   </tr>
                 ))
               ) : filteredLogs && filteredLogs.length > 0 ? (
                 filteredLogs.map((log) => (
-                  <tr key={log.logid} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                    <td className="px-6 py-4">
-                      <code className="rounded bg-gray-100 px-2 py-1 font-mono text-xs text-gray-700 dark:bg-gray-700 dark:text-gray-300">
-                        {log.logid?.slice(0, 12)}...
-                      </code>
+                  <tr key={log.logid} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{log.logid?.slice(0, 12)}...</code>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-900 dark:text-white">{log.model}</td>
-                    <td className="px-6 py-4">
-                      <StatusBadge status={getStatusColor(log.status) as any}>
-                        {log.status}
-                      </StatusBadge>
+                    <td className="px-4 py-3 text-sm text-slate-900">{log.model}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={getStatusColor(log.status) as any}>{log.status}</StatusBadge>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                    <td className="px-4 py-3 text-sm text-slate-500">
                       {log.tokens_total ? `${log.tokens_total.toLocaleString()}` : '—'}
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
+                    <td className="px-4 py-3 text-sm text-slate-500">
                       {log.latency_ms ? `${log.latency_ms}ms` : '—'}
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                      <span title={formatDateTime(log.created_at)}>
-                        {formatRelativeTime(log.created_at)}
-                      </span>
+                    <td className="px-4 py-3 text-sm text-slate-500">
+                      <span title={formatDateTime(log.created_at)}>{formatRelativeTime(log.created_at)}</span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 py-3">
                       <div className="flex justify-end">
                         <button
                           onClick={() => setSelectedLog(log)}
-                          className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
+                          className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
                           title="View details"
                         >
                           <Eye className="h-4 w-4" />
@@ -179,10 +147,10 @@ export function LogsPage() {
               ) : (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center">
-                    <div className="text-gray-500 dark:text-gray-400">
-                      <Clock className="mx-auto h-12 w-12 text-gray-300" />
-                      <p className="mt-4 text-lg font-medium">No logs found</p>
-                      <p className="mt-1 text-sm">Logs will appear here once you make API requests</p>
+                    <div className="text-slate-500">
+                      <Clock className="mx-auto h-12 w-12 text-slate-300" />
+                      <p className="mt-4 text-lg font-medium text-slate-900">{t('logs.noLogsFound')}</p>
+                      <p className="mt-1 text-sm text-slate-500">{t('logs.logsWillAppear')}</p>
                     </div>
                   </td>
                 </tr>
@@ -193,10 +161,9 @@ export function LogsPage() {
 
         {/* Pagination */}
         {data && data.total > pageSize && (
-          <div className="flex items-center justify-between border-t border-gray-200 px-6 py-3 dark:border-gray-700">
-            <p className="text-sm text-gray-500">
-              Showing {(page - 1) * pageSize + 1} to {Math.min(page * pageSize, data.total)} of{' '}
-              {data.total} results
+          <div className="flex items-center justify-between border-t border-slate-200 px-6 py-3">
+            <p className="text-sm text-slate-500">
+              {t('logs.page')} {page} {t('logs.of')} {Math.ceil(data.total / pageSize)} ({data.total} {t('common.total')})
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -206,7 +173,7 @@ export function LogsPage() {
                 onClick={() => setPage(page - 1)}
                 icon={<ChevronLeft className="h-4 w-4" />}
               >
-                Previous
+                {t('logs.previousPage')}
               </Button>
               <Button
                 variant="secondary"
@@ -214,7 +181,7 @@ export function LogsPage() {
                 disabled={page * pageSize >= data.total}
                 onClick={() => setPage(page + 1)}
               >
-                Next
+                {t('logs.nextPage')}
                 <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
             </div>
@@ -226,7 +193,7 @@ export function LogsPage() {
       <Modal
         isOpen={!!selectedLog}
         onClose={() => setSelectedLog(null)}
-        title="Request Details"
+        title={t('logs.requestDetails')}
         size="lg"
       >
         {selectedLog && (
@@ -234,26 +201,26 @@ export function LogsPage() {
             {/* Summary */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Status</p>
+                <p className="text-xs font-medium uppercase text-slate-500">{t('common.status')}</p>
                 <StatusBadge status={getStatusColor(selectedLog.status) as any} className="mt-1">
                   {selectedLog.status}
                 </StatusBadge>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Model</p>
-                <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.model')}</p>
+                <p className="mt-1 text-sm font-medium text-slate-900">
                   {selectedLog.model}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Tokens</p>
-                <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.tokens')}</p>
+                <p className="mt-1 text-sm font-medium text-slate-900">
                   {selectedLog.tokens_total?.toLocaleString() || '—'}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Latency</p>
-                <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.latency')}</p>
+                <p className="mt-1 text-sm font-medium text-slate-900">
                   {selectedLog.latency_ms ? `${selectedLog.latency_ms}ms` : '—'}
                 </p>
               </div>
@@ -261,8 +228,8 @@ export function LogsPage() {
 
             {/* Log ID */}
             <div>
-              <p className="text-xs font-medium uppercase text-gray-500">Log ID</p>
-              <code className="mt-1 block rounded bg-gray-100 p-2 font-mono text-sm dark:bg-gray-700">
+              <p className="text-xs font-medium uppercase text-slate-500">{t('logs.requestId')}</p>
+              <code className="mt-1 block rounded bg-slate-100 p-2 font-mono text-sm text-slate-700">
                 {selectedLog.logid}
               </code>
             </div>
@@ -270,15 +237,15 @@ export function LogsPage() {
             {/* Timestamps */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Created</p>
-                <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.timestamp')}</p>
+                <p className="mt-1 text-sm text-slate-600">
                   {formatDateTime(selectedLog.created_at)}
                 </p>
               </div>
               {selectedLog.latency_ms && (
                 <div>
-                  <p className="text-xs font-medium uppercase text-gray-500">TTFT</p>
-                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                  <p className="text-xs font-medium uppercase text-slate-500">TTFT</p>
+                  <p className="mt-1 text-sm text-slate-600">
                     {selectedLog.ttft_ms ? `${selectedLog.ttft_ms}ms` : '—'}
                   </p>
                 </div>
@@ -288,8 +255,8 @@ export function LogsPage() {
             {/* Error Message */}
             {selectedLog.error_message && (
               <div>
-                <p className="text-xs font-medium uppercase text-error-500">Error</p>
-                <div className="mt-1 rounded-lg bg-error-50 p-3 text-sm text-error-700 dark:bg-error-900/20 dark:text-error-400">
+                <p className="text-xs font-medium uppercase text-rose-600">{t('logs.errorMessage')}</p>
+                <div className="mt-1 rounded-lg bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">
                   {selectedLog.error_message}
                 </div>
               </div>
@@ -298,8 +265,8 @@ export function LogsPage() {
             {/* Request/Response Content */}
             {selectedLog.prompt_content && (
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Prompt Content</p>
-                <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-gray-100 p-3 text-xs dark:bg-gray-700">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.requestBody')}</p>
+                <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
                   {selectedLog.prompt_content}
                 </pre>
               </div>
@@ -307,8 +274,8 @@ export function LogsPage() {
 
             {selectedLog.response_content && (
               <div>
-                <p className="text-xs font-medium uppercase text-gray-500">Response Content</p>
-                <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-gray-100 p-3 text-xs dark:bg-gray-700">
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.responseBody')}</p>
+                <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
                   {selectedLog.response_content}
                 </pre>
               </div>
@@ -316,7 +283,7 @@ export function LogsPage() {
 
             <ModalFooter>
               <Button variant="secondary" onClick={() => setSelectedLog(null)}>
-                Close
+                {t('common.cancel')}
               </Button>
             </ModalFooter>
           </div>

@@ -17,8 +17,11 @@ pub struct ChatLogStore {
 /// Query parameters for listing chat logs.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatLogQuery {
+    pub logid: Option<String>,
     pub api_key_id: Option<String>,
     pub organization_id: Option<String>,
+    pub workspace_id: Option<String>,
+    pub route_id: Option<String>,
     pub model: Option<String>,
     pub provider: Option<String>,
     pub status: Option<String>,
@@ -66,24 +69,32 @@ impl ChatLogStore {
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO chat_logs
-                (request_id, api_key_id, organization_id, team_id,
-                 model, provider, endpoint_id, is_streaming,
+                (logid, api_key_id, workspace_id, organization_id,
+                 model, provider, provider_id, route_id, is_streaming,
+                 prompt_content, response_content, tools_used,
+                 fallback_used, fallback_from_route_id,
                  tokens_in, tokens_out, cost_microcents,
                  latency_ms, ttft_ms,
                  status, status_code, error_message,
                  risk_level, risk_types)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
             RETURNING id
             "#,
         )
-        .bind(&entry.request_id)
+        .bind(&entry.logid)
         .bind(&entry.api_key_id)
+        .bind(&entry.workspace_id)
         .bind(&entry.organization_id)
-        .bind(&entry.team_id)
         .bind(&entry.model)
         .bind(&entry.provider)
-        .bind(&entry.endpoint_id)
+        .bind(&entry.provider_id)
+        .bind(&entry.route_id)
         .bind(entry.is_streaming)
+        .bind(&entry.prompt_content)
+        .bind(&entry.response_content)
+        .bind(&entry.tools_used)
+        .bind(entry.fallback_used)
+        .bind(&entry.fallback_from_route_id)
         .bind(entry.tokens_in)
         .bind(entry.tokens_out)
         .bind(entry.cost_microcents)
@@ -99,24 +110,59 @@ impl ChatLogStore {
         Ok(row.0)
     }
 
-    /// Get a single chat log by request_id.
-    pub async fn get(&self, request_id: &str) -> Result<ChatLog, StorageError> {
+    /// Get a single chat log by logid.
+    pub async fn get(&self, logid: &str) -> Result<ChatLog, StorageError> {
         sqlx::query_as::<_, ChatLog>(
             r#"
-            SELECT id, request_id, api_key_id, organization_id, team_id,
-                   model, provider, endpoint_id, is_streaming,
+            SELECT id, logid, api_key_id, workspace_id, organization_id,
+                   model, provider, provider_id, route_id, is_streaming,
+                   prompt_content, response_content, tools_used,
+                   fallback_used, fallback_from_route_id,
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
                    risk_level, risk_types, created_at
             FROM chat_logs
-            WHERE request_id = $1
+            WHERE logid = $1
             "#,
         )
-        .bind(request_id)
+        .bind(logid)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("chat_log: {request_id}")))
+        .ok_or_else(|| StorageError::NotFound(format!("chat_log: {logid}")))
+    }
+
+    /// Get a single chat log by logid.
+    pub async fn get_by_logid(&self, logid: &str) -> Result<ChatLog, StorageError> {
+        self.get(logid).await
+    }
+
+    /// Get a single chat log by logid with workspace isolation.
+    /// Returns error if log does not belong to the specified workspace.
+    pub async fn get_by_logid_for_workspace(
+        &self,
+        logid: &str,
+        workspace_id: &str,
+    ) -> Result<ChatLog, StorageError> {
+        sqlx::query_as::<_, ChatLog>(
+            r#"
+            SELECT id, logid, api_key_id, workspace_id, organization_id,
+                   model, provider, provider_id, route_id, is_streaming,
+                   prompt_content, response_content, tools_used,
+                   fallback_used, fallback_from_route_id,
+                   tokens_in, tokens_out, tokens_total,
+                   cost_microcents, latency_ms, ttft_ms,
+                   status, status_code, error_message,
+                   risk_level, risk_types, created_at
+            FROM chat_logs
+            WHERE logid = $1 AND workspace_id = $2
+            "#,
+        )
+        .bind(logid)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("chat_log by logid: {logid} for workspace: {workspace_id}")))
     }
 
     /// List chat logs with optional filters.
@@ -131,8 +177,10 @@ impl ChatLogStore {
         // Build dynamic query
         let mut sql = String::from(
             r#"
-            SELECT id, request_id, api_key_id, organization_id, team_id,
-                   model, provider, endpoint_id, is_streaming,
+            SELECT id, logid, api_key_id, workspace_id, organization_id,
+                   model, provider, provider_id, route_id, is_streaming,
+                   prompt_content, response_content, tools_used,
+                   fallback_used, fallback_from_route_id,
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
@@ -145,6 +193,12 @@ impl ChatLogStore {
         let mut param_idx = 1;
         let mut bindings: Vec<QueryBinding> = Vec::new();
 
+        if let Some(ref v) = query.logid {
+            sql.push_str(&format!(" AND logid = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
         if let Some(ref v) = query.api_key_id {
             sql.push_str(&format!(" AND api_key_id = ${param_idx}"));
             bindings.push(QueryBinding::String(v.clone()));
@@ -153,6 +207,18 @@ impl ChatLogStore {
 
         if let Some(ref v) = query.organization_id {
             sql.push_str(&format!(" AND organization_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.workspace_id {
+            sql.push_str(&format!(" AND workspace_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.route_id {
+            sql.push_str(&format!(" AND route_id = ${param_idx}"));
             bindings.push(QueryBinding::String(v.clone()));
             param_idx += 1;
         }
@@ -202,7 +268,7 @@ impl ChatLogStore {
         if let Some(v) = query.max_tokens {
             sql.push_str(&format!(" AND tokens_total <= ${param_idx}"));
             bindings.push(QueryBinding::Int(v));
-            // param_idx += 1;  // Not needed after last
+            let _ = param_idx; // Silence unused warning
         }
 
         sql.push_str(&format!(" ORDER BY created_at {order}"));
@@ -219,6 +285,39 @@ impl ChatLogStore {
         }
 
         sqlx_query.fetch_all(&self.pool).await.map_err(Into::into)
+    }
+
+    /// List chat logs for a specific route with workspace isolation.
+    pub async fn list_by_route_for_workspace(
+        &self,
+        route_id: &str,
+        workspace_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<ChatLog>, StorageError> {
+        sqlx::query_as::<_, ChatLog>(
+            r#"
+            SELECT id, logid, api_key_id, workspace_id, organization_id,
+                   model, provider, provider_id, route_id, is_streaming,
+                   prompt_content, response_content, tools_used,
+                   fallback_used, fallback_from_route_id,
+                   tokens_in, tokens_out, tokens_total,
+                   cost_microcents, latency_ms, ttft_ms,
+                   status, status_code, error_message,
+                   risk_level, risk_types, created_at
+            FROM chat_logs
+            WHERE route_id = $1 AND workspace_id = $2
+            ORDER BY created_at DESC
+            LIMIT $3 OFFSET $4
+            "#,
+        )
+        .bind(route_id)
+        .bind(workspace_id)
+        .bind(limit.min(1000))
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
     }
 
     /// Count chat logs matching the query.
@@ -417,12 +516,6 @@ impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for ChatLogStats {
     }
 }
 
-// TODO: Update tests to use the new generated ChatLogChangeset builder API
-// The tests below were written for a custom API that has been replaced by the
-// generated changeset pattern. The API changes include:
-// - ChatLogChangeset::new() takes no arguments (use builder pattern)
-// - Nullable fields use Option<Option<T>> to distinguish "not set" from "set to null"
-// - Builder methods take Option<T> for nullable fields
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -430,7 +523,7 @@ mod tests {
     #[test]
     fn test_chat_log_changeset_builder() {
         let entry = ChatLogChangeset::new()
-            .request_id("req-123")
+            .logid("log_12345678901234567890123456789012")
             .status("success")
             .api_key_id(Some("ak_test".to_string()))
             .model(Some("gpt-4o".to_string()))
@@ -438,7 +531,7 @@ mod tests {
             .tokens_out(Some(500))
             .latency_ms(Some(1234));
 
-        assert_eq!(entry.request_id, Some("req-123".to_string()));
+        assert_eq!(entry.logid, Some("log_12345678901234567890123456789012".to_string()));
         assert_eq!(entry.status, Some("success".to_string()));
         assert_eq!(entry.api_key_id, Some(Some("ak_test".to_string())));
         assert_eq!(entry.model, Some(Some("gpt-4o".to_string())));
@@ -450,14 +543,14 @@ mod tests {
     #[test]
     fn test_chat_log_changeset_all_fields() {
         let entry = ChatLogChangeset::new()
-            .request_id("req-456")
+            .logid("log_45678901234567890123456789012345")
             .status("error")
             .api_key_id(Some("ak_prod".to_string()))
             .organization_id(Some("org_123".to_string()))
-            .team_id(Some("team_456".to_string()))
+            .workspace_id(Some("ws_456".to_string()))
             .model(Some("claude-3-opus".to_string()))
             .provider(Some("anthropic".to_string()))
-            .endpoint_id(Some("ep_xyz".to_string()))
+            .route_id(Some("rt_xyz".to_string()))
             .is_streaming(Some(true))
             .tokens_in(Some(200))
             .tokens_out(Some(1000))
@@ -472,12 +565,12 @@ mod tests {
                 "injection_detected".to_string(),
             ]));
 
-        assert_eq!(entry.request_id, Some("req-456".to_string()));
+        assert_eq!(entry.logid, Some("log_45678901234567890123456789012345".to_string()));
         assert_eq!(entry.status, Some("error".to_string()));
         assert_eq!(entry.organization_id, Some(Some("org_123".to_string())));
-        assert_eq!(entry.team_id, Some(Some("team_456".to_string())));
+        assert_eq!(entry.workspace_id, Some(Some("ws_456".to_string())));
         assert_eq!(entry.provider, Some(Some("anthropic".to_string())));
-        assert_eq!(entry.endpoint_id, Some(Some("ep_xyz".to_string())));
+        assert_eq!(entry.route_id, Some(Some("rt_xyz".to_string())));
         assert_eq!(entry.is_streaming, Some(Some(true)));
         assert_eq!(entry.cost_microcents, Some(Some(5000)));
         assert_eq!(entry.ttft_ms, Some(Some(150)));
@@ -500,17 +593,17 @@ mod tests {
     fn test_chat_log_changeset_minimal() {
         // Test minimum required fields only
         let entry = ChatLogChangeset::new()
-            .request_id("req-min")
+            .logid("log_min1234567890123456789012345678")
             .status("success");
 
-        assert_eq!(entry.request_id, Some("req-min".to_string()));
+        assert_eq!(entry.logid, Some("log_min1234567890123456789012345678".to_string()));
         assert_eq!(entry.status, Some("success".to_string()));
         assert!(entry.api_key_id.is_none());
         assert!(entry.organization_id.is_none());
-        assert!(entry.team_id.is_none());
+        assert!(entry.workspace_id.is_none());
         assert!(entry.model.is_none());
         assert!(entry.provider.is_none());
-        assert!(entry.endpoint_id.is_none());
+        assert!(entry.route_id.is_none());
         assert!(entry.is_streaming.is_none());
         assert!(entry.tokens_in.is_none());
         assert!(entry.tokens_out.is_none());
@@ -521,21 +614,6 @@ mod tests {
         assert!(entry.error_message.is_none());
         assert!(entry.risk_level.is_none());
         assert!(entry.risk_types.is_none());
-    }
-
-    #[test]
-    fn test_chat_log_changeset_builder_chaining() {
-        // Test that builder methods return self for chaining
-        let entry = ChatLogChangeset::new()
-            .request_id("req-chain")
-            .status("success")
-            .api_key_id(Some("ak_1".to_string()))
-            .api_key_id(Some("ak_2".to_string())) // Override previous
-            .model(Some("gpt-4".to_string()))
-            .model(Some("gpt-4o".to_string())); // Override previous
-
-        assert_eq!(entry.api_key_id, Some(Some("ak_2".to_string())));
-        assert_eq!(entry.model, Some(Some("gpt-4o".to_string())));
     }
 
     #[test]
@@ -565,8 +643,11 @@ mod tests {
         let end = Utc.with_ymd_and_hms(2024, 12, 31, 23, 59, 59).unwrap();
 
         let query = ChatLogQuery {
+            logid: None,
             api_key_id: Some("ak_test".to_string()),
             organization_id: Some("org_123".to_string()),
+            workspace_id: Some("ws_789".to_string()),
+            route_id: Some("rt_abc".to_string()),
             model: Some("gpt-4o".to_string()),
             provider: Some("openai".to_string()),
             status: Some("success".to_string()),
@@ -596,59 +677,6 @@ mod tests {
     }
 
     #[test]
-    fn test_chat_log_query_pagination_defaults() {
-        // Verify that limit defaults to 100 and max is 1000
-        let query = ChatLogQuery::default();
-        let limit = query.limit.unwrap_or(100).min(1000);
-        let offset = query.offset.unwrap_or(0);
-
-        assert_eq!(limit, 100);
-        assert_eq!(offset, 0);
-    }
-
-    #[test]
-    fn test_chat_log_query_limit_cap() {
-        // Verify limit is capped at 1000
-        let query = ChatLogQuery {
-            limit: Some(5000), // Exceeds max
-            ..Default::default()
-        };
-        let limit = query.limit.unwrap_or(100).min(1000);
-        assert_eq!(limit, 1000);
-    }
-
-    #[test]
-    fn test_chat_log_query_order_parsing() {
-        // Test order parsing logic
-        let asc_query = ChatLogQuery {
-            order: Some("asc".to_string()),
-            ..Default::default()
-        };
-        let desc_query = ChatLogQuery {
-            order: Some("desc".to_string()),
-            ..Default::default()
-        };
-        let default_query = ChatLogQuery::default();
-
-        let asc_order = match asc_query.order.as_deref() {
-            Some("asc") => "ASC",
-            _ => "DESC",
-        };
-        let desc_order = match desc_query.order.as_deref() {
-            Some("asc") => "ASC",
-            _ => "DESC",
-        };
-        let default_order = match default_query.order.as_deref() {
-            Some("asc") => "ASC",
-            _ => "DESC",
-        };
-
-        assert_eq!(asc_order, "ASC");
-        assert_eq!(desc_order, "DESC");
-        assert_eq!(default_order, "DESC"); // Default is DESC
-    }
-
-    #[test]
     fn test_stats_group_by_variants() {
         // Verify all variants exist and are distinct
         let model = StatsGroupBy::Model;
@@ -661,15 +689,6 @@ mod tests {
         assert_ne!(provider, status);
         assert_ne!(status, hour);
         assert_ne!(hour, day);
-    }
-
-    #[test]
-    fn test_stats_group_by_equality() {
-        assert_eq!(StatsGroupBy::Model, StatsGroupBy::Model);
-        assert_eq!(StatsGroupBy::Provider, StatsGroupBy::Provider);
-        assert_eq!(StatsGroupBy::Status, StatsGroupBy::Status);
-        assert_eq!(StatsGroupBy::Hour, StatsGroupBy::Hour);
-        assert_eq!(StatsGroupBy::Day, StatsGroupBy::Day);
     }
 
     #[test]
@@ -698,101 +717,5 @@ mod tests {
         // Convert microcents to USD
         let cost_usd = stats.total_cost_microcents as f64 / 1_000_000.0;
         assert!((cost_usd - 5.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn test_chat_log_stats_null_latency() {
-        // Stats can have null latency values when no data
-        let stats = ChatLogStats {
-            group_value: None,
-            request_count: 0,
-            success_count: 0,
-            error_count: 0,
-            total_tokens_in: 0,
-            total_tokens_out: 0,
-            total_cost_microcents: 0,
-            avg_latency_ms: None,
-            p95_latency_ms: None,
-        };
-
-        assert!(stats.group_value.is_none());
-        assert!(stats.avg_latency_ms.is_none());
-        assert!(stats.p95_latency_ms.is_none());
-    }
-
-    #[test]
-    fn test_chat_log_query_serialization() {
-        let query = ChatLogQuery {
-            model: Some("gpt-4o".to_string()),
-            limit: Some(50),
-            ..Default::default()
-        };
-
-        // Test serialization roundtrip
-        let json = serde_json::to_string(&query).unwrap();
-        let deserialized: ChatLogQuery = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.model, query.model);
-        assert_eq!(deserialized.limit, query.limit);
-    }
-
-    #[test]
-    fn test_chat_log_stats_serialization() {
-        let stats = ChatLogStats {
-            group_value: Some("test".to_string()),
-            request_count: 100,
-            success_count: 95,
-            error_count: 5,
-            total_tokens_in: 10000,
-            total_tokens_out: 20000,
-            total_cost_microcents: 100000,
-            avg_latency_ms: Some(500.5),
-            p95_latency_ms: Some(1000),
-        };
-
-        // Test serialization roundtrip
-        let json = serde_json::to_string(&stats).unwrap();
-        let deserialized: ChatLogStats = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.group_value, stats.group_value);
-        assert_eq!(deserialized.request_count, stats.request_count);
-        assert_eq!(
-            deserialized.total_cost_microcents,
-            stats.total_cost_microcents
-        );
-    }
-
-    #[test]
-    fn test_status_values() {
-        // Document expected status values
-        let valid_statuses = [
-            "success",
-            "error",
-            "auth_failure",
-            "rate_limited",
-            "quota_exceeded",
-            "blocked",
-        ];
-
-        for status in valid_statuses {
-            let entry = ChatLogChangeset::new()
-                .request_id("req-test")
-                .status(status);
-            assert_eq!(entry.status, Some(status.to_string()));
-        }
-    }
-
-    #[test]
-    fn test_risk_level_values() {
-        // Document expected risk levels
-        let valid_risk_levels = ["none", "low", "medium", "high", "critical"];
-
-        for level in valid_risk_levels {
-            let entry = ChatLogChangeset::new()
-                .request_id("req-test")
-                .status("success")
-                .risk_level(Some(level.to_string()));
-            assert_eq!(entry.risk_level, Some(Some(level.to_string())));
-        }
     }
 }

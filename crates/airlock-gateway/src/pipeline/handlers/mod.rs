@@ -3,6 +3,7 @@
 //! Each handler implements the `Handler` trait and performs a specific task:
 //!
 //! - `AuthHandler` - API key authentication and endpoint resolution
+//! - `SignatureHandler` - Request signature verification (HMAC-SHA256)
 //! - `QuotaHandler` - RPM/TPM/TPD quota checking
 //! - `CreditHandler` - Credit balance checking for Platform mode
 //! - `TokenizerHandler` - Token counting for billing
@@ -10,24 +11,43 @@
 //! - `UsageHandler` - Usage recording to database
 //! - `AuditHandler` - Audit logging
 //! - `FilterHandler` - Content filtering (PII, injection detection)
-//! - `RateLimitHandler` - Rate limiting
+//! - `InputGuardrailHandler` - RouteConfig-based input security checks
+//! - `OutputGuardrailHandler` - RouteConfig-based output security checks
+//! - `PromptHandler` - System prompt injection
+//! - `TransformHandler` - Request/response transformation
 
 mod audit;
 mod auth;
 mod billing;
+mod cache;
 mod credit;
 mod filter;
+mod guardrails;
+mod prompt;
 mod quota;
-mod ratelimit;
+mod signature;
 mod tokenizer;
+mod transform;
 mod usage;
 
 pub use audit::AuditHandler;
-pub use auth::AuthHandler;
+pub use auth::{AuthHandler, RouteAuthContext};
 pub use billing::BillingHandler;
+pub use cache::{
+    redis_backend, CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache,
+};
 pub use credit::CreditHandler;
-pub use filter::{FilterConfig, FilterHandler, FilterMode};
+pub use filter::{FilterMode, InputFilterHandler, OutputFilterHandler, OutputFilterMode};
+pub use guardrails::{
+    GuardrailCheckResult, GuardrailFinding, InputGuardrailHandler, OutputGuardrailHandler,
+    WebhookClient, WebhookError, WebhookFinding, WebhookRequest, WebhookResponse,
+};
+pub use prompt::PromptHandler;
 pub use quota::{QuotaHandler, QuotaRollbackHandler};
-pub use ratelimit::{NoopRateLimiter, RateLimitHandler};
+pub use signature::{NonceCache, SignatureHandler};
 pub use tokenizer::TokenizerHandler;
-pub use usage::{UsageErrorHandler, UsageHandler};
+pub use transform::{
+    apply_stored_request_transforms, apply_stored_response_transforms, RequestTransformHandler,
+    ResponseTransformHandler,
+};
+pub use usage::UsageHandler;

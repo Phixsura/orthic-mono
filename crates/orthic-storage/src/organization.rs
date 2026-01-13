@@ -29,7 +29,7 @@ impl OrganizationStore {
         sqlx::query_as::<_, Organization>(
             r#"
             SELECT o.id, o.name, o.slug, o.owner_user_id, o.settings,
-                   o.max_members, o.max_endpoints, o.max_api_keys,
+                   o.max_members, o.max_routes, o.max_api_keys,
                    o.status, o.created_at, o.updated_at
             FROM organizations o
             LEFT JOIN organization_members m ON o.id = m.organization_id
@@ -48,7 +48,7 @@ impl OrganizationStore {
         sqlx::query_as::<_, Organization>(
             r#"
             SELECT id, name, slug, owner_user_id, settings,
-                   max_members, max_endpoints, max_api_keys,
+                   max_members, max_routes, max_api_keys,
                    status, created_at, updated_at
             FROM organizations
             WHERE id = $1
@@ -64,7 +64,7 @@ impl OrganizationStore {
         sqlx::query_as::<_, Organization>(
             r#"
             SELECT id, name, slug, owner_user_id, settings,
-                   max_members, max_endpoints, max_api_keys,
+                   max_members, max_routes, max_api_keys,
                    status, created_at, updated_at
             FROM organizations
             WHERE slug = $1
@@ -84,10 +84,10 @@ impl OrganizationStore {
         sqlx::query_as::<_, Organization>(
             r#"
             INSERT INTO organizations
-                (id, name, slug, owner_user_id, settings, max_members, max_endpoints, max_api_keys)
+                (id, name, slug, owner_user_id, settings, max_members, max_routes, max_api_keys)
             VALUES ($1, $2, $3, $4, $5, COALESCE($6, 100), COALESCE($7, 50), COALESCE($8, 100))
             RETURNING id, name, slug, owner_user_id, settings,
-                      max_members, max_endpoints, max_api_keys,
+                      max_members, max_routes, max_api_keys,
                       status, created_at, updated_at
             "#,
         )
@@ -97,7 +97,7 @@ impl OrganizationStore {
         .bind(&o.owner_user_id)
         .bind(&o.settings)
         .bind(o.max_members)
-        .bind(o.max_endpoints)
+        .bind(o.max_routes)
         .bind(o.max_api_keys)
         .fetch_one(&self.pool)
         .await
@@ -120,7 +120,7 @@ impl OrganizationStore {
                 updated_at = NOW()
             WHERE id = $1
             RETURNING id, name, slug, owner_user_id, settings,
-                      max_members, max_endpoints, max_api_keys,
+                      max_members, max_routes, max_api_keys,
                       status, created_at, updated_at
             "#,
         )
@@ -155,7 +155,8 @@ impl OrganizationStore {
     ) -> Result<Vec<OrganizationMember>, StorageError> {
         sqlx::query_as::<_, OrganizationMember>(
             r#"
-            SELECT id, organization_id, user_id, role, created_at, updated_at
+            SELECT id, organization_id, user_id, role_id, invited_by, joined_at,
+                   created_at, updated_at
             FROM organization_members
             WHERE organization_id = $1
             ORDER BY created_at
@@ -174,7 +175,8 @@ impl OrganizationStore {
     ) -> Result<OrganizationMember, StorageError> {
         sqlx::query_as::<_, OrganizationMember>(
             r#"
-            SELECT id, organization_id, user_id, role, created_at, updated_at
+            SELECT id, organization_id, user_id, role_id, invited_by, joined_at,
+                   created_at, updated_at
             FROM organization_members
             WHERE organization_id = $1 AND user_id = $2
             "#,
@@ -193,15 +195,18 @@ impl OrganizationStore {
         let id = gen_id(IdPrefix::OrganizationMember);
         sqlx::query_as::<_, OrganizationMember>(
             r#"
-            INSERT INTO organization_members (id, organization_id, user_id, role)
-            VALUES ($1, $2, $3, $4)
-            RETURNING id, organization_id, user_id, role, created_at, updated_at
+            INSERT INTO organization_members (id, organization_id, user_id, role_id, invited_by, joined_at)
+            VALUES ($1, $2, $3, $4, $5, COALESCE($6, NOW()))
+            RETURNING id, organization_id, user_id, role_id, invited_by, joined_at,
+                      created_at, updated_at
             "#,
         )
         .bind(&id)
         .bind(&m.organization_id)
         .bind(&m.user_id)
-        .bind(&m.role)
+        .bind(&m.role_id)
+        .bind(&m.invited_by)
+        .bind(m.joined_at)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
@@ -211,19 +216,20 @@ impl OrganizationStore {
         &self,
         org_id: &str,
         user_id: &str,
-        role: &str,
+        role_id: &str,
     ) -> Result<OrganizationMember, StorageError> {
         sqlx::query_as::<_, OrganizationMember>(
             r#"
             UPDATE organization_members
-            SET role = $3, updated_at = NOW()
+            SET role_id = $3, updated_at = NOW()
             WHERE organization_id = $1 AND user_id = $2
-            RETURNING id, organization_id, user_id, role, created_at, updated_at
+            RETURNING id, organization_id, user_id, role_id, invited_by, joined_at,
+                      created_at, updated_at
             "#,
         )
         .bind(org_id)
         .bind(user_id)
-        .bind(role)
+        .bind(role_id)
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| StorageError::NotFound(format!("member: {user_id} in org: {org_id}")))
@@ -267,7 +273,7 @@ impl OrganizationStore {
         Ok(row.is_some())
     }
 
-    /// Get user's role in organization (owner, admin, member, viewer, or None).
+    /// Get user's role_id in organization (returns "owner" for org owner, or role_id for members).
     pub async fn get_user_role(
         &self,
         org_id: &str,
@@ -275,7 +281,7 @@ impl OrganizationStore {
     ) -> Result<Option<String>, StorageError> {
         // Check if owner first
         let org: Option<Organization> = sqlx::query_as(
-            "SELECT id, name, slug, owner_user_id, settings, max_members, max_endpoints, max_api_keys, status, created_at, updated_at FROM organizations WHERE id = $1 AND owner_user_id = $2",
+            "SELECT id, name, slug, owner_user_id, settings, max_members, max_routes, max_api_keys, status, created_at, updated_at FROM organizations WHERE id = $1 AND owner_user_id = $2",
         )
         .bind(org_id)
         .bind(user_id)
@@ -286,10 +292,10 @@ impl OrganizationStore {
             return Ok(Some("owner".to_string()));
         }
 
-        // Check member role
+        // Check member role_id
         let member = self.get_organization_member(org_id, user_id).await;
         match member {
-            Ok(m) => Ok(Some(m.role)),
+            Ok(m) => Ok(Some(m.role_id)),
             Err(StorageError::NotFound(_)) => Ok(None),
             Err(e) => Err(e),
         }
@@ -389,7 +395,7 @@ impl OrganizationStore {
     pub async fn list_team_members(&self, team_id: &str) -> Result<Vec<TeamMember>, StorageError> {
         sqlx::query_as::<_, TeamMember>(
             r#"
-            SELECT id, team_id, user_id, created_at
+            SELECT id, team_id, user_id, role, created_at
             FROM team_members
             WHERE team_id = $1
             ORDER BY created_at
@@ -408,14 +414,15 @@ impl OrganizationStore {
         let id = gen_id(IdPrefix::TeamMember);
         sqlx::query_as::<_, TeamMember>(
             r#"
-            INSERT INTO team_members (id, team_id, user_id)
-            VALUES ($1, $2, $3)
-            RETURNING id, team_id, user_id, created_at
+            INSERT INTO team_members (id, team_id, user_id, role)
+            VALUES ($1, $2, $3, COALESCE($4, 'member'))
+            RETURNING id, team_id, user_id, role, created_at
             "#,
         )
         .bind(&id)
         .bind(&m.team_id)
         .bind(&m.user_id)
+        .bind(&m.role)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
@@ -460,5 +467,49 @@ impl OrganizationStore {
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
+    }
+
+    /// Check if a user is a member of a specific team.
+    pub async fn is_team_member(
+        &self,
+        team_id: &str,
+        user_id: &str,
+    ) -> Result<bool, StorageError> {
+        let row: Option<(i64,)> = sqlx::query_as(
+            r#"
+            SELECT 1 as is_member
+            FROM team_members
+            WHERE team_id = $1 AND user_id = $2
+            LIMIT 1
+            "#,
+        )
+        .bind(team_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
+    /// Check if a user has access to a team (is a team member or org admin/owner).
+    /// This provides more flexible access control for team resources.
+    pub async fn has_team_access(
+        &self,
+        team_id: &str,
+        user_id: &str,
+    ) -> Result<bool, StorageError> {
+        // First check if user is a direct team member
+        if self.is_team_member(team_id, user_id).await? {
+            return Ok(true);
+        }
+
+        // Get the team's organization
+        let team = self.get_team(team_id).await?;
+
+        // Check if user is an org owner or admin (they have access to all teams)
+        let role = self.get_user_role(&team.organization_id, user_id).await?;
+        match role.as_deref() {
+            Some("owner") | Some("admin") => Ok(true),
+            _ => Ok(false),
+        }
     }
 }

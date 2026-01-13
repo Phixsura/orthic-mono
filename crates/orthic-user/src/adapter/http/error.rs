@@ -9,6 +9,8 @@ use axum::{
     Json,
 };
 use orthic_common::ErrorCode;
+use orthic_storage::StorageError;
+use orthic_telemetry::error_;
 use serde::Serialize;
 
 use crate::error::{AuthError, RbacError, UserError};
@@ -46,6 +48,16 @@ impl ApiError {
     pub fn with_details(mut self, details: serde_json::Value) -> Self {
         self.details = Some(details);
         self
+    }
+
+    /// Create a not found error.
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::NOT_FOUND, message)
+    }
+
+    /// Create a forbidden error.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::FORBIDDEN, message)
     }
 }
 
@@ -151,7 +163,7 @@ impl From<AuthError> for ApiError {
                 "Refresh token has been reused (potential security issue)",
             ),
             AuthError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
             }
         }
@@ -220,11 +232,11 @@ impl From<UserError> for ApiError {
                 format!("Cannot transition from {} to {}", from, to),
             ),
             UserError::UpdateFailed(msg) | UserError::DeleteFailed(msg) => {
-                tracing::error!(error = %msg, "Operation failed");
+                error_!(error = %msg, "Operation failed");
                 ApiError::new(error_code, "An internal error occurred")
             }
             UserError::Database(msg) | UserError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
             }
         }
@@ -282,8 +294,28 @@ impl From<RbacError> for ApiError {
                 format!("Role {} is in use and cannot be deleted", role),
             ),
             RbacError::Database(msg) | RbacError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
+            }
+        }
+    }
+}
+
+impl From<StorageError> for ApiError {
+    fn from(err: StorageError) -> Self {
+        match &err {
+            StorageError::NotFound(msg) => ApiError::new(ErrorCode::NOT_FOUND, msg.clone()),
+            StorageError::Invalid(msg) => ApiError::new(ErrorCode::INVALID_PARAM, msg.clone()),
+            StorageError::InvalidOperation(msg) => {
+                ApiError::new(ErrorCode::INVALID_PARAM, msg.clone())
+            }
+            StorageError::Database(_)
+            | StorageError::Serialization(_)
+            | StorageError::Pool(_)
+            | StorageError::Config(_)
+            | StorageError::Redis(_) => {
+                error_!(error = %err, "Storage error");
+                ApiError::new(ErrorCode::INTERNAL, "An internal error occurred")
             }
         }
     }

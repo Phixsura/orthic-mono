@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use crate::error::AuthError;
@@ -175,6 +176,7 @@ where
         &self,
         organization_id: &str,
     ) -> Result<ListProvidersResponse, AuthError> {
+        debug_!(org_id = %organization_id, "Listing SSO providers");
         let providers = self.service.get_providers(organization_id).await?;
 
         let provider_infos: Vec<ProviderInfo> = providers
@@ -187,6 +189,7 @@ where
             })
             .collect();
 
+        debug_!(org_id = %organization_id, count = provider_infos.len(), "SSO providers listed");
         Ok(ListProvidersResponse {
             providers: provider_infos,
         })
@@ -200,11 +203,13 @@ where
         idp_id: &str,
         request: InitiateSsoRequest,
     ) -> Result<InitiateSsoResponse, AuthError> {
+        debug_!(idp_id = %idp_id, redirect_url = ?request.redirect_url, "Initiating SSO login");
         let result = self
             .service
             .initiate_login(idp_id, request.redirect_url)
             .await?;
 
+        info_!(idp_id = %idp_id, "SSO login initiated, redirecting to IdP");
         Ok(InitiateSsoResponse {
             authorization_url: result.authorization_url,
             state: Some(result.state),
@@ -220,10 +225,12 @@ where
         ip_address: Option<std::net::IpAddr>,
         user_agent: Option<String>,
     ) -> Result<SsoCallbackResponse, AuthError> {
+        debug_!("Processing SSO callback");
         // Handle callback
         let result = match self.service.handle_callback(&params).await {
             Ok(r) => r,
             Err(e) => {
+                warn_!(error = %e, "SSO callback failed");
                 return Ok(SsoCallbackResponse::Error {
                     code: "sso_failed".to_string(),
                     message: e.to_string(),
@@ -259,6 +266,7 @@ where
             .redirect_url
             .unwrap_or_else(|| self.config.default_redirect_url.clone());
 
+        info_!(user_id = %result.user.id, is_new_user = result.is_new_user, "SSO callback completed, session created");
         Ok(SsoCallbackResponse::Success {
             user_id: result.user.id,
             is_new_user: result.is_new_user,

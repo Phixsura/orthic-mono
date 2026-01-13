@@ -15,10 +15,11 @@ use crate::service::{
 
 /// Webhook response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct WebhookResponse {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
     pub name: String,
     pub url: String,
     /// Secret is only returned on create
@@ -42,7 +43,7 @@ impl From<WebhookInfo> for WebhookResponse {
     fn from(w: WebhookInfo) -> Self {
         Self {
             id: w.id,
-            owner_id: w.owner_id,
+            workspace_id: w.workspace_id,
             name: w.name,
             url: w.url,
             secret: None, // Don't expose secret in normal responses
@@ -63,10 +64,11 @@ impl From<WebhookInfo> for WebhookResponse {
 
 /// Webhook response with secret (only for create).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct WebhookWithSecretResponse {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
     pub name: String,
     pub url: String,
     /// Secret is returned on create
@@ -85,7 +87,7 @@ impl From<WebhookInfo> for WebhookWithSecretResponse {
     fn from(w: WebhookInfo) -> Self {
         Self {
             id: w.id,
-            owner_id: w.owner_id,
+            workspace_id: w.workspace_id,
             name: w.name,
             url: w.url,
             secret: w.secret,
@@ -102,7 +104,8 @@ impl From<WebhookInfo> for WebhookWithSecretResponse {
 
 /// Paginated webhook list response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct WebhookListResponse {
     pub items: Vec<WebhookResponse>,
     pub total: usize,
@@ -125,7 +128,7 @@ impl From<PaginatedWebhooks> for WebhookListResponse {
 
 /// Query parameters for listing webhooks.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListWebhooksParams {
     pub enabled: Option<bool>,
     pub page: Option<u32>,
@@ -134,7 +137,8 @@ pub struct ListWebhooksParams {
 
 /// Create webhook request.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct CreateWebhookRequest {
     pub name: String,
     pub url: String,
@@ -151,7 +155,8 @@ pub struct CreateWebhookRequest {
 
 /// Update webhook request.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct UpdateWebhookRequest {
     #[serde(default)]
     pub name: Option<String>,
@@ -177,7 +182,8 @@ pub struct UpdateWebhookRequest {
 
 /// Delivery response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct DeliveryResponse {
     pub id: i64,
     pub webhook_id: String,
@@ -214,7 +220,8 @@ impl From<DeliveryInfo> for DeliveryResponse {
 
 /// Paginated delivery list response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct DeliveryListResponse {
     pub items: Vec<DeliveryResponse>,
     pub total: usize,
@@ -237,7 +244,7 @@ impl From<PaginatedDeliveries> for DeliveryListResponse {
 
 /// Query parameters for listing deliveries.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListDeliveriesParams {
     pub status: Option<String>,
     pub page: Option<u32>,
@@ -250,7 +257,8 @@ pub struct ListDeliveriesParams {
 
 /// Test webhook response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct TestWebhookResponse {
     pub success: bool,
     pub status_code: Option<i32>,

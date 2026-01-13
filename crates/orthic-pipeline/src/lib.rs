@@ -21,7 +21,7 @@
 //!
 //! // Define your context type
 //! struct MyContext {
-//!     request_id: String,
+//!     logid: String,
 //!     data: HashMap<String, String>,
 //! }
 //!

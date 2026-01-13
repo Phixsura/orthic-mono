@@ -52,9 +52,11 @@ pub mod init;
 pub mod middleware;
 pub mod service;
 pub mod state;
+pub mod worker;
 
 pub use config::Config;
 pub use error::{ConsoleError, ConsoleErrorCode, ConsoleResult};
 pub use init::{build_router, initialize, InitContext};
 pub use middleware::{Claims, JwtValidator, OrgContext, UserContext};
 pub use state::AppState;
+pub use worker::SyntheticTrafficWorker;

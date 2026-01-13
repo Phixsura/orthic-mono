@@ -39,16 +39,46 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
+            - name: metrics
+              containerPort: {{ .Values.observability.prometheus.metricsPort | default 9090 }}
+              protocol: TCP
+            {{- end }}
           env:
             - name: RUST_LOG
               value: {{ .Values.gateway.env.RUST_LOG | quote }}
-            - name: AIRLOCK_MODE
-              value: {{ .Values.gateway.env.AIRLOCK_MODE | quote }}
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
             - name: AIRLOCK_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             {{- if .Values.redis.enabled }}
             - name: AIRLOCK_REDIS__URL
               {{- include "orthic.redisUrl" . | nindent 14 }}
+            {{- end }}
+            # Encryption configuration
+            - name: AIRLOCK_ENCRYPTION__ENABLED
+              value: "true"
+            - name: AIRLOCK_ENCRYPTION__MASTER_KEY_SOURCE
+              value: "env"
+            - name: AIRLOCK_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
+            {{- if (.Values.observability).enabled }}
+            # OTLP Configuration
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.observability.otlp.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.observability.otlp.serviceName | quote }}
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.namespace=orthic,deployment.environment={{ .Release.Namespace }}"
+            {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
+            - name: AIRLOCK_METRICS__ENABLED
+              value: "true"
+            - name: AIRLOCK_METRICS__PORT
+              value: {{ .Values.observability.prometheus.metricsPort | default 9090 | quote }}
+            {{- end }}
             {{- end }}
           livenessProbe:
             {{- toYaml .Values.gateway.livenessProbe | nindent 12 }}

@@ -32,15 +32,18 @@ pub mod filter;
 pub mod forwarder;
 pub mod gateway;
 pub mod hooks;
+pub mod internal;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 pub mod pipeline;
 pub mod quota;
-pub mod ratelimit;
 pub mod retention;
-pub mod signature;
+pub mod routing;
 
-pub use config::{load_from_args, Config, Mode};
+pub use config::{load_from_args, Config};
 pub use error::OrthicError;
 pub use forwarder::DynamicForwarder;
-pub use gateway::{GatewayServer, GatewayService};
-pub use hooks::{EnterpriseHooks, EnterpriseHooksBuilder};
+pub use gateway::{GatewayServer, GatewayService, ModelListResponse, ModelObject};
+pub use hooks::EnterpriseHooks;
 pub use retention::ChatLogRetention;
+pub use routing::{ResolvedTarget, RouteAuthContext, RoutingConfig, RoutingTarget};

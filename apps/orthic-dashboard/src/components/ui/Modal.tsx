@@ -44,7 +44,7 @@ export function Modal({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div
           className={cn(
-            'relative w-full rounded-xl bg-white shadow-xl dark:bg-gray-800',
+            'relative w-full rounded-xl border border-slate-200 bg-white shadow-xl',
             'animate-scale-in',
             sizes[size]
           )}
@@ -52,15 +52,15 @@ export function Modal({
         >
           {/* Header */}
           {(title || showClose) && (
-            <div className="flex items-start justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
+            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                {title && <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h3>}
-                {description && <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{description}</p>}
+                {title && <h3 className="text-lg font-semibold text-slate-900">{title}</h3>}
+                {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
               </div>
               {showClose && (
                 <button
                   onClick={onClose}
-                  className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-500 dark:hover:bg-gray-700"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -86,7 +86,7 @@ export function ModalFooter({ children, className }: ModalFooterProps) {
   return (
     <div
       className={cn(
-        'flex items-center justify-end gap-3 border-t border-gray-200 px-6 py-4 dark:border-gray-700',
+        'flex items-center justify-end gap-3 border-t border-slate-200 pt-4 mt-4',
         className
       )}
     >
@@ -121,7 +121,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} size="sm">
-      <p className="text-sm text-gray-600 dark:text-gray-400">{description}</p>
+      <p className="text-sm text-slate-600">{description}</p>
       <div className="mt-6 flex items-center justify-end gap-3">
         <Button variant="secondary" onClick={onClose} disabled={loading}>
           {cancelText}

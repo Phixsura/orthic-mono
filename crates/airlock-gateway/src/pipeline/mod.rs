@@ -17,7 +17,7 @@
 //!
 //! Phase: ErrorHandling (sequential)
 //!   ├── QuotaRollbackStep: [QuotaRollbackHandler]
-//!   └── UsageErrorStep: [UsageErrorHandler]
+//!   └── UsageStep: [UsageHandler] (error mode via context)
 //! ```
 //!
 //! ## Modules
@@ -42,13 +42,13 @@ pub use dag::{
 
 // Re-export handlers
 pub use handlers::{
-    AuditHandler, AuthHandler, BillingHandler, CreditHandler, FilterConfig, FilterHandler,
-    FilterMode, NoopRateLimiter, QuotaHandler, QuotaRollbackHandler, RateLimitHandler,
-    TokenizerHandler, UsageErrorHandler, UsageHandler,
+    AuditHandler, AuthHandler, BillingHandler, CreditHandler, FilterMode, InputFilterHandler,
+    OutputFilterHandler, OutputFilterMode, QuotaHandler, QuotaRollbackHandler, TokenizerHandler,
+    UsageHandler,
 };
 
 // Re-export main processor
-pub use pipeline_processor::{PipelineConfig, PipelineProcessor, SettingsStoreType};
+pub use pipeline_processor::PipelineProcessor;
 
 // Legacy exports (for backward compatibility)
 pub use context::{RequestContext, RequestMetadata};

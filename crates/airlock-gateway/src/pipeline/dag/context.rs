@@ -5,7 +5,7 @@
 //! - `Atomic*` for counters (tokens, cost)
 //! - `DashMap` for extensions
 
-use crate::auth::AuthContext;
+use crate::routing::RouteAuthContext;
 use airlock_providers::ChatRequest;
 use dashmap::DashMap;
 use std::any::Any;
@@ -18,14 +18,14 @@ use std::sync::{Arc, OnceLock};
 /// Handlers receive `&PipelineContext` (immutable reference) and use
 /// atomic operations or `OnceLock::set` for writes.
 pub struct PipelineContext {
-    /// Request ID for tracing (immutable after creation).
-    pub request_id: String,
+    /// Log ID for tracing (immutable after creation, 34-char unique ID).
+    pub logid: String,
 
     /// API key from request (write-once).
     api_key: OnceLock<String>,
 
     /// Resolved authentication context (write-once by AuthHandler).
-    auth: OnceLock<AuthContext>,
+    auth: OnceLock<RouteAuthContext>,
 
     /// Chat request (write-once).
     request: OnceLock<ChatRequest>,
@@ -46,8 +46,12 @@ pub struct PipelineContext {
     /// Whether using BYOK (derived from auth).
     is_byok: AtomicBool,
 
-    /// Original endpoint ID (before fallback, write-once).
-    original_endpoint_id: OnceLock<String>,
+    /// Whether this is synthetic (mock) traffic.
+    /// Synthetic traffic is recorded in Prometheus but NOT in PostgreSQL.
+    is_synthetic: AtomicBool,
+
+    /// Original route ID (before fallback, write-once).
+    original_route_id: OnceLock<String>,
 
     /// Request start time (immutable).
     start_time: std::time::Instant,
@@ -65,7 +69,7 @@ impl Clone for PipelineContext {
         }
 
         Self {
-            request_id: self.request_id.clone(),
+            logid: self.logid.clone(),
             api_key: self
                 .api_key
                 .get()
@@ -96,8 +100,9 @@ impl Clone for PipelineContext {
             provider_cost: AtomicI64::new(self.provider_cost.load(Ordering::Relaxed)),
             service_fee: AtomicI64::new(self.service_fee.load(Ordering::Relaxed)),
             is_byok: AtomicBool::new(self.is_byok.load(Ordering::Relaxed)),
-            original_endpoint_id: self
-                .original_endpoint_id
+            is_synthetic: AtomicBool::new(self.is_synthetic.load(Ordering::Relaxed)),
+            original_route_id: self
+                .original_route_id
                 .get()
                 .cloned()
                 .map(once_lock_from)
@@ -118,7 +123,7 @@ fn once_lock_from<T>(value: T) -> OnceLock<T> {
 impl Default for PipelineContext {
     fn default() -> Self {
         Self {
-            request_id: String::new(),
+            logid: String::new(),
             api_key: OnceLock::new(),
             auth: OnceLock::new(),
             request: OnceLock::new(),
@@ -130,7 +135,8 @@ impl Default for PipelineContext {
             provider_cost: AtomicI64::new(0),
             service_fee: AtomicI64::new(0),
             is_byok: AtomicBool::new(false),
-            original_endpoint_id: OnceLock::new(),
+            is_synthetic: AtomicBool::new(false),
+            original_route_id: OnceLock::new(),
             start_time: std::time::Instant::now(),
             extensions: DashMap::new(),
         }
@@ -138,10 +144,10 @@ impl Default for PipelineContext {
 }
 
 impl PipelineContext {
-    /// Create a new context with the given request ID.
-    pub fn new(request_id: impl Into<String>) -> Self {
+    /// Create a new context with the given log ID.
+    pub fn new(logid: impl Into<String>) -> Self {
         Self {
-            request_id: request_id.into(),
+            logid: logid.into(),
             ..Default::default()
         }
     }
@@ -159,12 +165,12 @@ impl PipelineContext {
     }
 
     /// Get authentication context.
-    pub fn auth(&self) -> Option<&AuthContext> {
+    pub fn auth(&self) -> Option<&RouteAuthContext> {
         self.auth.get()
     }
 
     /// Get authentication context, panics if not set.
-    pub fn auth_context(&self) -> &AuthContext {
+    pub fn auth_context(&self) -> &RouteAuthContext {
         self.auth.get().expect("auth context not set")
     }
 
@@ -229,9 +235,16 @@ impl PipelineContext {
         self.is_byok.load(Ordering::Relaxed)
     }
 
-    /// Get original endpoint ID (before fallback).
-    pub fn original_endpoint_id(&self) -> Option<&String> {
-        self.original_endpoint_id.get()
+    /// Check if synthetic (mock) traffic.
+    ///
+    /// Synthetic traffic is recorded in Prometheus but NOT in PostgreSQL.
+    pub fn is_synthetic(&self) -> bool {
+        self.is_synthetic.load(Ordering::Relaxed)
+    }
+
+    /// Get original route ID (before fallback).
+    pub fn original_route_id(&self) -> Option<&String> {
+        self.original_route_id.get()
     }
 
     // === Interior mutable setters (thread-safe) ===
@@ -243,7 +256,7 @@ impl PipelineContext {
 
     /// Set authentication context (write-once).
     /// Also sets is_byok based on provider source.
-    pub fn set_auth(&self, auth: AuthContext) -> bool {
+    pub fn set_auth(&self, auth: RouteAuthContext) -> bool {
         let is_byok = auth.provider.source == "byok";
         self.is_byok.store(is_byok, Ordering::Relaxed);
         self.auth.set(auth).is_ok()
@@ -278,17 +291,24 @@ impl PipelineContext {
         self.service_fee.store(service_fee, Ordering::Relaxed);
     }
 
-    /// Set original endpoint ID for fallback tracking (write-once).
-    pub fn set_original_endpoint_id(&self, endpoint_id: String) -> bool {
-        self.original_endpoint_id.set(endpoint_id).is_ok()
+    /// Set original route ID for fallback tracking (write-once).
+    pub fn set_original_route_id(&self, route_id: String) -> bool {
+        self.original_route_id.set(route_id).is_ok()
+    }
+
+    /// Mark this as synthetic (mock) traffic.
+    ///
+    /// Synthetic traffic is recorded in Prometheus but NOT in PostgreSQL.
+    pub fn set_synthetic(&self, synthetic: bool) {
+        self.is_synthetic.store(synthetic, Ordering::Relaxed);
     }
 
     /// Mark that fallback was used.
-    /// Sets original_endpoint_id and updates auth with new context.
-    pub fn set_fallback(&self, original_endpoint_id: &str, new_auth: AuthContext) {
+    /// Sets original_route_id and updates auth with new context.
+    pub fn set_fallback(&self, original_route_id: &str, new_auth: RouteAuthContext) {
         let _ = self
-            .original_endpoint_id
-            .set(original_endpoint_id.to_string());
+            .original_route_id
+            .set(original_route_id.to_string());
         // Note: Cannot update auth if already set (OnceLock limitation)
         // For fallback, we update is_byok atomically
         self.is_byok

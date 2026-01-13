@@ -17,7 +17,7 @@ async fn create_test_pool() -> Option<orthic_storage::DbPool> {
 }
 
 /// Helper to generate a unique request ID for tests.
-fn unique_request_id(prefix: &str) -> String {
+fn unique_logid(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let count = COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -44,11 +44,11 @@ mod chat_log_store {
         };
 
         let store = ChatLogStore::new(pool);
-        let request_id = unique_request_id("test_insert");
+        let logid = unique_logid("test_insert");
 
         // Insert a log entry
         let entry = ChatLogChangeset::new()
-            .request_id(&request_id)
+            .logid(&logid)
             .status("success")
             .api_key_id(Some("ak_test_123".to_string()))
             .model(Some("gpt-4o".to_string()))
@@ -60,9 +60,9 @@ mod chat_log_store {
         let id = store.insert(entry).await.expect("insert should succeed");
         assert!(id > 0);
 
-        // Retrieve by request_id
-        let log = store.get(&request_id).await.expect("get should succeed");
-        assert_eq!(log.request_id, request_id);
+        // Retrieve by logid
+        let log = store.get(&logid).await.expect("get should succeed");
+        assert_eq!(log.logid, logid);
         assert_eq!(log.status, "success");
         assert_eq!(log.api_key_id, Some("ak_test_123".to_string()));
         assert_eq!(log.model, Some("gpt-4o".to_string()));
@@ -82,18 +82,18 @@ mod chat_log_store {
         };
 
         let store = ChatLogStore::new(pool);
-        let request_id = unique_request_id("test_minimal");
+        let logid = unique_logid("test_minimal");
 
         // Insert with only required fields
         let entry = ChatLogChangeset::new()
-            .request_id(&request_id)
+            .logid(&logid)
             .status("error");
 
         let id = store.insert(entry).await.expect("insert should succeed");
         assert!(id > 0);
 
-        let log = store.get(&request_id).await.expect("get should succeed");
-        assert_eq!(log.request_id, request_id);
+        let log = store.get(&logid).await.expect("get should succeed");
+        assert_eq!(log.logid, logid);
         assert_eq!(log.status, "error");
         assert!(log.api_key_id.is_none());
         assert!(log.model.is_none());
@@ -108,12 +108,12 @@ mod chat_log_store {
         };
 
         let store = ChatLogStore::new(pool);
-        let test_prefix = unique_request_id("list_test");
+        let test_prefix = unique_logid("list_test");
 
         // Insert multiple entries
         for i in 0..5 {
             let entry = ChatLogChangeset::new()
-                .request_id(format!("{test_prefix}_{i}"))
+                .logid(format!("{test_prefix}_{i}"))
                 .status("success")
                 .api_key_id(Some("ak_list_test".to_string()))
                 .model(Some("gpt-4o".to_string()))
@@ -135,7 +135,7 @@ mod chat_log_store {
 
         // Verify all logs have the correct api_key_id
         for log in &logs {
-            if log.request_id.starts_with(&test_prefix) {
+            if log.logid.starts_with(&test_prefix) {
                 assert_eq!(log.api_key_id, Some("ak_list_test".to_string()));
             }
         }
@@ -187,7 +187,7 @@ mod chat_log_store {
         // Insert some entries
         for _ in 0..3 {
             let entry = ChatLogChangeset::new()
-                .request_id(unique_request_id("count"))
+                .logid(unique_logid("count"))
                 .status("success")
                 .api_key_id(Some(test_key.clone()))
                 .model(Some("gpt-4o".to_string()));
@@ -323,7 +323,7 @@ mod chat_log_store {
         };
 
         let store = ChatLogStore::new(pool);
-        let result = store.get("nonexistent_request_id_12345").await;
+        let result = store.get("nonexistent_logid_12345").await;
 
         assert!(result.is_err());
         if let Err(orthic_storage::StorageError::NotFound(msg)) = result {
@@ -529,7 +529,7 @@ mod performance {
         let start = Instant::now();
         for i in 0..10 {
             let entry = ChatLogChangeset::new()
-                .request_id(unique_request_id(&format!("perf_{i}")))
+                .logid(unique_logid(&format!("perf_{i}")))
                 .status("success")
                 .api_key_id(Some("ak_perf_test".to_string()))
                 .model(Some("gpt-4o".to_string()))

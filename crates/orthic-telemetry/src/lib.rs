@@ -6,6 +6,7 @@
 //! - Span macros with automatic `where_` field: `info_span_!`, `debug_span_!`, etc.
 //! - Prometheus metrics via `metrics` module
 //! - OpenTelemetry distributed tracing via `otel` module (requires `otel` feature)
+//! - GenAI semantic convention spans via `spans` module
 //!
 //! # Example
 //!
@@ -15,7 +16,7 @@
 //! orthic_telemetry::init();
 //! info_!("application started");
 //!
-//! let _span = info_span_!("process_request", request_id = 123);
+//! let _span = info_span_!("process_request", logid = 123);
 //! warn_!(retry = 3, "connection unstable");
 //! ```
 //!
@@ -27,14 +28,33 @@
 //! // Initialize Prometheus metrics server
 //! metrics::init_metrics("0.0.0.0:9090")?;
 //!
-//! // Record metrics
-//! metrics::record_request("openai", "gpt-4", 150, true);
-//! metrics::record_tokens("openai", "gpt-4", 100, 50);
+//! // TODO: Metrics recording functions to be implemented
+//! // See docs/design/metrics-dashboard-v2.md for naming conventions:
+//! // - Counter: orthic_gateway_*_total
+//! // - Histogram: orthic_gateway_*_histogram
+//! // - Gauge: orthic_gateway_*_gauge
+//! ```
+//!
+//! # Spans Example (GenAI Semantic Conventions)
+//!
+//! ```rust,ignore
+//! use orthic_telemetry::spans::{RequestSpan, SpanContext};
+//!
+//! let ctx = SpanContext::new("openai", "gpt-4")
+//!     .with_route("rt_123", Some("my-route"))
+//!     .with_synthetic(false);
+//!
+//! let mut span = RequestSpan::start(&ctx);
+//! // ... process request ...
+//! span.set_tokens(100, 200);
+//! span.set_finish_reason("stop");
+//! span.end();
 //! ```
 
 mod macros;
 pub mod metrics;
 pub mod otel;
+pub mod spans;
 
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 

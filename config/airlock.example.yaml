@@ -6,15 +6,11 @@
 # 3. Embedded compile-time config (debug=development, release=release)
 #
 # Examples:
-#   AIRLOCK_MODE=simple                    # Override mode
 #   AIRLOCK_SERVER__PORT=9090              # Override server.port
 #   AIRLOCK_DATABASE__URL=postgres://...   # Override database.url
 
 # Environment: "development" or "production"
 env: production
-
-# Mode: "simple" (env-configured providers) or "enterprise" (database-backed)
-mode: enterprise
 
 server:
   host: "0.0.0.0"

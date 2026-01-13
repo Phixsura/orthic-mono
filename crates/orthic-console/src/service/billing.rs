@@ -15,8 +15,8 @@ use crate::error::{ConsoleError, ConsoleResult};
 pub struct CreditAccountInfo {
     /// Account ID.
     pub id: String,
-    /// Owner ID.
-    pub owner_id: String,
+    /// Workspace ID.
+    pub workspace_id: String,
     /// Current balance in microcents.
     pub balance: i64,
     /// Currency code (e.g., "USD").
@@ -101,7 +101,7 @@ pub struct InvoiceSummary {
     /// Invoice ID.
     pub id: String,
     /// Owner ID.
-    pub owner_id: String,
+    pub workspace_id: String,
     /// Billing period start.
     pub period_start: DateTime<Utc>,
     /// Billing period end.
@@ -164,10 +164,10 @@ impl BillingService {
     }
 
     /// Get credit account information for an owner.
-    pub async fn get_account(&self, owner_id: &str) -> ConsoleResult<CreditAccountInfo> {
+    pub async fn get_account(&self, workspace_id: &str) -> ConsoleResult<CreditAccountInfo> {
         let account = self
             .billing_store
-            .get_or_create_account(owner_id)
+            .get_or_create_account(workspace_id)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))?;
 
@@ -175,7 +175,7 @@ impl BillingService {
 
         Ok(CreditAccountInfo {
             id: account.id,
-            owner_id: account.owner_id,
+            workspace_id: account.workspace_id,
             balance: account.balance,
             currency: account.currency,
             credit_limit: account.credit_limit,
@@ -187,17 +187,17 @@ impl BillingService {
     }
 
     /// Get current balance.
-    pub async fn get_balance(&self, owner_id: &str) -> ConsoleResult<i64> {
+    pub async fn get_balance(&self, workspace_id: &str) -> ConsoleResult<i64> {
         self.billing_store
-            .get_balance(owner_id)
+            .get_balance(workspace_id)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))
     }
 
     /// Check if account has sufficient balance.
-    pub async fn check_balance(&self, owner_id: &str, amount: i64) -> ConsoleResult<bool> {
+    pub async fn check_balance(&self, workspace_id: &str, amount: i64) -> ConsoleResult<bool> {
         self.billing_store
-            .check_balance(owner_id, amount)
+            .check_balance(workspace_id, amount)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))
     }
@@ -205,7 +205,7 @@ impl BillingService {
     /// Add credits to account.
     pub async fn topup(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         params: TopupParams,
     ) -> ConsoleResult<TransactionInfo> {
         if params.amount <= 0 {
@@ -217,7 +217,7 @@ impl BillingService {
         let txn = self
             .billing_store
             .topup(
-                owner_id,
+                workspace_id,
                 params.amount,
                 params.reference_id.as_deref(),
                 params.description.as_deref(),
@@ -240,7 +240,7 @@ impl BillingService {
     /// Get transaction history.
     pub async fn get_transactions(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         query: TransactionQuery,
     ) -> ConsoleResult<PaginatedTransactions> {
         let page = query.page.unwrap_or(1).max(1);
@@ -251,7 +251,7 @@ impl BillingService {
         let limit = 1000; // Max transactions to fetch
         let all_txns = self
             .billing_store
-            .get_transactions(owner_id, limit, 0)
+            .get_transactions(workspace_id, limit, 0)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))?;
 
@@ -313,7 +313,7 @@ impl BillingService {
     /// In production, invoices should be pre-generated and stored.
     pub async fn get_invoices(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         query: InvoiceQuery,
     ) -> ConsoleResult<PaginatedInvoices> {
         let page = query.page.unwrap_or(1).max(1);
@@ -348,7 +348,7 @@ impl BillingService {
                 // Get usage summary for this period
                 let summary = self
                     .billing_store
-                    .get_usage_summary(owner_id, start, end)
+                    .get_usage_summary(workspace_id, start, end)
                     .await
                     .map_err(|e| ConsoleError::database_error(e.to_string()))?;
 
@@ -370,7 +370,7 @@ impl BillingService {
 
                 invoices.push(InvoiceSummary {
                     id: invoice_id,
-                    owner_id: owner_id.to_string(),
+                    workspace_id: workspace_id.to_string(),
                     period_start: start,
                     period_end: end,
                     total_cost: summary.total_cost,
@@ -409,7 +409,7 @@ impl BillingService {
     /// Get a specific invoice by ID.
     pub async fn get_invoice(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         invoice_id: &str,
     ) -> ConsoleResult<InvoiceSummary> {
         // Parse invoice ID format: inv_YYYY_MM
@@ -446,7 +446,7 @@ impl BillingService {
 
         let summary = self
             .billing_store
-            .get_usage_summary(owner_id, period_start, period_end)
+            .get_usage_summary(workspace_id, period_start, period_end)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))?;
 
@@ -459,7 +459,7 @@ impl BillingService {
 
         Ok(InvoiceSummary {
             id: invoice_id.to_string(),
-            owner_id: owner_id.to_string(),
+            workspace_id: workspace_id.to_string(),
             period_start,
             period_end,
             total_cost: summary.total_cost,
@@ -494,5 +494,222 @@ mod tests {
         assert!(query.year.is_none());
         assert!(query.page.is_none());
         assert!(query.per_page.is_none());
+    }
+
+    #[test]
+    fn test_transaction_query_with_filters() {
+        let now = Utc::now();
+        let query = TransactionQuery {
+            txn_type: Some("topup".to_string()),
+            start_date: Some(now),
+            end_date: Some(now),
+            page: Some(2),
+            per_page: Some(50),
+        };
+
+        assert_eq!(query.txn_type, Some("topup".to_string()));
+        assert_eq!(query.page, Some(2));
+        assert_eq!(query.per_page, Some(50));
+    }
+
+    #[test]
+    fn test_invoice_query_with_filters() {
+        let query = InvoiceQuery {
+            status: Some("issued".to_string()),
+            year: Some(2025),
+            page: Some(1),
+            per_page: Some(12),
+        };
+
+        assert_eq!(query.status, Some("issued".to_string()));
+        assert_eq!(query.year, Some(2025));
+    }
+
+    #[test]
+    fn test_topup_params_validation() {
+        let params = TopupParams {
+            amount: 100_000_000, // $1.00
+            reference_id: Some("stripe_pi_123".to_string()),
+            description: Some("Top up via Stripe".to_string()),
+        };
+
+        assert_eq!(params.amount, 100_000_000);
+        assert_eq!(params.reference_id, Some("stripe_pi_123".to_string()));
+    }
+
+    #[test]
+    fn test_topup_params_negative_amount() {
+        let params = TopupParams {
+            amount: -100_000_000,
+            reference_id: None,
+            description: None,
+        };
+
+        // Amount validation is done in the service layer
+        assert!(params.amount < 0);
+    }
+
+    #[test]
+    fn test_credit_account_info_struct() {
+        let now = Utc::now();
+        let info = CreditAccountInfo {
+            id: "acc_123".to_string(),
+            workspace_id: "ws_456".to_string(),
+            balance: 500_000_000,
+            currency: "USD".to_string(),
+            credit_limit: Some(100_000_000),
+            status: "active".to_string(),
+            available: 600_000_000,
+            created_at: now,
+            updated_at: now,
+        };
+
+        assert_eq!(info.id, "acc_123");
+        assert_eq!(info.workspace_id, "ws_456");
+        assert_eq!(info.available, 600_000_000);
+        assert_eq!(info.status, "active");
+    }
+
+    #[test]
+    fn test_credit_account_available_calculation() {
+        // Test that available = balance + credit_limit
+        let balance = 500_000_000i64;
+        let credit_limit = Some(100_000_000i64);
+        let available = balance + credit_limit.unwrap_or(0);
+
+        assert_eq!(available, 600_000_000);
+
+        // Test with no credit limit
+        let available_no_limit = balance + None.unwrap_or(0);
+        assert_eq!(available_no_limit, 500_000_000);
+    }
+
+    #[test]
+    fn test_transaction_info_struct() {
+        let now = Utc::now();
+        let info = TransactionInfo {
+            id: 1001,
+            account_id: "acc_123".to_string(),
+            txn_type: "topup".to_string(),
+            amount: 100_000_000,
+            balance_after: 600_000_000,
+            reference_id: Some("ref_abc".to_string()),
+            description: Some("Test topup".to_string()),
+            created_at: now,
+        };
+
+        assert_eq!(info.id, 1001);
+        assert_eq!(info.txn_type, "topup");
+        assert_eq!(info.amount, 100_000_000);
+    }
+
+    #[test]
+    fn test_invoice_summary_struct() {
+        let now = Utc::now();
+        let summary = InvoiceSummary {
+            id: "inv_2025_01".to_string(),
+            workspace_id: "ws_456".to_string(),
+            period_start: now,
+            period_end: now,
+            total_cost: 250_000_000,
+            total_service_fee: 25_000_000,
+            request_count: 1000,
+            total_input_tokens: 500_000,
+            total_output_tokens: 250_000,
+            status: "issued".to_string(),
+            created_at: now,
+        };
+
+        assert_eq!(summary.id, "inv_2025_01");
+        assert_eq!(summary.total_cost, 250_000_000);
+        assert_eq!(summary.request_count, 1000);
+    }
+
+    #[test]
+    fn test_paginated_transactions() {
+        let now = Utc::now();
+        let items = vec![TransactionInfo {
+            id: 1,
+            account_id: "acc_1".to_string(),
+            txn_type: "topup".to_string(),
+            amount: 100_000_000,
+            balance_after: 100_000_000,
+            reference_id: None,
+            description: None,
+            created_at: now,
+        }];
+
+        let paginated = PaginatedTransactions {
+            items,
+            total: 1,
+            page: 1,
+            per_page: 20,
+            total_pages: 1,
+        };
+
+        assert_eq!(paginated.items.len(), 1);
+        assert_eq!(paginated.total, 1);
+    }
+
+    #[test]
+    fn test_paginated_invoices() {
+        let now = Utc::now();
+        let items = vec![InvoiceSummary {
+            id: "inv_2025_01".to_string(),
+            workspace_id: "ws_1".to_string(),
+            period_start: now,
+            period_end: now,
+            total_cost: 100_000_000,
+            total_service_fee: 10_000_000,
+            request_count: 500,
+            total_input_tokens: 250_000,
+            total_output_tokens: 125_000,
+            status: "issued".to_string(),
+            created_at: now,
+        }];
+
+        let paginated = PaginatedInvoices {
+            items,
+            total: 1,
+            page: 1,
+            per_page: 12,
+            total_pages: 1,
+        };
+
+        assert_eq!(paginated.items.len(), 1);
+        assert_eq!(paginated.per_page, 12);
+    }
+
+    #[test]
+    fn test_invoice_id_parsing() {
+        // Test invoice ID format: inv_YYYY_MM
+        let invoice_id = "inv_2025_01";
+        let parts: Vec<&str> = invoice_id.split('_').collect();
+
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], "inv");
+        assert_eq!(parts[1], "2025");
+        assert_eq!(parts[2], "01");
+
+        let year: i32 = parts[1].parse().unwrap();
+        let month: u32 = parts[2].parse().unwrap();
+
+        assert_eq!(year, 2025);
+        assert_eq!(month, 1);
+    }
+
+    #[test]
+    fn test_invalid_invoice_id_format() {
+        let invalid_ids = vec!["invalid", "inv_2025", "2025_01", "inv_abc_01"];
+
+        for id in invalid_ids {
+            let parts: Vec<&str> = id.split('_').collect();
+            let is_valid = parts.len() == 3
+                && parts[0] == "inv"
+                && parts[1].parse::<i32>().is_ok()
+                && parts[2].parse::<u32>().is_ok();
+
+            assert!(!is_valid, "Expected {} to be invalid", id);
+        }
     }
 }

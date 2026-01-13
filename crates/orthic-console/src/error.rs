@@ -38,6 +38,7 @@ pub enum ConsoleErrorCode {
     TokenMalformed = 500_0104,
     SessionInvalid = 500_0105,
     OrgContextMissing = 500_0106,
+    WorkspaceContextMissing = 500_0107,
 
     // 501_xxxx: API Key errors
     ApiKeyNotFound = 501_0001,
@@ -63,6 +64,7 @@ pub enum ConsoleErrorCode {
     ProviderConnectionFailed = 503_0004,
     ProviderApiKeyInvalid = 503_0005,
     ProviderHasEndpoints = 503_0006,
+    ProviderNameExists = 503_0007,
 
     // 504_xxxx: Usage errors
     UsageQueryFailed = 504_0001,
@@ -125,13 +127,15 @@ impl ConsoleErrorCode {
 
             ConsoleErrorCode::ApiKeyDuplicate
             | ConsoleErrorCode::EndpointHasAssociations
-            | ConsoleErrorCode::ProviderHasEndpoints => StatusCode::CONFLICT,
+            | ConsoleErrorCode::ProviderHasEndpoints
+            | ConsoleErrorCode::ProviderNameExists => StatusCode::CONFLICT,
 
             ConsoleErrorCode::ApiKeyLimitExceeded
             | ConsoleErrorCode::EndpointLimitExceeded
             | ConsoleErrorCode::CreditInsufficient => StatusCode::TOO_MANY_REQUESTS,
 
             ConsoleErrorCode::OrgContextMissing
+            | ConsoleErrorCode::WorkspaceContextMissing
             | ConsoleErrorCode::EndpointProviderMismatch
             | ConsoleErrorCode::WebhookSecretMissing => StatusCode::UNPROCESSABLE_ENTITY,
 
@@ -362,6 +366,15 @@ impl ConsoleError {
         }
     }
 
+    /// Create a workspace context missing error.
+    pub fn workspace_context_missing() -> Self {
+        Self::Validation {
+            code: ConsoleErrorCode::WorkspaceContextMissing,
+            message: "X-Workspace-Id header is required".into(),
+            details: None,
+        }
+    }
+
     /// Create a database error.
     pub fn database_error(message: impl Into<String>) -> Self {
         Self::Internal {
@@ -403,11 +416,11 @@ impl ConsoleError {
         }
     }
 
-    /// Create an endpoint not found error.
-    pub fn endpoint_not_found(endpoint_id: &str) -> Self {
+    /// Create an route not found error.
+    pub fn route_not_found(route_id: &str) -> Self {
         Self::NotFound {
             code: ConsoleErrorCode::EndpointNotFound,
-            message: format!("Endpoint '{}' not found", endpoint_id),
+            message: format!("Endpoint '{}' not found", route_id),
         }
     }
 
@@ -419,25 +432,41 @@ impl ConsoleError {
         }
     }
 
-    /// Create an endpoint has associations error.
-    pub fn endpoint_has_associations(endpoint_id: &str) -> Self {
+    /// Create an route has associations error.
+    pub fn route_has_associations(route_id: &str) -> Self {
         Self::Conflict {
             code: ConsoleErrorCode::EndpointHasAssociations,
             message: format!(
                 "Endpoint '{}' has associated API keys. Remove associations first.",
-                endpoint_id
+                route_id
             ),
         }
     }
 
-    /// Create a provider has endpoints error.
-    pub fn provider_has_endpoints(provider_id: &str) -> Self {
+    /// Create a provider has routes error.
+    pub fn provider_has_routes(provider_id: &str) -> Self {
         Self::Conflict {
             code: ConsoleErrorCode::ProviderHasEndpoints,
             message: format!(
-                "Provider '{}' has associated endpoints. Remove endpoints first.",
+                "Provider '{}' has associated routes. Remove routes first.",
                 provider_id
             ),
+        }
+    }
+
+    /// Create a provider name already exists error.
+    pub fn provider_name_exists(name: &str) -> Self {
+        Self::Conflict {
+            code: ConsoleErrorCode::ProviderNameExists,
+            message: format!("Provider with name '{}' already exists in this workspace", name),
+        }
+    }
+
+    /// Create a provider connection failed error.
+    pub fn provider_connection_failed(message: impl Into<String>) -> Self {
+        Self::Internal {
+            code: ConsoleErrorCode::ProviderConnectionFailed,
+            message: message.into(),
         }
     }
 }

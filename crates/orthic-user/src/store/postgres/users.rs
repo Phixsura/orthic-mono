@@ -44,7 +44,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -63,7 +63,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -82,7 +82,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -200,7 +200,7 @@ impl UserStore for PgUserStore {
         let mut query = String::from(
             r#"
             SELECT u.id, u.email, u.email_verified, u.display_name, u.avatar_url, u.locale,
-                   u.phone, u.phone_verified, u.mfa_enabled, u.status,
+                   u.phone, u.phone_verified, u.mfa_enabled, u.mfa_secret, u.status,
                    u.failed_login_count, u.locked_until, u.last_login_at, u.last_login_ip,
                    u.created_at, u.updated_at, u.deleted_at
             FROM users u

@@ -1,40 +1,36 @@
 import { NavLink, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
-import { useTheme } from '@/contexts/ThemeContext';
 import {
-  LayoutDashboard,
   Layers,
   BarChart3,
   FileText,
   Settings,
   LogOut,
-  ChevronDown,
-  Building2,
-  Sparkles,
+  Activity,
+  LucideIcon,
+  Zap,
 } from 'lucide-react';
-import { useState } from 'react';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 interface NavItem {
-  name: string;
+  nameKey: string;
   path: string;
-  icon: React.ReactNode;
+  icon: LucideIcon;
 }
 
 const navItems: NavItem[] = [
-  { name: 'Dashboard', path: '/', icon: <LayoutDashboard className="h-5 w-5" /> },
-  { name: 'Gateway', path: '/gateway', icon: <Layers className="h-5 w-5" /> },
-  { name: 'Usage', path: '/usage', icon: <BarChart3 className="h-5 w-5" /> },
-  { name: 'Logs', path: '/logs', icon: <FileText className="h-5 w-5" /> },
-  { name: 'Settings', path: '/settings', icon: <Settings className="h-5 w-5" /> },
+  { nameKey: 'nav.metrics', path: '/metrics', icon: BarChart3 },
+  { nameKey: 'nav.gateway', path: '/gateway', icon: Layers },
+  { nameKey: 'nav.logs', path: '/logs', icon: FileText },
+  { nameKey: 'nav.playground', path: '/playground', icon: Activity },
+  { nameKey: 'nav.settings', path: '/settings', icon: Settings },
 ];
 
 export function Sidebar() {
+  const { t } = useTranslation();
   const location = useLocation();
-  const { theme } = useTheme();
-  const { user, currentOrganization, organizations, logout } = useAuthStore();
-  const [orgDropdownOpen, setOrgDropdownOpen] = useState(false);
+  const { user, logout } = useAuthStore();
 
   const handleLogout = async () => {
     try {
@@ -45,151 +41,89 @@ export function Sidebar() {
   };
 
   return (
-    <aside
-      className={cn(
-        'flex h-screen w-64 flex-col py-3 pl-3',
-        theme.sidebar_bg
-      )}
-    >
-      <div className="flex h-full flex-col">
-        {/* Logo */}
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className={cn(
-            'flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br shadow-lg',
-            theme.accent_gradient
-          )}>
-            <Sparkles className="h-5 w-5 text-white" />
-          </div>
-          <div>
-            <h1 className={cn('text-lg font-bold', theme.text_primary)}>Orthic</h1>
-            <p className={cn('text-xs', theme.text_tertiary)}>AI Gateway</p>
+    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col p-4 overflow-y-auto h-screen flex-shrink-0">
+      {/* Logo Area */}
+      <div className="flex items-center gap-3 px-4 py-6 mb-4">
+        <div className="bg-indigo-600 p-2 rounded-lg">
+          <Activity className="text-white w-5 h-5" />
+        </div>
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Airlock Gateway</h1>
+          <div className="text-xs text-slate-500 flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            {t('nav.systemOperational')}
           </div>
         </div>
+      </div>
 
-        {/* Organization Selector */}
-        {organizations.length > 0 && (
-          <div className="px-3 py-2">
-            <button
-              onClick={() => setOrgDropdownOpen(!orgDropdownOpen)}
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1">
+        {navItems.map((item) => {
+          const isActive = location.pathname.startsWith(item.path);
+
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
               className={cn(
-                'flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition-all',
-                theme.sidebar_item_hover
+                'w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all',
+                isActive
+                  ? 'bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
               )}
             >
-              <div className="flex items-center gap-3">
-                <div className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-lg',
-                  theme.tag_bg
-                )}>
-                  <Building2 className={cn('h-4 w-4', theme.accent_color)} />
-                </div>
-                <div className="min-w-0">
-                  <p className={cn('truncate text-sm font-medium', theme.text_primary)}>
-                    {currentOrganization?.name || 'Select Org'}
-                  </p>
-                  <p className={cn('truncate text-xs', theme.text_tertiary)}>
-                    {currentOrganization?.role || 'No role'}
-                  </p>
-                </div>
-              </div>
-              <ChevronDown
+              <item.icon
                 className={cn(
-                  'h-4 w-4 transition-transform',
-                  theme.text_tertiary,
-                  orgDropdownOpen && 'rotate-180'
+                  'w-5 h-5',
+                  isActive ? 'text-indigo-600' : 'text-slate-400'
                 )}
               />
-            </button>
+              {t(item.nameKey)}
+            </NavLink>
+          );
+        })}
+      </nav>
 
-            {/* Org Dropdown */}
-            {orgDropdownOpen && (
-              <div className={cn(
-                'mt-2 rounded-xl py-1 shadow-lg',
-                theme.card_bg,
-                theme.border_base,
-                'border'
-              )}>
-                {organizations.map((org) => (
-                  <button
-                    key={org.id}
-                    onClick={() => {
-                      useAuthStore.getState().setCurrentOrganization(org);
-                      setOrgDropdownOpen(false);
-                    }}
-                    className={cn(
-                      'flex w-full items-center gap-3 px-3 py-2 text-left text-sm',
-                      theme.sidebar_item_hover,
-                      currentOrganization?.id === org.id && theme.sidebar_item_active
-                    )}
-                  >
-                    <Building2 className={cn('h-4 w-4', theme.text_tertiary)} />
-                    <span className={theme.text_secondary}>{org.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+      {/* Pro Feature Card */}
+      <div className="mt-auto pt-6 border-t border-slate-100">
+        <div className="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl p-4 text-white">
+          <h4 className="font-semibold text-sm mb-1 flex items-center gap-2">
+            <Zap className="w-4 h-4" /> {t('sidebar.proFeature')}
+          </h4>
+          <p className="text-xs opacity-90 mb-3">
+            {t('sidebar.proFeatureDesc')}
+          </p>
+          <NavLink
+            to="/playground?tab=synthetic"
+            className="w-full block text-center py-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-medium transition-colors"
+          >
+            {t('common.configure')}
+          </NavLink>
+        </div>
+
+        {/* User Profile */}
+        <div className="flex items-center gap-3 p-3 mt-4 rounded-xl bg-slate-50">
+          {/* Avatar */}
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center border border-white/20">
+            <span className="text-sm font-medium text-white">
+              {user?.display_name?.charAt(0) || user?.email?.charAt(0) || 'U'}
+            </span>
           </div>
-        )}
-
-        {/* Workspace Selector */}
-        <WorkspaceSwitcher />
-
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-2">
-          <ul className="space-y-1">
-            {navItems.map((item) => {
-              const isActive =
-                item.path === '/' ? location.pathname === '/' : location.pathname.startsWith(item.path);
-
-              return (
-                <li key={item.path}>
-                  <NavLink
-                    to={item.path}
-                    className={cn(
-                      'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
-                      isActive
-                        ? theme.sidebar_item_active
-                        : cn(theme.text_secondary, theme.sidebar_item_hover)
-                    )}
-                  >
-                    {item.icon}
-                    {item.name}
-                  </NavLink>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-
-        {/* User Section */}
-        <div className={cn('px-3 py-2', theme.border_base)}>
-          <div className="flex items-center gap-3 px-2">
-            <div className={cn(
-              'flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br',
-              theme.accent_gradient
-            )}>
-              <span className="text-sm font-medium text-white">
-                {user?.display_name?.charAt(0) || user?.email?.charAt(0) || 'U'}
-              </span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className={cn('truncate text-sm font-medium', theme.text_primary)}>
-                {user?.display_name || 'User'}
-              </p>
-              <p className={cn('truncate text-xs', theme.text_tertiary)}>{user?.email}</p>
-            </div>
-            <button
-              onClick={handleLogout}
-              className={cn(
-                'rounded-lg p-2 transition-colors',
-                theme.text_tertiary,
-                theme.sidebar_item_hover
-              )}
-              title="Logout"
-            >
-              <LogOut className="h-5 w-5" />
-            </button>
+          {/* User Info */}
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-slate-900 font-medium truncate">
+              {user?.display_name || 'User'}
+            </p>
+            <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>
+          {/* Logout Button */}
+          <button
+            onClick={handleLogout}
+            className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+            title={t('auth.logout')}
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </aside>

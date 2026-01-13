@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
+use orthic_telemetry::{debug_, info_, warn_};
 
 use crate::auth::JwtService;
 use crate::error::UserError;
@@ -13,6 +14,7 @@ use crate::types::{
     Organization, OrganizationInvitation, OrganizationInvitationExt, OrganizationMember,
     OrganizationType,
 };
+use orthic_storage::WorkspaceStore;
 
 // ============================================================
 // Configuration
@@ -60,6 +62,7 @@ pub struct OrganizationService {
     org_store: Arc<dyn OrganizationStore>,
     user_store: Arc<dyn UserStore>,
     jwt_service: Option<Arc<JwtService>>,
+    workspace_store: Option<Arc<WorkspaceStore>>,
     config: OrganizationServiceConfig,
 }
 
@@ -70,6 +73,7 @@ impl OrganizationService {
             org_store,
             user_store,
             jwt_service: None,
+            workspace_store: None,
             config: OrganizationServiceConfig::default(),
         }
     }
@@ -83,6 +87,12 @@ impl OrganizationService {
     /// Set the JWT service for organization switching.
     pub fn with_jwt_service(mut self, jwt_service: Arc<JwtService>) -> Self {
         self.jwt_service = Some(jwt_service);
+        self
+    }
+
+    /// Set the workspace store for resolving workspace_id from org_id.
+    pub fn with_workspace_store(mut self, workspace_store: Arc<WorkspaceStore>) -> Self {
+        self.workspace_store = Some(workspace_store);
         self
     }
 
@@ -103,8 +113,10 @@ impl OrganizationService {
         user_id: &str,
         username: &str,
     ) -> Result<Organization, UserError> {
+        debug_!(user_id = %user_id, username = %username, "Creating personal workspace");
         // Check if user already has a personal workspace
         if let Some(existing) = self.org_store.get_personal_workspace(user_id).await? {
+            debug_!(user_id = %user_id, org_id = %existing.id, "Personal workspace already exists");
             return Ok(existing);
         }
 
@@ -124,6 +136,7 @@ impl OrganizationService {
             })
             .await?;
 
+        info_!(user_id = %user_id, org_id = %org.id, "Personal workspace created");
         Ok(org)
     }
 
@@ -146,11 +159,15 @@ impl OrganizationService {
         name: &str,
         description: Option<&str>,
     ) -> Result<Organization, UserError> {
+        debug_!(owner_id = %owner_id, name = %name, "Creating organization");
         // Verify owner exists
         self.user_store
             .get_by_id(owner_id)
             .await?
-            .ok_or_else(|| UserError::NotFound(owner_id.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(owner_id = %owner_id, "Create organization failed: owner not found");
+                UserError::NotFound(owner_id.to_string())
+            })?;
 
         let org = self
             .org_store
@@ -162,6 +179,7 @@ impl OrganizationService {
             })
             .await?;
 
+        info_!(org_id = %org.id, owner_id = %owner_id, name = %name, "Organization created");
         Ok(org)
     }
 
@@ -189,10 +207,12 @@ impl OrganizationService {
         description: Option<&str>,
         requester_id: &str,
     ) -> Result<Organization, UserError> {
+        debug_!(org_id = %id, requester_id = %requester_id, "Updating organization");
         let org = self.get_organization_or_error(id).await?;
 
         // Cannot update personal workspace
         if org.org_type == OrganizationType::Personal.as_str() {
+            warn_!(org_id = %id, "Cannot update personal workspace");
             return Err(UserError::NotAuthorized(
                 "Cannot update personal workspace".to_string(),
             ));
@@ -203,13 +223,14 @@ impl OrganizationService {
         match requester_role.as_deref() {
             Some("owner") | Some("admin") => {}
             _ => {
+                warn_!(org_id = %id, requester_id = %requester_id, "Update organization failed: insufficient permissions");
                 return Err(UserError::NotAuthorized(
                     "Only owner or admin can update organization".to_string(),
                 ));
             }
         }
 
-        self.org_store
+        let updated = self.org_store
             .update(
                 id,
                 UpdateOrganization {
@@ -219,29 +240,37 @@ impl OrganizationService {
                     allowed_email_domains: None,
                 },
             )
-            .await
+            .await?;
+
+        info_!(org_id = %id, "Organization updated");
+        Ok(updated)
     }
 
     /// Delete an organization.
     ///
     /// Personal workspaces cannot be deleted.
     pub async fn delete_organization(&self, id: &str, requester_id: &str) -> Result<(), UserError> {
+        debug_!(org_id = %id, requester_id = %requester_id, "Deleting organization");
         let org = self.get_organization_or_error(id).await?;
 
         // Cannot delete personal workspace
         if org.org_type == OrganizationType::Personal.as_str() {
+            warn_!(org_id = %id, "Cannot delete personal workspace");
             return Err(UserError::CannotDeletePersonalWorkspace);
         }
 
         // Check if requester is owner
         let role = self.org_store.get_member_role(id, requester_id).await?;
         if role.as_deref() != Some("owner") {
+            warn_!(org_id = %id, requester_id = %requester_id, "Delete organization failed: only owner can delete");
             return Err(UserError::NotAuthorized(
                 "Only owner can delete organization".to_string(),
             ));
         }
 
-        self.org_store.delete(id).await
+        self.org_store.delete(id).await?;
+        info_!(org_id = %id, "Organization deleted");
+        Ok(())
     }
 
     /// List organizations for a user.
@@ -277,8 +306,10 @@ impl OrganizationService {
         role: &str,
         requester_id: &str,
     ) -> Result<OrganizationMember, UserError> {
+        debug_!(org_id = %org_id, user_id = %user_id, role = %role, requester_id = %requester_id, "Adding member");
         // Validate role
         if !["admin", "member", "viewer"].contains(&role) {
+            warn_!(role = %role, "Invalid role");
             return Err(UserError::InvalidData(format!("invalid role: {}", role)));
         }
 
@@ -287,6 +318,7 @@ impl OrganizationService {
         match requester_role.as_deref() {
             Some("owner") | Some("admin") => {}
             _ => {
+                warn_!(org_id = %org_id, requester_id = %requester_id, "Add member failed: insufficient permissions");
                 return Err(UserError::NotAuthorized(
                     "Only owner or admin can add members".to_string(),
                 ));
@@ -311,11 +343,15 @@ impl OrganizationService {
         self.user_store
             .get_by_id(user_id)
             .await?
-            .ok_or_else(|| UserError::NotFound(user_id.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(user_id = %user_id, "Add member failed: user not found");
+                UserError::NotFound(user_id.to_string())
+            })?;
 
         // Check member limit
         let members = self.org_store.get_members(org_id).await?;
         if members.len() >= self.config.max_members_per_org {
+            warn_!(org_id = %org_id, limit = self.config.max_members_per_org, "Add member failed: member limit exceeded");
             return Err(UserError::LimitExceeded(format!(
                 "organization member limit: {}",
                 self.config.max_members_per_org
@@ -324,15 +360,19 @@ impl OrganizationService {
 
         // Check if already a member
         if self.org_store.is_member(org_id, user_id).await? {
+            warn_!(org_id = %org_id, user_id = %user_id, "Add member failed: already a member");
             return Err(UserError::AlreadyMember {
                 org_id: org_id.to_string(),
                 user_id: user_id.to_string(),
             });
         }
 
-        self.org_store
+        let member = self.org_store
             .add_member(org_id, user_id, role, invited_by)
-            .await
+            .await?;
+
+        info_!(org_id = %org_id, user_id = %user_id, role = %role, "Member added");
+        Ok(member)
     }
 
     /// Remove a member from an organization.
@@ -342,10 +382,12 @@ impl OrganizationService {
         user_id: &str,
         requester_id: &str,
     ) -> Result<(), UserError> {
+        debug_!(org_id = %org_id, user_id = %user_id, requester_id = %requester_id, "Removing member");
         let org = self.get_organization_or_error(org_id).await?;
 
         // Cannot remove from personal workspace
         if org.org_type == OrganizationType::Personal.as_str() {
+            warn_!(org_id = %org_id, "Cannot remove members from personal workspace");
             return Err(UserError::NotAuthorized(
                 "Cannot remove members from personal workspace".to_string(),
             ));
@@ -354,6 +396,7 @@ impl OrganizationService {
         // Check if target is owner
         let target_role = self.org_store.get_member_role(org_id, user_id).await?;
         if target_role.as_deref() == Some("owner") {
+            warn_!(org_id = %org_id, user_id = %user_id, "Cannot remove organization owner");
             return Err(UserError::NotAuthorized(
                 "Cannot remove organization owner".to_string(),
             ));
@@ -370,13 +413,16 @@ impl OrganizationService {
                 // Can leave organization
             }
             _ => {
+                warn_!(org_id = %org_id, requester_id = %requester_id, "Remove member failed: insufficient permissions");
                 return Err(UserError::NotAuthorized(
                     "Insufficient permissions to remove member".to_string(),
                 ));
             }
         }
 
-        self.org_store.remove_member(org_id, user_id).await
+        self.org_store.remove_member(org_id, user_id).await?;
+        info_!(org_id = %org_id, user_id = %user_id, "Member removed");
+        Ok(())
     }
 
     /// Update a member's role.
@@ -387,10 +433,12 @@ impl OrganizationService {
         new_role: &str,
         requester_id: &str,
     ) -> Result<(), UserError> {
+        debug_!(org_id = %org_id, user_id = %user_id, new_role = %new_role, "Updating member role");
         // Check if requester is owner
         let requester_role = self.org_store.get_member_role(org_id, requester_id).await?;
 
         if requester_role.as_deref() != Some("owner") {
+            warn_!(org_id = %org_id, requester_id = %requester_id, "Update role failed: only owner can change roles");
             return Err(UserError::NotAuthorized(
                 "Only owner can change member roles".to_string(),
             ));
@@ -399,6 +447,7 @@ impl OrganizationService {
         // Cannot change owner's role
         let target_role = self.org_store.get_member_role(org_id, user_id).await?;
         if target_role.as_deref() == Some("owner") {
+            warn_!(org_id = %org_id, user_id = %user_id, "Cannot change owner's role");
             return Err(UserError::NotAuthorized(
                 "Cannot change owner's role".to_string(),
             ));
@@ -406,6 +455,7 @@ impl OrganizationService {
 
         // Validate role
         if !["admin", "member", "viewer"].contains(&new_role) {
+            warn_!(role = %new_role, "Invalid role");
             return Err(UserError::InvalidData(format!(
                 "invalid role: {}",
                 new_role
@@ -414,7 +464,10 @@ impl OrganizationService {
 
         self.org_store
             .update_member_role(org_id, user_id, new_role)
-            .await
+            .await?;
+
+        info_!(org_id = %org_id, user_id = %user_id, new_role = %new_role, "Member role updated");
+        Ok(())
     }
 
     /// Check if user is a member of an organization.
@@ -444,6 +497,7 @@ impl OrganizationService {
         max_uses: Option<i32>,
         created_by: &str,
     ) -> Result<OrganizationInvitation, UserError> {
+        debug_!(org_id = %org_id, role = %role, email = ?email, "Creating invitation");
         // Verify organization exists
         self.get_organization_or_error(org_id).await?;
 
@@ -452,6 +506,7 @@ impl OrganizationService {
         match creator_role.as_deref() {
             Some("owner") | Some("admin") => {}
             _ => {
+                warn_!(org_id = %org_id, created_by = %created_by, "Create invitation failed: insufficient permissions");
                 return Err(UserError::NotAuthorized(
                     "Insufficient permissions to create invitation".to_string(),
                 ));
@@ -460,12 +515,14 @@ impl OrganizationService {
 
         // Validate role
         if !["admin", "member", "viewer"].contains(&role) {
+            warn_!(role = %role, "Invalid role for invitation");
             return Err(UserError::InvalidData(format!("invalid role: {}", role)));
         }
 
         // Check invitation limit
         let invitation_count = self.org_store.count_invitations(org_id).await?;
         if invitation_count >= self.config.max_invitations_per_org {
+            warn_!(org_id = %org_id, limit = self.config.max_invitations_per_org, "Invitation limit exceeded");
             return Err(UserError::LimitExceeded(format!(
                 "organization invitation limit: {}",
                 self.config.max_invitations_per_org
@@ -474,9 +531,12 @@ impl OrganizationService {
 
         let expires_at = Utc::now() + self.config.invitation_expires_in;
 
-        self.org_store
+        let invitation = self.org_store
             .create_invitation(org_id, role, email, max_uses, Some(expires_at), created_by)
-            .await
+            .await?;
+
+        info_!(org_id = %org_id, invitation_id = %invitation.id, role = %role, "Invitation created");
+        Ok(invitation)
     }
 
     /// Accept an invitation by code.
@@ -485,14 +545,19 @@ impl OrganizationService {
         code: &str,
         user_id: &str,
     ) -> Result<OrganizationMember, UserError> {
+        debug_!(user_id = %user_id, "Accepting invitation");
         let invitation = self
             .org_store
             .get_invitation_by_code(code)
             .await?
-            .ok_or_else(|| UserError::InvitationNotFound(code.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(code = %code, "Invitation not found");
+                UserError::InvitationNotFound(code.to_string())
+            })?;
 
         // Check if invitation is valid
         if !invitation.is_valid() {
+            warn_!(invitation_id = %invitation.id, "Invitation expired or exhausted");
             return Err(UserError::InvitationExpired(code.to_string()));
         }
 
@@ -505,6 +570,7 @@ impl OrganizationService {
                 .ok_or_else(|| UserError::NotFound(user_id.to_string()))?;
 
             if user.email.as_str() != email.as_str() {
+                warn_!(expected = %email, actual = %user.email, "Invitation email mismatch");
                 return Err(UserError::InvitationEmailMismatch {
                     expected: email.clone(),
                     actual: user.email.clone(),
@@ -516,13 +582,16 @@ impl OrganizationService {
         self.org_store.use_invitation(&invitation.id).await?;
 
         // Add member (using internal method since authorization was via invitation)
-        self.add_member_internal(
+        let member = self.add_member_internal(
             &invitation.organization_id,
             user_id,
             &invitation.role,
             Some(&invitation.created_by),
         )
-        .await
+        .await?;
+
+        info_!(org_id = %invitation.organization_id, user_id = %user_id, "Invitation accepted");
+        Ok(member)
     }
 
     /// Get an invitation by code.
@@ -564,12 +633,16 @@ impl OrganizationService {
         invitation_code: &str,
         requester_id: &str,
     ) -> Result<(), UserError> {
+        debug_!(requester_id = %requester_id, "Revoking invitation");
         // Get the invitation first to check org
         let invitation = self
             .org_store
             .get_invitation_by_code(invitation_code)
             .await?
-            .ok_or_else(|| UserError::InvitationNotFound(invitation_code.to_string()))?;
+            .ok_or_else(|| {
+                warn_!(code = %invitation_code, "Invitation not found");
+                UserError::InvitationNotFound(invitation_code.to_string())
+            })?;
 
         // Check if requester has permission
         let role = self
@@ -580,13 +653,16 @@ impl OrganizationService {
         match role.as_deref() {
             Some("owner") | Some("admin") => {}
             _ => {
+                warn_!(org_id = %invitation.organization_id, requester_id = %requester_id, "Revoke invitation failed: insufficient permissions");
                 return Err(UserError::NotAuthorized(
                     "Insufficient permissions to revoke invitation".to_string(),
                 ));
             }
         }
 
-        self.org_store.delete_invitation(&invitation.id).await
+        self.org_store.delete_invitation(&invitation.id).await?;
+        info_!(invitation_id = %invitation.id, org_id = %invitation.organization_id, "Invitation revoked");
+        Ok(())
     }
 
     // ========================================================
@@ -601,8 +677,10 @@ impl OrganizationService {
         user_id: &str,
         org_id: &str,
     ) -> Result<String, UserError> {
+        debug_!(user_id = %user_id, org_id = %org_id, "Switching organization");
         // Verify user is a member
         if !self.org_store.is_member(org_id, user_id).await? {
+            warn_!(user_id = %user_id, org_id = %org_id, "Switch organization failed: not a member");
             return Err(UserError::MemberNotFound {
                 org_id: org_id.to_string(),
                 user_id: user_id.to_string(),
@@ -626,10 +704,22 @@ impl OrganizationService {
         let role = self.org_store.get_member_role(org_id, user_id).await?;
 
         // Issue new token with organization context
+        // Fetch the user's default workspace in this organization
+        let workspace_id = if let Some(ws_store) = &self.workspace_store {
+            ws_store
+                .get_default_workspace(org_id,&user_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|ws| ws.id)
+        } else {
+            None
+        };
         let token = jwt_service
-            .issue_token_with_org(user_id, Some(&user.email), org_id, role.as_deref())
+            .issue_token_with_org(user_id, Some(&user.email), org_id, workspace_id.as_deref(), role.as_deref())
             .map_err(|e| UserError::Internal(e.to_string()))?;
 
+        info_!(user_id = %user_id, org_id = %org_id, "Organization switched");
         Ok(token)
     }
 }

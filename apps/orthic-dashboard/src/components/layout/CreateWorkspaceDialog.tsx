@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useTheme } from '@/contexts/ThemeContext';
 import { useAuthStore } from '@/stores/auth';
 import { X, Loader2, Users, FolderKanban } from 'lucide-react';
 
@@ -11,7 +10,6 @@ interface CreateWorkspaceDialogProps {
 }
 
 export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorkspaceDialogProps) {
-  const { theme } = useTheme();
   const { createWorkspace, switchWorkspace } = useAuthStore();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -65,137 +63,86 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/50"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
       {/* Dialog */}
-      <div
-        className={cn(
-          'relative z-10 w-full max-w-md rounded-2xl p-6 shadow-xl',
-          theme.card_bg
-        )}
-      >
+      <div className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
-          <h2 className={cn('text-lg font-semibold', theme.text_primary)}>
-            Create Workspace
-          </h2>
+          <h2 className="text-lg font-semibold text-slate-900">Create Workspace</h2>
           <button
             onClick={onClose}
-            className={cn(
-              'p-1 rounded-lg transition-colors',
-              theme.sidebar_item_hover
-            )}
+            className="p-1.5 rounded-lg transition-colors text-slate-400 hover:text-slate-600 hover:bg-slate-100"
           >
-            <X className={cn('h-5 w-5', theme.text_tertiary)} />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           {/* Workspace Type */}
           <div>
-            <label className={cn('block text-sm font-medium mb-2', theme.text_secondary)}>
-              Type
-            </label>
+            <label className="block text-sm font-medium mb-2 text-slate-700">Type</label>
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={() => setWorkspaceType('team')}
                 className={cn(
-                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl border transition-all',
+                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all',
                   workspaceType === 'team'
-                    ? cn(theme.accent_bg, 'border-transparent')
-                    : cn(theme.border_base, theme.sidebar_item_hover)
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
                 )}
               >
-                <Users className={cn(
-                  'h-5 w-5',
-                  workspaceType === 'team' ? theme.accent_color : theme.text_tertiary
-                )} />
-                <span className={cn(
-                  'font-medium',
-                  workspaceType === 'team' ? theme.accent_color : theme.text_secondary
-                )}>
-                  Team
-                </span>
+                <Users className="h-5 w-5" />
+                <span className="font-medium">Team</span>
               </button>
               <button
                 type="button"
                 onClick={() => setWorkspaceType('project')}
                 className={cn(
-                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl border transition-all',
+                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 transition-all',
                   workspaceType === 'project'
-                    ? cn(theme.accent_bg, 'border-transparent')
-                    : cn(theme.border_base, theme.sidebar_item_hover)
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-600'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
                 )}
               >
-                <FolderKanban className={cn(
-                  'h-5 w-5',
-                  workspaceType === 'project' ? theme.accent_color : theme.text_tertiary
-                )} />
-                <span className={cn(
-                  'font-medium',
-                  workspaceType === 'project' ? theme.accent_color : theme.text_secondary
-                )}>
-                  Project
-                </span>
+                <FolderKanban className="h-5 w-5" />
+                <span className="font-medium">Project</span>
               </button>
             </div>
           </div>
 
           {/* Name */}
           <div>
-            <label className={cn('block text-sm font-medium mb-2', theme.text_secondary)}>
-              Name
-            </label>
+            <label className="block text-sm font-medium mb-2 text-slate-700">Name</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Marketing Team"
-              className={cn(
-                'w-full px-4 py-2.5 rounded-xl border transition-colors',
-                'focus:outline-none focus:ring-2',
-                theme.border_base,
-                theme.mode === 'dark' ? 'bg-zinc-800' : 'bg-white',
-                theme.text_primary,
-                'placeholder:' + theme.text_tertiary,
-                'focus:ring-blue-500/20 focus:border-blue-500'
-              )}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder-slate-400 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               autoFocus
             />
           </div>
 
           {/* Description */}
           <div>
-            <label className={cn('block text-sm font-medium mb-2', theme.text_secondary)}>
+            <label className="block text-sm font-medium mb-2 text-slate-700">
               Description
-              <span className={cn('font-normal ml-1', theme.text_tertiary)}>(optional)</span>
+              <span className="font-normal ml-1 text-slate-400">(optional)</span>
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What is this workspace for?"
               rows={3}
-              className={cn(
-                'w-full px-4 py-2.5 rounded-xl border transition-colors resize-none',
-                'focus:outline-none focus:ring-2',
-                theme.border_base,
-                theme.mode === 'dark' ? 'bg-zinc-800' : 'bg-white',
-                theme.text_primary,
-                'placeholder:' + theme.text_tertiary,
-                'focus:ring-blue-500/20 focus:border-blue-500'
-              )}
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder-slate-400 transition-all resize-none focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
           {/* Error */}
-          {error && (
-            <p className="text-sm text-red-500">{error}</p>
-          )}
+          {error && <p className="text-sm text-rose-600">{error}</p>}
 
           {/* Actions */}
           <div className="flex gap-3 pt-2">
@@ -204,11 +151,8 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
               onClick={onClose}
               disabled={loading}
               className={cn(
-                'flex-1 px-4 py-2.5 rounded-xl font-medium transition-colors',
-                theme.border_base,
-                'border',
-                theme.text_secondary,
-                theme.sidebar_item_hover,
+                'flex-1 px-4 py-2.5 rounded-lg font-medium transition-all',
+                'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
                 loading && 'opacity-50 cursor-not-allowed'
               )}
             >
@@ -218,8 +162,9 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
               type="submit"
               disabled={loading || !name.trim()}
               className={cn(
-                'flex-1 px-4 py-2.5 rounded-xl font-medium transition-colors',
-                'bg-blue-600 text-white hover:bg-blue-700',
+                'flex-1 px-4 py-2.5 rounded-lg font-medium transition-all',
+                'bg-indigo-600 text-white shadow-sm',
+                'hover:bg-indigo-700',
                 (loading || !name.trim()) && 'opacity-50 cursor-not-allowed'
               )}
             >

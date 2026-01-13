@@ -1,39 +1,35 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { providersApi, Provider, CreateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
-import { Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Cpu, List, CheckCircle, XCircle, ArrowUpDown } from 'lucide-react';
+import { Button, Input, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
+import { ProviderIcon } from '@/components/icons';
+import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Cpu, List, CheckCircle, XCircle, ArrowUpDown, ExternalLink, Zap } from 'lucide-react';
 import { formatRelativeTime, cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 type SortOrder = 'desc' | 'asc';
 
 const PROVIDER_TYPES = [
-  { value: 'openai', label: 'OpenAI', icon: '🟢' },
-  { value: 'anthropic', label: 'Anthropic', icon: '🟣' },
-  { value: 'azure_openai', label: 'Azure OpenAI', icon: '🔵' },
-  { value: 'openrouter', label: 'OpenRouter', icon: '🌐' },
-  { value: 'deepseek', label: 'DeepSeek', icon: '🔷' },
-  { value: 'custom', label: 'Custom', icon: '⚡' },
+  { value: 'openai', label: 'OpenAI', icon: '🟢', color: 'bg-green-50 text-green-700' },
+  { value: 'anthropic', label: 'Anthropic', icon: '🟣', color: 'bg-purple-50 text-purple-700' },
+  { value: 'azure_openai', label: 'Azure OpenAI', icon: '🔵', color: 'bg-blue-50 text-blue-700' },
+  { value: 'openrouter', label: 'OpenRouter', icon: '🌐', color: 'bg-cyan-50 text-cyan-700' },
+  { value: 'deepseek', label: 'DeepSeek', icon: '🔷', color: 'bg-indigo-50 text-indigo-700' },
+  { value: 'custom', label: 'Custom', icon: '⚡', color: 'bg-amber-50 text-amber-700' },
 ];
 
-const getProviderIcon = (type: string) => {
-  const provider = PROVIDER_TYPES.find(p => p.value === type);
-  return provider?.icon || '⚡';
-};
-
-const getProviderLabel = (type: string) => {
-  const provider = PROVIDER_TYPES.find(p => p.value === type);
-  return provider?.label || type;
+const getProviderInfo = (type: string) => {
+  return PROVIDER_TYPES.find(p => p.value === type) || { value: type, label: type, icon: '⚡', color: 'bg-slate-50 text-slate-700' };
 };
 
 export function ProvidersContent() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [modelsModalOpen, setModelsModalOpen] = useState(false);
@@ -41,6 +37,7 @@ export function ProvidersContent() {
   const [showApiKey, setShowApiKey] = useState(false);
   const [testResult, setTestResult] = useState<TestConnectionResponse | null>(null);
   const [testing, setTesting] = useState(false);
+  const [providerModels, setProviderModels] = useState<ModelInfo[]>([]);
 
   const [formData, setFormData] = useState<CreateProviderRequest>({
     name: '',
@@ -54,17 +51,6 @@ export function ProvidersContent() {
     queryKey: ['providers'],
     queryFn: () => providersApi.list(),
     enabled: isAuthenticated,
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (data: CreateProviderRequest) => providersApi.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['providers'] });
-      setCreateModalOpen(false);
-      resetForm();
-      toast.success('Provider created');
-    },
-    onError: () => toast.error('Failed to create provider'),
   });
 
   const updateMutation = useMutation({
@@ -102,15 +88,19 @@ export function ProvidersContent() {
   };
 
   const handleEdit = (provider: Provider) => {
-    setSelectedProvider(provider);
-    setFormData({
-      name: provider.name,
-      provider_type: provider.provider_type,
-      api_key: '',
-      base_url: provider.base_url || '',
-      enabled: provider.enabled,
-    });
-    setEditModalOpen(true);
+    // Navigate to provider edit page
+    navigate(`/gateway/providers/${provider.id}`);
+  };
+
+  const handleViewModels = async (provider: Provider) => {
+    try {
+      const result = await providersApi.listModels(provider.id);
+      setSelectedProvider(provider);
+      setProviderModels(result.models || []);
+      setModelsModalOpen(true);
+    } catch {
+      toast.error('Failed to load models');
+    }
   };
 
   const handleTestConnection = async () => {
@@ -156,29 +146,29 @@ export function ProvidersContent() {
   const toggleSort = () => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Search providers..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-10 w-72 rounded-lg border border-gray-200 bg-white pl-10 pr-4 text-sm placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:placeholder:text-gray-500"
+              className="h-10 w-72 rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
           <button
             onClick={toggleSort}
-            className="flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-600 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <ArrowUpDown className="h-4 w-4" />
             <span>{sortOrder === 'desc' ? 'Newest' : 'Oldest'}</span>
           </button>
         </div>
-        <Button onClick={() => setCreateModalOpen(true)} icon={<Plus className="h-4 w-4" />}>
+        <Button onClick={() => navigate('/gateway/providers/create')} icon={<Plus className="h-4 w-4" />}>
           Add Provider
         </Button>
       </div>
@@ -187,128 +177,138 @@ export function ProvidersContent() {
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-              <div className="h-10 w-10 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />
+            <div key={i} className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="h-12 w-12 animate-pulse rounded-xl bg-slate-100" />
               <div className="flex-1 space-y-2">
-                <div className="h-4 w-48 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-                <div className="h-3 w-32 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
+                <div className="h-4 w-48 animate-pulse rounded bg-slate-100" />
+                <div className="h-3 w-32 animate-pulse rounded bg-slate-100" />
               </div>
             </div>
           ))}
         </div>
       ) : filteredProviders.length > 0 ? (
         <div className="space-y-3">
-          {filteredProviders.map((provider) => (
-            <div
-              key={provider.id}
-              className="group flex items-center gap-4 rounded-xl border border-gray-100 bg-white p-5 transition-all hover:border-gray-200 hover:shadow-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-gray-700"
-            >
-              {/* Icon */}
-              <div className={cn(
-                'flex h-10 w-10 items-center justify-center rounded-lg text-lg',
-                provider.enabled
-                  ? 'bg-primary-50 dark:bg-primary-500/10'
-                  : 'bg-gray-100 dark:bg-gray-800'
-              )}>
-                {getProviderIcon(provider.provider_type)}
-              </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3">
-                  <h3 className="font-medium text-gray-900 dark:text-white">
-                    {provider.name}
-                  </h3>
-                  <StatusBadge status={provider.enabled ? 'active' : 'inactive'}>
-                    {provider.enabled ? 'Active' : 'Disabled'}
-                  </StatusBadge>
+          {filteredProviders.map((provider) => {
+            const providerInfo = getProviderInfo(provider.provider_type);
+            return (
+              <div
+                key={provider.id}
+                className="group flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-slate-300 hover:shadow-md"
+              >
+                {/* Icon */}
+                <div className={cn(!provider.enabled && 'grayscale opacity-60')}>
+                  <ProviderIcon provider={provider.provider_type} size="lg" />
                 </div>
-                <div className="mt-1 flex items-center gap-4 text-sm text-gray-500">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-gray-400">{getProviderLabel(provider.provider_type)}</span>
-                  </span>
-                  {provider.base_url && (
-                    <>
-                      <span className="text-gray-300">•</span>
-                      <code className="font-mono text-xs text-gray-400">{provider.base_url}</code>
-                    </>
+
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3">
+                    <h3 className="font-semibold text-slate-900">
+                      {provider.name}
+                    </h3>
+                    <span className={cn(
+                      'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium',
+                      provider.enabled
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-slate-100 text-slate-500'
+                    )}>
+                      {provider.enabled ? (
+                        <>
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Active
+                        </>
+                      ) : (
+                        'Disabled'
+                      )}
+                    </span>
+                    <span className={cn(
+                      'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
+                      providerInfo.color
+                    )}>
+                      {providerInfo.label}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-4 text-sm">
+                    {provider.base_url && (
+                      <span className="flex items-center gap-1 text-slate-500">
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <code className="font-mono text-xs">{provider.base_url}</code>
+                      </span>
+                    )}
+                    {provider.has_api_key && (
+                      <span className="flex items-center gap-1 text-slate-500">
+                        <Zap className="h-3.5 w-3.5 text-amber-500" />
+                        API Key configured
+                      </span>
+                    )}
+                    <span className="text-slate-400">
+                      Created {formatRelativeTime(provider.created_at)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  {provider.has_api_key && (
+                    <button
+                      onClick={() => handleViewModels(provider)}
+                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                      title="View models"
+                    >
+                      <List className="h-4 w-4" />
+                    </button>
                   )}
-                  <span className="text-gray-300">•</span>
-                  <span>Created {formatRelativeTime(provider.created_at)}</span>
+                  <button
+                    onClick={() => toggleMutation.mutate({ id: provider.id, enabled: !provider.enabled })}
+                    className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                    title={provider.enabled ? 'Disable' : 'Enable'}
+                  >
+                    {provider.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                  <button
+                    onClick={() => handleEdit(provider)}
+                    className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                    title="Edit"
+                  >
+                    <Edit2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setSelectedProvider(provider);
+                      setDeleteConfirmOpen(true);
+                    }}
+                    className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
+                    title="Delete"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
-
-              {/* Actions */}
-              <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                {provider.has_api_key && (
-                  <button
-                    onClick={async () => {
-                      setSelectedProvider(provider);
-                      const models = await providersApi.listModels(provider.id);
-                      setSelectedProvider({ ...provider, ...models } as any);
-                      setModelsModalOpen(true);
-                    }}
-                    className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
-                    title="View models"
-                  >
-                    <List className="h-4 w-4" />
-                  </button>
-                )}
-                <button
-                  onClick={() => toggleMutation.mutate({ id: provider.id, enabled: !provider.enabled })}
-                  className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
-                  title={provider.enabled ? 'Disable' : 'Enable'}
-                >
-                  {provider.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-                <button
-                  onClick={() => handleEdit(provider)}
-                  className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
-                  title="Edit"
-                >
-                  <Edit2 className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => {
-                    setSelectedProvider(provider);
-                    setDeleteConfirmOpen(true);
-                  }}
-                  className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10"
-                  title="Delete"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-gray-50/50 py-16 dark:border-gray-700 dark:bg-gray-800/30">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-            <Cpu className="h-6 w-6 text-gray-400" />
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 py-16">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
+            <Cpu className="h-8 w-8 text-slate-400" />
           </div>
-          <h3 className="mt-4 text-base font-medium text-gray-900 dark:text-white">
-            No providers
-          </h3>
-          <p className="mt-1 text-sm text-gray-500">
-            Add an LLM provider to get started
-          </p>
-          <Button className="mt-5" onClick={() => setCreateModalOpen(true)} icon={<Plus className="h-4 w-4" />}>
+          <h3 className="mt-4 text-base font-semibold text-slate-900">No providers</h3>
+          <p className="mt-1 text-sm text-slate-500">Add an LLM provider to get started</p>
+          <Button className="mt-6" onClick={() => navigate('/gateway/providers/create')} icon={<Plus className="h-4 w-4" />}>
             Add Provider
           </Button>
         </div>
       )}
 
-      {/* Create/Edit Modal */}
+      {/* Edit Modal */}
       <Modal
-        isOpen={createModalOpen || editModalOpen}
+        isOpen={editModalOpen}
         onClose={() => {
-          setCreateModalOpen(false);
           setEditModalOpen(false);
           setSelectedProvider(null);
           resetForm();
         }}
-        title={editModalOpen ? 'Edit Provider' : 'Add Provider'}
+        title="Edit Provider"
         size="md"
       >
         <div className="space-y-4">
@@ -320,13 +320,12 @@ export function ProvidersContent() {
           />
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Provider Type
-            </label>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">Provider Type</label>
             <select
               value={formData.provider_type}
               onChange={(e) => setFormData({ ...formData, provider_type: e.target.value })}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              disabled
             >
               {PROVIDER_TYPES.map((type) => (
                 <option key={type.value} value={type.value}>
@@ -337,8 +336,8 @@ export function ProvidersContent() {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              API Key
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+              API Key <span className="text-slate-400">(leave empty to keep current)</span>
             </label>
             <div className="relative">
               <input
@@ -346,12 +345,12 @@ export function ProvidersContent() {
                 placeholder="sk-..."
                 value={formData.api_key}
                 onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 pr-10 text-sm dark:border-gray-700 dark:bg-gray-800"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
               <button
                 type="button"
                 onClick={() => setShowApiKey(!showApiKey)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
               >
                 {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -368,40 +367,42 @@ export function ProvidersContent() {
           )}
 
           {/* Test Connection */}
-          <div className="flex items-center gap-3">
-            <Button
-              variant="secondary"
-              onClick={handleTestConnection}
-              loading={testing}
-              disabled={!formData.api_key}
-            >
-              Test Connection
-            </Button>
-            {testResult && (
-              <div className={cn(
-                'flex items-center gap-1.5 text-sm',
-                testResult.success ? 'text-green-600' : 'text-red-600'
-              )}>
-                {testResult.success ? (
-                  <>
-                    <CheckCircle className="h-4 w-4" />
-                    <span>Connected ({testResult.models?.length} models)</span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-4 w-4" />
-                    <span>{testResult.error || 'Failed'}</span>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          {formData.api_key && (
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <Button
+                variant="secondary"
+                onClick={handleTestConnection}
+                loading={testing}
+                disabled={!formData.api_key}
+                size="sm"
+              >
+                Test Connection
+              </Button>
+              {testResult && (
+                <div className={cn(
+                  'flex items-center gap-1.5 text-sm font-medium',
+                  testResult.success ? 'text-emerald-600' : 'text-red-600'
+                )}>
+                  {testResult.success ? (
+                    <>
+                      <CheckCircle className="h-4 w-4" />
+                      <span>Connected ({testResult.models?.length} models)</span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-4 w-4" />
+                      <span>{testResult.error || 'Failed'}</span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <ModalFooter>
             <Button
               variant="secondary"
               onClick={() => {
-                setCreateModalOpen(false);
                 setEditModalOpen(false);
                 resetForm();
               }}
@@ -410,7 +411,7 @@ export function ProvidersContent() {
             </Button>
             <Button
               onClick={() => {
-                if (editModalOpen && selectedProvider) {
+                if (selectedProvider) {
                   updateMutation.mutate({
                     id: selectedProvider.id,
                     data: {
@@ -420,13 +421,11 @@ export function ProvidersContent() {
                       enabled: formData.enabled,
                     },
                   });
-                } else {
-                  createMutation.mutate(formData);
                 }
               }}
-              loading={createMutation.isPending || updateMutation.isPending}
+              loading={updateMutation.isPending}
             >
-              {editModalOpen ? 'Save' : 'Create'}
+              Save
             </Button>
           </ModalFooter>
         </div>
@@ -438,20 +437,26 @@ export function ProvidersContent() {
         onClose={() => {
           setModelsModalOpen(false);
           setSelectedProvider(null);
+          setProviderModels([]);
         }}
         title={`Models - ${selectedProvider?.name}`}
         size="md"
       >
         <div className="max-h-96 space-y-2 overflow-y-auto">
-          {(selectedProvider as any)?.models?.map((model: ModelInfo) => (
-            <div
-              key={model.id}
-              className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 dark:border-gray-700 dark:bg-gray-800"
-            >
-              <code className="text-sm">{model.id}</code>
-            </div>
-          )) || (
-            <p className="text-sm text-gray-500">No models available</p>
+          {providerModels.length > 0 ? (
+            providerModels.map((model) => (
+              <div
+                key={model.id}
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+              >
+                <code className="text-sm text-slate-700">{model.id}</code>
+                {model.owned_by && (
+                  <span className="text-xs text-slate-400">{model.owned_by}</span>
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="text-sm text-slate-500 text-center py-8">No models available</p>
           )}
         </div>
       </Modal>
@@ -462,7 +467,7 @@ export function ProvidersContent() {
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedProvider && deleteMutation.mutate(selectedProvider.id)}
         title="Delete Provider"
-        description={`Delete "${selectedProvider?.name}"? This cannot be undone.`}
+        description={`Are you sure you want to delete "${selectedProvider?.name}"? This action cannot be undone.`}
         confirmText="Delete"
         variant="danger"
         loading={deleteMutation.isPending}

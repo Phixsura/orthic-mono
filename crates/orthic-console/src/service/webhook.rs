@@ -16,7 +16,9 @@ use crate::error::{ConsoleError, ConsoleResult};
 #[derive(Debug, Clone)]
 pub struct WebhookInfo {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
+    pub organization_id: String,
+    pub creator_id: String,
     pub name: String,
     pub url: String,
     pub secret: Option<String>,
@@ -37,7 +39,9 @@ impl From<Webhook> for WebhookInfo {
     fn from(w: Webhook) -> Self {
         Self {
             id: w.id,
-            owner_id: w.owner_id,
+            workspace_id: w.workspace_id,
+            organization_id: w.organization_id,
+            creator_id: w.creator_id,
             name: w.name,
             url: w.url,
             secret: w.secret,
@@ -176,10 +180,10 @@ impl WebhookService {
         Self { webhook_store }
     }
 
-    /// List webhooks for an owner.
+    /// List webhooks for a workspace.
     pub async fn list_webhooks(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         query: ListWebhooksQuery,
     ) -> ConsoleResult<PaginatedWebhooks> {
         let page = query.page.unwrap_or(1).max(1);
@@ -187,7 +191,7 @@ impl WebhookService {
 
         let all_webhooks = self
             .webhook_store
-            .list_webhooks(owner_id)
+            .list_webhooks(workspace_id)
             .await
             .map_err(|e| ConsoleError::database_error(e.to_string()))?;
 
@@ -227,7 +231,7 @@ impl WebhookService {
     /// Get a webhook by ID.
     pub async fn get_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
     ) -> ConsoleResult<WebhookInfo> {
         let webhook = self
@@ -241,8 +245,8 @@ impl WebhookService {
                 _ => ConsoleError::database_error(e.to_string()),
             })?;
 
-        // Verify ownership
-        if webhook.owner_id != owner_id {
+        // Verify workspace membership
+        if webhook.workspace_id != workspace_id {
             return Err(ConsoleError::not_found(&format!(
                 "Webhook not found: {}",
                 webhook_id
@@ -255,7 +259,9 @@ impl WebhookService {
     /// Create a new webhook.
     pub async fn create_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
+        organization_id: &str,
+        creator_id: &str,
         params: CreateWebhookParams,
     ) -> ConsoleResult<WebhookInfo> {
         // Validate URL
@@ -276,8 +282,9 @@ impl WebhookService {
         let secret = params.secret.or_else(|| Some(generate_secret()));
 
         let changeset = WebhookChangeset::new()
-            .owner_id(owner_id)
-            .owner_type("user")
+            .workspace_id(workspace_id)
+            .organization_id(organization_id)
+            .creator_id(creator_id)
             .name(&params.name)
             .url(&params.url)
             .secret(secret)
@@ -298,12 +305,12 @@ impl WebhookService {
     /// Update a webhook.
     pub async fn update_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         params: UpdateWebhookParams,
     ) -> ConsoleResult<WebhookInfo> {
-        // Verify ownership first
-        let existing = self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership first
+        let existing = self.get_webhook(workspace_id, webhook_id).await?;
 
         // Validate URL if provided
         if let Some(ref url) = params.url {
@@ -343,9 +350,9 @@ impl WebhookService {
     }
 
     /// Delete a webhook.
-    pub async fn delete_webhook(&self, owner_id: &str, webhook_id: &str) -> ConsoleResult<()> {
-        // Verify ownership first
-        self.get_webhook(owner_id, webhook_id).await?;
+    pub async fn delete_webhook(&self, workspace_id: &str, webhook_id: &str) -> ConsoleResult<()> {
+        // Verify workspace membership first
+        self.get_webhook(workspace_id, webhook_id).await?;
 
         self.webhook_store
             .delete_webhook(webhook_id)
@@ -358,10 +365,10 @@ impl WebhookService {
     /// Test a webhook by sending a test event.
     pub async fn test_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
     ) -> ConsoleResult<TestWebhookResult> {
-        let webhook = self.get_webhook(owner_id, webhook_id).await?;
+        let webhook = self.get_webhook(workspace_id, webhook_id).await?;
 
         // Create test payload
         let payload = serde_json::json!({
@@ -410,12 +417,12 @@ impl WebhookService {
     /// List deliveries for a webhook.
     pub async fn list_deliveries(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         query: ListDeliveriesQuery,
     ) -> ConsoleResult<PaginatedDeliveries> {
-        // Verify ownership
-        self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership
+        self.get_webhook(workspace_id, webhook_id).await?;
 
         let page = query.page.unwrap_or(1).max(1);
         let per_page = query.per_page.unwrap_or(20).min(100);
@@ -462,12 +469,12 @@ impl WebhookService {
     /// Get a delivery by ID.
     pub async fn get_delivery(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         delivery_id: i64,
     ) -> ConsoleResult<DeliveryInfo> {
-        // Verify ownership
-        self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership
+        self.get_webhook(workspace_id, webhook_id).await?;
 
         let delivery = self
             .webhook_store

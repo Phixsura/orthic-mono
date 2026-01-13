@@ -2,7 +2,6 @@
 # Embedded at compile time for release builds
 
 env: production
-mode: enterprise  # production uses enterprise mode
 
 server:
   host: "0.0.0.0"

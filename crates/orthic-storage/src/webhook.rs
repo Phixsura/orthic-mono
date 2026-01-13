@@ -20,20 +20,20 @@ impl WebhookStore {
     // Webhook operations
     // ========================================================
 
-    /// List webhooks for an owner.
-    pub async fn list_webhooks(&self, owner_id: &str) -> Result<Vec<Webhook>, StorageError> {
+    /// List webhooks for a workspace.
+    pub async fn list_webhooks(&self, workspace_id: &str) -> Result<Vec<Webhook>, StorageError> {
         sqlx::query_as::<_, Webhook>(
             r#"
-            SELECT id, owner_id, owner_type, name, url, secret, events,
+            SELECT id, workspace_id, organization_id, name, url, secret, events,
                    enabled, retry_count, timeout_seconds, headers,
                    last_triggered_at, last_success_at, last_failure_at,
-                   failure_count, created_at, updated_at
+                   failure_count, creator_id, created_at, updated_at
             FROM webhooks
-            WHERE owner_id = $1
+            WHERE workspace_id = $1
             ORDER BY name
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
@@ -43,10 +43,10 @@ impl WebhookStore {
     pub async fn get_webhook(&self, id: &str) -> Result<Webhook, StorageError> {
         sqlx::query_as::<_, Webhook>(
             r#"
-            SELECT id, owner_id, owner_type, name, url, secret, events,
+            SELECT id, workspace_id, organization_id, name, url, secret, events,
                    enabled, retry_count, timeout_seconds, headers,
                    last_triggered_at, last_success_at, last_failure_at,
-                   failure_count, created_at, updated_at
+                   failure_count, creator_id, created_at, updated_at
             FROM webhooks
             WHERE id = $1
             "#,
@@ -63,19 +63,19 @@ impl WebhookStore {
         sqlx::query_as::<_, Webhook>(
             r#"
             INSERT INTO webhooks
-                (id, owner_id, owner_type, name, url, secret, events,
-                 retry_count, timeout_seconds, headers)
+                (id, workspace_id, organization_id, name, url, secret, events,
+                 retry_count, timeout_seconds, headers, creator_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7,
-                    COALESCE($8, 3), COALESCE($9, 30), $10)
-            RETURNING id, owner_id, owner_type, name, url, secret, events,
+                    COALESCE($8, 3), COALESCE($9, 30), $10, $11)
+            RETURNING id, workspace_id, organization_id, name, url, secret, events,
                       enabled, retry_count, timeout_seconds, headers,
                       last_triggered_at, last_success_at, last_failure_at,
-                      failure_count, created_at, updated_at
+                      failure_count, creator_id, created_at, updated_at
             "#,
         )
         .bind(&id)
-        .bind(&w.owner_id)
-        .bind(&w.owner_type)
+        .bind(&w.workspace_id)
+        .bind(&w.organization_id)
         .bind(&w.name)
         .bind(&w.url)
         .bind(&w.secret)
@@ -83,6 +83,7 @@ impl WebhookStore {
         .bind(w.retry_count)
         .bind(w.timeout_seconds)
         .bind(&w.headers)
+        .bind(&w.creator_id)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
@@ -115,10 +116,10 @@ impl WebhookStore {
                 headers = COALESCE($9, headers),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, owner_id, owner_type, name, url, secret, events,
+            RETURNING id, workspace_id, organization_id, name, url, secret, events,
                       enabled, retry_count, timeout_seconds, headers,
                       last_triggered_at, last_success_at, last_failure_at,
-                      failure_count, created_at, updated_at
+                      failure_count, creator_id, created_at, updated_at
             "#,
         )
         .bind(id)
@@ -152,10 +153,10 @@ impl WebhookStore {
     pub async fn find_by_event(&self, event: &str) -> Result<Vec<Webhook>, StorageError> {
         sqlx::query_as::<_, Webhook>(
             r#"
-            SELECT id, owner_id, owner_type, name, url, secret, events,
+            SELECT id, workspace_id, organization_id, name, url, secret, events,
                    enabled, retry_count, timeout_seconds, headers,
                    last_triggered_at, last_success_at, last_failure_at,
-                   failure_count, created_at, updated_at
+                   failure_count, creator_id, created_at, updated_at
             FROM webhooks
             WHERE enabled = true AND $1 = ANY(events)
             "#,

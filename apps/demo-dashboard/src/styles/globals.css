@@ -1,0 +1,444 @@
+/* Import Inter font - must be first */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-900 font-sans;
+  }
+
+  /* Refined scrollbar - minimal and elegant */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink-300/60 rounded-full;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-400/80;
+  }
+
+  /* Selection */
+  ::selection {
+    @apply bg-accent-200/50;
+  }
+
+  /* Focus visible for accessibility */
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent-500/30 ring-offset-2 ring-offset-ink-50;
+  }
+}
+
+@layer components {
+  /* ============================================
+     Glass morphism effects - Apple style
+     ============================================ */
+  .glass {
+    @apply bg-white/70 backdrop-blur-xl;
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  .glass-subtle {
+    @apply bg-white/50 backdrop-blur-lg;
+  }
+
+  .glass-dark {
+    @apply bg-ink-900/70 backdrop-blur-xl;
+    -webkit-backdrop-filter: blur(24px);
+  }
+
+  /* ============================================
+     Card system - layered, subtle, refined
+     ============================================ */
+  .card {
+    @apply bg-white rounded-lg border border-ink-200/60;
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.02),
+      0 1px 2px -1px rgb(0 0 0 / 0.02);
+  }
+
+  .card-elevated {
+    @apply card;
+    box-shadow:
+      0 2px 8px -2px rgb(0 0 0 / 0.05),
+      0 4px 12px -4px rgb(0 0 0 / 0.06);
+  }
+
+  .card-hover {
+    @apply card transition-all duration-300 ease-apple;
+  }
+
+  .card-hover:hover {
+    @apply border-ink-300/60;
+    box-shadow:
+      0 4px 16px -4px rgb(0 0 0 / 0.08),
+      0 8px 24px -8px rgb(0 0 0 / 0.1);
+    transform: translateY(-1px);
+  }
+
+  .card-interactive {
+    @apply card-hover cursor-pointer;
+  }
+
+  .card-interactive:active {
+    transform: scale(0.99) translateY(0);
+  }
+
+  .card-accent {
+    @apply card border-accent-200/60;
+    background: linear-gradient(to bottom right, rgb(250 245 255 / 0.5), white);
+  }
+
+  /* ============================================
+     Button system - refined and elegant
+     ============================================ */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 font-medium transition-all duration-200 ease-apple;
+    @apply focus:outline-none focus:ring-2 focus:ring-offset-2;
+    @apply disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none;
+  }
+
+  .btn-primary {
+    @apply btn px-4 py-2.5 rounded-lg text-sm;
+    @apply bg-gradient-to-b from-accent-500 to-accent-600 text-white;
+    @apply shadow-sm hover:shadow-md;
+    @apply hover:from-accent-600 hover:to-accent-700;
+    @apply focus:ring-accent-500/40;
+  }
+
+  .btn-primary:active {
+    @apply from-accent-700 to-accent-800;
+    transform: scale(0.98);
+  }
+
+  .btn-secondary {
+    @apply btn px-4 py-2.5 rounded-lg text-sm;
+    @apply bg-white text-ink-700 border border-ink-200;
+    @apply hover:bg-ink-50 hover:border-ink-300;
+    @apply focus:ring-ink-200;
+  }
+
+  .btn-ghost {
+    @apply btn px-4 py-2.5 rounded-lg text-sm;
+    @apply bg-transparent text-ink-600;
+    @apply hover:bg-ink-100/80 hover:text-ink-900;
+    @apply focus:ring-ink-200;
+  }
+
+  .btn-danger {
+    @apply btn px-4 py-2.5 rounded-lg text-sm;
+    @apply bg-gradient-to-b from-error-500 to-error-600 text-white;
+    @apply shadow-sm hover:shadow-md;
+    @apply hover:from-error-600 hover:to-error-600;
+    @apply focus:ring-error-500/40;
+  }
+
+  .btn-glow {
+    @apply btn-primary;
+    box-shadow: 0 0 20px -5px rgb(168 85 247 / 0.4);
+  }
+
+  .btn-glow:hover {
+    box-shadow: 0 0 30px -5px rgb(168 85 247 / 0.5);
+  }
+
+  /* ============================================
+     Input system - clean and focused
+     ============================================ */
+  .input {
+    @apply w-full rounded-lg border border-ink-200 bg-white px-4 py-2.5 text-sm text-ink-900;
+    @apply placeholder:text-ink-400 transition-all duration-200 ease-apple;
+    @apply focus:outline-none focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500;
+  }
+
+  .input-error {
+    @apply input border-error-500 focus:ring-error-500/20 focus:border-error-500;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-ink-700 mb-1.5;
+  }
+
+  /* ============================================
+     Badge system - refined and semantic
+     ============================================ */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium;
+    @apply border transition-colors duration-150;
+  }
+
+  .badge-success {
+    @apply badge bg-success-50 text-success-600 border-success-100;
+  }
+
+  .badge-warning {
+    @apply badge bg-warning-50 text-warning-600 border-warning-100;
+  }
+
+  .badge-danger {
+    @apply badge bg-error-50 text-error-600 border-error-100;
+  }
+
+  .badge-info {
+    @apply badge bg-info-50 text-info-600 border-info-100;
+  }
+
+  .badge-accent {
+    @apply badge bg-accent-50 text-accent-600 border-accent-100;
+  }
+
+  .badge-neutral {
+    @apply badge bg-ink-100 text-ink-600 border-ink-200;
+  }
+
+  /* ============================================
+     Tab system - Apple-style segmented control
+     ============================================ */
+  .tabs {
+    @apply flex bg-ink-100/80 p-1 rounded-lg;
+  }
+
+  .tab {
+    @apply flex-1 px-4 py-2 text-sm font-medium text-ink-500 rounded-md transition-all duration-200;
+    @apply hover:text-ink-700;
+  }
+
+  .tab-active {
+    @apply tab bg-white text-ink-900;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.04), 0 1px 2px -1px rgb(0 0 0 / 0.04);
+  }
+
+  /* ============================================
+     Stats and metrics display
+     ============================================ */
+  .stat-card {
+    @apply card-elevated p-6;
+  }
+
+  .stat-value {
+    @apply text-3xl font-bold text-ink-900 tracking-tight;
+  }
+
+  .stat-label {
+    @apply text-sm font-medium text-ink-500;
+  }
+
+  .stat-trend-up {
+    @apply text-xs font-medium text-success-600;
+  }
+
+  .stat-trend-down {
+    @apply text-xs font-medium text-error-500;
+  }
+
+  /* ============================================
+     Toggle switch - refined
+     ============================================ */
+  .toggle {
+    @apply relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full;
+    @apply border-2 border-transparent bg-ink-200 transition-colors duration-200 ease-apple;
+    @apply focus:outline-none focus:ring-2 focus:ring-accent-500/40 focus:ring-offset-2;
+  }
+
+  .toggle-active {
+    @apply toggle bg-accent-500;
+  }
+
+  .toggle-handle {
+    @apply pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white;
+    @apply ring-0 transition duration-200 ease-apple;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  }
+
+  /* ============================================
+     Progress indicators
+     ============================================ */
+  .progress {
+    @apply h-2 w-full overflow-hidden rounded-full bg-ink-100;
+  }
+
+  .progress-bar {
+    @apply h-full rounded-full transition-all duration-500 ease-out;
+    @apply bg-gradient-to-r from-accent-400 to-accent-600;
+  }
+
+  /* ============================================
+     Table styles
+     ============================================ */
+  .table {
+    @apply w-full text-sm;
+  }
+
+  .table-header {
+    @apply bg-ink-50/80 text-ink-500 font-medium text-xs uppercase tracking-wider;
+  }
+
+  .table-row {
+    @apply border-b border-ink-100 hover:bg-ink-50/50 transition-colors;
+  }
+
+  .table-cell {
+    @apply px-6 py-4;
+  }
+
+  /* ============================================
+     Modal and overlay
+     ============================================ */
+  .modal-overlay {
+    @apply fixed inset-0 bg-ink-950/50 backdrop-blur-sm z-50;
+  }
+
+  .modal-content {
+    @apply bg-white rounded-2xl max-h-[90vh] overflow-hidden;
+    box-shadow:
+      0 16px 48px -12px rgb(0 0 0 / 0.18),
+      0 32px 64px -24px rgb(0 0 0 / 0.22);
+  }
+
+  /* ============================================
+     Sidebar - modern and refined
+     ============================================ */
+  .sidebar {
+    @apply w-64 bg-ink-950 text-white flex flex-col h-full;
+  }
+
+  .sidebar-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium;
+    @apply text-ink-400 hover:text-white hover:bg-white/10 transition-all duration-200;
+  }
+
+  .sidebar-item-active {
+    @apply sidebar-item;
+    @apply bg-gradient-to-r from-accent-500/20 to-accent-600/10 text-white;
+    @apply border-l-2 border-accent-500;
+  }
+
+  /* ============================================
+     Skeleton loading
+     ============================================ */
+  .skeleton {
+    @apply bg-ink-200 animate-pulse rounded-lg;
+  }
+
+  /* ============================================
+     Glow effects
+     ============================================ */
+  .glow {
+    box-shadow: 0 0 20px -5px rgb(168 85 247 / 0.4);
+  }
+
+  .glow-lg {
+    box-shadow: 0 0 40px -10px rgb(168 85 247 / 0.5);
+  }
+
+  .glow-pulse {
+    animation: glowPulse 2s ease-in-out infinite;
+  }
+
+  /* ============================================
+     Gradient text
+     ============================================ */
+  .text-gradient {
+    @apply bg-gradient-to-r from-accent-500 via-accent-600 to-accent-700 bg-clip-text text-transparent;
+  }
+
+  .text-gradient-subtle {
+    @apply bg-gradient-to-r from-ink-600 to-ink-900 bg-clip-text text-transparent;
+  }
+}
+
+@layer utilities {
+  /* Hide scrollbar */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Line clamp */
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Noise texture overlay */
+  .noise::before {
+    content: '';
+    @apply absolute inset-0 pointer-events-none opacity-[0.015];
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  }
+
+  /* Mesh gradient background */
+  .bg-mesh {
+    background-image:
+      radial-gradient(at 40% 20%, hsla(270, 94%, 65%, 0.08) 0px, transparent 50%),
+      radial-gradient(at 80% 0%, hsla(189, 100%, 56%, 0.05) 0px, transparent 50%),
+      radial-gradient(at 0% 50%, hsla(355, 100%, 93%, 0.05) 0px, transparent 50%);
+  }
+
+  /* Shimmer effect */
+  .shimmer {
+    background: linear-gradient(
+      110deg,
+      transparent 25%,
+      rgba(255,255,255,0.1) 50%,
+      transparent 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
+  }
+}
+
+/* Keyframe animations */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 20px -5px rgb(168 85 247 / 0.4); }
+  50% { box-shadow: 0 0 30px -5px rgb(168 85 247 / 0.6); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}

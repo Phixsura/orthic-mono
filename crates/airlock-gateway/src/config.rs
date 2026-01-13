@@ -22,33 +22,11 @@ pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.developm
 #[cfg(not(debug_assertions))]
 pub const EMBEDDED_CONFIG: &str = include_str!("../../../config/airlock.release.yaml");
 
-/// Gateway mode.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    /// Simple mode: env-configured providers, no database.
-    #[default]
-    Simple,
-    /// Enterprise mode: full auth/quota/billing with database.
-    Enterprise,
-}
-
-impl std::fmt::Display for Mode {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Mode::Simple => write!(f, "simple"),
-            Mode::Enterprise => write!(f, "enterprise"),
-        }
-    }
-}
-
 /// Full Airlock configuration.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     #[serde(default = "default_env")]
     pub env: String,
-    #[serde(default)]
-    pub mode: Mode,
     #[serde(default)]
     pub server: ServerConfig,
     #[serde(default)]
@@ -75,17 +53,6 @@ pub struct Config {
     pub filter: FilterConfig,
 }
 
-impl Config {
-    /// Returns the gateway mode.
-    pub fn mode(&self) -> Mode {
-        self.mode
-    }
-
-    /// Returns true if running in enterprise mode.
-    pub fn is_enterprise(&self) -> bool {
-        self.mode == Mode::Enterprise
-    }
-}
 
 fn default_env() -> String {
     if cfg!(debug_assertions) {
@@ -100,7 +67,6 @@ impl Default for Config {
         // Parse embedded config as default
         serde_yaml::from_str(EMBEDDED_CONFIG).unwrap_or_else(|_| Self {
             env: default_env(),
-            mode: Mode::default(),
             server: ServerConfig::default(),
             database: DatabaseConfig::default(),
             redis: RedisConfig::default(),

@@ -2,110 +2,102 @@
 //!
 //! This is the main entry point for enterprise mode, providing:
 //! - Chat completions via `ProxyService<EnterpriseHooks>` (with auth, quota, billing)
+//! - Model listing via `/v1/models` endpoint
 //!
 //! Note: Management API has been moved to orthic-console crate.
 
 use crate::config::HttpClientConfig;
-use crate::filter::PiiDetection;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
 use airlock_core::server::BoxBody;
 use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
-use http::{header::HeaderValue, Request, Response, StatusCode};
+use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use orthic_common::LogId;
-use orthic_settings::{CachedSettingsStore, PgSettingsStore};
-use orthic_storage::{encryption::EncryptionService, BillingStore, CachedStore};
-use orthic_telemetry::{debug_, info_span_};
+use orthic_storage::{encryption::EncryptionService, hash_key, BillingStore, GatewayCache};
+use orthic_telemetry::{debug_, info_, info_span_, warn_};
+use serde::Serialize;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::Instrument;
+
+/// Health check paths that should use DEBUG level logging.
+const HEALTH_CHECK_PATHS: &[&str] = &["/health", "/ready", "/livez", "/readyz", "/healthz"];
+
+/// Check if path is a health check endpoint.
+fn is_health_check(path: &str) -> bool {
+    HEALTH_CHECK_PATHS.iter().any(|p| path == *p)
+}
+
+/// Extract client IP from request headers.
+fn extract_client_ip(headers: &http::HeaderMap) -> String {
+    // Try X-Forwarded-For first (may contain multiple IPs, take the first)
+    if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        if let Some(first_ip) = xff.split(',').next() {
+            return first_ip.trim().to_string();
+        }
+    }
+    // Try X-Real-IP
+    if let Some(xri) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
+        return xri.to_string();
+    }
+    // Fallback
+    "-".to_string()
+}
+
+/// OpenAI-compatible model object.
+#[derive(Debug, Serialize)]
+pub struct ModelObject {
+    pub id: String,
+    pub object: &'static str,
+    pub created: i64,
+    pub owned_by: String,
+}
+
+/// OpenAI-compatible model list response.
+#[derive(Debug, Serialize)]
+pub struct ModelListResponse {
+    pub object: &'static str,
+    pub data: Vec<ModelObject>,
+}
 
 /// Gateway service for enterprise mode.
 ///
 /// Uses `ProxyService<EnterpriseHooks>` for chat completions with enterprise features.
 pub struct GatewayService {
     proxy: Arc<ProxyService<EnterpriseHooks>>,
+    gateway_cache: Arc<GatewayCache>,
 }
 
 impl GatewayService {
     /// Create a new gateway service with all enterprise dependencies.
-    pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_options(cached_store, quota, billing, None, None)
-    }
-
-    /// Create a new gateway service with optional encryption support.
-    pub fn with_encryption(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        encryption: Option<Arc<EncryptionService>>,
-    ) -> Self {
-        Self::with_options(cached_store, quota, billing, encryption, None)
-    }
-
-    /// Create a new gateway service with HTTP client configuration.
-    pub fn with_http_config(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
+    pub fn new(
+        gateway_cache: Arc<GatewayCache>,
+        quota_checker: QuotaChecker,
+        billing_store: BillingStore,
+        encryption_service: Arc<EncryptionService>,
         http_config: &HttpClientConfig,
-    ) -> Self {
-        Self::with_options(cached_store, quota, billing, None, Some(http_config))
-    }
-
-    /// Create a new gateway service with all options.
-    pub fn with_options(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        encryption: Option<Arc<EncryptionService>>,
-        http_config: Option<&HttpClientConfig>,
-    ) -> Self {
-        Self::with_all_options(
-            cached_store,
-            quota,
-            billing,
-            encryption,
-            http_config,
-            None,
-            None,
-            None,
-        )
-    }
-
-    /// Create a new gateway service with all options including settings and PII detector.
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_all_options(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        encryption: Option<Arc<EncryptionService>>,
-        http_config: Option<&HttpClientConfig>,
-        _redis_url: Option<&str>,
-        settings: Option<Arc<CachedSettingsStore<PgSettingsStore>>>,
-        pii_detector: Option<Arc<dyn PiiDetection>>,
+        db_pool: orthic_storage::DbPool,
     ) -> Self {
         // Create enterprise hooks with cached store for high-performance lookups
-        // Pass settings for dynamic per-tenant configuration and PII detector
-        let hooks = EnterpriseHooks::with_all_options(
-            cached_store.clone(),
-            quota,
-            billing,
-            crate::forwarder::RetryConfig::default(),
-            None, // signature_verifier
-            encryption,
+        let hooks = EnterpriseHooks::new(
+            gateway_cache.clone(),
+            quota_checker,
+            billing_store,
+            encryption_service,
             http_config,
-            settings,
-            pii_detector,
+            db_pool,
         );
 
         // Create empty provider registry (hooks handle forwarding dynamically)
         let empty_registry = ProviderRegistry::new();
         let proxy = Arc::new(ProxyService::with_hooks(empty_registry, hooks));
 
-        Self { proxy }
+        Self {
+            proxy,
+            gateway_cache,
+        }
     }
 
     /// Handle incoming HTTP requests.
@@ -121,10 +113,54 @@ impl GatewayService {
 
         let path = req.uri().path().to_string();
         let method = req.method().clone();
+        let is_health = is_health_check(&path);
+        let client_ip = extract_client_ip(req.headers());
+        let user_agent = req
+            .headers()
+            .get("user-agent")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        let content_length = req
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(0);
 
-        debug_!(method = %method, path = %path, "incoming request");
+        // Log request start (DEBUG for health checks, INFO for others)
+        if is_health {
+            debug_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                client_ip = %client_ip,
+                "request started"
+            );
+        } else {
+            info_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                client_ip = %client_ip,
+                content_length = content_length,
+                user_agent = %user_agent,
+                "request started"
+            );
+        }
 
         let mut response = async {
+            // Handle OpenAPI documentation if feature is enabled
+            #[cfg(feature = "openapi")]
+            if method == Method::GET && path == "/api-docs/openapi.json" {
+                return self.handle_openapi_json();
+            }
+
+            // Handle /v1/models endpoint
+            if method == Method::GET && path == "/v1/models" {
+                return self.handle_list_models(&req).await;
+            }
+
             // Delegate to ProxyService for chat completions
             // First, extract API key from Authorization header and add to extensions
             self.handle_proxy_request(req).await
@@ -132,9 +168,9 @@ impl GatewayService {
         .instrument(span)
         .await;
 
-        // Record request metrics
+        // Calculate request duration for logging
         let duration_ms = start.elapsed().as_millis() as u64;
-        let success = response.status().is_success();
+        let status = response.status().as_u16();
 
         // Extract provider/model from response headers if available
         let provider = response
@@ -148,14 +184,72 @@ impl GatewayService {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("unknown");
 
-        orthic_telemetry::metrics::record_request(provider, model, duration_ms, success);
+        // Note: Core request metrics (tokens, cost, latency) are recorded in hooks.rs
+        // where we have full context (workspace_id, route_id, etc.)
+
+        // Log request completion (DEBUG for health checks, INFO/WARN for others)
+        if is_health {
+            debug_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                status = status,
+                duration_ms = duration_ms,
+                "request completed"
+            );
+        } else if status >= 500 {
+            warn_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                status = status,
+                duration_ms = duration_ms,
+                client_ip = %client_ip,
+                provider = %provider,
+                model = %model,
+                "request failed"
+            );
+        } else {
+            info_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                status = status,
+                duration_ms = duration_ms,
+                client_ip = %client_ip,
+                provider = %provider,
+                model = %model,
+                "request completed"
+            );
+        }
 
         // Add logid header for request tracing
         if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
             response.headers_mut().insert("X-Log-Id", v);
         }
 
+        // Add CORS headers to expose X-Log-Id
+        response
+            .headers_mut()
+            .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
+        response.headers_mut().insert(
+            "Access-Control-Expose-Headers",
+            HeaderValue::from_static("X-Log-Id"),
+        );
+
         Ok(response)
+    }
+
+    /// Handle OpenAPI JSON request.
+    #[cfg(feature = "openapi")]
+    fn handle_openapi_json(&self) -> Response<BoxBody> {
+        let json = crate::openapi::openapi_json();
+        Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "application/json")
+            .header("Access-Control-Allow-Origin", "*")
+            .body(airlock_core::server::full(json))
+            .unwrap()
     }
 
     /// Handle proxy requests by delegating to ProxyService.
@@ -187,6 +281,114 @@ impl GatewayService {
                 .body(airlock_core::server::full("internal error"))
                 .unwrap()
         })
+    }
+
+    /// Handle GET /v1/models endpoint.
+    ///
+    /// Returns OpenAI-compatible list of available routes for the authenticated user.
+    async fn handle_list_models(
+        &self,
+        req: &Request<hyper::body::Incoming>,
+    ) -> Response<BoxBody> {
+        // Extract API key from Authorization header
+        let api_key = match req
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+        {
+            Some(key) => key,
+            None => {
+                return Response::builder()
+                    .status(StatusCode::UNAUTHORIZED)
+                    .header("Content-Type", "application/json")
+                    .body(airlock_core::server::full(
+                        r#"{"error":{"message":"Missing API key","type":"invalid_request_error","code":"missing_api_key"}}"#,
+                    ))
+                    .unwrap();
+            }
+        };
+
+        // Hash the API key and look it up
+        let key_hash = hash_key(api_key);
+        let api_key_record = match self.gateway_cache.get_api_key_by_hash(&key_hash).await {
+            Ok(record) => record,
+            Err(e) => {
+                warn_!(error = %e, "invalid API key");
+                return Response::builder()
+                    .status(StatusCode::UNAUTHORIZED)
+                    .header("Content-Type", "application/json")
+                    .body(airlock_core::server::full(
+                        r#"{"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}"#,
+                    ))
+                    .unwrap();
+            }
+        };
+
+        // Check if API key is enabled
+        if !api_key_record.enabled {
+            return Response::builder()
+                .status(StatusCode::UNAUTHORIZED)
+                .header("Content-Type", "application/json")
+                .body(airlock_core::server::full(
+                    r#"{"error":{"message":"API key is disabled","type":"invalid_request_error","code":"api_key_disabled"}}"#,
+                ))
+                .unwrap();
+        }
+
+        // Get routes for workspace from database
+        let routes = match self
+            .gateway_cache
+            .store()
+            .list_routes(&api_key_record.workspace_id)
+            .await
+        {
+            Ok(routes) => routes,
+            Err(e) => {
+                warn_!(error = %e, "failed to list routes");
+                return Response::builder()
+                    .status(StatusCode::INTERNAL_SERVER_ERROR)
+                    .header("Content-Type", "application/json")
+                    .body(airlock_core::server::full(
+                        r#"{"error":{"message":"Failed to list models","type":"server_error"}}"#,
+                    ))
+                    .unwrap();
+            }
+        };
+
+        // Filter routes based on allowed_route_ids if specified
+        let filtered_routes: Vec<_> = if let Some(ref allowed_ids) = api_key_record.allowed_route_ids {
+            routes
+                .into_iter()
+                .filter(|r| r.enabled && allowed_ids.contains(&r.id))
+                .collect()
+        } else {
+            routes.into_iter().filter(|r| r.enabled).collect()
+        };
+
+        // Convert to OpenAI format
+        let models: Vec<ModelObject> = filtered_routes
+            .into_iter()
+            .map(|route| ModelObject {
+                id: route.name,
+                object: "model",
+                created: route.created_at.timestamp(),
+                owned_by: route.workspace_id,
+            })
+            .collect();
+
+        let response = ModelListResponse {
+            object: "list",
+            data: models,
+        };
+
+        let json = serde_json::to_vec(&response).unwrap_or_default();
+
+        Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", "application/json")
+            .body(airlock_core::server::full(json))
+            .unwrap()
     }
 }
 
@@ -230,7 +432,7 @@ impl GatewayServer {
 
             // Increment active connections
             let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
-            orthic_telemetry::metrics::update_active_connections(count);
+            orthic_telemetry::metrics::set_active_connections("gateway", count as i64);
 
             tokio::spawn(async move {
                 let svc = service_fn(move |req| {
@@ -244,7 +446,7 @@ impl GatewayServer {
 
                 // Decrement active connections when done
                 let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
-                orthic_telemetry::metrics::update_active_connections(count);
+                orthic_telemetry::metrics::set_active_connections("gateway", count as i64);
             });
         }
     }

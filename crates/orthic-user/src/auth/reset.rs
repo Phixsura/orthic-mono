@@ -8,6 +8,7 @@
 //! - Revoke all sessions after password change
 
 use chrono::{DateTime, Duration, Utc};
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -121,12 +122,15 @@ impl PasswordResetService {
         &self,
         request: PasswordResetRequest,
     ) -> Result<Option<String>, AuthError> {
+        debug_!(email = %request.email, "Processing password reset request");
+
         // Find user by email
         let user = match self.user_store.get_by_email(&request.email).await {
             Ok(Some(user)) => user,
             Ok(None) => {
                 // User not found - don't leak this information
                 // Return success but no token
+                debug_!(email = %request.email, "Password reset: user not found (no token generated)");
                 return Ok(None);
             }
             Err(_) => return Err(AuthError::Internal("Database error".into())),
@@ -135,6 +139,7 @@ impl PasswordResetService {
         // Check if user account is active
         if user.deleted_at.is_some() {
             // Deleted user - don't leak this information
+            debug_!(user_id = %user.id, "Password reset: deleted user (no token generated)");
             return Ok(None);
         }
 
@@ -152,6 +157,7 @@ impl PasswordResetService {
             })
             .await?;
 
+        info_!(user_id = %user.id, "Password reset token generated");
         // Return the actual token (not the hash) for email sending
         Ok(Some(token))
     }
@@ -168,6 +174,8 @@ impl PasswordResetService {
         &self,
         request: PasswordResetConfirmRequest,
     ) -> Result<(), AuthError> {
+        debug_!("Processing password reset confirmation");
+
         // Hash token for lookup
         let token_hash = Self::hash_token(&request.token);
 
@@ -180,11 +188,13 @@ impl PasswordResetService {
 
         // Verify token not expired
         if Utc::now() > reset_token.expires_at {
+            warn_!(user_id = %reset_token.user_id, "Password reset failed: token expired");
             return Err(AuthError::PasswordResetExpired);
         }
 
         // Verify token not already used
         if reset_token.used_at.is_some() {
+            warn_!(user_id = %reset_token.user_id, "Password reset failed: token already used");
             return Err(AuthError::ResetTokenUsed);
         }
 
@@ -211,6 +221,7 @@ impl PasswordResetService {
             .revoke_all_for_user(&reset_token.user_id)
             .await?;
 
+        info_!(user_id = %reset_token.user_id, "Password reset completed, all sessions revoked");
         Ok(())
     }
 

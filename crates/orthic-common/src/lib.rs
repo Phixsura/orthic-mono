@@ -15,7 +15,7 @@ pub type Result<T> = std::result::Result<T, OrthicError>;
 /// Request context passed through the pipeline.
 #[derive(Debug, Clone)]
 pub struct Context {
-    pub request_id: Id,
+    pub logid: Id,
     pub tenant_id: Option<String>,
     pub user_id: Option<String>,
 }
@@ -23,7 +23,7 @@ pub struct Context {
 impl Context {
     pub fn new() -> Self {
         Self {
-            request_id: Id::new(),
+            logid: Id::new(),
             tenant_id: None,
             user_id: None,
         }

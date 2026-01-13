@@ -26,19 +26,19 @@ export default defineConfig({
       '/api/iam': {
         target: process.env.ORTHIC_USER_URL || 'http://www.k8s.orb.local:80',
         changeOrigin: true,
-        headers: { Host: 'api.orthic.local' },
+        headers: { Host: 'orthic.local' },
       },
       // orthic-console service (管理控制台)
       '/api/admin': {
         target: process.env.ORTHIC_CONSOLE_URL || 'http://www.k8s.orb.local:80',
         changeOrigin: true,
-        headers: { Host: 'api.orthic.local' },
+        headers: { Host: 'orthic.local' },
       },
       // orthic-gateway service (LLM API)
       '/v1': {
         target: process.env.ORTHIC_GATEWAY_URL || 'http://www.k8s.orb.local:80',
         changeOrigin: true,
-        headers: { Host: 'api.orthic.local' },
+        headers: { Host: 'orthic.local' },
       },
     },
   },

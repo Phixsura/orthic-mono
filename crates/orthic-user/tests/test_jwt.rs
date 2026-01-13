@@ -27,6 +27,7 @@ fn test_generate_token_pair() {
             "user_123",
             "test@example.com",
             Some("org_456"),
+            Some("ws_456"),
             vec!["admin".to_string()],
             "sess_abc",
         )
@@ -57,6 +58,7 @@ fn test_verify_access_token() {
             "user_123",
             "test@example.com",
             Some("org_456"),
+            Some("ws_456"),
             vec!["admin".to_string()],
             "sess_abc",
         )
@@ -95,7 +97,7 @@ fn test_verify_expired_token() {
     let service = JwtService::new_hs256(b"test-secret-key-at-least-32-bytes", config);
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
         .expect("Failed to generate token pair");
 
     // Token should be expired (created with expiry 5 minutes in the past)
@@ -108,7 +110,7 @@ fn test_verify_refresh_token() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_xyz")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_xyz")
         .expect("Failed to generate token pair");
 
     let info = service
@@ -125,11 +127,11 @@ fn test_token_uniqueness() {
     let service = create_test_jwt_service();
 
     let pair1 = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_1")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_1")
         .unwrap();
 
     let pair2 = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_2")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_2")
         .unwrap();
 
     // Tokens should be unique due to different jti
@@ -155,6 +157,7 @@ fn test_token_with_multiple_roles() {
             "user_123",
             "test@example.com",
             Some("org_456"),
+            Some("ws_456"),
             roles.clone(),
             "sess_abc",
         )
@@ -171,7 +174,7 @@ fn test_token_without_organization() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
         .unwrap();
 
     let claims = service
@@ -190,6 +193,7 @@ fn test_issue_token_with_org() {
             "user_123",
             Some("test@example.com"),
             "org_789",
+            Some("ws_789"),
             Some("member"),
         )
         .expect("Failed to issue token");
@@ -206,7 +210,7 @@ fn test_corrupted_token_signature() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
         .unwrap();
 
     // Corrupt the signature
@@ -224,7 +228,7 @@ fn test_wrong_secret_verification() {
     let service2 = JwtService::new_hs256(b"different-secret-for-service-tw", JwtConfig::default());
 
     let pair = service1
-        .generate_token_pair("user_123", "test@example.com", None, vec![], "sess_abc")
+        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
         .unwrap();
 
     // Token from service1 should not verify with service2

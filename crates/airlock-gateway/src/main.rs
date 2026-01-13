@@ -7,30 +7,19 @@
 //! 2. Config file (--config or AIRLOCK_CONFIG)
 //! 3. Embedded compile-time config (debug=development, release=release)
 //!
-//! # Modes
+//! # Requirements
 //!
-//! - Simple mode (default): Uses env-configured providers, no database required
-//! - Enterprise mode: Full auth/quota/billing with PostgreSQL + Redis
-//!
-//! Set `mode = "enterprise"` in config or `AIRLOCK__MODE=enterprise` to enable.
+//! Requires PostgreSQL and Redis for auth/quota/billing functionality.
 
-mod providers;
-
-use airlock_core::{ProxyService, Server};
 use airlock_gateway::{
     config::{Config, RateLimitAlgorithm},
-    filter::{PiiDetection, PiiDetector},
     quota::QuotaChecker,
     ChatLogRetention, GatewayServer, GatewayService,
 };
-use orthic_settings::{CacheConfig as SettingsCacheConfig, CachedSettingsStore, PgSettingsStore};
-use orthic_storage::{
-    encryption::EncryptionService, BillingStore, CachedStore, ChatLogStore, PiiRuleStore, Store,
-};
+use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache, ChatLogStore, Store};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -48,11 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize logging/tracing
     let otel_enabled = init_telemetry(&config).await;
 
-    info_!(
-        env = %config.env,
-        mode = %config.mode(),
-        "config loaded"
-    );
+    info_!(env = %config.env, "config loaded");
 
     // Initialize Prometheus metrics if enabled
     if config.metrics.enabled {
@@ -65,11 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let addr: SocketAddr = config.server.addr().parse()?;
 
-    let result = if config.is_enterprise() {
-        run_enterprise(config, addr).await
-    } else {
-        run_simple(addr).await
-    };
+    let result = run(config, addr).await;
 
     // Shutdown OTel if enabled
     if otel_enabled {
@@ -112,26 +93,15 @@ async fn init_telemetry(config: &Config) -> bool {
     }
 }
 
-/// Simple mode: env-configured providers, no database.
-async fn run_simple(addr: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
-    let registry = providers::build_registry();
-    let service = ProxyService::new(registry);
-    let server = Server::new(addr, service);
-
-    info_!(addr = %addr, "airlock starting (simple mode)");
-    server.run().await?;
-    Ok(())
-}
-
-/// Enterprise mode: full auth/quota/billing pipeline.
-async fn run_enterprise(
+/// Run the gateway with full auth/quota/billing pipeline.
+async fn run(
     config: Config,
     addr: SocketAddr,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Database connection
     let db_url = &config.database.url;
     if db_url.is_empty() {
-        return Err("database.url required for enterprise mode".into());
+        return Err("database.url is required".into());
     }
 
     let pool = orthic_storage::create_pool(Some(db_url))
@@ -148,7 +118,7 @@ async fn run_enterprise(
     // Redis connection
     let redis_url = &config.redis.url;
     if redis_url.is_empty() {
-        return Err("redis.url required for enterprise mode".into());
+        return Err("redis.url is required".into());
     }
 
     // Create QuotaChecker based on configured algorithm
@@ -181,12 +151,12 @@ async fn run_enterprise(
     info_!("redis connected");
 
     // Cached store with Redis Pub/Sub invalidation
-    let cached_store = Arc::new(CachedStore::new(store, redis_url).await.map_err(|e| {
+    let gateway_cache = Arc::new(GatewayCache::new(store, redis_url).await.map_err(|e| {
         error_!(error = %e, "failed to create cached store");
         e
     })?);
 
-    cached_store.start_invalidation_subscriber(redis_url);
+    gateway_cache.start_invalidation_subscriber(redis_url);
     info_!("cache invalidation subscriber started");
 
     // Initialize encryption service if enabled
@@ -216,67 +186,20 @@ async fn run_enterprise(
     let _retention_handle = retention.spawn(std::time::Duration::from_secs(86400)); // 24 hours
     info_!(retention_days = 7, "chat log retention task started");
 
-    // Initialize settings store with caching
-    let settings = {
-        let pg_store = PgSettingsStore::new(pool.clone());
-        let cache_config = SettingsCacheConfig {
-            default_ttl_seconds: 60, // 1 minute cache
-            max_entries: 1000,
-            cache_definitions: true,
-        };
-        Arc::new(CachedSettingsStore::new(pg_store, cache_config))
-    };
-    info_!("settings store initialized");
+    // Encryption is required
+    let encryption = encryption.expect("encryption service is required");
 
-    // Initialize PII detector with hot-reload
-    let pii_rule_store = PiiRuleStore::new(pool.clone());
-    let pii_detector: Option<Arc<dyn PiiDetection>> = match PiiDetector::new(pii_rule_store).await {
-        Ok(detector) => {
-            let detector = Arc::new(detector);
-
-            // Start hot-reload listener (Redis Pub/Sub or polling fallback)
-            #[cfg(feature = "redis-reload")]
-            {
-                if let Ok(redis_client) = redis::Client::open(redis_url.as_str()) {
-                    let _reload_handle = detector.clone().spawn_reload_listener(redis_client);
-                    info_!("PII detector started with Redis hot-reload");
-                } else {
-                    let _reload_handle = detector
-                        .clone()
-                        .spawn_polling_reload(Duration::from_secs(60));
-                    info_!("PII detector started with polling hot-reload (Redis unavailable)");
-                }
-            }
-
-            #[cfg(not(feature = "redis-reload"))]
-            {
-                let _reload_handle = detector
-                    .clone()
-                    .spawn_polling_reload(Duration::from_secs(60));
-                info_!("PII detector started with polling hot-reload");
-            }
-
-            Some(detector)
-        }
-        Err(e) => {
-            warn_!(error = %e, "PII detector initialization failed, continuing without PII detection");
-            None
-        }
-    };
-
-    let service = GatewayService::with_all_options(
-        cached_store,
+    let service = GatewayService::new(
+        gateway_cache,
         quota,
         billing,
         encryption,
-        Some(&config.http_client),
-        Some(redis_url),
-        Some(settings),
-        pii_detector,
+        &config.http_client,
+        pool,
     );
     let server = GatewayServer::new(addr, service);
 
-    info_!(addr = %addr, "airlock starting (enterprise mode)");
+    info_!(addr = %addr, "airlock starting");
     server.run().await?;
     Ok(())
 }

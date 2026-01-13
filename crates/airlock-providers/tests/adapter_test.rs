@@ -38,6 +38,7 @@ fn make_request() -> ChatRequest {
             content: "Hello".to_string(),
         }],
         stream: false,
+        stream_options: None,
         max_tokens: None,
         temperature: None,
     }

@@ -1,10 +1,21 @@
 # orthic-console - Management Dashboard API
-FROM rust:latest AS builder
+#
+# Uses cargo-chef for efficient dependency caching.
 
+FROM lukemathwalker/cargo-chef:latest-rust-1.91 AS chef
 WORKDIR /app
-COPY . .
 
-# Build with release optimizations
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+# Build dependencies (cached if Cargo.toml unchanged)
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Copy source and build
+COPY . .
 RUN cargo build --release --package orthic-console
 
 FROM debian:bookworm-slim
@@ -13,8 +24,9 @@ RUN apt-get update && apt-get install -y \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy binary
+# Copy binaries
 COPY --from=builder /app/target/release/orthic-console /usr/local/bin/
+COPY --from=builder /app/target/release/synthetic-worker /usr/local/bin/
 
 # Copy default config
 COPY --from=builder /app/crates/orthic-console/config/console.release.yaml /etc/orthic/console.yaml

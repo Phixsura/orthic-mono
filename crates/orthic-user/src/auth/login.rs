@@ -8,6 +8,7 @@
 //! - Session creation and JWT generation
 
 use chrono::{Duration, Utc};
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Instant;
@@ -20,6 +21,7 @@ use crate::dto::UserInfoDto;
 use crate::error::AuthError;
 use crate::store::{ListOrgsOptions, MfaTokenData, MfaTokenStore, OrganizationStore, UserStore};
 use crate::types::{AuthMethod, User, UserStatus};
+use orthic_storage::WorkspaceStore;
 
 /// Login request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -193,8 +195,10 @@ pub struct LoginService {
     password_hasher: Arc<PasswordHasher>,
     /// JWT service for direct token generation (API-only authentication).
     jwt_service: Arc<JwtService>,
-    /// Optional audit service for logging authentication events.
-    audit_service: Option<Arc<AuditService>>,
+    /// workspace store for resolving workspace_id from org_id.
+    workspace_store: Arc<WorkspaceStore>,
+    /// audit service for logging authentication events.
+    audit_service: Arc<AuditService>,
     config: LoginConfig,
 }
 
@@ -208,29 +212,7 @@ impl LoginService {
         mfa_token_store: Arc<dyn MfaTokenStore>,
         password_hasher: Arc<PasswordHasher>,
         jwt_service: Arc<JwtService>,
-        config: LoginConfig,
-    ) -> Self {
-        Self {
-            user_store,
-            session_service,
-            org_store,
-            mfa_token_store,
-            password_hasher,
-            jwt_service,
-            audit_service: None,
-            config,
-        }
-    }
-
-    /// Create a new login service with audit logging.
-    #[allow(clippy::too_many_arguments)]
-    pub fn with_audit(
-        user_store: Arc<dyn UserStore>,
-        session_service: Arc<SessionService>,
-        org_store: Arc<dyn OrganizationStore>,
-        mfa_token_store: Arc<dyn MfaTokenStore>,
-        password_hasher: Arc<PasswordHasher>,
-        jwt_service: Arc<JwtService>,
+        workspace_store: Arc<WorkspaceStore>,
         audit_service: Arc<AuditService>,
         config: LoginConfig,
     ) -> Self {
@@ -241,10 +223,12 @@ impl LoginService {
             mfa_token_store,
             password_hasher,
             jwt_service,
-            audit_service: Some(audit_service),
+            workspace_store,
+            audit_service,
             config,
         }
     }
+
 
     /// Authenticate user with email and password.
     ///
@@ -258,6 +242,8 @@ impl LoginService {
     /// This method is designed to resist timing attacks by always performing
     /// password hashing even when the user doesn't exist.
     pub async fn login(&self, request: LoginRequest) -> Result<LoginResponse, AuthError> {
+        debug_!(email = %request.email, "Processing login request");
+
         // 1. Find user by email
         let user_result = self.user_store.get_by_email(&request.email).await;
 
@@ -291,6 +277,7 @@ impl LoginService {
             Some(u) => u,
             None => {
                 // Log failed login for non-existent user
+                warn_!(email = %request.email, "Login failed: user not found");
                 self.log_login_failed(
                     None,
                     &request.email,
@@ -298,13 +285,14 @@ impl LoginService {
                     &request.user_agent,
                     "user_not_found",
                 )
-                .await;
+                    .await;
                 return Err(AuthError::InvalidCredentials);
             }
         };
 
         // 3. Check if password was set (user registered via SSO may not have password)
         if password_hash.is_none() {
+            warn_!(user_id = %user.id, email = %user.email, "Login failed: no password set (SSO user)");
             self.log_login_failed(
                 Some(&user.id),
                 &request.email,
@@ -312,12 +300,13 @@ impl LoginService {
                 &request.user_agent,
                 "no_password_set",
             )
-            .await;
+                .await;
             return Err(AuthError::InvalidCredentials);
         }
 
         // 4. Check account status
         if let Err(e) = self.check_account_status(&user) {
+            warn_!(user_id = %user.id, status = %user.status, error = ?e, "Login failed: invalid account status");
             self.log_login_failed(
                 Some(&user.id),
                 &request.email,
@@ -325,7 +314,7 @@ impl LoginService {
                 &request.user_agent,
                 &format!("account_status: {:?}", e),
             )
-            .await;
+                .await;
             return Err(e);
         }
 
@@ -346,6 +335,7 @@ impl LoginService {
 
         // 7. Check MFA
         if user.mfa_enabled {
+            debug_!(user_id = %user.id, "MFA required, creating challenge");
             return self.create_mfa_challenge(&user).await;
         }
 
@@ -356,7 +346,7 @@ impl LoginService {
             request.ip_address,
             request.user_agent,
         )
-        .await
+            .await
     }
 
     /// API-only authentication (direct JWT issuance without session).
@@ -375,6 +365,8 @@ impl LoginService {
     /// - `Err(AuthError::MfaRequired)` if user has MFA enabled
     /// - `Err(AuthError::InvalidCredentials)` on authentication failure
     pub async fn api_login(&self, request: ApiLoginRequest) -> Result<ApiLoginResponse, AuthError> {
+        debug_!(email = %request.email, "Processing API login request");
+
         // 1. Find user by email
         let user = self
             .user_store
@@ -389,6 +381,7 @@ impl LoginService {
         // 3. Reject if MFA is enabled (API login doesn't support MFA)
         if user.mfa_enabled {
             // API login cannot handle MFA - users must use the standard login flow
+            warn_!(user_id = %user.id, "API login rejected: MFA enabled");
             return Err(AuthError::MfaRequired);
         }
 
@@ -407,6 +400,7 @@ impl LoginService {
 
         if !password_valid {
             // Increment failed login count but return generic error
+            warn_!(user_id = %user.id, "API login failed: invalid password");
             let _ = self.user_store.increment_failed_logins(&user.id).await;
             return Err(AuthError::InvalidCredentials);
         }
@@ -431,7 +425,7 @@ impl LoginService {
                 .find(|m| m.user_id == user.id)
                 .ok_or_else(|| AuthError::Internal("User not member of organization".into()))?;
 
-            (Some(org_id.clone()), vec![member.role.clone()])
+            (Some(org_id.clone()), vec![member.role_id.clone()])
         } else {
             // Check if user has exactly one organization
             let user_orgs = self
@@ -454,7 +448,7 @@ impl LoginService {
                 let role = members
                     .iter()
                     .find(|m| m.user_id == user.id)
-                    .map(|m| m.role.clone())
+                    .map(|m| m.role_id.clone())
                     .unwrap_or_else(|| "member".to_string());
                 (Some(org.id.clone()), vec![role])
             } else {
@@ -464,6 +458,17 @@ impl LoginService {
 
         // 7. Generate tokens directly (no session)
         // Use a synthetic session ID for token generation
+        // Get the default workspace for the organization
+        let workspace_id = if let (Some(org), ws_store) = (&org_id, &self.workspace_store) {
+            ws_store
+                .get_default_workspace(org,&user.id)
+                .await
+                .ok()
+                .flatten()
+                .map(|ws| ws.id)
+        } else {
+            None
+        };
         let synthetic_session_id = format!("api_{}", uuid::Uuid::new_v4());
         let token_pair: TokenPair = self
             .jwt_service
@@ -471,11 +476,13 @@ impl LoginService {
                 &user.id,
                 &user.email,
                 org_id.as_deref(),
+                workspace_id.as_deref(),
                 roles,
                 &synthetic_session_id,
             )
             .map_err(|e| AuthError::Internal(format!("Token generation failed: {}", e)))?;
 
+        info_!(user_id = %user.id, org_id = ?org_id, "API login successful");
         Ok(ApiLoginResponse {
             access_token: token_pair.access_token.token,
             refresh_token: token_pair.refresh_token.token,
@@ -528,6 +535,8 @@ impl LoginService {
         ip_address: &Option<String>,
         user_agent: &Option<String>,
     ) -> Result<LoginResponse, AuthError> {
+        warn_!(user_id = %user.id, "Login failed: invalid password");
+
         // Log failed login attempt
         self.log_login_failed(
             Some(&user.id),
@@ -536,7 +545,7 @@ impl LoginService {
             user_agent,
             "invalid_password",
         )
-        .await;
+            .await;
 
         // Increment failed login count
         let new_count = self
@@ -548,6 +557,8 @@ impl LoginService {
         // Lock account if max attempts exceeded
         if new_count >= self.config.max_failed_attempts as i32 {
             let locked_until = Utc::now() + self.config.lockout_duration;
+
+            warn_!(user_id = %user.id, failed_attempts = new_count, locked_until = %locked_until, "Account locked due to max failed attempts");
 
             // Lock account until the specified time
             // This sets both locked_until and status=Locked
@@ -568,6 +579,8 @@ impl LoginService {
 
     /// Create MFA challenge for user.
     async fn create_mfa_challenge(&self, user: &User) -> Result<LoginResponse, AuthError> {
+        debug_!(user_id = %user.id, "Creating MFA challenge");
+
         // Generate temporary MFA token
         let mfa_token = format!("mfa_{}", uuid::Uuid::new_v4());
 
@@ -603,6 +616,8 @@ impl LoginService {
         ip_address: Option<String>,
         user_agent: Option<String>,
     ) -> Result<LoginResponse, AuthError> {
+        debug_!(user_id = %user.id, org_id = ?organization_id, "Creating session and tokens");
+
         // Get user's organizations
         let user_orgs = self
             .org_store
@@ -638,7 +653,7 @@ impl LoginService {
                 Some(OrganizationInfo {
                     id: org.id.clone(),
                     name: org.name.clone(),
-                    role: member.role.clone(),
+                    role: member.role_id.clone(),
                 }),
             )
         } else if user_orgs.len() == 1 {
@@ -659,7 +674,7 @@ impl LoginService {
                 Some(OrganizationInfo {
                     id: org.id.clone(),
                     name: org.name.clone(),
-                    role: member.role.clone(),
+                    role: member.role_id.clone(),
                 }),
             )
         } else if user_orgs.len() > 1 {
@@ -675,7 +690,7 @@ impl LoginService {
                     let role = members
                         .iter()
                         .find(|m| m.user_id == user.id)
-                        .map(|m| m.role.clone())
+                        .map(|m| m.role_id.clone())
                         .unwrap_or_else(|| "member".to_string());
                     infos.push(OrganizationInfo {
                         id: org.id.clone(),
@@ -687,6 +702,7 @@ impl LoginService {
             };
 
             // Generate selection token and return
+            debug_!(user_id = %user.id, org_count = org_infos.len(), "Multiple organizations, requiring selection");
             let selection_token = format!("sel_{}", uuid::Uuid::new_v4());
             return Ok(LoginResponse::OrgSelectionRequired {
                 selection_token,
@@ -704,7 +720,7 @@ impl LoginService {
             members
                 .iter()
                 .find(|m| m.user_id == user.id)
-                .map(|m| vec![m.role.clone()])
+                .map(|m| vec![m.role_id.clone()])
                 .unwrap_or_default()
         } else {
             vec![]
@@ -728,6 +744,7 @@ impl LoginService {
         self.log_login_success(&user.id, &ip_address, &user_agent, &org_info)
             .await;
 
+        info_!(user_id = %user.id, org_id = ?selected_org_id, "Login successful");
         Ok(LoginResponse::Success {
             access_token: token_pair.access_token.token,
             refresh_token: token_pair.refresh_token.token,
@@ -750,19 +767,20 @@ impl LoginService {
         user_agent: &Option<String>,
         organization: &Option<OrganizationInfo>,
     ) {
-        if let Some(ref audit) = self.audit_service {
-            let ctx = AuditContext::new()
-                .with_ip_str(ip_address.as_deref())
-                .with_user_agent(user_agent.clone())
-                .with_org(organization.as_ref().map(|o| o.id.clone()));
+        let ctx = AuditContext::new()
+            .with_ip_str(ip_address.as_deref())
+            .with_user_agent(user_agent.clone())
+            .with_org(organization.as_ref().map(|o| o.id.clone()));
 
-            let details = serde_json::json!({
-                "method": "password",
-                "organization_id": organization.as_ref().map(|o| &o.id),
-            });
+        let details = serde_json::json!({
+            "method": "password",
+            "organization_id": organization.as_ref().map(|o| &o.id),
+        });
 
-            let _ = audit.log_login_success(user_id, &ctx, details).await;
-        }
+        let _ = self
+            .audit_service
+            .log_login_success(user_id, &ctx, details)
+            .await;
     }
 
     /// Log a failed login event (best effort).
@@ -774,19 +792,20 @@ impl LoginService {
         user_agent: &Option<String>,
         reason: &str,
     ) {
-        if let Some(ref audit) = self.audit_service {
-            let ctx = AuditContext::new()
-                .with_ip_str(ip_address.as_deref())
-                .with_user_agent(user_agent.clone());
+        let ctx = AuditContext::new()
+            .with_ip_str(ip_address.as_deref())
+            .with_user_agent(user_agent.clone());
 
-            let details = serde_json::json!({
-                "method": "password",
-                "email": email,
-                "reason": reason,
-            });
+        let details = serde_json::json!({
+            "method": "password",
+            "email": email,
+            "reason": reason,
+        });
 
-            let _ = audit.log_login_failed(user_id, &ctx, details).await;
-        }
+        let _ = self
+            .audit_service
+            .log_login_failed(user_id, &ctx, details)
+            .await;
     }
 
     /// Log account locked event (best effort).
@@ -796,15 +815,14 @@ impl LoginService {
         ip_address: &Option<String>,
         user_agent: &Option<String>,
     ) {
-        if let Some(ref audit) = self.audit_service {
-            let ctx = AuditContext::new()
-                .with_ip_str(ip_address.as_deref())
-                .with_user_agent(user_agent.clone());
+        let ctx = AuditContext::new()
+            .with_ip_str(ip_address.as_deref())
+            .with_user_agent(user_agent.clone());
 
-            let _ = audit
-                .log_user_locked(user_id, &ctx, "max_failed_attempts", None)
-                .await;
-        }
+        let _ = self
+            .audit_service
+            .log_user_locked(user_id, &ctx, "max_failed_attempts", None)
+            .await;
     }
 }
 

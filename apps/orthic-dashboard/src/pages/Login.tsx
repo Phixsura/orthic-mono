@@ -1,23 +1,25 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/auth';
 import { authApi, AuthResponse, MfaRequiredResponse } from '@/api/auth';
 import { Button, Input } from '@/components/ui';
 import { Eye, EyeOff, Mail, Lock, Sparkles, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-// Demo accounts for quick login
+// Demo accounts for quick login - nameKey and titleKey reference translation keys
 const demoAccounts = [
   {
     email: 'admin@orthic.local',
     password: 'AdminPass123',
-    name: '管理员',
-    title: '系统管理员',
+    nameKey: 'auth.admin',
+    titleKey: 'auth.systemAdmin',
     role: 'admin' as const,
   },
 ];
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const setAuth = useAuthStore((state) => state.setAuth);
 
@@ -54,10 +56,10 @@ export function LoginPage() {
       const orgs = await authApi.getOrganizations();
       useAuthStore.getState().setOrganizations(orgs);
 
-      toast.success('登录成功！');
+      toast.success(t('auth.loginSuccess'));
       navigate('/');
     } catch (err) {
-      setError('邮箱或密码错误，请重试。');
+      setError(t('auth.loginError'));
     } finally {
       setLoading(false);
     }
@@ -75,10 +77,10 @@ export function LoginPage() {
       const orgs = await authApi.getOrganizations();
       useAuthStore.getState().setOrganizations(orgs);
 
-      toast.success('登录成功！');
+      toast.success(t('auth.loginSuccess'));
       navigate('/');
     } catch {
-      setError('验证码错误，请重试。');
+      setError(t('auth.loginError'));
     } finally {
       setLoading(false);
     }
@@ -111,12 +113,12 @@ export function LoginPage() {
           </div>
 
           <h2 className="text-4xl font-bold text-white leading-tight mb-6">
-            企业级 AI 网关
+            {t('auth.enterpriseGateway')}
             <br />
-            <span className="text-primary-500">统一管理，安全可控</span>
+            <span className="text-primary-500">{t('auth.tagline')}</span>
           </h2>
           <p className="text-ink-400 text-lg leading-relaxed max-w-md">
-            统一多模型接入、智能配额管理、完善的权限体系，为企业 AI 应用提供安全、高效、可观测的基础设施。
+            {t('auth.description')}
           </p>
         </div>
 
@@ -124,15 +126,15 @@ export function LoginPage() {
           <div className="grid grid-cols-3 gap-6 text-center">
             <div>
               <p className="text-3xl font-bold text-white">500+</p>
-              <p className="text-ink-500 text-sm">企业用户</p>
+              <p className="text-ink-500 text-sm">{t('auth.enterpriseUsers')}</p>
             </div>
             <div>
               <p className="text-3xl font-bold text-white">10M+</p>
-              <p className="text-ink-500 text-sm">日均请求</p>
+              <p className="text-ink-500 text-sm">{t('auth.dailyRequests')}</p>
             </div>
             <div>
               <p className="text-3xl font-bold text-white">99.9%</p>
-              <p className="text-ink-500 text-sm">可用性</p>
+              <p className="text-ink-500 text-sm">{t('auth.availability')}</p>
             </div>
           </div>
         </div>
@@ -159,10 +161,10 @@ export function LoginPage() {
 
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-ink-900 mb-2">
-              {mfaRequired ? '两步验证' : '欢迎回来'}
+              {mfaRequired ? t('auth.twoFactorAuth') : t('auth.welcomeBack')}
             </h2>
             <p className="text-ink-500">
-              {mfaRequired ? '请输入验证码' : '登录以继续使用 Orthic AI Gateway'}
+              {mfaRequired ? t('auth.enterMfaCode') : t('auth.loginSubtitle')}
             </p>
           </div>
 
@@ -178,7 +180,7 @@ export function LoginPage() {
             <form onSubmit={handleLogin} className="space-y-5">
               <Input
                 type="email"
-                label="邮箱"
+                label={t('auth.email')}
                 placeholder="your@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -190,8 +192,8 @@ export function LoginPage() {
               <div className="relative">
                 <Input
                   type={showPassword ? 'text' : 'password'}
-                  label="密码"
-                  placeholder="输入密码"
+                  label={t('auth.password')}
+                  placeholder={t('auth.enterPassword')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -215,13 +217,13 @@ export function LoginPage() {
                     type="checkbox"
                     className="rounded text-primary-500 focus:ring-primary-500"
                   />
-                  <span className="text-sm text-ink-600">记住我</span>
+                  <span className="text-sm text-ink-600">{t('auth.rememberMe')}</span>
                 </label>
                 <Link
                   to="/forgot-password"
                   className="text-sm text-primary-500 hover:underline"
                 >
-                  忘记密码?
+                  {t('auth.forgotPassword')}
                 </Link>
               </div>
 
@@ -231,14 +233,14 @@ export function LoginPage() {
                 loading={loading}
                 disabled={!email || !password}
               >
-                {loading ? '登录中...' : '登录'}
+                {loading ? t('auth.loggingIn') : t('auth.login')}
               </Button>
             </form>
           ) : (
             // MFA Form
             <form onSubmit={handleMfaVerify} className="space-y-5">
               <p className="text-sm text-ink-600">
-                请输入您的验证器应用中的 6 位数字验证码。
+                {t('auth.enterMfaCode')}
               </p>
 
               <Input
@@ -256,7 +258,7 @@ export function LoginPage() {
                 className="w-full bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 shadow-lg shadow-primary-500/25"
                 loading={loading}
               >
-                验证
+                {t('common.verify')}
               </Button>
 
               <button
@@ -268,7 +270,7 @@ export function LoginPage() {
                 }}
                 className="w-full text-sm text-ink-500 hover:text-ink-700"
               >
-                返回登录
+                {t('auth.backToLogin')}
               </button>
             </form>
           )}
@@ -281,7 +283,7 @@ export function LoginPage() {
                   <div className="w-full border-t border-ink-200" />
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-white text-ink-500">快速登录</span>
+                  <span className="px-4 bg-white text-ink-500">{t('auth.quickLogin')}</span>
                 </div>
               </div>
 
@@ -294,11 +296,11 @@ export function LoginPage() {
                     className="w-full flex items-center gap-4 p-4 border-2 border-ink-200 rounded-xl hover:border-primary-500 hover:bg-primary-50 hover:shadow-md hover:shadow-primary-500/10 transition-all group"
                   >
                     <div className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold bg-gradient-to-br from-primary-500 to-primary-700">
-                      {account.name[0]}
+                      {t(account.nameKey)[0]}
                     </div>
                     <div className="flex-1 text-left">
-                      <p className="font-medium text-ink-900">{account.name}</p>
-                      <p className="text-xs text-ink-500">{account.title}</p>
+                      <p className="font-medium text-ink-900">{t(account.nameKey)}</p>
+                      <p className="text-xs text-ink-500">{t(account.titleKey)}</p>
                     </div>
                     <div className="flex items-center gap-2 text-ink-400 group-hover:text-primary-500 transition-colors">
                       <span className="text-xs">{account.email}</span>
@@ -313,24 +315,24 @@ export function LoginPage() {
           {/* Register Link */}
           {!mfaRequired && (
             <p className="mt-6 text-center text-sm text-ink-500">
-              没有账号？{' '}
+              {t('auth.noAccount')}{' '}
               <Link
                 to="/register"
                 className="font-medium text-primary-500 hover:underline"
               >
-                注册
+                {t('auth.register')}
               </Link>
             </p>
           )}
 
           <p className="mt-8 text-center text-xs text-ink-400">
-            登录即表示您同意我们的{' '}
+            {t('auth.agreeTerms')}{' '}
             <a href="#" className="text-primary-500 hover:underline">
-              服务条款
+              {t('auth.termsOfService')}
             </a>{' '}
-            和{' '}
+            &{' '}
             <a href="#" className="text-primary-500 hover:underline">
-              隐私政策
+              {t('auth.privacyPolicy')}
             </a>
           </p>
         </div>

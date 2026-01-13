@@ -19,7 +19,7 @@
 //!                    PostgreSQL
 //! ```
 
-use crate::models::{ApiKey, Endpoint, Provider};
+use crate::models::{ApiKey, Provider, Route, RouteConfig};
 use crate::{StorageError, Store};
 use moka::future::Cache;
 use orthic_common::redis_keys;
@@ -40,8 +40,9 @@ const DEFAULT_MAX_CAPACITY: u64 = 10_000;
 #[derive(Debug, Clone)]
 pub enum InvalidationMessage {
     Provider(String),
-    Endpoint(String),
     ApiKey(String),
+    /// Route invalidation (by route name, includes all configs).
+    Route(String),
     All,
 }
 
@@ -49,8 +50,8 @@ impl InvalidationMessage {
     fn to_redis_message(&self) -> String {
         match self {
             Self::Provider(id) => format!("provider:{}", id),
-            Self::Endpoint(id) => format!("endpoint:{}", id),
             Self::ApiKey(hash) => format!("apikey:{}", hash),
+            Self::Route(key) => format!("route:{}", key),
             Self::All => "all".to_string(),
         }
     }
@@ -62,11 +63,15 @@ impl InvalidationMessage {
         if let Some(id) = msg.strip_prefix("provider:") {
             return Some(Self::Provider(id.to_string()));
         }
-        if let Some(id) = msg.strip_prefix("endpoint:") {
-            return Some(Self::Endpoint(id.to_string()));
-        }
         if let Some(hash) = msg.strip_prefix("apikey:") {
             return Some(Self::ApiKey(hash.to_string()));
+        }
+        if let Some(key) = msg.strip_prefix("route:") {
+            return Some(Self::Route(key.to_string()));
+        }
+        // Ignore legacy endpoint messages for backwards compatibility
+        if msg.starts_with("endpoint:") {
+            return None;
         }
         None
     }
@@ -77,10 +82,10 @@ impl InvalidationMessage {
 pub struct CacheConfig {
     /// TTL for provider cache entries (backup expiration).
     pub provider_ttl: Duration,
-    /// TTL for endpoint cache entries (backup expiration).
-    pub endpoint_ttl: Duration,
     /// TTL for API key cache entries (backup expiration).
     pub api_key_ttl: Duration,
+    /// TTL for route cache entries (backup expiration).
+    pub route_ttl: Duration,
     /// Maximum capacity for each cache.
     pub max_capacity: u64,
 }
@@ -89,8 +94,8 @@ impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             provider_ttl: Duration::from_secs(DEFAULT_TTL_SECS),
-            endpoint_ttl: Duration::from_secs(DEFAULT_TTL_SECS),
             api_key_ttl: Duration::from_secs(DEFAULT_TTL_SECS),
+            route_ttl: Duration::from_secs(DEFAULT_TTL_SECS),
             max_capacity: DEFAULT_MAX_CAPACITY,
         }
     }
@@ -101,8 +106,8 @@ impl CacheConfig {
     pub fn with_ttl(ttl: Duration) -> Self {
         Self {
             provider_ttl: ttl,
-            endpoint_ttl: ttl,
             api_key_ttl: ttl,
+            route_ttl: ttl,
             max_capacity: DEFAULT_MAX_CAPACITY,
         }
     }
@@ -113,39 +118,40 @@ impl CacheConfig {
 pub struct CacheMetrics {
     pub provider_hits: u64,
     pub provider_misses: u64,
-    pub endpoint_hits: u64,
-    pub endpoint_misses: u64,
     pub api_key_hits: u64,
     pub api_key_misses: u64,
+    pub route_hits: u64,
+    pub route_misses: u64,
     pub invalidations_sent: u64,
     pub invalidations_received: u64,
 }
 
-/// Cached storage wrapper with Redis Pub/Sub invalidation.
+/// Gateway cache with Redis Pub/Sub invalidation.
 ///
 /// Wraps `Store` with moka caches for high-frequency lookups.
 /// Uses Redis Pub/Sub for immediate cross-instance cache invalidation.
 #[derive(Clone)]
-pub struct CachedStore {
+pub struct GatewayCache {
     store: Store,
     redis: ConnectionManager,
     providers: Cache<String, Provider>,
-    endpoints: Cache<String, Endpoint>,
     api_keys: Cache<String, ApiKey>,
+    /// Route cache: key = "workspace_id:route_name:tag"
+    routes: Cache<String, (Route, RouteConfig)>,
     // Metrics counters
     provider_hits: Arc<AtomicU64>,
     provider_misses: Arc<AtomicU64>,
-    endpoint_hits: Arc<AtomicU64>,
-    endpoint_misses: Arc<AtomicU64>,
     api_key_hits: Arc<AtomicU64>,
     api_key_misses: Arc<AtomicU64>,
+    route_hits: Arc<AtomicU64>,
+    route_misses: Arc<AtomicU64>,
     invalidations_sent: Arc<AtomicU64>,
     invalidations_received: Arc<AtomicU64>,
     // Shutdown signal
     shutdown_tx: broadcast::Sender<()>,
 }
 
-impl CachedStore {
+impl GatewayCache {
     /// Create a new cached store.
     pub async fn new(store: Store, redis_url: &str) -> Result<Self, StorageError> {
         Self::with_config(store, redis_url, CacheConfig::default()).await
@@ -172,20 +178,20 @@ impl CachedStore {
                 .max_capacity(config.max_capacity)
                 .time_to_live(config.provider_ttl)
                 .build(),
-            endpoints: Cache::builder()
-                .max_capacity(config.max_capacity)
-                .time_to_live(config.endpoint_ttl)
-                .build(),
             api_keys: Cache::builder()
                 .max_capacity(config.max_capacity)
                 .time_to_live(config.api_key_ttl)
                 .build(),
+            routes: Cache::builder()
+                .max_capacity(config.max_capacity)
+                .time_to_live(config.route_ttl)
+                .build(),
             provider_hits: Arc::new(AtomicU64::new(0)),
             provider_misses: Arc::new(AtomicU64::new(0)),
-            endpoint_hits: Arc::new(AtomicU64::new(0)),
-            endpoint_misses: Arc::new(AtomicU64::new(0)),
             api_key_hits: Arc::new(AtomicU64::new(0)),
             api_key_misses: Arc::new(AtomicU64::new(0)),
+            route_hits: Arc::new(AtomicU64::new(0)),
+            route_misses: Arc::new(AtomicU64::new(0)),
             invalidations_sent: Arc::new(AtomicU64::new(0)),
             invalidations_received: Arc::new(AtomicU64::new(0)),
             shutdown_tx,
@@ -199,8 +205,8 @@ impl CachedStore {
     pub fn start_invalidation_subscriber(&self, redis_url: &str) {
         let redis_url = redis_url.to_string();
         let providers = self.providers.clone();
-        let endpoints = self.endpoints.clone();
         let api_keys = self.api_keys.clone();
+        let routes = self.routes.clone();
         let invalidations_received = self.invalidations_received.clone();
         let mut shutdown_rx = self.shutdown_tx.subscribe();
 
@@ -249,18 +255,18 @@ impl CachedStore {
                                             providers.invalidate(&id).await;
                                             tracing::debug!("invalidated provider cache: {}", id);
                                         }
-                                        InvalidationMessage::Endpoint(id) => {
-                                            endpoints.invalidate(&id).await;
-                                            tracing::debug!("invalidated endpoint cache: {}", id);
-                                        }
                                         InvalidationMessage::ApiKey(hash) => {
                                             api_keys.invalidate(&hash).await;
                                             tracing::debug!("invalidated api_key cache");
                                         }
+                                        InvalidationMessage::Route(key) => {
+                                            routes.invalidate(&key).await;
+                                            tracing::debug!("invalidated route cache: {}", key);
+                                        }
                                         InvalidationMessage::All => {
                                             providers.invalidate_all();
-                                            endpoints.invalidate_all();
                                             api_keys.invalidate_all();
+                                            routes.invalidate_all();
                                             tracing::info!("invalidated all caches");
                                         }
                                     }
@@ -291,10 +297,10 @@ impl CachedStore {
         CacheMetrics {
             provider_hits: self.provider_hits.load(Ordering::Relaxed),
             provider_misses: self.provider_misses.load(Ordering::Relaxed),
-            endpoint_hits: self.endpoint_hits.load(Ordering::Relaxed),
-            endpoint_misses: self.endpoint_misses.load(Ordering::Relaxed),
             api_key_hits: self.api_key_hits.load(Ordering::Relaxed),
             api_key_misses: self.api_key_misses.load(Ordering::Relaxed),
+            route_hits: self.route_hits.load(Ordering::Relaxed),
+            route_misses: self.route_misses.load(Ordering::Relaxed),
             invalidations_sent: self.invalidations_sent.load(Ordering::Relaxed),
             invalidations_received: self.invalidations_received.load(Ordering::Relaxed),
         }
@@ -333,21 +339,6 @@ impl CachedStore {
         Ok(provider)
     }
 
-    /// Get endpoint by ID with caching.
-    pub async fn get_endpoint(&self, id: &str) -> Result<Endpoint, StorageError> {
-        let key = id.to_string();
-
-        if let Some(endpoint) = self.endpoints.get(&key).await {
-            self.endpoint_hits.fetch_add(1, Ordering::Relaxed);
-            return Ok(endpoint);
-        }
-
-        self.endpoint_misses.fetch_add(1, Ordering::Relaxed);
-        let endpoint = self.store.get_endpoint(id).await?;
-        self.endpoints.insert(key, endpoint.clone()).await;
-        Ok(endpoint)
-    }
-
     /// Get API key by hash with caching.
     pub async fn get_api_key_by_hash(&self, hash: &str) -> Result<ApiKey, StorageError> {
         let key = hash.to_string();
@@ -363,6 +354,43 @@ impl CachedStore {
         Ok(api_key)
     }
 
+    /// Resolve route by workspace, name, and optional tag with caching.
+    ///
+    /// Cache key format: "workspace_id:route_name:tag"
+    ///
+    /// # Arguments
+    /// * `workspace_id` - The workspace ID
+    /// * `name` - The route name (e.g., "finance-bot")
+    /// * `tag` - Optional tag (defaults to "latest")
+    pub async fn resolve_route(
+        &self,
+        workspace_id: &str,
+        name: &str,
+        tag: Option<&str>,
+    ) -> Result<(Route, RouteConfig), StorageError> {
+        let tag = tag.unwrap_or("latest");
+        let cache_key = format!("{}:{}:{}", workspace_id, name, tag);
+
+        if let Some(result) = self.routes.get(&cache_key).await {
+            self.route_hits.fetch_add(1, Ordering::Relaxed);
+            return Ok(result);
+        }
+
+        self.route_misses.fetch_add(1, Ordering::Relaxed);
+        let result = self.store.resolve_route(workspace_id, name, Some(tag)).await?;
+        self.routes.insert(cache_key, result.clone()).await;
+        Ok(result)
+    }
+
+    /// Invalidate route cache and broadcast.
+    pub async fn invalidate_route(&self, workspace_id: &str, name: &str) {
+        // Invalidate all tags for this route by invalidating with a prefix pattern
+        // For simplicity, we broadcast the route name and let the subscriber handle it
+        let key = format!("{}:{}", workspace_id, name);
+        self.broadcast_invalidation(InvalidationMessage::Route(key))
+            .await;
+    }
+
     // ========================================================
     // Write-through operations (invalidate cache on write)
     // ========================================================
@@ -372,12 +400,23 @@ impl CachedStore {
         &self,
         id: &str,
         name: Option<&str>,
-        api_key: Option<&str>,
+        api_key_encrypted: Option<&str>,
+        api_key_nonce: Option<&str>,
+        custom_headers_encrypted: Option<&str>,
+        custom_headers_nonce: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
         let provider = self
             .store
-            .update_provider(id, name, api_key, enabled)
+            .update_provider(
+                id,
+                name,
+                api_key_encrypted,
+                api_key_nonce,
+                custom_headers_encrypted,
+                custom_headers_nonce,
+                enabled,
+            )
             .await?;
         self.broadcast_invalidation(InvalidationMessage::Provider(id.to_string()))
             .await;
@@ -388,31 +427,6 @@ impl CachedStore {
     pub async fn delete_provider(&self, id: &str) -> Result<(), StorageError> {
         self.store.delete_provider(id).await?;
         self.broadcast_invalidation(InvalidationMessage::Provider(id.to_string()))
-            .await;
-        Ok(())
-    }
-
-    /// Update endpoint and broadcast invalidation.
-    pub async fn update_endpoint(
-        &self,
-        id: &str,
-        rpm_limit: Option<i32>,
-        tpm_limit: Option<i32>,
-        enabled: Option<bool>,
-    ) -> Result<Endpoint, StorageError> {
-        let endpoint = self
-            .store
-            .update_endpoint(id, rpm_limit, tpm_limit, enabled)
-            .await?;
-        self.broadcast_invalidation(InvalidationMessage::Endpoint(id.to_string()))
-            .await;
-        Ok(endpoint)
-    }
-
-    /// Delete endpoint and broadcast invalidation.
-    pub async fn delete_endpoint(&self, id: &str) -> Result<(), StorageError> {
-        self.store.delete_endpoint(id).await?;
-        self.broadcast_invalidation(InvalidationMessage::Endpoint(id.to_string()))
             .await;
         Ok(())
     }
@@ -445,19 +459,14 @@ impl CachedStore {
     /// List providers (no caching, infrequent operation).
     pub async fn list_providers(
         &self,
-        owner_id: Option<&str>,
+        workspace_id: Option<&str>,
     ) -> Result<Vec<Provider>, StorageError> {
-        self.store.list_providers(owner_id).await
-    }
-
-    /// List endpoints (no caching, infrequent operation).
-    pub async fn list_endpoints(&self, owner_id: &str) -> Result<Vec<Endpoint>, StorageError> {
-        self.store.list_endpoints(owner_id).await
+        self.store.list_providers(workspace_id).await
     }
 
     /// List API keys (no caching, infrequent operation).
-    pub async fn list_api_keys(&self, owner_id: &str) -> Result<Vec<ApiKey>, StorageError> {
-        self.store.list_api_keys(owner_id).await
+    pub async fn list_api_keys(&self, workspace_id: &str) -> Result<Vec<ApiKey>, StorageError> {
+        self.store.list_api_keys(workspace_id).await
     }
 
     /// Create provider (passthrough).
@@ -466,14 +475,6 @@ impl CachedStore {
         p: crate::models::ProviderChangeset,
     ) -> Result<Provider, StorageError> {
         self.store.create_provider(p).await
-    }
-
-    /// Create endpoint (passthrough).
-    pub async fn create_endpoint(
-        &self,
-        e: crate::models::EndpointChangeset,
-    ) -> Result<Endpoint, StorageError> {
-        self.store.create_endpoint(e).await
     }
 
     /// Create API key (passthrough).
@@ -518,8 +519,8 @@ mod tests {
     fn test_invalidation_message_roundtrip() {
         let cases = vec![
             InvalidationMessage::Provider("prov_123".to_string()),
-            InvalidationMessage::Endpoint("ep_456".to_string()),
             InvalidationMessage::ApiKey("abc123hash".to_string()),
+            InvalidationMessage::Route("ws_123:my-route:latest".to_string()),
             InvalidationMessage::All,
         ];
 
@@ -534,7 +535,7 @@ mod tests {
     fn test_cache_config_default() {
         let config = CacheConfig::default();
         assert_eq!(config.provider_ttl, Duration::from_secs(300));
-        assert_eq!(config.endpoint_ttl, Duration::from_secs(300));
         assert_eq!(config.api_key_ttl, Duration::from_secs(300));
+        assert_eq!(config.route_ttl, Duration::from_secs(300));
     }
 }

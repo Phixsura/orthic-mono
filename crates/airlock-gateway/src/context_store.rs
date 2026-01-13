@@ -122,21 +122,21 @@ impl ContextStore {
     }
 
     /// Store a context (resets TTL if key exists).
-    pub fn insert(&self, request_id: impl Into<String>, ctx: PipelineContext) {
-        self.entries.insert(request_id.into(), Entry::new(ctx));
+    pub fn insert(&self, logid: impl Into<String>, ctx: PipelineContext) {
+        self.entries.insert(logid.into(), Entry::new(ctx));
         self.inserts.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Get a context (cloned, does NOT refresh TTL).
     /// Use `get_and_touch()` for long-running requests.
-    pub fn get(&self, request_id: &str) -> Option<PipelineContext> {
-        self.entries.get(request_id).map(|e| e.ctx.clone())
+    pub fn get(&self, logid: &str) -> Option<PipelineContext> {
+        self.entries.get(logid).map(|e| e.ctx.clone())
     }
 
     /// Get a context and refresh its TTL.
     /// Use this for long-running requests like deep research.
-    pub fn get_and_touch(&self, request_id: &str) -> Option<PipelineContext> {
-        self.entries.get_mut(request_id).map(|mut e| {
+    pub fn get_and_touch(&self, logid: &str) -> Option<PipelineContext> {
+        self.entries.get_mut(logid).map(|mut e| {
             e.touch();
             self.touches.fetch_add(1, Ordering::Relaxed);
             e.ctx.clone()
@@ -145,8 +145,8 @@ impl ContextStore {
 
     /// Refresh TTL for a context without retrieving it.
     /// Returns true if the context exists.
-    pub fn touch(&self, request_id: &str) -> bool {
-        if let Some(mut entry) = self.entries.get_mut(request_id) {
+    pub fn touch(&self, logid: &str) -> bool {
+        if let Some(mut entry) = self.entries.get_mut(logid) {
             entry.touch();
             self.touches.fetch_add(1, Ordering::Relaxed);
             true
@@ -156,8 +156,8 @@ impl ContextStore {
     }
 
     /// Remove and return a context.
-    pub fn remove(&self, request_id: &str) -> Option<PipelineContext> {
-        let removed = self.entries.remove(request_id).map(|(_, e)| e.ctx);
+    pub fn remove(&self, logid: &str) -> Option<PipelineContext> {
+        let removed = self.entries.remove(logid).map(|(_, e)| e.ctx);
         if removed.is_some() {
             self.removes.fetch_add(1, Ordering::Relaxed);
         }
@@ -238,7 +238,7 @@ mod tests {
 
         let retrieved = store.get("req-1");
         assert!(retrieved.is_some());
-        assert_eq!(retrieved.unwrap().request_id, "req-1");
+        assert_eq!(retrieved.unwrap().logid, "req-1");
 
         let removed = store.remove("req-1");
         assert!(removed.is_some());

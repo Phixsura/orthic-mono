@@ -38,7 +38,7 @@ impl Handler<PipelineContext> for TokenizerHandler {
             .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
-        let model = &auth.endpoint.model;
+        let model = &auth.target.model;
 
         // Count input tokens
         let input_tokens = Tokenizer::count_message_tokens(&request.messages, model);
@@ -52,7 +52,7 @@ impl Handler<PipelineContext> for TokenizerHandler {
         ctx.set_estimated_tokens(input_tokens, output_tokens);
 
         debug_!(
-            request_id = %ctx.request_id,
+            logid = %ctx.logid,
             input_tokens = input_tokens,
             estimated_output_tokens = output_tokens,
             "token count completed"

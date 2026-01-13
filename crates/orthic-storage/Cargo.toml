@@ -5,9 +5,16 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[[bin]]
+name = "orthic-migrate"
+path = "src/bin/migrate.rs"
+
 [dependencies]
+anyhow = "1.0"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 orthic-common.workspace = true
 orthic-telemetry.workspace = true
+orthic-route-protocol.workspace = true
 
 tokio.workspace = true
 async-trait.workspace = true
@@ -20,6 +27,9 @@ tracing.workspace = true
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "json", "chrono", "rust_decimal"] }
 chrono = { version = "0.4", features = ["serde"] }
 rust_decimal = { version = "1.36", features = ["db-postgres"] }
+
+# YAML parsing (for route configs)
+serde_yaml = "0.9"
 
 # ID generation
 nanoid = "0.4"

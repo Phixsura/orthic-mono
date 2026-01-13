@@ -24,7 +24,7 @@ use thiserror::Error;
 #[derive(Debug, Clone)]
 pub struct HookContext {
     /// Unique request identifier for tracing.
-    pub request_id: String,
+    pub logid: String,
     /// Target model name.
     pub model: String,
     /// Whether this is a streaming request.
@@ -35,9 +35,9 @@ pub struct HookContext {
 
 impl HookContext {
     /// Create a new hook context.
-    pub fn new(request_id: String, model: String, stream: bool) -> Self {
+    pub fn new(logid: String, model: String, stream: bool) -> Self {
         Self {
-            request_id,
+            logid,
             model,
             stream,
             extensions: Extensions::new(),
@@ -223,6 +223,7 @@ mod tests {
             stream: false,
             max_tokens: None,
             temperature: None,
+            stream_options: None,
         };
         assert!(hooks.before_forward(&mut ctx, &mut req).await.is_ok());
 

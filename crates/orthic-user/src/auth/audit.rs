@@ -8,6 +8,7 @@
 //! - Suspicious activity alerts
 
 use chrono::{Duration, Utc};
+use orthic_telemetry::warn_;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -762,7 +763,7 @@ impl AuditService {
 
         // Best-effort: log errors but don't propagate
         if let Err(e) = self.alert_handler.handle(&alert).await {
-            tracing::warn!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
+            warn_!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
         }
     }
 
@@ -786,7 +787,7 @@ impl AuditService {
 
         // Best-effort: log errors but don't propagate
         if let Err(e) = self.alert_handler.handle(&alert).await {
-            tracing::warn!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
+            warn_!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
         }
     }
 
@@ -809,7 +810,7 @@ impl AuditService {
 
         // Best-effort: log errors but don't propagate
         if let Err(e) = self.alert_handler.handle(&alert).await {
-            tracing::warn!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
+            warn_!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
         }
     }
 
@@ -832,7 +833,7 @@ impl AuditService {
 
         // Best-effort: log errors but don't propagate
         if let Err(e) = self.alert_handler.handle(&alert).await {
-            tracing::warn!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
+            warn_!(error = %e, alert_type = ?alert.alert_type, "Failed to send security alert");
         }
     }
 
