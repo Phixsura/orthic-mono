@@ -1,14 +1,24 @@
 # orthic-user - User Authentication Service (HTTP + gRPC)
-FROM rust:latest AS builder
+#
+# Uses cargo-chef for efficient dependency caching.
 
+FROM lukemathwalker/cargo-chef:latest-rust-1.91 AS chef
+WORKDIR /app
 # Install protobuf compiler for gRPC
 RUN apt-get update && apt-get install -y protobuf-compiler && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+FROM chef AS planner
 COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
 
-# Build both HTTP and gRPC binaries with all features
-RUN cargo build --release --package orthic-user --features full
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+# Build dependencies (cached if Cargo.toml unchanged)
+RUN cargo chef cook --release --recipe-path recipe.json --features redis,email,sms,http,grpc
+
+# Copy source and build
+COPY . .
+RUN cargo build --release --package orthic-user --features redis,email,sms,http,grpc
 
 FROM debian:bookworm-slim
 
@@ -20,7 +30,6 @@ RUN apt-get update && apt-get install -y \
 # Copy binaries
 COPY --from=builder /app/target/release/orthic-user-http /usr/local/bin/
 COPY --from=builder /app/target/release/orthic-user-grpc /usr/local/bin/
-COPY --from=builder /app/target/release/orthic-user-migrate /usr/local/bin/
 
 # Copy default config
 COPY --from=builder /app/crates/orthic-user/config/user.release.yaml /etc/orthic/user.yaml

@@ -27,7 +27,7 @@ impl Handler<PipelineContext> for CreditHandler {
         // Skip for BYOK mode
         if ctx.is_byok() {
             debug_!(
-                request_id = %ctx.request_id,
+                logid = %ctx.logid,
                 "skipping credit check for BYOK"
             );
             return Ok(());
@@ -37,18 +37,18 @@ impl Handler<PipelineContext> for CreditHandler {
             .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
-        let owner_id = &auth.api_key.owner_id;
+        let workspace_id = &auth.api_key.workspace_id;
 
         debug_!(
-            request_id = %ctx.request_id,
-            owner_id = %owner_id,
+            logid = %ctx.logid,
+            workspace_id = %workspace_id,
             "checking credits"
         );
 
         // Get pricing for estimation
         let pricing = self
             .billing
-            .get_pricing(&auth.provider.provider_type, &auth.endpoint.model)
+            .get_pricing(&auth.provider.provider_type, &auth.target.model)
             .await
             .map_err(|e| OrthicError::internal(format!("Failed to get pricing: {}", e)))?;
 
@@ -71,7 +71,7 @@ impl Handler<PipelineContext> for CreditHandler {
         // Check balance
         let has_credits = self
             .billing
-            .check_balance(owner_id, estimated_cost)
+            .check_balance(workspace_id, estimated_cost)
             .await
             .map_err(|e| OrthicError::internal(format!("Balance check failed: {}", e)))?;
 
@@ -83,8 +83,8 @@ impl Handler<PipelineContext> for CreditHandler {
         }
 
         debug_!(
-            request_id = %ctx.request_id,
-            owner_id = %owner_id,
+            logid = %ctx.logid,
+            workspace_id = %workspace_id,
             estimated_cost = estimated_cost,
             "credit check passed"
         );

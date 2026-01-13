@@ -1,0 +1,72 @@
+# Prometheus Configuration for Orthic
+#
+# Scrapes metrics from:
+# - OpenTelemetry Collector (aggregated Gateway metrics)
+# - Orthic services (health metrics)
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: orthic
+    environment: ${ENVIRONMENT:-development}
+
+# Alerting configuration (optional)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['alertmanager:9093']
+
+# Rule files (optional)
+# rule_files:
+#   - /etc/prometheus/rules/*.yaml
+
+scrape_configs:
+  # Scrape OpenTelemetry Collector's Prometheus exporter
+  # This is the main source for Gateway metrics
+  - job_name: 'otel-collector'
+    static_configs:
+      - targets: ['otel-collector:8889']
+    metric_relabel_configs:
+      # Keep airlock_* metrics from collector
+      - source_labels: [__name__]
+        regex: 'airlock_.*'
+        action: keep
+
+  # Direct scrape of Gateway metrics (backup/comparison)
+  - job_name: 'airlock-gateway-direct'
+    static_configs:
+      - targets: ['orthic-gateway:9090']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'airlock_.*'
+        action: keep
+      # Add source label to distinguish from collector
+      - target_label: scrape_source
+        replacement: direct
+
+  # Scrape OTel Collector's own metrics
+  - job_name: 'otel-collector-internal'
+    static_configs:
+      - targets: ['otel-collector:8888']
+
+  # Scrape Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Health metrics from Orthic services
+  - job_name: 'orthic-services'
+    static_configs:
+      - targets:
+          - 'orthic-gateway:8080'
+          - 'orthic-user:3000'
+          - 'orthic-console:3002'
+    metrics_path: /metrics
+    # Only if services expose metrics
+    honor_labels: true
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^:]+).*'
+        target_label: service
+        replacement: '$1'

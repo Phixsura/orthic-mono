@@ -1,10 +1,11 @@
 //! API key authentication using cached database storage.
 //!
-//! Uses `CachedStore` for high-performance lookups with immediate
+//! Uses `GatewayCache` for high-performance lookups with immediate
 //! cache invalidation via Redis Pub/Sub.
 
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_storage::{hash_key, ApiKey, CachedStore, Endpoint, Provider, StorageError, Store};
+use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, Route, RouteConfig, StorageError, Store};
+use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 
 /// Resolved context from API key authentication.
@@ -12,113 +13,119 @@ use std::sync::Arc;
 pub struct AuthContext {
     /// The API key record.
     pub api_key: ApiKey,
-    /// The resolved endpoint.
-    pub endpoint: Endpoint,
-    /// The provider for this endpoint.
+    /// The resolved route.
+    pub route: Route,
+    /// The resolved route config.
+    pub route_config: RouteConfig,
+    /// The provider for this route.
     pub provider: Provider,
 }
 
 /// API key authenticator using cached database store.
 #[derive(Clone)]
 pub struct ApiKeyAuth {
-    cached_store: Arc<CachedStore>,
+    gateway_cache: Arc<GatewayCache>,
 }
 
 impl ApiKeyAuth {
     /// Create authenticator with cached store.
-    pub fn new(cached_store: Arc<CachedStore>) -> Self {
-        Self { cached_store }
+    pub fn new(gateway_cache: Arc<GatewayCache>) -> Self {
+        Self { gateway_cache }
     }
 
     /// Create authenticator from raw store (for backward compatibility).
     ///
     /// # Errors
-    /// Always returns an error - use `new()` with `CachedStore` instead.
-    #[deprecated(note = "Use new() with CachedStore instead")]
+    /// Always returns an error - use `new()` with `GatewayCache` instead.
+    #[deprecated(note = "Use new() with GatewayCache instead")]
     pub fn from_store(_store: Store) -> Result<Self, OrthicError> {
         Err(OrthicError::new(
             ErrorCode::INTERNAL,
-            "ApiKeyAuth requires CachedStore - use new() with CachedStore instead",
+            "ApiKeyAuth requires GatewayCache - use new() with GatewayCache instead",
         ))
     }
 
-    /// Validate an API key and resolve the endpoint.
+    /// Validate an API key and resolve the route.
     ///
     /// # Arguments
     /// * `key` - The raw API key (e.g., "sk-air-...")
-    /// * `endpoint_id` - The endpoint ID from the model field
+    /// * `route_name` - The route name from the model field
+    /// * `tag` - Optional tag (defaults to "latest")
     ///
     /// # Returns
-    /// * `Ok(AuthContext)` - Valid key with resolved endpoint and provider
+    /// * `Ok(AuthContext)` - Valid key with resolved route and provider
     /// * `Err(OrthicError)` - Invalid key or unauthorized access
     pub async fn authenticate(
         &self,
         key: &str,
-        endpoint_id: &str,
+        route_name: &str,
+        tag: Option<&str>,
     ) -> Result<AuthContext, OrthicError> {
+        debug_!(route_name = %route_name, tag = ?tag, "Authenticating API key");
         // Hash the key for lookup
         let key_hash = hash_key(key);
 
         // Look up the API key (cached)
         let api_key = self
-            .cached_store
+            .gateway_cache
             .get_api_key_by_hash(&key_hash)
             .await
             .map_err(|e| match e {
                 StorageError::NotFound(_) => {
+                    warn_!(route_name = %route_name, "API key not found or expired");
                     OrthicError::new(ErrorCode::UNAUTHORIZED, "invalid or expired API key")
                 }
                 _ => OrthicError::from(e),
             })?;
 
-        // Check if endpoint is allowed for this key
-        if let Some(ref allowed) = api_key.allowed_endpoint_ids {
-            if !allowed.contains(&endpoint_id.to_string()) {
-                return Err(OrthicError::new(
-                    ErrorCode::FORBIDDEN,
-                    "endpoint not allowed for this key",
-                ));
-            }
-        }
-
-        // Get the endpoint (cached)
-        let endpoint = self
-            .cached_store
-            .get_endpoint(endpoint_id)
+        // Resolve the route (cached)
+        let (route, route_config) = self
+            .gateway_cache
+            .resolve_route(&api_key.workspace_id, route_name, tag)
             .await
             .map_err(|e| match e {
                 StorageError::NotFound(_) => {
-                    OrthicError::new(ErrorCode::ENDPOINT_NOT_FOUND, "endpoint not found")
+                    warn_!(route_name = %route_name, "Route not found");
+                    OrthicError::new(ErrorCode::ROUTE_NOT_FOUND, "route not found")
                 }
                 _ => OrthicError::from(e),
             })?;
 
-        // Verify ownership: API key and endpoint must belong to same owner
-        if api_key.owner_id != endpoint.owner_id {
-            return Err(OrthicError::new(
-                ErrorCode::FORBIDDEN,
-                "endpoint not allowed for this key",
-            ));
+        // Check if route is allowed for this key
+        if let Some(ref allowed) = api_key.allowed_route_ids {
+            if !allowed.contains(&route.id) {
+                warn_!(key_id = %api_key.id, route_id = %route.id, "Route not in allowed list");
+                return Err(OrthicError::new(
+                    ErrorCode::FORBIDDEN,
+                    "route not allowed for this key",
+                ));
+            }
         }
 
         // Get the provider (cached)
+        let provider_id = route_config.primary_provider_id.as_ref().ok_or_else(|| {
+            warn_!(route_id = %route.id, "Route config has no primary provider");
+            OrthicError::new(ErrorCode::PROVIDER_NOT_FOUND, "route has no provider configured")
+        })?;
+
         let provider = self
-            .cached_store
-            .get_provider(&endpoint.provider_id)
+            .gateway_cache
+            .get_provider(provider_id)
             .await
             .map_err(|e| match e {
                 StorageError::NotFound(_) => {
+                    warn_!(provider_id = %provider_id, "Provider not found");
                     OrthicError::new(ErrorCode::PROVIDER_NOT_FOUND, "provider not found")
                 }
                 _ => OrthicError::from(e),
             })?;
 
         // Update last used timestamp in background
-        let cached_store = self.cached_store.clone();
+        let gateway_cache = self.gateway_cache.clone();
         let key_id = api_key.id.clone();
         tokio::spawn(async move {
-            if let Err(e) = cached_store.update_api_key_last_used(&key_id).await {
-                tracing::warn!(
+            if let Err(e) = gateway_cache.update_api_key_last_used(&key_id).await {
+                warn_!(
                     key_id = %key_id,
                     error = %e,
                     "Failed to update API key last_used timestamp"
@@ -126,20 +133,22 @@ impl ApiKeyAuth {
             }
         });
 
+        debug_!(key_id = %api_key.id, route_id = %route.id, provider_id = %provider.id, "API key authenticated");
         Ok(AuthContext {
             api_key,
-            endpoint,
+            route,
+            route_config,
             provider,
         })
     }
 
     /// Get underlying cached store reference.
-    pub fn cached_store(&self) -> &CachedStore {
-        &self.cached_store
+    pub fn gateway_cache(&self) -> &GatewayCache {
+        &self.gateway_cache
     }
 
     /// Get underlying store reference (for operations that bypass cache).
     pub fn store(&self) -> &Store {
-        self.cached_store.store()
+        self.gateway_cache.store()
     }
 }

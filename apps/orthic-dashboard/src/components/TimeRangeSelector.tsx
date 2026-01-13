@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Calendar, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getDateLocale } from '@/i18n';
 
 // Preset time ranges
 export type PresetRange = '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | 'custom';
@@ -20,24 +22,25 @@ export interface TimeRangeSelectorProps {
 
 const DEFAULT_PRESETS: PresetRange[] = ['1h', '6h', '24h', '7d', '30d'];
 
-const PRESET_LABELS: Record<PresetRange, string> = {
-  '1h': '1 小时',
-  '6h': '6 小时',
-  '24h': '24 小时',
-  '7d': '7 天',
-  '30d': '30 天',
-  '90d': '90 天',
-  'custom': '自定义',
+// Translation keys for presets
+const PRESET_LABEL_KEYS: Record<PresetRange, string> = {
+  '1h': 'time.1hour',
+  '6h': 'time.6hours',
+  '24h': 'time.24hours',
+  '7d': 'time.7days',
+  '30d': 'time.30days',
+  '90d': 'time.90days',
+  'custom': 'time.custom',
 };
 
-const PRESET_SHORT_LABELS: Record<PresetRange, string> = {
-  '1h': '1H',
-  '6h': '6H',
-  '24h': '24H',
-  '7d': '7D',
-  '30d': '30D',
-  '90d': '90D',
-  'custom': '自定义',
+const PRESET_SHORT_LABEL_KEYS: Record<PresetRange, string> = {
+  '1h': 'time.1h',
+  '6h': 'time.6h',
+  '24h': 'time.24h',
+  '7d': 'time.7d',
+  '30d': 'time.30d',
+  '90d': 'time.90d',
+  'custom': 'time.custom',
 };
 
 export function createTimeRange(preset: PresetRange, customStart?: Date, customEnd?: Date): TimeRange {
@@ -91,16 +94,23 @@ export function getGranularity(range: TimeRange): 'hour' | 'day' | 'week' | 'mon
   return 'month';
 }
 
+// Format date for datetime-local input (uses local time, not UTC)
 function formatDateForInput(date: Date): string {
-  return date.toISOString().slice(0, 16);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
-function formatDateDisplay(date: Date): string {
-  return date.toLocaleDateString('zh-CN', {
+function formatDateDisplay(date: Date, locale: string): string {
+  return date.toLocaleDateString(locale, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'Asia/Shanghai',
   });
 }
 
@@ -110,10 +120,12 @@ export function TimeRangeSelector({
   className,
   showPresets = DEFAULT_PRESETS,
 }: TimeRangeSelectorProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [customStart, setCustomStart] = useState(formatDateForInput(value.start));
   const [customEnd, setCustomEnd] = useState(formatDateForInput(value.end));
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const locale = getDateLocale();
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -145,13 +157,13 @@ export function TimeRangeSelector({
   };
 
   const displayLabel = value.preset === 'custom'
-    ? `${formatDateDisplay(value.start)} - ${formatDateDisplay(value.end)}`
-    : PRESET_SHORT_LABELS[value.preset];
+    ? `${formatDateDisplay(value.start, locale)} - ${formatDateDisplay(value.end, locale)}`
+    : t(PRESET_SHORT_LABEL_KEYS[value.preset]);
 
   return (
     <div className={cn('relative', className)} ref={dropdownRef}>
       {/* Quick preset buttons */}
-      <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-800">
+      <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
         {showPresets.map((preset) => (
           <button
             key={preset}
@@ -159,11 +171,11 @@ export function TimeRangeSelector({
             className={cn(
               'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
               value.preset === preset
-                ? 'bg-primary-500 text-white'
-                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'
+                ? 'bg-indigo-500 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             )}
           >
-            {PRESET_SHORT_LABELS[preset]}
+            {t(PRESET_SHORT_LABEL_KEYS[preset])}
           </button>
         ))}
 
@@ -173,8 +185,8 @@ export function TimeRangeSelector({
           className={cn(
             'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
             value.preset === 'custom'
-              ? 'bg-primary-500 text-white'
-              : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'
+              ? 'bg-indigo-500 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           )}
         >
           <Calendar className="h-4 w-4" />
@@ -187,33 +199,33 @@ export function TimeRangeSelector({
 
       {/* Dropdown for custom date selection */}
       {isOpen && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-lg border border-gray-200 bg-white p-4 shadow-lg dark:border-gray-700 dark:bg-gray-800">
-          <h4 className="mb-3 text-sm font-medium text-gray-900 dark:text-white">自定义时间范围</h4>
+        <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+          <h4 className="mb-3 text-sm font-medium text-slate-900">{t('time.customRange')}</h4>
 
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs text-gray-500 dark:text-gray-400">开始时间</label>
+              <label className="mb-1 block text-xs text-slate-500">{t('time.startTime')}</label>
               <input
                 type="datetime-local"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-gray-500 dark:text-gray-400">结束时间</label>
+              <label className="mb-1 block text-xs text-slate-500">{t('time.endTime')}</label>
               <input
                 type="datetime-local"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </div>
 
             {/* Quick presets in dropdown */}
-            <div className="border-t border-gray-200 pt-3 dark:border-gray-700">
-              <label className="mb-2 block text-xs text-gray-500 dark:text-gray-400">快速选择</label>
+            <div className="border-t border-slate-200 pt-3">
+              <label className="mb-2 block text-xs text-slate-500">{t('time.quickSelect')}</label>
               <div className="flex flex-wrap gap-2">
                 {['1h', '6h', '24h', '7d', '30d', '90d'].map((preset) => (
                   <button
@@ -223,26 +235,26 @@ export function TimeRangeSelector({
                       setCustomStart(formatDateForInput(range.start));
                       setCustomEnd(formatDateForInput(range.end));
                     }}
-                    className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+                    className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600 hover:bg-slate-200"
                   >
-                    {PRESET_LABELS[preset as PresetRange]}
+                    {t(PRESET_LABEL_KEYS[preset as PresetRange])}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-gray-200 pt-3 dark:border-gray-700">
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
               <button
                 onClick={() => setIsOpen(false)}
-                className="rounded-md px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+                className="rounded-lg px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-700"
               >
-                取消
+                {t('common.cancel')}
               </button>
               <button
                 onClick={handleCustomApply}
-                className="rounded-md bg-primary-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-600"
+                className="rounded-lg bg-indigo-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-600"
               >
-                应用
+                {t('common.apply')}
               </button>
             </div>
           </div>
@@ -264,8 +276,10 @@ export function TimeRangePresets({
   presets?: PresetRange[];
   className?: string;
 }) {
+  const { t } = useTranslation();
+
   return (
-    <div className={cn('flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-800', className)}>
+    <div className={cn('flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm', className)}>
       {presets.map((preset) => (
         <button
           key={preset}
@@ -273,11 +287,11 @@ export function TimeRangePresets({
           className={cn(
             'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
             value === preset
-              ? 'bg-primary-500 text-white'
-              : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'
+              ? 'bg-indigo-500 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           )}
         >
-          {PRESET_SHORT_LABELS[preset]}
+          {t(PRESET_SHORT_LABEL_KEYS[preset])}
         </button>
       ))}
     </div>

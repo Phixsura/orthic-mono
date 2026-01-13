@@ -16,6 +16,7 @@
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use chrono::{DateTime, Utc};
+use orthic_telemetry::{debug_, info_, warn_};
 
 use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
 use crate::error::AuthError;
@@ -73,7 +74,7 @@ impl SamlProvider {
     /// Generate SAML AuthnRequest.
     fn generate_authn_request(
         &self,
-        request_id: &str,
+        logid: &str,
         relay_state: &str,
     ) -> Result<String, AuthError> {
         let issue_instant = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
@@ -101,7 +102,7 @@ impl SamlProvider {
         Format="{}"
         AllowCreate="true"/>
 </samlp:AuthnRequest>"#,
-            escape_xml(request_id),
+            escape_xml(logid),
             escape_xml(&issue_instant),
             escape_xml(idp_sso_url),
             escape_xml(&self.acs_url),
@@ -164,7 +165,7 @@ impl SamlProvider {
 
             match verify_saml_signature(&response_str, cert) {
                 Ok(result) => {
-                    tracing::debug!(
+                    debug_!(
                         algorithm = %result.algorithm,
                         subject = ?result.certificate_subject,
                         "SAML signature verified successfully"
@@ -175,19 +176,19 @@ impl SamlProvider {
                     // Check if signature is required (default: true for security)
                     if error_msg.contains("No signature found") {
                         if self.idp.saml_require_signed_response.unwrap_or(true) {
-                            tracing::warn!(
+                            warn_!(
                                 "SAML response has no signature but signature is required"
                             );
                             return Err(AuthError::SsoFailed(
                                 "Unsigned SAML response not allowed".to_string(),
                             ));
                         } else {
-                            tracing::warn!(
+                            warn_!(
                                 "SAML response has no signature - accepting because saml_require_signed_response=false"
                             );
                         }
                     } else {
-                        tracing::warn!(error = %e, "SAML signature verification failed");
+                        warn_!(error = %e, "SAML signature verification failed");
                         return Err(e);
                     }
                 }
@@ -195,12 +196,12 @@ impl SamlProvider {
         } else {
             // No certificate configured - check if we should require signatures
             if self.idp.saml_require_signed_response.unwrap_or(true) {
-                tracing::warn!("No IdP certificate configured but signature is required");
+                warn_!("No IdP certificate configured but signature is required");
                 return Err(AuthError::SsoFailed(
                     "IdP certificate required for signature verification".to_string(),
                 ));
             }
-            tracing::warn!("No IdP certificate configured - skipping signature verification");
+            warn_!("No IdP certificate configured - skipping signature verification");
         }
 
         // Validate conditions
@@ -365,26 +366,34 @@ impl SsoProvider for SamlProvider {
     }
 
     async fn login_url(&self, state: &str, _redirect_uri: &str) -> Result<String, AuthError> {
+        debug_!(idp_id = %self.idp.id, "Generating SAML login URL");
         // Generate unique request ID
-        let request_id = format!(
+        let logid = format!(
             "_{}_{}",
-            generate_request_id(),
+            generate_logid(),
             Utc::now().timestamp_millis()
         );
 
         // State is used as RelayState in SAML
-        self.generate_authn_request(&request_id, state)
+        let url = self.generate_authn_request(&logid, state)?;
+        info_!(idp_id = %self.idp.id, logid = %logid, "SAML AuthnRequest generated");
+        Ok(url)
     }
 
     async fn authenticate(
         &self,
         callback_params: &CallbackParams,
     ) -> Result<SsoAuthResult, AuthError> {
+        debug_!(idp_id = %self.idp.id, "Processing SAML authentication callback");
+
         // Get SAML Response
         let saml_response = callback_params
             .saml_response
             .as_ref()
-            .ok_or_else(|| AuthError::SsoFailed("No SAML Response in callback".to_string()))?;
+            .ok_or_else(|| {
+                warn_!(idp_id = %self.idp.id, "No SAML Response in callback");
+                AuthError::SsoFailed("No SAML Response in callback".to_string())
+            })?;
 
         // Parse and validate
         let assertion = self.parse_saml_response(saml_response)?;
@@ -392,6 +401,7 @@ impl SsoProvider for SamlProvider {
         // Convert to user info
         let user_info = self.assertion_to_user_info(&assertion);
 
+        info_!(idp_id = %self.idp.id, subject = %user_info.subject, email = ?user_info.email, "SAML authentication completed");
         Ok(SsoAuthResult {
             user_info,
             id_token: None, // SAML doesn't use ID tokens
@@ -458,7 +468,7 @@ fn deflate_compress(data: &[u8]) -> Vec<u8> {
 /// Generate a random request ID.
 ///
 /// Uses `OsRng` for cryptographically secure random number generation.
-fn generate_request_id() -> String {
+fn generate_logid() -> String {
     use rand::rngs::OsRng;
     use rand::Rng;
     (0..32)
@@ -650,9 +660,9 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_request_id() {
-        let id1 = generate_request_id();
-        let id2 = generate_request_id();
+    fn test_generate_logid() {
+        let id1 = generate_logid();
+        let id2 = generate_logid();
 
         assert_eq!(id1.len(), 32);
         assert_eq!(id2.len(), 32);

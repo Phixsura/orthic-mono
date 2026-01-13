@@ -1,0 +1,352 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiKeysApi, routesApi, CreateApiKeyRequest } from '@/api/console';
+import { Button, Input } from '@/components/ui';
+import {
+  ArrowLeft,
+  Key,
+  Shield,
+  Copy,
+  Eye,
+  EyeOff,
+  CheckCircle,
+  Clock,
+  GitBranch,
+  Info,
+} from 'lucide-react';
+import { copyToClipboard, maskApiKey, cn } from '@/lib/utils';
+import toast from 'react-hot-toast';
+
+export function ApiKeyCreatePage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  // Form state
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
+  const [rpmLimit, setRpmLimit] = useState('');
+  const [tpmLimit, setTpmLimit] = useState('');
+  const [rpdLimit, setRpdLimit] = useState('');
+  const [tpdLimit, setTpdLimit] = useState('');
+
+  // Created key state
+  const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [showSecret, setShowSecret] = useState(false);
+
+  // Fetch routes for selection
+  const { data: routesData } = useQuery({
+    queryKey: ['routes'],
+    queryFn: () => routesApi.list(),
+  });
+  const routes = routesData?.data || [];
+
+  // Create mutation
+  const createMutation = useMutation({
+    mutationFn: (data: CreateApiKeyRequest) => apiKeysApi.create(data),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+      setCreatedKey(result.secret);
+      toast.success('API key created successfully');
+    },
+    onError: (error: Error) => {
+      toast.error(`Failed to create API key: ${error.message}`);
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!name.trim()) {
+      toast.error('Name is required');
+      return;
+    }
+
+    const request: CreateApiKeyRequest = {
+      name: name.trim(),
+      description: description.trim() || undefined,
+      expires_at: expiresAt || undefined,
+      metadata: {
+        ...(selectedRoutes.length > 0 && { allowed_route_ids: selectedRoutes }),
+        ...(rpmLimit && { rpm_limit: parseInt(rpmLimit) }),
+        ...(tpmLimit && { tpm_limit: parseInt(tpmLimit) }),
+        ...(rpdLimit && { rpd_limit: parseInt(rpdLimit) }),
+        ...(tpdLimit && { tpd_limit: parseInt(tpdLimit) }),
+      },
+    };
+
+    createMutation.mutate(request);
+  };
+
+  const handleCopyKey = async () => {
+    if (createdKey) {
+      const success = await copyToClipboard(createdKey);
+      if (success) toast.success('Copied to clipboard');
+    }
+  };
+
+  const handleDone = () => {
+    navigate('/gateway?tab=api-keys');
+  };
+
+  // If key was created, show success screen
+  if (createdKey) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
+          <div className="text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
+              <CheckCircle className="h-8 w-8 text-emerald-600" />
+            </div>
+            <h1 className="mt-4 text-2xl font-bold text-slate-900">API Key Created</h1>
+            <p className="mt-2 text-slate-600">Your new API key has been created successfully</p>
+          </div>
+
+          <div className="mt-8 space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <Shield className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-medium text-amber-800">Save this key securely</p>
+                <p className="mt-0.5 text-sm text-amber-700">
+                  You won't be able to see this key again after leaving this page.
+                </p>
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-900 p-4">
+              <code className="block break-all font-mono text-sm text-slate-100">
+                {showSecret ? createdKey : maskApiKey(createdKey)}
+              </code>
+              <div className="absolute right-2 top-2 flex gap-1">
+                <button
+                  onClick={() => setShowSecret(!showSecret)}
+                  className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                >
+                  {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+                <button
+                  onClick={handleCopyKey}
+                  className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <h3 className="text-sm font-medium text-slate-700">Usage Example</h3>
+              <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-3 text-xs text-slate-100">
+                <code>{`curl https://api.orthic.io/v1/chat/completions \\
+  -H "Authorization: Bearer ${showSecret ? createdKey : 'YOUR_API_KEY'}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "your-route", "messages": [...]}'`}</code>
+              </pre>
+            </div>
+          </div>
+
+          <div className="mt-8 flex justify-center">
+            <Button onClick={handleDone} icon={<CheckCircle className="h-4 w-4" />}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      {/* Header */}
+      <div className="flex items-center gap-4 mb-6">
+        <button
+          onClick={() => navigate('/gateway?tab=api-keys')}
+          className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Create API Key</h1>
+          <p className="mt-1 text-sm text-slate-600">Generate a new API key for authentication</p>
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        {/* Basic Information */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-100">
+              <Key className="h-5 w-5 text-amber-600" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Basic Information</h2>
+              <p className="text-sm text-slate-500">Name, description and expiration settings</p>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Name"
+                placeholder="e.g., Production API Key"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                hint="A descriptive name to identify this key"
+                required
+              />
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Expires At <span className="text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <p className="mt-1 text-xs text-slate-500">Leave empty for no expiration</p>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Description <span className="text-slate-400">(optional)</span>
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="e.g., Used for production backend services"
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Rate Limits */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-100">
+              <Clock className="h-5 w-5 text-blue-600" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Rate Limits</h2>
+              <p className="text-sm text-slate-500">Optional usage limits for this key</p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="RPM (Requests/min)"
+              type="number"
+              placeholder="e.g., 60"
+              value={rpmLimit}
+              onChange={(e) => setRpmLimit(e.target.value)}
+            />
+            <Input
+              label="TPM (Tokens/min)"
+              type="number"
+              placeholder="e.g., 100000"
+              value={tpmLimit}
+              onChange={(e) => setTpmLimit(e.target.value)}
+            />
+            <Input
+              label="RPD (Requests/day)"
+              type="number"
+              placeholder="e.g., 10000"
+              value={rpdLimit}
+              onChange={(e) => setRpdLimit(e.target.value)}
+            />
+            <Input
+              label="TPD (Tokens/day)"
+              type="number"
+              placeholder="e.g., 10000000"
+              value={tpdLimit}
+              onChange={(e) => setTpdLimit(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Route Restrictions */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-100">
+              <GitBranch className="h-5 w-5 text-indigo-600" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Route Restrictions</h2>
+              <p className="text-sm text-slate-500">Limit which routes this key can access</p>
+            </div>
+          </div>
+
+          {routes.length > 0 ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 mb-3">
+                <Info className="h-4 w-4 text-slate-400" />
+                <span className="text-sm text-slate-500">
+                  {selectedRoutes.length === 0
+                    ? 'No restrictions - key can access all routes'
+                    : `${selectedRoutes.length} route${selectedRoutes.length > 1 ? 's' : ''} selected`}
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {routes.map((route) => (
+                  <label
+                    key={route.id}
+                    className={cn(
+                      'flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
+                      selectedRoutes.includes(route.id)
+                        ? 'border-indigo-500 bg-indigo-50'
+                        : 'border-slate-200 hover:border-slate-300'
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedRoutes.includes(route.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedRoutes([...selectedRoutes, route.id]);
+                        } else {
+                          setSelectedRoutes(selectedRoutes.filter((id) => id !== route.id));
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-slate-900 truncate">{route.name}</p>
+                      {route.primary_model && (
+                        <p className="text-xs text-slate-500 truncate">{route.primary_model}</p>
+                      )}
+                    </div>
+                    <span
+                      className={cn(
+                        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                        route.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                      )}
+                    >
+                      {route.enabled ? 'Active' : 'Disabled'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+              <GitBranch className="mx-auto h-8 w-8 text-slate-400" />
+              <p className="mt-2 text-sm text-slate-600">No routes available</p>
+              <p className="text-xs text-slate-500">Create routes first to restrict key access</p>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
+          <Button variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} loading={createMutation.isPending}>
+            Create API Key
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

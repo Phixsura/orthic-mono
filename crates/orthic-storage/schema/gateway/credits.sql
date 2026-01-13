@@ -6,7 +6,7 @@
 -- ============================================================
 CREATE TABLE credit_accounts (
     id VARCHAR(32) PRIMARY KEY,
-    owner_id VARCHAR(64) NOT NULL UNIQUE,
+    workspace_id VARCHAR(64) NOT NULL UNIQUE,
     balance BIGINT NOT NULL DEFAULT 0,  -- in microcents
     currency VARCHAR(3) NOT NULL DEFAULT 'USD',
     credit_limit BIGINT DEFAULT 0,  -- negative balance allowed up to this
@@ -16,7 +16,7 @@ CREATE TABLE credit_accounts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_credit_owner ON credit_accounts(owner_id);
+CREATE INDEX idx_credit_workspace ON credit_accounts(workspace_id);
 CREATE INDEX idx_credit_status ON credit_accounts(status);
 CREATE INDEX idx_credit_balance ON credit_accounts(balance) WHERE status = 'active';
 

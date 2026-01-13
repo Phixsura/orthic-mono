@@ -1,49 +1,66 @@
-import { useLocation } from 'react-router-dom';
-import { Bell, Search, HelpCircle } from 'lucide-react';
-import { Button } from '@/components/ui';
-
-const pageTitles: Record<string, { title: string; description: string }> = {
-  '/': { title: 'Dashboard', description: 'Overview of your API usage and performance' },
-  '/gateway': { title: 'Gateway', description: 'Manage API keys, routes, and providers' },
-  '/usage': { title: 'Usage', description: 'View usage statistics and analytics' },
-  '/logs': { title: 'Logs', description: 'View request logs and debugging info' },
-  '/settings': { title: 'Settings', description: 'Configure your account settings' },
-};
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Bell, Search, Download, Globe } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { HeaderWorkspaceSelector } from './HeaderWorkspaceSelector';
 
 export function Header() {
-  const location = useLocation();
-  const pageInfo = pageTitles[location.pathname] || { title: 'Page', description: '' };
+  const { t, i18n } = useTranslation();
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const toggleLanguage = () => {
+    const newLang = i18n.language === 'zh' ? 'en' : 'zh';
+    i18n.changeLanguage(newLang);
+  };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white/80 px-6 backdrop-blur-sm dark:border-gray-700 dark:bg-gray-800/80">
-      {/* Page Title */}
-      <div>
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{pageInfo.title}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400">{pageInfo.description}</p>
-      </div>
+    <header className="bg-white border-b border-slate-200 px-6 py-4 flex-shrink-0 shadow-sm">
+      <div className="flex justify-between items-center">
+        {/* Left: Workspace Selector */}
+        <HeaderWorkspaceSelector />
 
-      {/* Actions */}
-      <div className="flex items-center gap-3">
-        {/* Search */}
-        <div className="relative hidden md:block">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search..."
-            className="h-9 w-64 rounded-lg border border-gray-300 bg-gray-50 pl-9 pr-4 text-sm placeholder-gray-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-          />
+        {/* Right: Actions */}
+        <div className="flex items-center gap-3">
+          {/* Search Bar */}
+          <div
+            className={cn(
+              'relative transition-all duration-300',
+              searchFocused ? 'w-80' : 'w-64'
+            )}
+          >
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+            <input
+              type="text"
+              placeholder={t('header.searchPlaceholder')}
+              className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-slate-50 focus:bg-white transition-colors"
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+            />
+          </div>
+
+          {/* Language Switcher */}
+          <button
+            onClick={toggleLanguage}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-slate-600 text-sm font-medium"
+            title={t('settings.selectLanguage')}
+          >
+            <Globe size={16} />
+            <span>{i18n.language === 'zh' ? '中文' : 'EN'}</span>
+          </button>
+
+          {/* Notification Button */}
+          <button className="relative p-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-slate-600">
+            <Bell size={18} />
+            {/* Notification indicator */}
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full" />
+          </button>
+
+          {/* Export Button */}
+          <button className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium shadow-sm transition-colors">
+            <Download className="w-4 h-4" />
+            <span>{t('common.exportReport')}</span>
+          </button>
         </div>
-
-        {/* Help */}
-        <Button variant="ghost" size="sm" className="hidden md:flex">
-          <HelpCircle className="h-5 w-5" />
-        </Button>
-
-        {/* Notifications */}
-        <Button variant="ghost" size="sm" className="relative">
-          <Bell className="h-5 w-5" />
-          <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-error-500" />
-        </Button>
       </div>
     </header>
   );

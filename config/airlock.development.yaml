@@ -2,7 +2,6 @@
 # Embedded at compile time for debug builds
 
 env: development
-mode: enterprise  # development uses enterprise mode with local db
 
 server:
   host: "0.0.0.0"

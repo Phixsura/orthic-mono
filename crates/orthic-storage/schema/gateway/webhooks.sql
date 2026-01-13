@@ -1,13 +1,15 @@
 -- Gateway: Webhooks
 -- Tables: webhooks, webhook_deliveries
+--
+-- All webhooks belong to a workspace and track their creator.
 
 -- ============================================================
 -- Webhooks
 -- ============================================================
 CREATE TABLE webhooks (
     id VARCHAR(32) PRIMARY KEY,              -- wh_xxx
-    owner_id VARCHAR(64) NOT NULL,
-    owner_type VARCHAR(32) NOT NULL,         -- user, organization
+    workspace_id VARCHAR(64) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL,    -- Denormalized for efficient queries
     name VARCHAR(255) NOT NULL,
     url TEXT NOT NULL,
     secret VARCHAR(255),                     -- For HMAC signature verification
@@ -20,12 +22,17 @@ CREATE TABLE webhooks (
     last_success_at TIMESTAMPTZ,
     last_failure_at TIMESTAMPTZ,
     failure_count INT NOT NULL DEFAULT 0,
+    -- Creator tracking
+    creator_id VARCHAR(64) NOT NULL,         -- User who created this webhook
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(workspace_id, name)
 );
 
-CREATE INDEX idx_webhooks_owner ON webhooks(owner_id);
-CREATE INDEX idx_webhooks_enabled ON webhooks(enabled) WHERE enabled = true;
+CREATE INDEX idx_webhooks_workspace ON webhooks(workspace_id);
+CREATE INDEX idx_webhooks_org ON webhooks(organization_id);
+CREATE INDEX idx_webhooks_enabled ON webhooks(workspace_id, enabled) WHERE enabled = true;
+CREATE INDEX idx_webhooks_creator ON webhooks(creator_id);
 
 -- ============================================================
 -- Webhook Deliveries (delivery history)

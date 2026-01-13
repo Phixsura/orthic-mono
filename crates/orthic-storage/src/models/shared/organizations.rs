@@ -17,7 +17,7 @@ pub struct Organization {
     pub website: Option<String>,
     pub settings: Option<serde_json::Value>,
     pub max_members: Option<i32>,
-    pub max_endpoints: Option<i32>,
+    pub max_routes: Option<i32>,
     pub max_api_keys: Option<i32>,
     pub allowed_email_domains: Option<Vec<String>>,
     pub security_policy: Option<serde_json::Value>,
@@ -40,7 +40,7 @@ pub struct OrganizationChangeset {
     pub website: Option<Option<String>>,
     pub settings: Option<Option<serde_json::Value>>,
     pub max_members: Option<Option<i32>>,
-    pub max_endpoints: Option<Option<i32>>,
+    pub max_routes: Option<Option<i32>>,
     pub max_api_keys: Option<Option<i32>>,
     pub allowed_email_domains: Option<Option<Vec<String>>>,
     pub security_policy: Option<Option<serde_json::Value>>,
@@ -99,8 +99,8 @@ impl OrganizationChangeset {
         self
     }
 
-    pub fn max_endpoints(mut self, v: Option<i32>) -> Self {
-        self.max_endpoints = Some(v);
+    pub fn max_routes(mut self, v: Option<i32>) -> Self {
+        self.max_routes = Some(v);
         self
     }
 

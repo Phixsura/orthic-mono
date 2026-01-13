@@ -29,8 +29,8 @@ impl Handler<PipelineContext> for QuotaHandler {
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
 
         debug_!(
-            request_id = %ctx.request_id,
-            endpoint_id = %auth.endpoint.id,
+            logid = %ctx.logid,
+            route_id = %auth.route.id,
             "checking quota"
         );
 
@@ -43,8 +43,8 @@ impl Handler<PipelineContext> for QuotaHandler {
         })?;
 
         debug_!(
-            request_id = %ctx.request_id,
-            endpoint_id = %auth.endpoint.id,
+            logid = %ctx.logid,
+            route_id = %auth.route.id,
             "quota check passed"
         );
 

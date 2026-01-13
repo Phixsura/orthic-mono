@@ -1,0 +1,25 @@
+# Nginx API Gateway for Orthic Private Deployment
+FROM nginx:1.25-alpine
+
+# Install envsubst for environment variable substitution
+RUN apk add --no-cache gettext
+
+# Copy configuration template
+COPY nginx-gateway.conf /etc/nginx/templates/default.conf.template
+
+# Create SSL directory
+RUN mkdir -p /etc/nginx/ssl
+
+# Default environment variables
+ENV GATEWAY_UPSTREAM=orthic-gateway:8080 \
+    USER_UPSTREAM=orthic-user-http:3000 \
+    CONSOLE_UPSTREAM=orthic-console:3002
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost/health || exit 1
+
+EXPOSE 80 443
+
+# Use nginx's built-in envsubst on startup
+CMD ["/bin/sh", "-c", "envsubst '${GATEWAY_UPSTREAM} ${USER_UPSTREAM} ${CONSOLE_UPSTREAM}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]

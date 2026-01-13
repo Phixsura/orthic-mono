@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 /// Query parameters for listing definitions.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListDefinitionsParams {
     pub category: Option<String>,
     pub include_disabled: Option<bool>,
@@ -17,7 +17,7 @@ pub struct ListDefinitionsParams {
 
 /// Query parameters for getting a setting value.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GetValueParams {
     pub key: String,
     pub scope: Option<String>,
@@ -26,7 +26,7 @@ pub struct GetValueParams {
 
 /// Request to set a setting value.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SetValueRequest {
     pub key: String,
     pub scope: Option<String>,
@@ -37,7 +37,7 @@ pub struct SetValueRequest {
 
 /// Request to delete a setting value.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct DeleteValueParams {
     pub key: String,
     pub scope: Option<String>,
@@ -46,7 +46,7 @@ pub struct DeleteValueParams {
 
 /// Request for batch get.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BatchGetRequest {
     pub keys: Vec<String>,
     pub scope: Option<String>,
@@ -55,7 +55,7 @@ pub struct BatchGetRequest {
 
 /// Query parameters for audit log.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuditLogParams {
     pub key: Option<String>,
     pub scope: Option<String>,
@@ -67,7 +67,7 @@ pub struct AuditLogParams {
 
 /// Setting definition response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingDefinitionResponse {
     pub id: i32,
     pub key: String,
@@ -88,14 +88,14 @@ pub struct SettingDefinitionResponse {
 
 /// List of setting definitions response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingDefinitionsListResponse {
     pub definitions: Vec<SettingDefinitionResponse>,
 }
 
 /// Scope response type (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingScopeResponse {
     #[serde(rename = "type")]
     pub scope_type: String,
@@ -105,7 +105,7 @@ pub struct SettingScopeResponse {
 
 /// Setting value response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingValueResponse {
     pub key: String,
     pub value: serde_json::Value,
@@ -114,7 +114,7 @@ pub struct SettingValueResponse {
 
 /// Setting value with source response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingValueWithSourceResponse {
     pub key: String,
     pub value: serde_json::Value,
@@ -124,7 +124,7 @@ pub struct SettingValueWithSourceResponse {
 
 /// Inheritance entry response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct InheritanceEntryResponse {
     pub scope: SettingScopeResponse,
     pub value: Option<serde_json::Value>,
@@ -133,14 +133,14 @@ pub struct InheritanceEntryResponse {
 
 /// Batch get response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BatchGetResponse {
     pub settings: HashMap<String, serde_json::Value>,
 }
 
 /// Audit log entry response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuditLogEntryResponse {
     pub id: i64,
     pub setting_key: String,
@@ -154,14 +154,14 @@ pub struct AuditLogEntryResponse {
 
 /// Audit log list response (matches airlock-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuditLogListResponse {
     pub entries: Vec<AuditLogEntryResponse>,
 }
 
 /// Delete response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct DeleteValueResponse {
     pub deleted: bool,
 }
@@ -246,7 +246,7 @@ mod tests {
         let json = r#"{
             "key": "pii.action",
             "scope": "tenant",
-            "scopeId": "acme",
+            "scope_id": "acme",
             "value": "mask"
         }"#;
         let req: SetValueRequest = serde_json::from_str(json).unwrap();

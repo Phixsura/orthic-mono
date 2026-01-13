@@ -12,6 +12,7 @@ use crate::state::AppState;
 
 /// Health check response.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HealthResponse {
     pub status: &'static str,
     pub version: &'static str,
@@ -20,6 +21,7 @@ pub struct HealthResponse {
 
 /// Readiness check response.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ReadyResponse {
     pub status: &'static str,
     pub database: DatabaseStatus,
@@ -27,6 +29,7 @@ pub struct ReadyResponse {
 
 /// Database connectivity status.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DatabaseStatus {
     pub connected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -37,7 +40,15 @@ pub struct DatabaseStatus {
 ///
 /// Returns 200 OK if the service is running.
 /// Does not check dependencies.
-pub async fn health() -> impl IntoResponse {
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/health",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service is healthy", body = HealthResponse)
+    )
+))]
+pub async fn health_check() -> impl IntoResponse {
     Json(HealthResponse {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
@@ -49,7 +60,16 @@ pub async fn health() -> impl IntoResponse {
 ///
 /// Returns 200 OK if the service is ready to accept requests.
 /// Checks database connectivity.
-pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/ready",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service is ready", body = ReadyResponse),
+        (status = 503, description = "Service is not ready", body = ReadyResponse)
+    )
+))]
+pub async fn ready_check(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let db_status = match sqlx::query("SELECT 1").execute(&state.pool).await {
         Ok(_) => DatabaseStatus {
             connected: true,
@@ -84,8 +104,8 @@ pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 /// Build health check routes.
 pub fn health_routes() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/health", get(health))
-        .route("/ready", get(ready))
+        .route("/health", get(health_check))
+        .route("/ready", get(ready_check))
 }
 
 #[cfg(test)]
@@ -96,7 +116,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_health_endpoint() {
-        let app = Router::new().route("/health", get(health));
+        let app = Router::new().route("/health", get(health_check));
 
         let response = app
             .oneshot(

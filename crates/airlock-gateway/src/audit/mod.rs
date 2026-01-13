@@ -1,15 +1,7 @@
-//! Reliable audit logging with configurable delivery guarantees.
+//! Audit logging - writes chat logs to database.
 //!
-//! # Write Modes
-//!
-//! - `best_effort`: Non-blocking, may drop events if buffer full (default)
-//! - `guaranteed`: Blocks until event is persisted
-//!
-//! # Output Targets
-//!
-//! - `stdout`: Log via tracing (default)
-//! - `file`: Append to file with optional fsync
-//! - `database`: Write to database (TODO)
+//! Only supports database output for enterprise mode.
+//! Chat logs are written to PostgreSQL `chat_logs` table.
 
 mod event;
 mod logger;
@@ -17,4 +9,4 @@ mod writer;
 
 pub use event::{AuditEvent, EventType};
 pub use logger::AuditLogger;
-pub use writer::{AuditWriter, DatabaseWriter, FileWriter, StdoutWriter};
+pub use writer::DatabaseWriter;

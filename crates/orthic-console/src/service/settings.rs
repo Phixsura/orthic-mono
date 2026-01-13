@@ -24,7 +24,7 @@ pub struct SettingsService {
 
 /// Query parameters for listing definitions.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListDefinitionsQuery {
     pub category: Option<String>,
     pub include_disabled: Option<bool>,
@@ -32,7 +32,7 @@ pub struct ListDefinitionsQuery {
 
 /// Query parameters for getting a setting value.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct GetValueQuery {
     pub key: String,
     pub scope: Option<String>,
@@ -41,7 +41,7 @@ pub struct GetValueQuery {
 
 /// Parameters for setting a value.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SetValueParams {
     pub key: String,
     pub scope: Option<String>,
@@ -52,7 +52,7 @@ pub struct SetValueParams {
 
 /// Parameters for batch get.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct BatchGetParams {
     pub keys: Vec<String>,
     pub scope: Option<String>,
@@ -61,7 +61,7 @@ pub struct BatchGetParams {
 
 /// Query parameters for audit log.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuditLogQuery {
     pub key: Option<String>,
     pub scope: Option<String>,
@@ -73,7 +73,7 @@ pub struct AuditLogQuery {
 
 /// Setting definition info for API responses.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingDefinitionInfo {
     pub id: i32,
     pub key: String,
@@ -94,7 +94,7 @@ pub struct SettingDefinitionInfo {
 
 /// Setting value with source info for API responses.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct SettingValueWithSource {
     pub key: String,
     pub value: serde_json::Value,
@@ -105,7 +105,7 @@ pub struct SettingValueWithSource {
 
 /// Inheritance entry info.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct InheritanceEntryInfo {
     pub scope: String,
     pub scope_id: Option<String>,
@@ -115,7 +115,7 @@ pub struct InheritanceEntryInfo {
 
 /// Audit log entry info.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct AuditLogEntryInfo {
     pub id: i64,
     pub setting_key: String,

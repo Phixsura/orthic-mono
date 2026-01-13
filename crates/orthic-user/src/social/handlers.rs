@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use super::{AccountLinkResult, OAuthTokens, SocialLoginProvider, SocialProfile};
@@ -260,6 +261,7 @@ where
         provider: SocialProvider,
         request: InitiateLoginRequest,
     ) -> Result<InitiateLoginResponse, AuthError> {
+        debug_!(provider = %provider.as_str(), redirect_url = ?request.redirect_url, "Initiating social login");
         let oauth_provider = self.get_provider(provider)?;
 
         // Generate state and nonce
@@ -280,6 +282,7 @@ where
         // Generate authorization URL
         let authorization_url = oauth_provider.authorization_url(&state, Some(&nonce));
 
+        info_!(provider = %provider.as_str(), "Social login initiated, redirecting to provider");
         Ok(InitiateLoginResponse {
             authorization_url,
             state,
@@ -297,9 +300,12 @@ where
         ip_address: Option<std::net::IpAddr>,
         user_agent: Option<String>,
     ) -> Result<CallbackResponse, AuthError> {
+        debug_!(provider = %provider.as_str(), "Processing social login callback");
+
         // Check for OAuth errors
-        if let Some(error) = params.error {
-            let message = params.error_description.unwrap_or_else(|| error.clone());
+        if let Some(error) = params.error.clone() {
+            let message = params.error_description.clone().unwrap_or_else(|| error.clone());
+            warn_!(provider = %provider.as_str(), error = %error, "OAuth callback error from provider");
             return Ok(CallbackResponse::Error {
                 code: error,
                 message,
@@ -311,10 +317,14 @@ where
             .state_store
             .get_and_remove(&params.state)
             .await?
-            .ok_or_else(|| AuthError::SocialLoginFailed("Invalid or expired state token".into()))?;
+            .ok_or_else(|| {
+                warn_!(provider = %provider.as_str(), "Invalid or expired OAuth state token");
+                AuthError::SocialLoginFailed("Invalid or expired state token".into())
+            })?;
 
         // Verify provider matches
         if state_data.provider != provider {
+            warn_!(expected = %state_data.provider.as_str(), actual = %provider.as_str(), "OAuth provider mismatch");
             return Err(AuthError::SocialLoginFailed("Provider mismatch".into()));
         }
 
@@ -357,6 +367,7 @@ where
                 let now = chrono::Utc::now().timestamp();
                 let expires_in = (token_pair.access_token.expires_at - now).max(0) as u64;
 
+                info_!(user_id = %user_id, provider = %provider.as_str(), is_new_user = is_new_user, "Social login successful");
                 Ok(CallbackResponse::Success {
                     access_token: token_pair.access_token.token,
                     refresh_token: token_pair.refresh_token.token,
@@ -382,6 +393,7 @@ where
                 let now = chrono::Utc::now().timestamp();
                 let expires_in = (token_pair.access_token.expires_at - now).max(0) as u64;
 
+                info_!(user_id = %user_id, provider = %provider.as_str(), "New user created via social login");
                 Ok(CallbackResponse::Success {
                     access_token: token_pair.access_token.token,
                     refresh_token: token_pair.refresh_token.token,
@@ -395,29 +407,41 @@ where
                 existing_email,
                 merge_token,
                 ..
-            } => Ok(CallbackResponse::MergeRequired {
-                merge_token,
-                existing_email,
-                provider: provider.to_string(),
-            }),
+            } => {
+                debug_!(provider = %provider.as_str(), existing_email = %existing_email, "Merge required for social login");
+                Ok(CallbackResponse::MergeRequired {
+                    merge_token,
+                    existing_email,
+                    provider: provider.to_string(),
+                })
+            }
 
-            AccountLinkResult::AlreadyLinked { .. } => Ok(CallbackResponse::Error {
-                code: "already_linked".to_string(),
-                message: format!(
-                    "This {} account is already linked to another user",
-                    provider
-                ),
-            }),
+            AccountLinkResult::AlreadyLinked { .. } => {
+                warn_!(provider = %provider.as_str(), "Social login failed: account already linked to another user");
+                Ok(CallbackResponse::Error {
+                    code: "already_linked".to_string(),
+                    message: format!(
+                        "This {} account is already linked to another user",
+                        provider
+                    ),
+                })
+            }
 
-            AccountLinkResult::EmailConflict { existing_email } => Ok(CallbackResponse::Error {
-                code: "email_conflict".to_string(),
-                message: format!("An account with email {} already exists", existing_email),
-            }),
+            AccountLinkResult::EmailConflict { existing_email } => {
+                warn_!(provider = %provider.as_str(), existing_email = %existing_email, "Social login failed: email conflict");
+                Ok(CallbackResponse::Error {
+                    code: "email_conflict".to_string(),
+                    message: format!("An account with email {} already exists", existing_email),
+                })
+            }
 
-            AccountLinkResult::RegistrationDisabled => Ok(CallbackResponse::Error {
-                code: "registration_disabled".to_string(),
-                message: "New user registration is currently disabled".to_string(),
-            }),
+            AccountLinkResult::RegistrationDisabled => {
+                warn_!(provider = %provider.as_str(), "Social login failed: registration disabled");
+                Ok(CallbackResponse::Error {
+                    code: "registration_disabled".to_string(),
+                    message: "New user registration is currently disabled".to_string(),
+                })
+            }
         }
     }
 
@@ -459,10 +483,12 @@ where
         let session_id = format!("sess_{}", uuid::Uuid::new_v4());
 
         // Generate token pair
-        let token_pair = self.jwt_service.generate_token_pair(
+        // TODO: M6 - Determine workspace_id from user context
+        let token_pair = self.jwt_service. generate_token_pair(
             user_id,
             email,
             None,   // org_id
+            None,   // workspace_id
             vec![], // roles
             &session_id,
         )?;
@@ -496,6 +522,7 @@ where
         ip_address: Option<std::net::IpAddr>,
         user_agent: Option<String>,
     ) -> Result<ConfirmMergeResponse, AuthError> {
+        debug_!("Processing merge confirmation");
         // Confirm the merge using the cached profile
         let result = self.service.confirm_merge(&request.merge_token).await;
 
@@ -523,20 +550,27 @@ where
                 let now = chrono::Utc::now().timestamp();
                 let expires_in = (token_pair.access_token.expires_at - now).max(0) as u64;
 
+                info_!(user_id = %user_id, "Merge confirmation successful");
                 Ok(ConfirmMergeResponse::Success {
                     access_token: token_pair.access_token.token,
                     refresh_token: token_pair.refresh_token.token,
                     expires_in,
                 })
             }
-            Ok(_) => Ok(ConfirmMergeResponse::Error {
-                code: "unexpected_result".to_string(),
-                message: "Unexpected result from merge confirmation".to_string(),
-            }),
-            Err(e) => Ok(ConfirmMergeResponse::Error {
-                code: "merge_failed".to_string(),
-                message: e.to_string(),
-            }),
+            Ok(_) => {
+                warn_!("Unexpected result from merge confirmation");
+                Ok(ConfirmMergeResponse::Error {
+                    code: "unexpected_result".to_string(),
+                    message: "Unexpected result from merge confirmation".to_string(),
+                })
+            }
+            Err(e) => {
+                warn_!(error = %e, "Merge confirmation failed");
+                Ok(ConfirmMergeResponse::Error {
+                    code: "merge_failed".to_string(),
+                    message: e.to_string(),
+                })
+            }
         }
     }
 
@@ -545,6 +579,7 @@ where
         &self,
         user_id: &str,
     ) -> Result<Vec<LinkedAccountInfo>, AuthError> {
+        debug_!(user_id = %user_id, "Fetching linked social accounts");
         let accounts = self.service.get_linked_accounts(user_id).await?;
 
         Ok(accounts
@@ -571,20 +606,30 @@ where
         user_id: &str,
         request: UnlinkRequest,
     ) -> Result<UnlinkResponse, AuthError> {
+        debug_!(user_id = %user_id, provider = %request.provider.as_str(), "Unlinking social account");
         match self
             .service
             .unlink_account(user_id, request.provider, request.password.as_deref())
             .await
         {
-            Ok(()) => Ok(UnlinkResponse::Success),
-            Err(AuthError::InvalidCredentials) => Ok(UnlinkResponse::Error {
-                code: "invalid_password".to_string(),
-                message: "Invalid password".to_string(),
-            }),
-            Err(e) => Ok(UnlinkResponse::Error {
-                code: "unlink_failed".to_string(),
-                message: e.to_string(),
-            }),
+            Ok(()) => {
+                info_!(user_id = %user_id, provider = %request.provider.as_str(), "Social account unlinked");
+                Ok(UnlinkResponse::Success)
+            }
+            Err(AuthError::InvalidCredentials) => {
+                warn_!(user_id = %user_id, "Unlink failed: invalid password");
+                Ok(UnlinkResponse::Error {
+                    code: "invalid_password".to_string(),
+                    message: "Invalid password".to_string(),
+                })
+            }
+            Err(e) => {
+                warn_!(user_id = %user_id, error = %e, "Unlink failed");
+                Ok(UnlinkResponse::Error {
+                    code: "unlink_failed".to_string(),
+                    message: e.to_string(),
+                })
+            }
         }
     }
 }

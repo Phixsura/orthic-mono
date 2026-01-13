@@ -21,14 +21,16 @@ spec:
           command: ['sh', '-c', 'until nc -z {{ include "orthic.fullname" . }}-postgresql 5432; do echo "Waiting for PostgreSQL..."; sleep 2; done; echo "PostgreSQL is ready!"']
       containers:
         - name: migration
-          image: "{{ .Values.global.imageRegistry }}{{ .Values.user.grpc.image.repository }}:{{ .Values.user.grpc.image.tag }}"
-          imagePullPolicy: {{ .Values.user.grpc.image.pullPolicy }}
-          command: ["orthic-user-migrate"]
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.migration.image.repository }}:{{ .Values.migration.image.tag }}"
+          imagePullPolicy: {{ .Values.migration.image.pullPolicy }}
+          command: ["orthic-migrate"]
           env:
             - name: RUST_LOG
               value: "info"
-            - name: USER_ENV
-              value: "development"
-            - name: USER_DATABASE__URL
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
+            - name: DATABASE_URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
+            - name: SCHEMA_DIR
+              value: "/app"
 {{- end }}

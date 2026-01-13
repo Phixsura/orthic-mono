@@ -7,6 +7,7 @@ use axum::{
     routing::{delete, get, post, put},
     Json, Router,
 };
+use orthic_telemetry::{debug_, info_};
 use serde::Deserialize;
 
 use super::error::ApiError;
@@ -94,8 +95,12 @@ async fn create_org_handler(
     AuthUser(claims): AuthUser,
     Json(body): Json<CreateOrganizationRequest>,
 ) -> Result<Json<CreateOrganizationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_name = %body.name, "Create organization request");
+
     let handler = create_org_handler_instance(&state);
     let response = handler.create_organization(&claims.sub, body).await?;
+
+    info_!(user_id = %claims.sub, org_id = %response.organization.id, "Organization created");
     Ok(Json(response))
 }
 
@@ -104,8 +109,12 @@ async fn list_orgs_handler(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
 ) -> Result<Json<ListOrganizationsResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, "List organizations request");
+
     let handler = create_org_handler_instance(&state);
     let response = handler.list_organizations(&claims.sub).await?;
+
+    debug_!(user_id = %claims.sub, org_count = response.organizations.len(), "Organizations listed");
     Ok(Json(response))
 }
 
@@ -115,6 +124,8 @@ async fn get_org_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<OrgPath>,
 ) -> Result<Json<GetOrganizationResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, org_id = %path.org_id, "Get organization request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::GetOrganizationRequest {
         organization_id: path.org_id,
@@ -130,13 +141,17 @@ async fn update_org_handler(
     Path(path): Path<OrgPath>,
     Json(body): Json<UpdateOrgBody>,
 ) -> Result<Json<UpdateOrganizationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, "Update organization request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::UpdateOrganizationRequest {
-        organization_id: path.org_id,
+        organization_id: path.org_id.clone(),
         name: body.name,
         description: body.description,
     };
     let response = handler.update_organization(&claims.sub, request).await?;
+
+    info_!(user_id = %claims.sub, org_id = %path.org_id, "Organization updated");
     Ok(Json(response))
 }
 
@@ -146,11 +161,15 @@ async fn delete_org_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<OrgPath>,
 ) -> Result<Json<DeleteOrganizationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, "Delete organization request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::DeleteOrganizationRequest {
-        organization_id: path.org_id,
+        organization_id: path.org_id.clone(),
     };
     let response = handler.delete_organization(&claims.sub, request).await?;
+
+    info_!(user_id = %claims.sub, org_id = %path.org_id, "Organization deleted");
     Ok(Json(response))
 }
 
@@ -160,11 +179,15 @@ async fn list_members_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<OrgPath>,
 ) -> Result<Json<ListMembersResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, org_id = %path.org_id, "List members request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::ListMembersRequest {
         organization_id: path.org_id,
     };
     let response = handler.list_members(&claims.sub, request).await?;
+
+    debug_!(member_count = response.members.len(), "Members listed");
     Ok(Json(response))
 }
 
@@ -175,13 +198,17 @@ async fn add_member_handler(
     Path(path): Path<OrgPath>,
     Json(body): Json<AddMemberBody>,
 ) -> Result<Json<AddMemberResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, member_id = %body.user_id, role = %body.role, "Add member request");
+
     let handler = create_org_handler_instance(&state);
     let request = AddMemberRequest {
-        organization_id: path.org_id,
-        user_id: body.user_id,
+        organization_id: path.org_id.clone(),
+        user_id: body.user_id.clone(),
         role: body.role,
     };
     let response = handler.add_member(&claims.sub, request).await?;
+
+    info_!(org_id = %path.org_id, member_id = %body.user_id, "Member added");
     Ok(Json(response))
 }
 
@@ -191,12 +218,16 @@ async fn remove_member_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<MemberPath>,
 ) -> Result<Json<RemoveMemberResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, member_id = %path.user_id, "Remove member request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::RemoveMemberRequest {
-        organization_id: path.org_id,
-        user_id: path.user_id,
+        organization_id: path.org_id.clone(),
+        user_id: path.user_id.clone(),
     };
     let response = handler.remove_member(&claims.sub, request).await?;
+
+    info_!(org_id = %path.org_id, member_id = %path.user_id, "Member removed");
     Ok(Json(response))
 }
 
@@ -207,13 +238,17 @@ async fn update_member_role_handler(
     Path(path): Path<MemberPath>,
     Json(body): Json<UpdateRoleBody>,
 ) -> Result<Json<UpdateMemberRoleResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, member_id = %path.user_id, new_role = %body.role, "Update member role request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::UpdateMemberRoleRequest {
-        organization_id: path.org_id,
-        user_id: path.user_id,
+        organization_id: path.org_id.clone(),
+        user_id: path.user_id.clone(),
         role: body.role,
     };
     let response = handler.update_member_role(&claims.sub, request).await?;
+
+    info_!(org_id = %path.org_id, member_id = %path.user_id, "Member role updated");
     Ok(Json(response))
 }
 
@@ -224,14 +259,18 @@ async fn create_invitation_handler(
     Path(path): Path<OrgPath>,
     Json(body): Json<CreateInvitationBody>,
 ) -> Result<Json<crate::org::CreateInvitationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %path.org_id, role = %body.role, "Create invitation request");
+
     let handler = create_org_handler_instance(&state);
     let request = CreateInvitationRequest {
-        organization_id: path.org_id,
+        organization_id: path.org_id.clone(),
         role: body.role,
         email: body.email,
         max_uses: body.max_uses,
     };
     let response = handler.create_invitation(&claims.sub, request).await?;
+
+    info_!(org_id = %path.org_id, code = %response.invitation_code, "Invitation created");
     Ok(Json(response))
 }
 
@@ -241,11 +280,15 @@ async fn list_invitations_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<OrgPath>,
 ) -> Result<Json<ListInvitationsResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, org_id = %path.org_id, "List invitations request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::ListInvitationsRequest {
         organization_id: path.org_id,
     };
     let response = handler.list_invitations(&claims.sub, request).await?;
+
+    debug_!(invitation_count = response.invitations.len(), "Invitations listed");
     Ok(Json(response))
 }
 
@@ -255,11 +298,15 @@ async fn revoke_invitation_handler(
     AuthUser(claims): AuthUser,
     Path(path): Path<InvitationPath>,
 ) -> Result<Json<RevokeInvitationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, code = %path.code, "Revoke invitation request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::RevokeInvitationRequest {
-        invitation_code: path.code,
+        invitation_code: path.code.clone(),
     };
     let response = handler.revoke_invitation(&claims.sub, request).await?;
+
+    info_!(code = %path.code, "Invitation revoked");
     Ok(Json(response))
 }
 
@@ -269,11 +316,15 @@ async fn accept_invitation_handler(
     AuthUser(claims): AuthUser,
     Json(body): Json<AcceptInvitationBody>,
 ) -> Result<Json<AcceptInvitationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, "Accept invitation request");
+
     let handler = create_org_handler_instance(&state);
     let request = AcceptInvitationRequest {
         invitation_code: body.invitation_code,
     };
     let response = handler.accept_invitation(&claims.sub, request).await?;
+
+    info_!(user_id = %claims.sub, org_id = %response.organization.id, "Invitation accepted");
     Ok(Json(response))
 }
 
@@ -283,11 +334,15 @@ async fn switch_org_handler(
     AuthUser(claims): AuthUser,
     Json(body): Json<SwitchOrgBody>,
 ) -> Result<Json<crate::org::SwitchOrganizationResponse>, ApiError> {
+    info_!(user_id = %claims.sub, org_id = %body.organization_id, "Switch organization request");
+
     let handler = create_org_handler_instance(&state);
     let request = crate::org::SwitchOrganizationRequest {
-        organization_id: body.organization_id,
+        organization_id: body.organization_id.clone(),
     };
     let response = handler.switch_organization(&claims.sub, request).await?;
+
+    info_!(user_id = %claims.sub, org_id = %body.organization_id, "Organization switched");
     Ok(Json(response))
 }
 

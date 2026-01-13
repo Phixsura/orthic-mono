@@ -7,16 +7,21 @@
 //! - Router building
 
 use axum::{middleware, Router};
+use http::{header, Method};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::api::{
-    api_key_routes, billing_routes, chat_log_routes, endpoint_routes, health_routes,
-    pii_rule_routes, provider_routes, settings_routes, usage_routes, webhook_routes,
+    api_key_routes, billing_routes, chat_log_routes, health_routes, metrics_routes,
+    pii_rule_routes, provider_routes, route_routes, settings_routes, synthetic_routes,
+    webhook_routes,
 };
+#[cfg(feature = "openapi")]
+use crate::api::openapi_routes;
 use crate::config::{self, Config};
-use crate::middleware::{require_auth_middleware, JwtValidator};
+use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
 use crate::state::AppState;
 
 /// Initialization context containing all bootstrapped resources.
@@ -109,27 +114,62 @@ fn create_jwt_validator(config: &Config) -> anyhow::Result<JwtValidator> {
 }
 
 /// Build the complete router with all routes.
+/// All routes are nested under /api/admin for unified gateway routing.
 pub fn build_router(state: Arc<AppState>) -> Router {
     // Protected routes that require authentication
-    let protected_routes = api_key_routes()
-        .merge(billing_routes())
-        .merge(endpoint_routes())
-        .merge(provider_routes())
-        .merge(usage_routes())
-        .merge(webhook_routes())
-        // M8: Chat logs, PII rules, Settings (use nest since they use relative paths)
-        .nest("/api/chat-logs", chat_log_routes())
-        .nest("/api/pii-rules", pii_rule_routes())
-        .nest("/api/settings", settings_routes())
+    // Nested under /api/admin for unified gateway routing
+    let protected_routes = Router::new()
+        .nest("/api/admin", {
+            api_key_routes()
+                .merge(billing_routes())
+                .merge(route_routes())
+                .merge(provider_routes())
+                .merge(webhook_routes())
+                .merge(metrics_routes())
+                .nest("/chat-logs", chat_log_routes())
+                .nest("/pii-rules", pii_rule_routes())
+                .nest("/settings", settings_routes())
+                .nest("/synthetic", synthetic_routes())
+        })
         .layer(middleware::from_fn_with_state(
             state.jwt_validator.clone(),
             require_auth_middleware,
         ));
 
-    Router::new()
+    // CORS layer - expose X-Log-Id header for request tracing
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+        ])
+        .expose_headers([header::HeaderName::from_static("x-log-id")]);
+
+    // Build main router with state
+    let router = Router::new()
         .merge(health_routes())
         .merge(protected_routes)
         .with_state(state)
+        // Apply CORS layer
+        .layer(cors)
+        // Apply request logging middleware to all routes (outermost layer)
+        .layer(middleware::from_fn(request_logging_middleware));
+
+    // Add OpenAPI documentation routes if feature is enabled
+    // SwaggerUi implements Into<Router<S>> for any S, so it can be merged directly
+    #[cfg(feature = "openapi")]
+    let router = router.merge(openapi_routes());
+
+    router
 }
 
 #[cfg(test)]

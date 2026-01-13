@@ -44,6 +44,8 @@ spec:
               value: {{ .Values.console.env.RUST_LOG | quote }}
             - name: CONSOLE_ENV
               value: "development"
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
             - name: CONSOLE_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             - name: CONSOLE_JWT__ALGORITHM
@@ -56,6 +58,11 @@ spec:
               value: "orthic"
             - name: CONSOLE_CORS__ENABLED
               value: "true"
+            {{- if and ((.Values.observability).enabled) ((.Values.observability).victoriametrics).enabled }}
+            # VictoriaMetrics configuration for metrics queries
+            - name: VICTORIAMETRICS_URL
+              value: {{ .Values.observability.victoriametrics.url | quote }}
+            {{- end }}
           livenessProbe:
             {{- toYaml .Values.console.livenessProbe | nindent 12 }}
           readinessProbe:

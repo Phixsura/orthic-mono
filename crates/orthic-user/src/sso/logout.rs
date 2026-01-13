@@ -181,7 +181,7 @@ impl SamlLogoutRequest {
 /// Parse SAML LogoutResponse.
 pub fn parse_saml_logout_response(
     response_b64: &str,
-    expected_request_id: Option<&str>,
+    expected_logid: Option<&str>,
 ) -> Result<SamlLogoutResponseInfo, AuthError> {
     // Decode base64
     let response_xml = BASE64
@@ -198,7 +198,7 @@ pub fn parse_saml_logout_response(
     let in_response_to = extract_xml_attr(&response_str, "LogoutResponse", "InResponseTo");
 
     // Verify InResponseTo if expected
-    if let (Some(expected), Some(ref actual)) = (expected_request_id, &in_response_to) {
+    if let (Some(expected), Some(ref actual)) = (expected_logid, &in_response_to) {
         if expected != actual {
             return Err(AuthError::SsoFailed(format!(
                 "LogoutResponse InResponseTo mismatch: expected {}, got {}",

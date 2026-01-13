@@ -1,13 +1,16 @@
-//! PostgreSQL-backed storage for providers, endpoints, and API keys.
+//! PostgreSQL-backed storage for providers, endpoints, routes, and API keys.
 
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
-    ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage, Endpoint, EndpointChangeset,
-    Provider, ProviderChangeset, UsageRecordChangeset,
+    ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage,
+    Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset,
+    Route, RouteChangeset, RouteConfig, RouteConfigChangeset,
+    RouteWithDefaultConfig, UsageRecordChangeset,
+    SyntheticScenario, SyntheticTrafficConfig, SyntheticTrafficConfigChangeset,
 };
 use crate::{DbPool, StorageError};
 
-/// Storage operations for providers, endpoints, and API keys.
+/// Storage operations for providers, routes, and API keys.
 #[derive(Clone)]
 pub struct Store {
     pool: DbPool,
@@ -28,32 +31,32 @@ impl Store {
 
     pub async fn list_providers(
         &self,
-        owner_id: Option<&str>,
+        workspace_id: Option<&str>,
     ) -> Result<Vec<Provider>, StorageError> {
-        let rows = match owner_id {
-            Some(oid) => {
+        let rows = match workspace_id {
+            Some(ws_id) => {
                 sqlx::query_as::<_, Provider>(
                     r#"
-                    SELECT id, name, provider_type, mode, base_url, api_key,
-                           api_key_encrypted, api_key_nonce, source,
-                           owner_id, owner_type, organization_id, enabled, metadata,
-                           created_at, updated_at
+                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
+                           base_url, api_key_encrypted, api_key_nonce,
+                           custom_headers_encrypted, custom_headers_nonce, source,
+                           enabled, metadata, creator_id, created_at, updated_at
                     FROM model_providers
-                    WHERE (owner_id = $1 OR source = 'platform') AND enabled = true
+                    WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true
                     ORDER BY name
                     "#,
                 )
-                .bind(oid)
+                .bind(ws_id)
                 .fetch_all(&self.pool)
                 .await?
             }
             None => {
                 sqlx::query_as::<_, Provider>(
                     r#"
-                    SELECT id, name, provider_type, mode, base_url, api_key,
-                           api_key_encrypted, api_key_nonce, source,
-                           owner_id, owner_type, organization_id, enabled, metadata,
-                           created_at, updated_at
+                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
+                           base_url, api_key_encrypted, api_key_nonce,
+                           custom_headers_encrypted, custom_headers_nonce, source,
+                           enabled, metadata, creator_id, created_at, updated_at
                     FROM model_providers
                     WHERE enabled = true
                     ORDER BY name
@@ -66,13 +69,77 @@ impl Store {
         Ok(rows)
     }
 
+    /// List providers with filtering, pagination, and count.
+    ///
+    /// Supports filtering by source, provider_type, and enabled status.
+    /// Pagination is 1-based.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn list_providers_filtered(
+        &self,
+        workspace_id: &str,
+        source: Option<&str>,
+        provider_type: Option<&str>,
+        enabled: Option<bool>,
+        page: u32,
+        per_page: u32,
+    ) -> Result<(Vec<Provider>, i64), StorageError> {
+        // Build dynamic query with optional filters
+        let offset = ((page.saturating_sub(1)) * per_page) as i64;
+        let limit = per_page as i64;
+
+        // Count query
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM model_providers
+            WHERE (workspace_id = $1 OR source = 'platform')
+              AND ($2::text IS NULL OR source = $2)
+              AND ($3::text IS NULL OR provider_type = $3)
+              AND ($4::bool IS NULL OR enabled = $4)
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(source)
+        .bind(provider_type)
+        .bind(enabled)
+        .fetch_one(&self.pool)
+        .await?;
+
+        // Data query with pagination
+        let rows = sqlx::query_as::<_, Provider>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, provider_type, mode,
+                   base_url, api_key_encrypted, api_key_nonce,
+                   custom_headers_encrypted, custom_headers_nonce, source,
+                   enabled, metadata, creator_id, created_at, updated_at
+            FROM model_providers
+            WHERE (workspace_id = $1 OR source = 'platform')
+              AND ($2::text IS NULL OR source = $2)
+              AND ($3::text IS NULL OR provider_type = $3)
+              AND ($4::bool IS NULL OR enabled = $4)
+            ORDER BY name
+            LIMIT $5 OFFSET $6
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(source)
+        .bind(provider_type)
+        .bind(enabled)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rows, count))
+    }
+
     pub async fn get_provider(&self, id: &str) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
             r#"
-            SELECT id, name, provider_type, mode, base_url, api_key,
-                   api_key_encrypted, api_key_nonce, source,
-                   owner_id, owner_type, organization_id, enabled, metadata,
-                   created_at, updated_at
+            SELECT id, workspace_id, organization_id, name, provider_type, mode,
+                   base_url, api_key_encrypted, api_key_nonce,
+                   custom_headers_encrypted, custom_headers_nonce, source,
+                   enabled, metadata, creator_id, created_at, updated_at
             FROM model_providers
             WHERE id = $1
             "#,
@@ -83,34 +150,57 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
     }
 
+    /// Check if a provider with the given name exists in the workspace.
+    pub async fn provider_exists_by_name(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> Result<bool, StorageError> {
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM model_providers
+            WHERE workspace_id = $1 AND LOWER(name) = LOWER($2)
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(name)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(count > 0)
+    }
+
     pub async fn create_provider(&self, p: ProviderChangeset) -> Result<Provider, StorageError> {
         let id = gen_id(IdPrefix::Provider);
         sqlx::query_as::<_, Provider>(
             r#"
             INSERT INTO model_providers
-                (id, name, provider_type, mode, base_url, api_key,
-                 api_key_encrypted, api_key_nonce, source, owner_id, owner_type,
-                 organization_id, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-            RETURNING id, name, provider_type, mode, base_url, api_key,
-                      api_key_encrypted, api_key_nonce, source,
-                      owner_id, owner_type, organization_id, enabled, metadata,
-                      created_at, updated_at
+                (id, workspace_id, organization_id, name, provider_type, mode,
+                 base_url, api_key_encrypted, api_key_nonce,
+                 custom_headers_encrypted, custom_headers_nonce, source,
+                 metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
+                      base_url, api_key_encrypted, api_key_nonce,
+                      custom_headers_encrypted, custom_headers_nonce, source,
+                      enabled, metadata, creator_id, created_at, updated_at
             "#,
         )
         .bind(&id)
+        .bind(&p.workspace_id)
+        .bind(&p.organization_id)
         .bind(&p.name)
         .bind(&p.provider_type)
         .bind(&p.mode)
         .bind(&p.base_url)
-        .bind(&p.api_key)
         .bind(&p.api_key_encrypted)
         .bind(&p.api_key_nonce)
+        .bind(&p.custom_headers_encrypted)
+        .bind(&p.custom_headers_nonce)
         .bind(&p.source)
-        .bind(&p.owner_id)
-        .bind(&p.owner_type)
-        .bind(&p.organization_id)
         .bind(&p.metadata)
+        .bind(&p.creator_id)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
@@ -129,163 +219,178 @@ impl Store {
     }
 
     // ========================================================
-    // Endpoint operations
+    // Provider Model operations
     // ========================================================
 
-    pub async fn list_endpoints(&self, owner_id: &str) -> Result<Vec<Endpoint>, StorageError> {
-        sqlx::query_as::<_, Endpoint>(
-            r#"
-            SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
-                   rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
-                   created_at, updated_at
-            FROM endpoints
-            WHERE owner_id = $1 AND enabled = true
-            ORDER BY name
-            "#,
-        )
-        .bind(owner_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(Into::into)
+    /// List all models for a provider.
+    pub async fn list_provider_models(
+        &self,
+        provider_id: &str,
+        enabled_only: bool,
+    ) -> Result<Vec<ProviderModel>, StorageError> {
+        if enabled_only {
+            sqlx::query_as::<_, ProviderModel>(
+                r#"
+                SELECT id, provider_id, model_id, display_name, owned_by, enabled,
+                       capabilities, context_length, metadata, discovered_at, updated_at
+                FROM provider_models
+                WHERE provider_id = $1 AND enabled = true
+                ORDER BY model_id
+                "#,
+            )
+            .bind(provider_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into)
+        } else {
+            sqlx::query_as::<_, ProviderModel>(
+                r#"
+                SELECT id, provider_id, model_id, display_name, owned_by, enabled,
+                       capabilities, context_length, metadata, discovered_at, updated_at
+                FROM provider_models
+                WHERE provider_id = $1
+                ORDER BY model_id
+                "#,
+            )
+            .bind(provider_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into)
+        }
     }
 
-    pub async fn get_endpoint(&self, id: &str) -> Result<Endpoint, StorageError> {
-        sqlx::query_as::<_, Endpoint>(
+    /// Get a provider model by ID.
+    pub async fn get_provider_model(&self, id: &str) -> Result<ProviderModel, StorageError> {
+        sqlx::query_as::<_, ProviderModel>(
             r#"
-            SELECT id, name, model, provider_id, owner_id, owner_type, organization_id,
-                   rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                   rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
-                   created_at, updated_at
-            FROM endpoints
+            SELECT id, provider_id, model_id, display_name, owned_by, enabled,
+                   capabilities, context_length, metadata, discovered_at, updated_at
+            FROM provider_models
             WHERE id = $1
             "#,
         )
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))
+        .ok_or_else(|| StorageError::NotFound(format!("provider_model: {id}")))
     }
 
-    pub async fn create_endpoint(&self, e: EndpointChangeset) -> Result<Endpoint, StorageError> {
-        let id = gen_id(IdPrefix::Endpoint);
-        sqlx::query_as::<_, Endpoint>(
+    /// Upsert a provider model (insert or update on conflict).
+    pub async fn upsert_provider_model(
+        &self,
+        changeset: ProviderModelChangeset,
+    ) -> Result<ProviderModel, StorageError> {
+        let id = gen_id(IdPrefix::ProviderModel);
+        let provider_id = changeset
+            .provider_id
+            .as_ref()
+            .ok_or_else(|| StorageError::Invalid("provider_id is required".to_string()))?;
+        let model_id = changeset
+            .model_id
+            .as_ref()
+            .ok_or_else(|| StorageError::Invalid("model_id is required".to_string()))?;
+
+        sqlx::query_as::<_, ProviderModel>(
             r#"
-            INSERT INTO endpoints
-                (id, name, model, provider_id, owner_id, owner_type, organization_id,
-                 rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                 rpm_limit_monthly, fallback_endpoint_id, metadata, pii_action)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
-                      rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
-                      created_at, updated_at
+            INSERT INTO provider_models
+                (id, provider_id, model_id, display_name, owned_by, enabled,
+                 capabilities, context_length, metadata)
+            VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8, $9)
+            ON CONFLICT (provider_id, model_id) DO UPDATE SET
+                display_name = COALESCE(EXCLUDED.display_name, provider_models.display_name),
+                owned_by = COALESCE(EXCLUDED.owned_by, provider_models.owned_by),
+                capabilities = COALESCE(EXCLUDED.capabilities, provider_models.capabilities),
+                context_length = COALESCE(EXCLUDED.context_length, provider_models.context_length),
+                metadata = COALESCE(EXCLUDED.metadata, provider_models.metadata),
+                updated_at = NOW()
+            RETURNING id, provider_id, model_id, display_name, owned_by, enabled,
+                      capabilities, context_length, metadata, discovered_at, updated_at
             "#,
         )
         .bind(&id)
-        .bind(&e.name)
-        .bind(&e.model)
-        .bind(&e.provider_id)
-        .bind(&e.owner_id)
-        .bind(&e.owner_type)
-        .bind(&e.organization_id)
-        .bind(e.rpm_limit)
-        .bind(e.tpm_limit)
-        .bind(e.rpd_limit)
-        .bind(e.tpd_limit)
-        .bind(e.tpm_limit_monthly)
-        .bind(e.rpm_limit_monthly)
-        .bind(&e.fallback_endpoint_id)
-        .bind(&e.metadata)
-        .bind(&e.pii_action)
+        .bind(provider_id)
+        .bind(model_id)
+        .bind(changeset.display_name.flatten())
+        .bind(changeset.owned_by.flatten())
+        .bind(changeset.enabled)
+        .bind(changeset.capabilities.flatten())
+        .bind(changeset.context_length.flatten())
+        .bind(changeset.metadata.flatten())
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
     }
 
-    pub async fn update_endpoint(
+    /// Update a provider model's enabled status.
+    pub async fn update_provider_model_enabled(
         &self,
         id: &str,
-        rpm_limit: Option<i32>,
-        tpm_limit: Option<i32>,
-        enabled: Option<bool>,
-    ) -> Result<Endpoint, StorageError> {
-        sqlx::query_as::<_, Endpoint>(
+        enabled: bool,
+    ) -> Result<ProviderModel, StorageError> {
+        sqlx::query_as::<_, ProviderModel>(
             r#"
-            UPDATE endpoints
-            SET rpm_limit = COALESCE($2, rpm_limit),
-                tpm_limit = COALESCE($3, tpm_limit),
-                enabled = COALESCE($4, enabled),
-                updated_at = NOW()
+            UPDATE provider_models
+            SET enabled = $2, updated_at = NOW()
             WHERE id = $1
-            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
-                      rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
-                      created_at, updated_at
+            RETURNING id, provider_id, model_id, display_name, owned_by, enabled,
+                      capabilities, context_length, metadata, discovered_at, updated_at
             "#,
         )
         .bind(id)
-        .bind(rpm_limit)
-        .bind(tpm_limit)
         .bind(enabled)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))
+        .ok_or_else(|| StorageError::NotFound(format!("provider_model: {id}")))
     }
 
-    /// Update endpoint PII action setting.
-    pub async fn update_endpoint_pii_action(
+    /// Batch update enabled status for multiple models by their IDs.
+    pub async fn batch_update_provider_models_enabled(
         &self,
-        id: &str,
-        pii_action: Option<String>,
-    ) -> Result<Endpoint, StorageError> {
-        sqlx::query_as::<_, Endpoint>(
+        provider_id: &str,
+        model_ids: &[String],
+        enabled: bool,
+    ) -> Result<u64, StorageError> {
+        let result = sqlx::query(
             r#"
-            UPDATE endpoints
-            SET pii_action = $2,
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, name, model, provider_id, owner_id, owner_type, organization_id,
-                      rpm_limit, tpm_limit, rpd_limit, tpd_limit, tpm_limit_monthly,
-                      rpm_limit_monthly, fallback_endpoint_id, enabled, metadata, pii_action,
-                      created_at, updated_at
+            UPDATE provider_models
+            SET enabled = $3, updated_at = NOW()
+            WHERE provider_id = $1 AND id = ANY($2)
             "#,
         )
-        .bind(id)
-        .bind(pii_action)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or_else(|| StorageError::NotFound(format!("endpoint: {id}")))
+        .bind(provider_id)
+        .bind(model_ids)
+        .bind(enabled)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
     }
 
-    pub async fn delete_endpoint(&self, id: &str) -> Result<(), StorageError> {
-        let result = sqlx::query("DELETE FROM endpoints WHERE id = $1")
-            .bind(id)
+    /// Delete all models for a provider (for re-sync or provider deletion).
+    pub async fn delete_provider_models(&self, provider_id: &str) -> Result<u64, StorageError> {
+        let result = sqlx::query("DELETE FROM provider_models WHERE provider_id = $1")
+            .bind(provider_id)
             .execute(&self.pool)
             .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(StorageError::NotFound(format!("endpoint: {id}")));
-        }
-        Ok(())
+        Ok(result.rows_affected())
     }
 
     // ========================================================
     // API Key operations
     // ========================================================
 
-    pub async fn list_api_keys(&self, owner_id: &str) -> Result<Vec<ApiKey>, StorageError> {
+    pub async fn list_api_keys(&self, workspace_id: &str) -> Result<Vec<ApiKey>, StorageError> {
         sqlx::query_as::<_, ApiKey>(
             r#"
-            SELECT id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
-                   allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
-                   enabled, expires_at, last_used_at, metadata, created_at, updated_at
+            SELECT id, workspace_id, organization_id, key_hash, key_prefix, name,
+                   allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                   enabled, expires_at, last_used_at, metadata, creator_id,
+                   created_at, updated_at
             FROM api_keys
-            WHERE owner_id = $1
+            WHERE workspace_id = $1
             ORDER BY created_at DESC
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
@@ -294,9 +399,10 @@ impl Store {
     pub async fn get_api_key_by_hash(&self, hash: &str) -> Result<ApiKey, StorageError> {
         sqlx::query_as::<_, ApiKey>(
             r#"
-            SELECT id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
-                   allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
-                   enabled, expires_at, last_used_at, metadata, created_at, updated_at
+            SELECT id, workspace_id, organization_id, key_hash, key_prefix, name,
+                   allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                   enabled, expires_at, last_used_at, metadata, creator_id,
+                   created_at, updated_at
             FROM api_keys
             WHERE key_hash = $1 AND enabled = true
               AND (expires_at IS NULL OR expires_at > NOW())
@@ -320,29 +426,30 @@ impl Store {
         let key = sqlx::query_as::<_, ApiKey>(
             r#"
             INSERT INTO api_keys
-                (id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
-                 allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
-                 expires_at, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
-                      allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
-                      enabled, expires_at, last_used_at, metadata, created_at, updated_at
+                (id, workspace_id, organization_id, key_hash, key_prefix, name,
+                 allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                 expires_at, metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
+                      allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                      enabled, expires_at, last_used_at, metadata, creator_id,
+                      created_at, updated_at
             "#,
         )
         .bind(&id)
+        .bind(&k.workspace_id)
+        .bind(&k.organization_id)
         .bind(&hash)
         .bind(&prefix)
         .bind(&k.name)
-        .bind(&k.owner_id)
-        .bind(&k.owner_type)
-        .bind(&k.organization_id)
-        .bind(&k.allowed_endpoint_ids)
+        .bind(&k.allowed_route_ids)
         .bind(k.rpm_limit)
         .bind(k.tpm_limit)
         .bind(k.rpd_limit)
         .bind(k.tpd_limit)
         .bind(k.expires_at)
         .bind(&k.metadata)
+        .bind(&k.creator_id)
         .fetch_one(&self.pool)
         .await?;
 
@@ -381,17 +488,17 @@ impl Store {
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records
-                (api_key_id, endpoint_id, provider_id, owner_id, model,
+                (api_key_id, route_id, provider_id, workspace_id, model,
                  input_tokens, output_tokens, total_tokens, latency_ms, status, error_code,
-                 provider_cost, service_fee, total_cost, is_byok)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                 provider_cost, service_fee, total_cost, is_byok, is_synthetic)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             RETURNING id
             "#,
         )
         .bind(&u.api_key_id)
-        .bind(&u.endpoint_id)
+        .bind(&u.route_id)
         .bind(&u.provider_id)
-        .bind(&u.owner_id)
+        .bind(&u.workspace_id)
         .bind(&u.model)
         .bind(u.input_tokens)
         .bind(u.output_tokens)
@@ -403,6 +510,7 @@ impl Store {
         .bind(u.service_fee)
         .bind(u.total_cost)
         .bind(u.is_byok)
+        .bind(u.is_synthetic)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.0)
@@ -415,19 +523,19 @@ impl Store {
     /// Get or create BYOK monthly usage record.
     pub async fn get_byok_monthly_usage(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         month: chrono::NaiveDate,
     ) -> Result<ByokMonthlyUsage, StorageError> {
         // Upsert: get existing or create new
         sqlx::query_as::<_, ByokMonthlyUsage>(
             r#"
-            INSERT INTO byok_monthly_usage (owner_id, month)
+            INSERT INTO byok_monthly_usage (workspace_id, month)
             VALUES ($1, $2)
-            ON CONFLICT (owner_id, month) DO UPDATE SET updated_at = NOW()
-            RETURNING owner_id, month, request_count, free_limit, created_at, updated_at
+            ON CONFLICT (workspace_id, month) DO UPDATE SET updated_at = NOW()
+            RETURNING workspace_id, month, request_count, free_limit, created_at, updated_at
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .bind(month)
         .fetch_one(&self.pool)
         .await
@@ -437,20 +545,20 @@ impl Store {
     /// Increment BYOK monthly request count.
     pub async fn increment_byok_usage(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         month: chrono::NaiveDate,
     ) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
-            INSERT INTO byok_monthly_usage (owner_id, month, request_count)
+            INSERT INTO byok_monthly_usage (workspace_id, month, request_count)
             VALUES ($1, $2, 1)
-            ON CONFLICT (owner_id, month)
+            ON CONFLICT (workspace_id, month)
             DO UPDATE SET request_count = byok_monthly_usage.request_count + 1,
                           updated_at = NOW()
             RETURNING request_count
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .bind(month)
         .fetch_one(&self.pool)
         .await?;
@@ -462,7 +570,7 @@ impl Store {
     /// This prevents race conditions where concurrent requests both think they're within limit.
     pub async fn increment_byok_usage_atomic(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         month: chrono::NaiveDate,
         free_limit: i64,
     ) -> Result<(i64, bool), StorageError> {
@@ -472,9 +580,9 @@ impl Store {
         let row: (i64, bool) = sqlx::query_as(
             r#"
             WITH incremented AS (
-                INSERT INTO byok_monthly_usage (owner_id, month, request_count, free_limit)
+                INSERT INTO byok_monthly_usage (workspace_id, month, request_count, free_limit)
                 VALUES ($1, $2, 1, $3)
-                ON CONFLICT (owner_id, month)
+                ON CONFLICT (workspace_id, month)
                 DO UPDATE SET request_count = byok_monthly_usage.request_count + 1,
                               updated_at = NOW()
                 RETURNING request_count
@@ -483,7 +591,7 @@ impl Store {
             FROM incremented
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .bind(month)
         .bind(free_limit)
         .fetch_one(&self.pool)
@@ -495,65 +603,40 @@ impl Store {
     // Provider update
     // ========================================================
 
+    /// Update provider with encrypted API key and custom headers.
     pub async fn update_provider(
         &self,
         id: &str,
         name: Option<&str>,
-        api_key: Option<&str>,
+        api_key_encrypted: Option<&str>,
+        api_key_nonce: Option<&str>,
+        custom_headers_encrypted: Option<&str>,
+        custom_headers_nonce: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
             r#"
             UPDATE model_providers
             SET name = COALESCE($2, name),
-                api_key = COALESCE($3, api_key),
-                enabled = COALESCE($4, enabled),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, name, provider_type, mode, base_url, api_key,
-                      api_key_encrypted, api_key_nonce, source,
-                      owner_id, owner_type, organization_id, enabled, metadata,
-                      created_at, updated_at
-            "#,
-        )
-        .bind(id)
-        .bind(name)
-        .bind(api_key)
-        .bind(enabled)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
-    }
-
-    /// Update provider with encrypted API key.
-    pub async fn update_provider_encrypted(
-        &self,
-        id: &str,
-        name: Option<&str>,
-        api_key_encrypted: Option<&[u8]>,
-        api_key_nonce: Option<&[u8]>,
-        enabled: Option<bool>,
-    ) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            r#"
-            UPDATE model_providers
-            SET name = COALESCE($2, name),
-                api_key = NULL,
                 api_key_encrypted = COALESCE($3, api_key_encrypted),
                 api_key_nonce = COALESCE($4, api_key_nonce),
-                enabled = COALESCE($5, enabled),
+                custom_headers_encrypted = COALESCE($5, custom_headers_encrypted),
+                custom_headers_nonce = COALESCE($6, custom_headers_nonce),
+                enabled = COALESCE($7, enabled),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, name, provider_type, mode, base_url, api_key,
-                      api_key_encrypted, api_key_nonce, source,
-                      owner_id, owner_type, organization_id, enabled, metadata,
-                      created_at, updated_at
+            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
+                      base_url, api_key_encrypted, api_key_nonce,
+                      custom_headers_encrypted, custom_headers_nonce, source,
+                      enabled, metadata, creator_id, created_at, updated_at
             "#,
         )
         .bind(id)
         .bind(name)
         .bind(api_key_encrypted)
         .bind(api_key_nonce)
+        .bind(custom_headers_encrypted)
+        .bind(custom_headers_nonce)
         .bind(enabled)
         .fetch_optional(&self.pool)
         .await?
@@ -568,7 +651,7 @@ impl Store {
         &self,
         id: &str,
         name: Option<&str>,
-        allowed_endpoint_ids: Option<Vec<String>>,
+        allowed_route_ids: Option<Vec<String>>,
         rpm_limit: Option<i32>,
         tpm_limit: Option<i32>,
         enabled: Option<bool>,
@@ -577,20 +660,21 @@ impl Store {
             r#"
             UPDATE api_keys
             SET name = COALESCE($2, name),
-                allowed_endpoint_ids = COALESCE($3, allowed_endpoint_ids),
+                allowed_route_ids = COALESCE($3, allowed_route_ids),
                 rpm_limit = COALESCE($4, rpm_limit),
                 tpm_limit = COALESCE($5, tpm_limit),
                 enabled = COALESCE($6, enabled),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, key_hash, key_prefix, name, owner_id, owner_type, organization_id,
-                      allowed_endpoint_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
-                      enabled, expires_at, last_used_at, metadata, created_at, updated_at
+            RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
+                      allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                      enabled, expires_at, last_used_at, metadata, creator_id,
+                      created_at, updated_at
             "#,
         )
         .bind(id)
         .bind(name)
-        .bind(allowed_endpoint_ids)
+        .bind(allowed_route_ids)
         .bind(rpm_limit)
         .bind(tpm_limit)
         .bind(enabled)
@@ -609,5 +693,680 @@ impl Store {
             return Err(StorageError::NotFound(format!("api_key: {id}")));
         }
         Ok(())
+    }
+
+    // ========================================================
+    // Route operations
+    // ========================================================
+
+    /// List all routes for a workspace.
+    pub async fn list_routes(&self, workspace_id: &str) -> Result<Vec<Route>, StorageError> {
+        sqlx::query_as::<_, Route>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   enabled, metadata, creator_id, created_at, updated_at
+            FROM routes
+            WHERE workspace_id = $1 AND enabled = true
+            ORDER BY name
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List routes with their default configs (using the view).
+    pub async fn list_routes_with_config(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<RouteWithDefaultConfig>, StorageError> {
+        sqlx::query_as::<_, RouteWithDefaultConfig>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   enabled, metadata, created_at, updated_at,
+                   config_id, strategy, config_yaml, primary_provider_id, primary_model
+            FROM routes_with_default_config
+            WHERE workspace_id = $1
+            ORDER BY name
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get a route by ID.
+    pub async fn get_route(&self, id: &str) -> Result<Route, StorageError> {
+        sqlx::query_as::<_, Route>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   enabled, metadata, creator_id, created_at, updated_at
+            FROM routes
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route: {id}")))
+    }
+
+    /// Get a route by workspace and name.
+    pub async fn get_route_by_name(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> Result<Route, StorageError> {
+        sqlx::query_as::<_, Route>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   enabled, metadata, creator_id, created_at, updated_at
+            FROM routes
+            WHERE workspace_id = $1 AND name = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(name)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route: {name}")))
+    }
+
+    /// Create a new route.
+    pub async fn create_route(&self, r: RouteChangeset) -> Result<Route, StorageError> {
+        let id = gen_id(IdPrefix::Route);
+        sqlx::query_as::<_, Route>(
+            r#"
+            INSERT INTO routes
+                (id, workspace_id, organization_id, name, description, metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING id, workspace_id, organization_id, name, description,
+                      enabled, metadata, creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&r.workspace_id)
+        .bind(&r.organization_id)
+        .bind(&r.name)
+        .bind(&r.description)
+        .bind(&r.metadata.flatten())
+        .bind(&r.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update a route.
+    pub async fn update_route(&self, id: &str, r: RouteChangeset) -> Result<Route, StorageError> {
+        sqlx::query_as::<_, Route>(
+            r#"
+            UPDATE routes
+            SET name = COALESCE($2, name),
+                description = COALESCE($3, description),
+                enabled = COALESCE($4, enabled),
+                metadata = COALESCE($5, metadata),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, workspace_id, organization_id, name, description,
+                      enabled, metadata, creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(&r.name)
+        .bind(&r.description.flatten())
+        .bind(r.enabled)
+        .bind(&r.metadata.flatten())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route: {id}")))
+    }
+
+    /// Delete a route (and its configs via CASCADE).
+    pub async fn delete_route(&self, id: &str) -> Result<(), StorageError> {
+        let result = sqlx::query("DELETE FROM routes WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("route: {id}")));
+        }
+        Ok(())
+    }
+
+    // ========================================================
+    // RouteConfig operations
+    // ========================================================
+
+    /// List all configs for a route.
+    pub async fn list_route_configs(&self, route_id: &str) -> Result<Vec<RouteConfig>, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            SELECT id, route_id, tag, strategy, config_yaml,
+                   primary_provider_id, primary_model, is_active, metadata,
+                   creator_id, created_at, updated_at
+            FROM route_configs
+            WHERE route_id = $1
+            ORDER BY tag
+            "#,
+        )
+        .bind(route_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List all configs that use a specific provider.
+    pub async fn list_route_configs_by_provider(
+        &self,
+        provider_id: &str,
+    ) -> Result<Vec<RouteConfig>, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            SELECT id, route_id, tag, strategy, config_yaml,
+                   primary_provider_id, primary_model, is_active, metadata,
+                   creator_id, created_at, updated_at
+            FROM route_configs
+            WHERE primary_provider_id = $1
+            "#,
+        )
+        .bind(provider_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get a route config by ID.
+    pub async fn get_route_config(&self, id: &str) -> Result<RouteConfig, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            SELECT id, route_id, tag, strategy, config_yaml,
+                   primary_provider_id, primary_model, is_active, metadata,
+                   creator_id, created_at, updated_at
+            FROM route_configs
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route_config: {id}")))
+    }
+
+    /// Get a route config by route ID and tag.
+    pub async fn get_route_config_by_tag(
+        &self,
+        route_id: &str,
+        tag: &str,
+    ) -> Result<RouteConfig, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            SELECT id, route_id, tag, strategy, config_yaml,
+                   primary_provider_id, primary_model, is_active, metadata,
+                   creator_id, created_at, updated_at
+            FROM route_configs
+            WHERE route_id = $1 AND tag = $2 AND is_active = true
+            "#,
+        )
+        .bind(route_id)
+        .bind(tag)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route_config: {route_id}:{tag}")))
+    }
+
+    /// Get the latest route config by route ID (most recently created).
+    /// Used as fallback when no "latest" tag exists.
+    pub async fn get_latest_route_config(
+        &self,
+        route_id: &str,
+    ) -> Result<RouteConfig, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            SELECT id, route_id, tag, strategy, config_yaml,
+                   primary_provider_id, primary_model, is_active, metadata,
+                   creator_id, created_at, updated_at
+            FROM route_configs
+            WHERE route_id = $1 AND is_active = true
+            ORDER BY created_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(route_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route_config: {route_id} (no configs)")))
+    }
+
+    /// Resolve a route by name and optional tag.
+    /// This is the main entry point for runtime routing.
+    /// Returns (Route, RouteConfig) for the resolved route.
+    ///
+    /// Resolution logic:
+    /// - If tag is specified (e.g., "v1.0.1"), use that exact tag
+    /// - If tag is "latest" or not specified:
+    ///   1. First try to find a config with tag="latest"
+    ///   2. If not found, fall back to the most recently created config
+    pub async fn resolve_route(
+        &self,
+        workspace_id: &str,
+        name: &str,
+        tag: Option<&str>,
+    ) -> Result<(Route, RouteConfig), StorageError> {
+        let route = self.get_route_by_name(workspace_id, name).await?;
+
+        if !route.enabled {
+            return Err(StorageError::NotFound(format!("route disabled: {name}")));
+        }
+
+        let config = match tag {
+            // Explicit tag specified - use exact match only
+            Some(t) if t != "latest" => self.get_route_config_by_tag(&route.id, t).await?,
+            // "latest" or no tag - try "latest" first, then fall back to most recent
+            _ => {
+                match self.get_route_config_by_tag(&route.id, "latest").await {
+                    Ok(c) => c,
+                    Err(StorageError::NotFound(_)) => {
+                        // No "latest" tag, fall back to most recently created config
+                        self.get_latest_route_config(&route.id).await?
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        };
+
+        Ok((route, config))
+    }
+
+    /// Create a new route config.
+    pub async fn create_route_config(
+        &self,
+        c: RouteConfigChangeset,
+    ) -> Result<RouteConfig, StorageError> {
+        let id = gen_id(IdPrefix::RouteConfig);
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            INSERT INTO route_configs
+                (id, route_id, tag, strategy, config_yaml,
+                 primary_provider_id, primary_model, metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            RETURNING id, route_id, tag, strategy, config_yaml,
+                      primary_provider_id, primary_model, is_active, metadata,
+                      creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&c.route_id)
+        .bind(&c.tag)
+        .bind(&c.strategy)
+        .bind(&c.config_yaml)
+        .bind(&c.primary_provider_id.flatten())
+        .bind(&c.primary_model.flatten())
+        .bind(&c.metadata.flatten())
+        .bind(&c.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update a route config.
+    pub async fn update_route_config(
+        &self,
+        id: &str,
+        c: RouteConfigChangeset,
+    ) -> Result<RouteConfig, StorageError> {
+        sqlx::query_as::<_, RouteConfig>(
+            r#"
+            UPDATE route_configs
+            SET tag = COALESCE($2, tag),
+                strategy = COALESCE($3, strategy),
+                config_yaml = COALESCE($4, config_yaml),
+                primary_provider_id = COALESCE($5, primary_provider_id),
+                primary_model = COALESCE($6, primary_model),
+                is_active = COALESCE($7, is_active),
+                metadata = COALESCE($8, metadata),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, route_id, tag, strategy, config_yaml,
+                      primary_provider_id, primary_model, is_active, metadata,
+                      creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(&c.tag)
+        .bind(&c.strategy)
+        .bind(&c.config_yaml)
+        .bind(&c.primary_provider_id.flatten())
+        .bind(&c.primary_model.flatten())
+        .bind(c.is_active)
+        .bind(&c.metadata.flatten())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("route_config: {id}")))
+    }
+
+    /// Delete a route config.
+    pub async fn delete_route_config(&self, id: &str) -> Result<(), StorageError> {
+        let result = sqlx::query("DELETE FROM route_configs WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("route_config: {id}")));
+        }
+        Ok(())
+    }
+
+    /// Copy a route config with a new tag (for versioning).
+    pub async fn copy_route_config(
+        &self,
+        source_id: &str,
+        new_tag: &str,
+        creator_id: &str,
+    ) -> Result<RouteConfig, StorageError> {
+        let source = self.get_route_config(source_id).await?;
+
+        let changeset = RouteConfigChangeset::new()
+            .route_id(&source.route_id)
+            .tag(new_tag)
+            .strategy(&source.strategy)
+            .config_yaml(&source.config_yaml)
+            .primary_provider_id(source.primary_provider_id)
+            .primary_model(source.primary_model)
+            .creator_id(creator_id);
+
+        self.create_route_config(changeset).await
+    }
+
+    // ========================================================
+    // Synthetic Traffic operations
+    // ========================================================
+
+    /// List all synthetic scenarios (system + custom).
+    pub async fn list_synthetic_scenarios(
+        &self,
+        is_system: Option<bool>,
+    ) -> Result<Vec<SyntheticScenario>, StorageError> {
+        let rows = match is_system {
+            Some(sys) => {
+                sqlx::query_as::<_, SyntheticScenario>(
+                    r#"
+                    SELECT id, name, description, scenario_type, config, is_system, created_at
+                    FROM synthetic_scenarios
+                    WHERE is_system = $1
+                    ORDER BY name
+                    "#,
+                )
+                .bind(sys)
+                .fetch_all(&self.pool)
+                .await?
+            }
+            None => {
+                sqlx::query_as::<_, SyntheticScenario>(
+                    r#"
+                    SELECT id, name, description, scenario_type, config, is_system, created_at
+                    FROM synthetic_scenarios
+                    ORDER BY is_system DESC, name
+                    "#,
+                )
+                .fetch_all(&self.pool)
+                .await?
+            }
+        };
+        Ok(rows)
+    }
+
+    /// Get a synthetic scenario by ID.
+    pub async fn get_synthetic_scenario(
+        &self,
+        id: &str,
+    ) -> Result<Option<SyntheticScenario>, StorageError> {
+        sqlx::query_as::<_, SyntheticScenario>(
+            r#"
+            SELECT id, name, description, scenario_type, config, is_system, created_at
+            FROM synthetic_scenarios
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get synthetic traffic config for a workspace.
+    pub async fn get_synthetic_config(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Option<SyntheticTrafficConfig>, StorageError> {
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            SELECT id, workspace_id, enabled, requests_per_minute, scenarios,
+                   route_id, api_key_id, is_running, started_at, stopped_at,
+                   requests_sent, stats, created_at, updated_at
+            FROM synthetic_traffic_config
+            WHERE workspace_id = $1
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List all enabled synthetic traffic configs (for background runner).
+    pub async fn list_enabled_synthetic_configs(
+        &self,
+    ) -> Result<Vec<SyntheticTrafficConfig>, StorageError> {
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            SELECT id, workspace_id, enabled, requests_per_minute, scenarios,
+                   route_id, api_key_id, is_running, started_at, stopped_at,
+                   requests_sent, stats, created_at, updated_at
+            FROM synthetic_traffic_config
+            WHERE enabled = true
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Create or update synthetic traffic config (upsert).
+    pub async fn upsert_synthetic_config(
+        &self,
+        workspace_id: &str,
+        changeset: SyntheticTrafficConfigChangeset,
+    ) -> Result<SyntheticTrafficConfig, StorageError> {
+        let id = gen_id(IdPrefix::SyntheticConfig);
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            INSERT INTO synthetic_traffic_config
+                (id, workspace_id, enabled, requests_per_minute, scenarios,
+                 route_id, api_key_id, is_running, started_at, requests_sent, stats)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            ON CONFLICT (workspace_id) DO UPDATE SET
+                enabled = COALESCE($3, synthetic_traffic_config.enabled),
+                requests_per_minute = COALESCE($4, synthetic_traffic_config.requests_per_minute),
+                scenarios = COALESCE($5, synthetic_traffic_config.scenarios),
+                route_id = COALESCE($6, synthetic_traffic_config.route_id),
+                api_key_id = COALESCE($7, synthetic_traffic_config.api_key_id),
+                is_running = COALESCE($8, synthetic_traffic_config.is_running),
+                started_at = COALESCE($9, synthetic_traffic_config.started_at),
+                requests_sent = COALESCE($10, synthetic_traffic_config.requests_sent),
+                stats = COALESCE($11, synthetic_traffic_config.stats),
+                updated_at = NOW()
+            RETURNING id, workspace_id, enabled, requests_per_minute, scenarios,
+                      route_id, api_key_id, is_running, started_at, stopped_at,
+                      requests_sent, stats, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(workspace_id)
+        .bind(changeset.enabled)
+        .bind(changeset.requests_per_minute)
+        .bind(&changeset.scenarios)
+        .bind(&changeset.route_id.flatten())
+        .bind(&changeset.api_key_id.flatten())
+        .bind(changeset.is_running)
+        .bind(&changeset.started_at.flatten())
+        .bind(changeset.requests_sent)
+        .bind(&changeset.stats)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update synthetic traffic config.
+    pub async fn update_synthetic_config(
+        &self,
+        workspace_id: &str,
+        changeset: SyntheticTrafficConfigChangeset,
+    ) -> Result<SyntheticTrafficConfig, StorageError> {
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            UPDATE synthetic_traffic_config
+            SET enabled = COALESCE($2, enabled),
+                requests_per_minute = COALESCE($3, requests_per_minute),
+                scenarios = COALESCE($4, scenarios),
+                route_id = COALESCE($5, route_id),
+                api_key_id = COALESCE($6, api_key_id),
+                is_running = COALESCE($7, is_running),
+                started_at = COALESCE($8, started_at),
+                stopped_at = COALESCE($9, stopped_at),
+                requests_sent = COALESCE($10, requests_sent),
+                stats = COALESCE($11, stats),
+                updated_at = NOW()
+            WHERE workspace_id = $1
+            RETURNING id, workspace_id, enabled, requests_per_minute, scenarios,
+                      route_id, api_key_id, is_running, started_at, stopped_at,
+                      requests_sent, stats, created_at, updated_at
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(changeset.enabled)
+        .bind(changeset.requests_per_minute)
+        .bind(&changeset.scenarios)
+        .bind(&changeset.route_id.flatten())
+        .bind(&changeset.api_key_id.flatten())
+        .bind(changeset.is_running)
+        .bind(&changeset.started_at.flatten())
+        .bind(&changeset.stopped_at.flatten())
+        .bind(changeset.requests_sent)
+        .bind(&changeset.stats)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("synthetic_config: {workspace_id}")))
+    }
+
+    /// Start synthetic traffic for a workspace.
+    pub async fn start_synthetic_traffic(
+        &self,
+        workspace_id: &str,
+    ) -> Result<SyntheticTrafficConfig, StorageError> {
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            UPDATE synthetic_traffic_config
+            SET enabled = true,
+                is_running = true,
+                started_at = NOW(),
+                stopped_at = NULL,
+                updated_at = NOW()
+            WHERE workspace_id = $1
+            RETURNING id, workspace_id, enabled, requests_per_minute, scenarios,
+                      route_id, api_key_id, is_running, started_at, stopped_at,
+                      requests_sent, stats, created_at, updated_at
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("synthetic_config: {workspace_id}")))
+    }
+
+    /// Stop synthetic traffic for a workspace.
+    pub async fn stop_synthetic_traffic(
+        &self,
+        workspace_id: &str,
+    ) -> Result<SyntheticTrafficConfig, StorageError> {
+        sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            UPDATE synthetic_traffic_config
+            SET is_running = false,
+                stopped_at = NOW(),
+                updated_at = NOW()
+            WHERE workspace_id = $1
+            RETURNING id, workspace_id, enabled, requests_per_minute, scenarios,
+                      route_id, api_key_id, is_running, started_at, stopped_at,
+                      requests_sent, stats, created_at, updated_at
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("synthetic_config: {workspace_id}")))
+    }
+
+    /// Increment requests_sent counter for synthetic traffic.
+    pub async fn increment_synthetic_requests(
+        &self,
+        workspace_id: &str,
+        count: i64,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            r#"
+            UPDATE synthetic_traffic_config
+            SET requests_sent = requests_sent + $2,
+                updated_at = NOW()
+            WHERE workspace_id = $1
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(count)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Update synthetic traffic stats.
+    pub async fn update_synthetic_stats(
+        &self,
+        workspace_id: &str,
+        stats: serde_json::Value,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            r#"
+            UPDATE synthetic_traffic_config
+            SET stats = $2,
+                updated_at = NOW()
+            WHERE workspace_id = $1
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(&stats)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// List all synthetic traffic configurations that are currently running.
+    pub async fn list_running_synthetic_configs(
+        &self,
+    ) -> Result<Vec<SyntheticTrafficConfig>, StorageError> {
+        let configs = sqlx::query_as::<_, SyntheticTrafficConfig>(
+            r#"
+            SELECT id, workspace_id, enabled, requests_per_minute, scenarios,
+                   route_id, api_key_id, is_running, started_at, stopped_at,
+                   requests_sent, stats, created_at, updated_at
+            FROM synthetic_traffic_config
+            WHERE is_running = true AND enabled = true
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(configs)
     }
 }

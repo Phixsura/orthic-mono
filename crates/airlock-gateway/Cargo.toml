@@ -18,6 +18,7 @@ orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
 orthic-pipeline.workspace = true
 orthic-settings.workspace = true
+orthic-route-protocol.workspace = true
 airlock-core.workspace = true
 airlock-providers.workspace = true
 
@@ -44,6 +45,7 @@ hyper-rustls.workspace = true
 bytes.workspace = true
 futures.workspace = true
 uuid.workspace = true
+rand.workspace = true
 tiktoken-rs.workspace = true
 once_cell.workspace = true
 rust_decimal = "1.36"
@@ -61,6 +63,10 @@ secrecy = "0.10"
 # Optional for Redis hot reload
 futures-util = { version = "0.3", optional = true }
 
+# OpenAPI documentation (optional)
+utoipa = { version = "5", features = ["chrono"], optional = true }
+
 [features]
 default = []
 redis-reload = ["futures-util"]
+openapi = ["dep:utoipa"]

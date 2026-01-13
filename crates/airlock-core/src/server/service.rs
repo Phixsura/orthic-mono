@@ -79,13 +79,22 @@ impl<H: Hooks> ProxyService<H> {
                 _ => handler::not_found(),
             }
         }
-        .instrument(span)
-        .await;
+            .instrument(span)
+            .await;
 
         // Add logid header for request tracing
         if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
             response.headers_mut().insert("X-Log-Id", v);
         }
+
+        // Add CORS headers to expose X-Log-Id
+        response
+            .headers_mut()
+            .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
+        response.headers_mut().insert(
+            "Access-Control-Expose-Headers",
+            HeaderValue::from_static("X-Log-Id"),
+        );
 
         Ok(response)
     }
@@ -174,6 +183,12 @@ impl<H: Hooks> ProxyService<H> {
         if let Err(e) = self.hooks.before_forward(&mut ctx, &mut chat_req).await {
             warn_!(error = %e, "before_forward hook rejected");
             return Self::hook_error_response(&e);
+        }
+
+        // For streaming requests, ensure stream_options.include_usage is enabled
+        // so providers return token counts in the final SSE chunk
+        if chat_req.stream {
+            chat_req.stream_options = Some(airlock_providers::StreamOptions { include_usage: true });
         }
 
         if chat_req.stream {

@@ -32,9 +32,10 @@ impl OrganizationStore for PgOrganizationStore {
     async fn get_by_id(&self, id: &str) -> Result<Option<Organization>, UserError> {
         let row = sqlx::query(
             r#"
-            SELECT id, name, slug as description, owner_user_id,
-                   settings as security_policy, status,
-                   created_at, updated_at
+            SELECT id, name, slug, owner_user_id, org_type, description, logo_url,
+                   website, settings, max_members, max_routes, max_api_keys,
+                   allowed_email_domains, security_policy, sso_required, status,
+                   deleted_at, created_at, updated_at
             FROM organizations
             WHERE id = $1 AND status != 'deleted'
             "#,
@@ -145,9 +146,10 @@ impl OrganizationStore for PgOrganizationStore {
     async fn list(&self, options: ListOrgsOptions) -> Result<Vec<Organization>, UserError> {
         let mut query = String::from(
             r#"
-            SELECT o.id, o.name, o.slug as description, o.owner_user_id,
-                   o.settings as security_policy, o.status,
-                   o.created_at, o.updated_at
+            SELECT o.id, o.name, o.slug, o.owner_user_id, o.org_type, o.description, o.logo_url,
+                   o.website, o.settings, o.max_members, o.max_routes, o.max_api_keys,
+                   o.allowed_email_domains, o.security_policy, o.sso_required, o.status,
+                   o.deleted_at, o.created_at, o.updated_at
             FROM organizations o
             WHERE o.status != 'deleted'
             "#,
@@ -198,9 +200,10 @@ impl OrganizationStore for PgOrganizationStore {
     ) -> Result<Option<Organization>, UserError> {
         let row = sqlx::query(
             r#"
-            SELECT id, name, slug as description, owner_user_id,
-                   settings as security_policy, status,
-                   created_at, updated_at
+            SELECT id, name, slug, owner_user_id, org_type, description, logo_url,
+                   website, settings, max_members, max_routes, max_api_keys,
+                   allowed_email_domains, security_policy, sso_required, status,
+                   deleted_at, created_at, updated_at
             FROM organizations
             WHERE owner_user_id = $1 AND status != 'deleted'
             ORDER BY created_at ASC
@@ -215,10 +218,29 @@ impl OrganizationStore for PgOrganizationStore {
         Ok(row.map(|r| row_to_organization(&r)))
     }
 
+    async fn get_platform_organization(&self) -> Result<Option<Organization>, UserError> {
+        let row = sqlx::query(
+            r#"
+            SELECT id, name, slug, owner_user_id, org_type, description, logo_url,
+                   website, settings, max_members, max_routes, max_api_keys,
+                   allowed_email_domains, security_policy, sso_required, status,
+                   deleted_at, created_at, updated_at
+            FROM organizations
+            WHERE org_type = 'platform' AND status != 'deleted'
+            LIMIT 1
+            "#,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| UserError::Internal(e.to_string()))?;
+
+        Ok(row.map(|r| row_to_organization(&r)))
+    }
+
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
         let rows = sqlx::query(
             r#"
-            SELECT id, organization_id, user_id, role, created_at
+            SELECT id, organization_id, user_id, role, created_at, updated_at
             FROM organization_members
             WHERE organization_id = $1
             ORDER BY created_at ASC
@@ -235,7 +257,7 @@ impl OrganizationStore for PgOrganizationStore {
                 id: r.get("id"),
                 organization_id: r.get("organization_id"),
                 user_id: r.get("user_id"),
-                role: r.get("role"),
+                role_id: r.get("role"), // Database column is still 'role' but maps to role_id
                 invited_by: None,
                 joined_at: r.get("created_at"),
                 created_at: r.get("created_at"),
@@ -278,7 +300,7 @@ impl OrganizationStore for PgOrganizationStore {
             id,
             organization_id: org_id.into(),
             user_id: user_id.into(),
-            role: role.into(),
+            role_id: role.into(), // Database column is still 'role' but maps to role_id
             invited_by: invited_by.map(Into::into),
             joined_at: now,
             created_at: now,

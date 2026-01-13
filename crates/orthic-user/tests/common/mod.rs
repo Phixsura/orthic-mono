@@ -55,7 +55,7 @@ pub fn create_test_organization(id: &str, name: &str, owner_id: &str) -> Organiz
         website: None,
         settings: None,
         max_members: Some(100),
-        max_endpoints: Some(50),
+        max_routes: Some(50),
         max_api_keys: Some(100),
         allowed_email_domains: None,
         security_policy: None,
@@ -74,7 +74,7 @@ pub fn create_test_member(id: &str, org_id: &str, user_id: &str, role: &str) -> 
         id: id.to_string(),
         organization_id: org_id.to_string(),
         user_id: user_id.to_string(),
-        role: role.to_string(),
+        role_id: role.to_string(), // role_id stores the role name for now
         invited_by: None,
         joined_at: now,
         created_at: now,

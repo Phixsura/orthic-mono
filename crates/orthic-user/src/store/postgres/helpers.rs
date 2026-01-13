@@ -1,5 +1,6 @@
 //! Shared helper functions for PostgreSQL stores.
 
+use orthic_telemetry::warn_;
 use sqlx::Row;
 
 use crate::types::{
@@ -70,7 +71,7 @@ pub fn row_to_organization(row: &sqlx::postgres::PgRow) -> Organization {
         website: row.get("website"),
         settings: row.get("settings"),
         max_members: row.get("max_members"),
-        max_endpoints: row.get("max_endpoints"),
+        max_routes: row.get("max_routes"),
         max_api_keys: row.get("max_api_keys"),
         allowed_email_domains: row.get("allowed_email_domains"),
         security_policy: row.get("security_policy"),
@@ -190,7 +191,7 @@ pub fn parse_auth_audit_event(s: &str) -> AuthAuditEvent {
         "social_login" => AuthAuditEvent::SocialLogin,
         "unknown" => AuthAuditEvent::Unknown,
         unknown => {
-            tracing::warn!(event_type = %unknown, "Unknown auth audit event type in database");
+            warn_!(event_type = %unknown, "Unknown auth audit event type in database");
             AuthAuditEvent::Unknown
         }
     }

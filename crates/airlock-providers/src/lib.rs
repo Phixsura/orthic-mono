@@ -15,7 +15,7 @@ pub mod proxy;
 pub use error::ProviderError;
 pub use registry::ProviderRegistry;
 pub use traits::{ChatStream, Provider, ProviderConfig, StreamItem};
-pub use types::{ChatRequest, ChatResponse, Choice, Message, Role, Usage};
+pub use types::{ChatRequest, ChatResponse, Choice, Message, Role, StreamOptions, Usage};
 
 // Re-export providers
 pub use compatible::{CompatibleAdapter, DeepSeek, Moonshot, Ollama, Qwen, Tgi, Vllm, Zhipu};

@@ -22,25 +22,32 @@ pub mod metrics;
 pub mod middleware;
 mod openapi;
 mod organizations;
+mod sso;
 mod users;
+mod workspaces;
 
 pub use auth::auth_routes;
 pub use error::ApiError;
 pub use extract::{AuthUser, ClientIp, OptionalAuthUser, UserAgent};
 pub use health::{health_routes, HealthStatus, ReadyStatus};
 pub use metrics::{init_metrics, metrics_routes};
-pub use middleware::{auth_middleware, require_auth_middleware};
+pub use middleware::{auth_middleware, request_logging_middleware, require_auth_middleware, RequestLogId};
 pub use openapi::openapi_routes;
 pub use organizations::organizations_routes;
+pub use sso::sso_routes;
 pub use users::users_routes;
+pub use workspaces::workspaces_routes;
 
 use std::sync::Arc;
 
 use axum::{middleware as axum_middleware, Router};
+use http::{header, Method};
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, SessionService};
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService};
 use crate::store::{MfaTokenStore, OrganizationStore, SessionStore, UserStore};
+use orthic_storage::WorkspaceStore;
 
 /// Application state shared across all routes.
 ///
@@ -62,6 +69,9 @@ pub struct AppState {
 
     /// Organization store.
     pub org_store: Arc<dyn OrganizationStore>,
+
+    /// Workspace store (from orthic-storage).
+    pub workspace_store: Arc<WorkspaceStore>,
 
     /// MFA token store (for temporary MFA tokens).
     pub mfa_token_store: Arc<dyn MfaTokenStore>,
@@ -96,6 +106,7 @@ impl AppState {
         user_store: Arc<dyn UserStore>,
         session_store: Arc<dyn SessionStore>,
         org_store: Arc<dyn OrganizationStore>,
+        workspace_store: Arc<WorkspaceStore>,
         mfa_token_store: Arc<dyn MfaTokenStore>,
         session_service: Arc<SessionService>,
         login_service: Arc<LoginService>,
@@ -122,6 +133,7 @@ impl AppState {
             user_store,
             session_store,
             org_store,
+            workspace_store,
             mfa_token_store,
             session_service,
             login_service,
@@ -152,22 +164,46 @@ pub fn build_router(state: AppState) -> Router {
     let jwt_service = state.jwt_service.clone();
 
     // Protected routes - require authentication
+    // Nested under /api/iam for unified gateway routing
     let protected_routes = Router::new()
-        .nest("/users", users_routes(state.clone()))
-        .nest("/organizations", organizations_routes(state.clone()))
+        .nest("/api/iam/users", users_routes(state.clone()))
+        .nest("/api/iam/organizations", organizations_routes(state.clone()))
+        .nest(
+            "/api/iam/organizations/{org_id}/sso",
+            sso_routes(state.clone()),
+        )
+        .nest("/api/iam/workspaces", workspaces_routes(state.clone()))
         .layer(axum_middleware::from_fn_with_state(
             jwt_service.clone(),
             require_auth_middleware,
         ));
 
     // Public routes with optional auth (injects claims if token present)
-    let public_routes =
-        Router::new()
-            .nest("/auth", auth_routes(state))
-            .layer(axum_middleware::from_fn_with_state(
-                jwt_service,
-                auth_middleware,
-            ));
+    // Nested under /api/iam for unified gateway routing
+    let public_routes = Router::new()
+        .nest("/api/iam/auth", auth_routes(state))
+        .layer(axum_middleware::from_fn_with_state(
+            jwt_service,
+            auth_middleware,
+        ));
+
+    // CORS layer - expose X-Log-Id header for request tracing
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+        ])
+        .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
     Router::new()
         .merge(health_routes())
@@ -175,6 +211,10 @@ pub fn build_router(state: AppState) -> Router {
         .merge(openapi_routes())
         .merge(public_routes)
         .merge(protected_routes)
+        // Apply CORS layer
+        .layer(cors)
+        // Apply request logging middleware to all routes
+        .layer(axum_middleware::from_fn(request_logging_middleware))
 }
 
 /// HTTP service configuration.

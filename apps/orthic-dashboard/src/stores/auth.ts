@@ -12,8 +12,10 @@ interface AuthState {
   currentOrganization: Organization | null;
   workspaces: Workspace[];
   currentWorkspace: Workspace | null;
+  currentWorkspaceId: string | null; // Persisted workspace ID for restoring after refresh
   isAuthenticated: boolean;
   isLoading: boolean;
+  switchError: string | null; // Error message for workspace switch failures
 
   // Actions
   setAuth: (auth: AuthResponse) => void;
@@ -24,6 +26,7 @@ interface AuthState {
   setCurrentWorkspace: (workspace: Workspace | null) => void;
   switchWorkspace: (workspaceId: string) => Promise<boolean>;
   createWorkspace: (data: CreateWorkspaceRequest) => Promise<Workspace | null>;
+  clearSwitchError: () => void;
   logout: () => void;
   refreshAuth: () => Promise<boolean>;
   initialize: () => Promise<void>;
@@ -41,8 +44,10 @@ export const useAuthStore = create<AuthState>()(
       currentOrganization: null,
       workspaces: [],
       currentWorkspace: null,
+      currentWorkspaceId: null,
       isAuthenticated: false,
       isLoading: true,
+      switchError: null,
 
       // Set auth data after login
       setAuth: (auth: AuthResponse) => {
@@ -87,11 +92,15 @@ export const useAuthStore = create<AuthState>()(
 
       // Set current workspace (local only, no API call)
       setCurrentWorkspace: (workspace: Workspace | null) => {
-        set({ currentWorkspace: workspace });
+        set({
+          currentWorkspace: workspace,
+          currentWorkspaceId: workspace?.id || null,
+        });
       },
 
       // Switch workspace with API call
       switchWorkspace: async (workspaceId: string) => {
+        set({ switchError: null });
         try {
           const response = await authApi.switchWorkspace(workspaceId);
           // Update tokens
@@ -103,13 +112,23 @@ export const useAuthStore = create<AuthState>()(
           // Update current workspace
           const workspace = get().workspaces.find((w) => w.id === workspaceId);
           if (workspace) {
-            set({ currentWorkspace: workspace });
+            set({
+              currentWorkspace: workspace,
+              currentWorkspaceId: workspace.id,
+            });
           }
           return true;
         } catch (error) {
           console.error('Switch workspace failed:', error);
+          const errorMessage = error instanceof Error ? error.message : 'Failed to switch workspace';
+          set({ switchError: errorMessage });
           return false;
         }
+      },
+
+      // Clear switch error
+      clearSwitchError: () => {
+        set({ switchError: null });
       },
 
       // Create a new workspace
@@ -136,7 +155,9 @@ export const useAuthStore = create<AuthState>()(
           currentOrganization: null,
           workspaces: [],
           currentWorkspace: null,
+          currentWorkspaceId: null,
           isAuthenticated: false,
+          switchError: null,
         });
       },
 
@@ -157,7 +178,7 @@ export const useAuthStore = create<AuthState>()(
 
       // Initialize auth state on app load
       initialize: async () => {
-        const { accessToken, expiresAt } = get();
+        const { accessToken, expiresAt, currentWorkspaceId } = get();
 
         // Check if token exists and not expired
         if (accessToken && expiresAt) {
@@ -179,12 +200,23 @@ export const useAuthStore = create<AuthState>()(
               authApi.getOrganizations(),
               authApi.getWorkspaces(),
             ]);
+
+            // Restore previously selected workspace, or fall back to first
+            let selectedWorkspace: Workspace | null = null;
+            if (currentWorkspaceId && workspaces.length > 0) {
+              selectedWorkspace = workspaces.find((w) => w.id === currentWorkspaceId) || null;
+            }
+            if (!selectedWorkspace && workspaces.length > 0) {
+              selectedWorkspace = workspaces[0];
+            }
+
             set({
               user,
               organizations: orgs,
               currentOrganization: orgs.length > 0 ? orgs[0] : null,
               workspaces,
-              currentWorkspace: workspaces.length > 0 ? workspaces[0] : null,
+              currentWorkspace: selectedWorkspace,
+              currentWorkspaceId: selectedWorkspace?.id || null,
               isAuthenticated: true,
               isLoading: false,
             });
@@ -203,6 +235,7 @@ export const useAuthStore = create<AuthState>()(
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,
         expiresAt: state.expiresAt,
+        currentWorkspaceId: state.currentWorkspaceId, // Persist workspace selection
       }),
     }
   )

@@ -67,6 +67,9 @@ pub trait OrganizationStore: Send + Sync {
         user_id: &str,
     ) -> Result<Option<Organization>, UserError>;
 
+    /// Get the Platform Organization (singleton, org_type = 'platform').
+    async fn get_platform_organization(&self) -> Result<Option<Organization>, UserError>;
+
     /// Get organization members.
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError>;
 

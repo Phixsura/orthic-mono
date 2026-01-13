@@ -30,8 +30,10 @@ pub mod models;
 mod organization;
 mod pii_rule;
 mod pool;
+mod sso_config;
 mod store;
 mod webhook;
+mod workspace;
 
 pub use audit::*;
 pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
@@ -41,11 +43,13 @@ pub use billing::{
     BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
     UsageSummary,
 };
-pub use cached::{CacheConfig, CacheMetrics, CachedStore};
+pub use cached::{CacheConfig, CacheMetrics, GatewayCache};
 pub use error::StorageError;
 pub use id::{gen_id, hash_key, IdPrefix};
 pub use models::*;
 pub use organization::*;
 pub use pool::{create_pool, health_check, DbPool};
+pub use sso_config::SsoConfigStore;
 pub use store::Store;
 pub use webhook::*;
+pub use workspace::WorkspaceStore;

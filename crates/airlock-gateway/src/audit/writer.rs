@@ -1,93 +1,10 @@
-//! Audit log writers.
+//! Audit log writers - database only.
 
 use super::{AuditEvent, EventType};
 use orthic_storage::{ChatLogChangeset, ChatLogStore, DbPool};
 use orthic_telemetry::{error_, info_};
-use std::fs::{File, OpenOptions};
-use std::io::{BufWriter, Write};
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
 use tokio::sync::mpsc;
-
-/// Audit writer trait.
-pub trait AuditWriter: Send + Sync {
-    /// Write an audit event.
-    fn write(&self, event: &AuditEvent) -> std::io::Result<()>;
-
-    /// Flush any buffered data.
-    fn flush(&self) -> std::io::Result<()>;
-}
-
-/// Stdout writer - logs to tracing.
-pub struct StdoutWriter;
-
-impl AuditWriter for StdoutWriter {
-    fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
-        info_!(
-            event_type = ?event.event_type,
-            request_id = %event.request_id,
-            tenant_id = ?event.tenant_id,
-            model = ?event.model,
-            provider = ?event.provider,
-            latency_ms = ?event.latency_ms,
-            tokens_in = ?event.tokens_in,
-            tokens_out = ?event.tokens_out,
-            error = ?event.error,
-            "audit"
-        );
-        Ok(())
-    }
-
-    fn flush(&self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// File writer with buffered I/O and fsync.
-pub struct FileWriter {
-    writer: Mutex<BufWriter<File>>,
-    sync_on_write: bool,
-}
-
-impl FileWriter {
-    /// Create a new file writer.
-    pub fn new(path: impl AsRef<Path>, sync_on_write: bool) -> std::io::Result<Self> {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path.as_ref())?;
-
-        Ok(Self {
-            writer: Mutex::new(BufWriter::with_capacity(64 * 1024, file)),
-            sync_on_write,
-        })
-    }
-}
-
-impl AuditWriter for FileWriter {
-    fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
-        let json = serde_json::to_string(event)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-
-        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        writeln!(writer, "{}", json)?;
-
-        if self.sync_on_write {
-            writer.flush()?;
-            writer.get_ref().sync_data()?;
-        }
-
-        Ok(())
-    }
-
-    fn flush(&self) -> std::io::Result<()> {
-        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        writer.flush()?;
-        writer.get_ref().sync_data()?;
-        Ok(())
-    }
-}
 
 /// Database writer - writes chat logs to PostgreSQL.
 ///
@@ -122,7 +39,7 @@ impl DatabaseWriter {
             if let Err(e) = store.insert(entry).await {
                 error_!(
                     error = %e,
-                    request_id = %event.request_id,
+                    logid = %event.logid,
                     "failed to write chat log to database"
                 );
             }
@@ -142,14 +59,27 @@ impl DatabaseWriter {
         };
 
         let mut entry = ChatLogChangeset::new()
-            .request_id(&event.request_id)
+            .logid(&event.logid)
             .status(status);
 
-        // Set optional fields
-        if let Some(ref tenant_id) = event.tenant_id {
-            entry = entry.api_key_id(Some(tenant_id.clone()));
+        // Identity fields
+        if let Some(ref api_key_id) = event.api_key_id {
+            entry = entry.api_key_id(Some(api_key_id.clone()));
         }
 
+        if let Some(ref organization_id) = event.organization_id {
+            entry = entry.organization_id(Some(organization_id.clone()));
+        }
+
+        if let Some(ref workspace_id) = event.workspace_id {
+            entry = entry.workspace_id(Some(workspace_id.clone()));
+        }
+
+        if let Some(ref route_id) = event.route_id {
+            entry = entry.route_id(Some(route_id.clone()));
+        }
+
+        // Request information
         if let Some(ref model) = event.model {
             entry = entry.model(Some(model.clone()));
         }
@@ -158,10 +88,40 @@ impl DatabaseWriter {
             entry = entry.provider(Some(provider.clone()));
         }
 
-        if let Some(latency) = event.latency_ms {
-            entry = entry.latency_ms(Some(latency as i32));
+        if let Some(ref provider_id) = event.provider_id {
+            entry = entry.provider_id(Some(provider_id.clone()));
         }
 
+        if let Some(is_streaming) = event.is_streaming {
+            entry = entry.is_streaming(Some(is_streaming));
+        }
+
+        // Request/Response content
+        if let Some(ref prompt) = event.prompt_content {
+            entry = entry.prompt_content(Some(prompt.clone()));
+        }
+
+        if let Some(ref response) = event.response_content {
+            entry = entry.response_content(Some(response.clone()));
+        }
+
+        // Tools used - convert to JSON
+        if let Some(ref tools) = event.tools_used {
+            if let Ok(json) = serde_json::to_value(tools) {
+                entry = entry.tools_used(Some(json));
+            }
+        }
+
+        // Fallback information
+        if let Some(fallback_used) = event.fallback_used {
+            entry = entry.fallback_used(Some(fallback_used));
+        }
+
+        if let Some(ref fallback_from) = event.fallback_from_route_id {
+            entry = entry.fallback_from_route_id(Some(fallback_from.clone()));
+        }
+
+        // Token statistics
         if let Some(tokens_in) = event.tokens_in {
             entry = entry.tokens_in(Some(tokens_in as i32));
         }
@@ -170,30 +130,55 @@ impl DatabaseWriter {
             entry = entry.tokens_out(Some(tokens_out as i32));
         }
 
+        // Cost
+        if let Some(cost) = event.cost_microcents {
+            entry = entry.cost_microcents(Some(cost));
+        }
+
+        // Performance
+        if let Some(latency) = event.latency_ms {
+            entry = entry.latency_ms(Some(latency as i32));
+        }
+
+        if let Some(ttft) = event.ttft_ms {
+            entry = entry.ttft_ms(Some(ttft as i32));
+        }
+
+        // Status
         if let Some(status_code) = event.status_code {
-            entry = entry.status_code(Some(status_code as i32));
+            entry = entry.status_code(Some(status_code as i16));
         }
 
         if let Some(ref error) = event.error {
             entry = entry.error_message(Some(error.clone()));
         }
 
+        // Risk information
+        if let Some(ref risk_level) = event.risk_level {
+            entry = entry.risk_level(Some(risk_level.clone()));
+        }
+
+        if let Some(ref risk_types) = event.risk_types {
+            entry = entry.risk_types(Some(risk_types.clone()));
+        }
+
         entry
     }
 
     /// Get count of successfully written events.
+    #[allow(dead_code)]
     pub fn written_count(&self) -> u64 {
         self.written_count.load(Ordering::Relaxed)
     }
 
     /// Get count of failed writes.
+    #[allow(dead_code)]
     pub fn failed_count(&self) -> u64 {
         self.failed_count.load(Ordering::Relaxed)
     }
-}
 
-impl AuditWriter for DatabaseWriter {
-    fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
+    /// Write an audit event.
+    pub fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
         // Send to background task - unbounded channel never blocks
         if self.sender.send(event.clone()).is_err() {
             return Err(std::io::Error::new(
@@ -202,11 +187,6 @@ impl AuditWriter for DatabaseWriter {
             ));
         }
         self.written_count.fetch_add(1, Ordering::Relaxed);
-        Ok(())
-    }
-
-    fn flush(&self) -> std::io::Result<()> {
-        // Database writes are async, no sync flush available
         Ok(())
     }
 }

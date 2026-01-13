@@ -34,6 +34,10 @@ pub struct Config {
     pub logging: LoggingConfig,
     #[serde(default)]
     pub cors: CorsConfig,
+    #[serde(default)]
+    pub worker: WorkerConfig,
+    #[serde(default)]
+    pub victoriametrics: VictoriaMetricsConfig,
 }
 
 fn default_env() -> String {
@@ -53,6 +57,8 @@ impl Default for Config {
             jwt: JwtConfig::default(),
             logging: LoggingConfig::default(),
             cors: CorsConfig::default(),
+            worker: WorkerConfig::default(),
+            victoriametrics: VictoriaMetricsConfig::default(),
         })
     }
 }
@@ -269,6 +275,84 @@ impl Default for CorsConfig {
     }
 }
 
+/// Worker mode for synthetic traffic.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkerMode {
+    /// Automatically detect: use cronjob in K8s, embedded otherwise.
+    #[default]
+    Auto,
+    /// Always use embedded worker (runs in console process).
+    Embedded,
+    /// Always use external worker (K8s CronJob or separate process).
+    External,
+    /// Disable synthetic traffic worker entirely.
+    Disabled,
+}
+
+/// Worker configuration for background tasks.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkerConfig {
+    /// Worker mode: auto, embedded, external, or disabled.
+    #[serde(default)]
+    pub mode: WorkerMode,
+    /// Interval in seconds for checking running configs (embedded mode).
+    #[serde(default = "default_worker_interval")]
+    pub interval_secs: u64,
+}
+
+fn default_worker_interval() -> u64 {
+    5
+}
+
+impl Default for WorkerConfig {
+    fn default() -> Self {
+        Self {
+            mode: WorkerMode::Auto,
+            interval_secs: default_worker_interval(),
+        }
+    }
+}
+
+impl WorkerConfig {
+    /// Determine if embedded worker should run.
+    /// In auto mode, runs embedded unless KUBERNETES_SERVICE_HOST is set.
+    pub fn should_run_embedded(&self) -> bool {
+        match self.mode {
+            WorkerMode::Auto => !is_running_in_kubernetes(),
+            WorkerMode::Embedded => true,
+            WorkerMode::External | WorkerMode::Disabled => false,
+        }
+    }
+}
+
+/// VictoriaMetrics configuration for metrics queries.
+#[derive(Debug, Clone, Deserialize)]
+pub struct VictoriaMetricsConfig {
+    /// VictoriaMetrics server URL (e.g., "http://victoriametrics:8428").
+    /// If not set, metrics queries will return empty results.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+impl Default for VictoriaMetricsConfig {
+    fn default() -> Self {
+        Self { url: None }
+    }
+}
+
+impl VictoriaMetricsConfig {
+    /// Get the VictoriaMetrics URL if configured.
+    pub fn url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+}
+
+/// Check if running inside Kubernetes by looking for service account.
+pub fn is_running_in_kubernetes() -> bool {
+    std::env::var("KUBERNETES_SERVICE_HOST").is_ok()
+}
+
 impl ServerConfig {
     /// Validate server configuration.
     pub fn validate(&self) -> Result<(), String> {
@@ -355,6 +439,13 @@ pub fn load(config_path: Option<&str>) -> Result<Config, ConfigError> {
     if let Ok(url) = std::env::var("DATABASE_URL") {
         figment = figment.merge(figment::providers::Serialized::defaults(
             serde_json::json!({ "database": { "url": url } }),
+        ));
+    }
+
+    // Also support VICTORIAMETRICS_URL for compatibility
+    if let Ok(url) = std::env::var("VICTORIAMETRICS_URL") {
+        figment = figment.merge(figment::providers::Serialized::defaults(
+            serde_json::json!({ "victoriametrics": { "url": url } }),
         ));
     }
 

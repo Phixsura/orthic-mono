@@ -4,6 +4,7 @@
 
 use chrono::Utc;
 use orthic_common::{redis_keys, ErrorCode, OrthicError};
+use orthic_telemetry::{debug_, warn_};
 use redis::aio::ConnectionManager;
 use redis::{AsyncCommands, Script};
 
@@ -33,6 +34,7 @@ return {new_val, 1}
 pub enum EntityType {
     ApiKey,
     Endpoint,
+    Route,
 }
 
 impl EntityType {
@@ -40,22 +42,9 @@ impl EntityType {
         match self {
             Self::ApiKey => "key",
             Self::Endpoint => "ep",
+            Self::Route => "rt",
         }
     }
-}
-
-/// Quota check result.
-#[derive(Debug, Clone)]
-pub struct QuotaCheckResult {
-    pub allowed: bool,
-    pub rpm_current: Option<i64>,
-    pub rpm_limit: Option<i64>,
-    pub tpm_current: Option<i64>,
-    pub tpm_limit: Option<i64>,
-    pub rpd_current: Option<i64>,
-    pub rpd_limit: Option<i64>,
-    pub tpd_current: Option<i64>,
-    pub tpd_limit: Option<i64>,
 }
 
 /// Quota limits for an entity.
@@ -122,12 +111,14 @@ impl QuotaCounter {
         let (current, allowed) = result;
 
         if allowed == 0 {
+            warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = limit, "RPM limit exceeded");
             return Err(OrthicError::new(
                 ErrorCode::RATE_LIMITED,
                 format!("rpm limit {} exceeded, current {}", limit, current),
             ));
         }
 
+        debug_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = limit, "RPM check passed");
         Ok(current)
     }
 
@@ -160,6 +151,7 @@ impl QuotaCounter {
             }
 
             if current > tpm_limit as i64 {
+                warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = tpm_limit, "TPM limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
                     format!("tpm limit {} exceeded, current {}", tpm_limit, current),
@@ -185,6 +177,7 @@ impl QuotaCounter {
             }
 
             if current > rpd_limit as i64 {
+                warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = rpd_limit, "RPD limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
                     format!("rpd limit {} exceeded, current {}", rpd_limit, current),
@@ -209,6 +202,7 @@ impl QuotaCounter {
             }
 
             if current > tpd_limit {
+                warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = tpd_limit, "TPD limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
                     format!("tpd limit {} exceeded, current {}", tpd_limit, current),
@@ -235,6 +229,7 @@ impl QuotaCounter {
             }
 
             if current > monthly_limit {
+                warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = monthly_limit, "Monthly token limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
                     format!(
@@ -245,42 +240,8 @@ impl QuotaCounter {
             }
         }
 
+        debug_!(entity_type = ?entity_type, entity_id = %entity_id, tokens = tokens, "Token usage recorded");
         Ok(())
-    }
-
-    /// Get current usage for an entity.
-    pub async fn get_usage(
-        &self,
-        entity_type: EntityType,
-        entity_id: &str,
-    ) -> Result<QuotaCheckResult, OrthicError> {
-        let now = Utc::now();
-        let mut conn = self.redis.clone();
-
-        let minute_bucket = now.format("%Y%m%d%H%M").to_string();
-        let day_bucket = now.format("%Y%m%d").to_string();
-
-        let rpm_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &minute_bucket);
-        let tpm_key = redis_keys::quota::tpm(entity_type.as_str(), entity_id, &minute_bucket);
-        let rpd_key = redis_keys::quota::rpd(entity_type.as_str(), entity_id, &day_bucket);
-        let tpd_key = redis_keys::quota::tpd(entity_type.as_str(), entity_id, &day_bucket);
-
-        let rpm_current: Option<i64> = conn.get(&rpm_key).await.ok();
-        let tpm_current: Option<i64> = conn.get(&tpm_key).await.ok();
-        let rpd_current: Option<i64> = conn.get(&rpd_key).await.ok();
-        let tpd_current: Option<i64> = conn.get(&tpd_key).await.ok();
-
-        Ok(QuotaCheckResult {
-            allowed: true,
-            rpm_current,
-            rpm_limit: None,
-            tpm_current,
-            tpm_limit: None,
-            rpd_current,
-            rpd_limit: None,
-            tpd_current,
-            tpd_limit: None,
-        })
     }
 
     /// Decrement RPM counter (for rollback on error).

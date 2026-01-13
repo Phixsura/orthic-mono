@@ -25,6 +25,9 @@
 //! ```
 
 use async_trait::async_trait;
+#[cfg(feature = "redis")]
+use orthic_telemetry::{debug_, info_};
+use orthic_telemetry::warn_;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -106,7 +109,7 @@ impl TokenBlacklist for RedisTokenBlacklist {
             .await
             .map_err(|e| AuthError::Internal(format!("Redis SET failed: {}", e)))?;
 
-        tracing::debug!(jti = %jti, ttl_secs = %ttl_secs, "Token added to blacklist");
+        debug_!(jti = %jti, ttl_secs = %ttl_secs, "Token added to blacklist");
         Ok(())
     }
 
@@ -136,7 +139,7 @@ impl TokenBlacklist for RedisTokenBlacklist {
             .await
             .map_err(|e| AuthError::Internal(format!("Redis SET failed: {}", e)))?;
 
-        tracing::info!(user_id = %user_id, revoke_before = %now, "All tokens revoked for user");
+        info_!(user_id = %user_id, revoke_before = %now, "All tokens revoked for user");
         Ok(())
     }
 
@@ -163,7 +166,7 @@ pub struct NoopTokenBlacklist;
 #[async_trait]
 impl TokenBlacklist for NoopTokenBlacklist {
     async fn revoke(&self, jti: &str, _ttl: Duration) -> Result<(), AuthError> {
-        tracing::warn!(jti = %jti, "NoopTokenBlacklist: revoke called but no-op");
+        warn_!(jti = %jti, "NoopTokenBlacklist: revoke called but no-op");
         Ok(())
     }
 
@@ -172,7 +175,7 @@ impl TokenBlacklist for NoopTokenBlacklist {
     }
 
     async fn revoke_all_for_user(&self, user_id: &str, _ttl: Duration) -> Result<(), AuthError> {
-        tracing::warn!(user_id = %user_id, "NoopTokenBlacklist: revoke_all_for_user called but no-op");
+        warn_!(user_id = %user_id, "NoopTokenBlacklist: revoke_all_for_user called but no-op");
         Ok(())
     }
 

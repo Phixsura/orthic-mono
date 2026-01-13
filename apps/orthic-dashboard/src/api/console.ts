@@ -4,6 +4,7 @@ import { consoleApi, PaginatedResponse, PaginationParams } from './client';
 export interface ApiKey {
   id: string;
   name: string | null;
+  description: string | null;
   key_prefix: string;  // Backend uses key_prefix
   workspace_id: string;
   organization_id: string;
@@ -23,6 +24,7 @@ export interface ApiKey {
 
 export interface CreateApiKeyRequest {
   name: string;
+  description?: string;
   expires_at?: string;
   metadata?: Record<string, unknown>;
 }
@@ -58,7 +60,7 @@ export const apiKeysApi = {
     return response.data;
   },
 
-  update: async (id: string, data: Partial<Pick<ApiKey, 'name' | 'enabled' | 'expires_at' | 'metadata'>>) => {
+  update: async (id: string, data: Partial<Pick<ApiKey, 'name' | 'description' | 'enabled' | 'expires_at' | 'metadata'>>) => {
     const response = await consoleApi.patch<ApiKey>(`/keys/${id}`, data);
     return response.data;
   },
@@ -74,6 +76,11 @@ export const apiKeysApi = {
 };
 
 // ==================== Providers ====================
+export interface CustomHeader {
+  name: string;
+  value: string;
+}
+
 export interface Provider {
   id: string;
   name: string;
@@ -81,6 +88,7 @@ export interface Provider {
   mode: string;
   base_url: string;
   has_api_key: boolean;
+  has_custom_headers: boolean;
   source: 'platform' | 'byok';
   workspace_id: string;
   organization_id: string;
@@ -94,10 +102,12 @@ export interface Provider {
 export interface CreateProviderRequest {
   name: string;
   provider_type: string;
-  api_key: string;
+  api_key?: string;
   base_url?: string;
+  custom_headers?: CustomHeader[];
   models?: string[];
   enabled?: boolean;
+  metadata?: Record<string, unknown>;
 }
 
 // Backend response format for provider list
@@ -130,6 +140,30 @@ export interface TestConnectionResponse {
 
 export interface ListModelsResponse {
   models: ModelInfo[];
+}
+
+// Persisted provider model (from database)
+export interface ProviderModel {
+  id: string;
+  provider_id: string;
+  model_id: string;
+  display_name: string | null;
+  owned_by: string | null;
+  enabled: boolean;
+  capabilities: Record<string, unknown> | null;
+  context_length: number | null;
+  metadata: Record<string, unknown> | null;
+  discovered_at: string;
+  updated_at: string;
+}
+
+export interface ListPersistedModelsResponse {
+  models: ProviderModel[];
+}
+
+export interface RefreshModelsResponse {
+  models: ProviderModel[];
+  refreshed_at: string;
 }
 
 export const providersApi = {
@@ -167,6 +201,37 @@ export const providersApi = {
     const response = await consoleApi.get<ListModelsResponse>(`/providers/${providerId}/models`);
     return response.data;
   },
+
+  // Persisted models management
+  listPersistedModels: async (providerId: string, enabledOnly?: boolean) => {
+    const response = await consoleApi.get<ListPersistedModelsResponse>(
+      `/providers/${providerId}/models/persisted`,
+      { params: { enabled_only: enabledOnly } }
+    );
+    return response.data;
+  },
+
+  refreshModels: async (providerId: string) => {
+    const response = await consoleApi.post<RefreshModelsResponse>(
+      `/providers/${providerId}/models/refresh`
+    );
+    return response.data;
+  },
+
+  updateModelEnabled: async (providerId: string, modelId: string, enabled: boolean) => {
+    const response = await consoleApi.patch<ProviderModel>(
+      `/providers/${providerId}/models/${modelId}`,
+      { enabled }
+    );
+    return response.data;
+  },
+
+  batchUpdateModels: async (providerId: string, modelIds: string[], enabled: boolean) => {
+    await consoleApi.patch(`/providers/${providerId}/models/batch`, {
+      model_ids: modelIds,
+      enabled,
+    });
+  },
 };
 
 // ==================== Routes ====================
@@ -177,11 +242,23 @@ export type RoutingStrategy = 'single' | 'fallback' | 'weighted' | 'round_robin'
 // PII action settings
 export type PiiAction = 'mask' | 'block' | 'allow';
 
+// Route features parsed from active config YAML
+export interface RouteFeatures {
+  has_guardrails: boolean;   // guardrails section exists (PII, injection, content filter)
+  has_cache: boolean;        // cache.exact or cache.semantic enabled
+  has_quota: boolean;        // quota section exists (rpm, tpm, budget)
+  has_prompt: boolean;       // prompt section exists (system prompt template)
+  has_transform: boolean;    // transform section exists
+  has_logging: boolean;      // logging.enabled = true
+  has_retry: boolean;        // routing.retry exists
+}
+
 // Route summary (list view) - matches RouteSummaryResponse from backend
 export interface Route {
   id: string;
   name: string;
   description: string | null;
+  tags: string[] | null;
   enabled: boolean;
   rpm_limit: number | null;
   tpm_limit: number | null;
@@ -194,6 +271,8 @@ export interface Route {
   primary_model: string | null;
   config_id: string | null;
   strategy: RoutingStrategy | null;
+  // Features parsed from active config YAML (optional, backend may not return this yet)
+  features: RouteFeatures | null;
   created_at: string;
   updated_at: string;
 }
@@ -218,6 +297,7 @@ export interface RouteWithConfigs {
   id: string;
   name: string;
   description: string | null;
+  tags: string[] | null;
   enabled: boolean;
   rpm_limit: number | null;
   tpm_limit: number | null;
@@ -244,6 +324,7 @@ export interface CreateRouteConfigRequest {
 export interface CreateRouteRequest {
   name: string;
   description?: string;
+  tags?: string[];
   rpm_limit?: number;
   tpm_limit?: number;
   rpd_limit?: number;
@@ -257,6 +338,7 @@ export interface CreateRouteRequest {
 export interface UpdateRouteRequest {
   name?: string;
   description?: string;
+  tags?: string[];
   enabled?: boolean;
   rpm_limit?: number;
   tpm_limit?: number;
@@ -392,6 +474,9 @@ export interface RouteUsageListResponse {
 export interface ApiKeyUsage {
   api_key_id: string;
   request_count: number;
+  successful_requests: number;
+  failed_requests: number;
+  success_rate: number;
   input_tokens: number;
   output_tokens: number;
   total_tokens: number;
@@ -431,37 +516,334 @@ export interface UsageQueryParams {
   route_id?: string;
   api_key_id?: string;
   model?: string;
+  include_synthetic?: boolean;
+}
+
+// Helper to convert params to metrics time range
+function toMetricsTimeRange(params?: UsageQueryParams): { start: string; end: string } {
+  return {
+    start: params?.start_date || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    end: params?.end_date || new Date().toISOString(),
+  };
+}
+
+// Helper to convert params to metrics filters
+function toMetricsFilters(params?: UsageQueryParams): Record<string, string | string[]> {
+  const filters: Record<string, string | string[]> = {};
+  if (params?.route_id) filters['route_id'] = params.route_id;
+  if (params?.api_key_id) filters['api_key_id'] = params.api_key_id;
+  if (params?.model) filters['model'] = params.model;
+  // Note: is_synthetic filter removed - Gateway doesn't emit this label yet
+  return filters;
+}
+
+// Helper to convert bucket_size to step (pass through to VictoriaMetrics)
+function toMetricsStep(bucketSize?: string): string {
+  // New fine-grained steps from Metrics.tsx getBucketSize
+  if (bucketSize && ['30s', '1m', '5m', '15m', '1h', '6h'].includes(bucketSize)) {
+    return bucketSize;
+  }
+  // Legacy bucket_size values for backwards compatibility
+  switch (bucketSize) {
+    case 'hour': return '1h';
+    case 'day': return '1d';
+    case 'week': return '1w';
+    case 'month': return '1w';
+    default: return '15m';
+  }
 }
 
 export const usageApi = {
-  getOverview: async (params?: UsageQueryParams) => {
-    const response = await consoleApi.get<UsageOverview>('/usage/overview', { params });
-    return response.data;
+  /**
+   * Get usage overview via VictoriaMetrics batch query
+   */
+  getOverview: async (params?: UsageQueryParams): Promise<UsageOverview> => {
+    try {
+      const timeRange = toMetricsTimeRange(params);
+      const filters = toMetricsFilters(params);
+
+      // Calculate duration for rate-based total calculation
+      const start = new Date(timeRange.start).getTime();
+      const end = new Date(timeRange.end).getTime();
+      const durationSeconds = Math.ceil((end - start) / 1000);
+
+      const response = await consoleApi.post<{
+        results: Array<{
+          id: string;
+          response?: { result?: Array<{ value: [number, string] }> };
+        }>;
+      }>('/metrics/batch', {
+        queries: [
+          // Use 'rate' and multiply by duration to get approximate counts
+          { id: 'total_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters, time_range: timeRange } },
+          { id: 'success_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'success' }, time_range: timeRange } },
+          { id: 'failed_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'error' }, time_range: timeRange } },
+          { id: 'input_tokens', query: { metric: 'orthic_gateway_input_tokens_total', aggregation: 'rate', filters, time_range: timeRange } },
+          { id: 'output_tokens', query: { metric: 'orthic_gateway_output_tokens_total', aggregation: 'rate', filters, time_range: timeRange } },
+          { id: 'total_cost', query: { metric: 'orthic_gateway_cost_micro_cents_total', aggregation: 'rate', filters, time_range: timeRange } },
+          { id: 'avg_latency', query: { metric: 'orthic_gateway_request_duration_seconds', aggregation: 'avg', filters, time_range: timeRange } },
+        ],
+        default_time_range: timeRange,
+      });
+
+      // Multiply rate by duration to get total count
+      const getRateValue = (id: string): number => {
+        const result = response.data.results.find((r) => r.id === id);
+        const val = result?.response?.result?.[0]?.value?.[1];
+        const rate = val ? parseFloat(val) : 0;
+        return Math.round(rate * durationSeconds);
+      };
+
+      const getValue = (id: string): number => {
+        const result = response.data.results.find((r) => r.id === id);
+        const val = result?.response?.result?.[0]?.value?.[1];
+        return val ? parseFloat(val) : 0;
+      };
+
+      // Use getRateValue for Counter metrics, getValue for others
+      const totalRequests = getRateValue('total_requests');
+      const successfulRequests = getRateValue('success_requests');
+      const failedRequests = getRateValue('failed_requests');
+      const inputTokens = getRateValue('input_tokens');
+      const outputTokens = getRateValue('output_tokens');
+      const totalCost = getRateValue('total_cost');
+      const avgLatency = getValue('avg_latency');
+
+      return {
+        total_requests: totalRequests,
+        successful_requests: successfulRequests,
+        failed_requests: failedRequests,
+        success_rate: totalRequests > 0 ? (successfulRequests / totalRequests) * 100 : 100,
+        total_input_tokens: inputTokens,
+        total_output_tokens: outputTokens,
+        total_tokens: inputTokens + outputTokens,
+        total_cost: totalCost,
+        total_cost_formatted: `$${(totalCost / 100_000_000).toFixed(4)}`,
+        avg_latency_ms: avgLatency > 0 ? avgLatency * 1000 : null,
+      };
+    } catch {
+      // Return empty data if metrics not available
+      return {
+        total_requests: 0,
+        successful_requests: 0,
+        failed_requests: 0,
+        success_rate: 100,
+        total_input_tokens: 0,
+        total_output_tokens: 0,
+        total_tokens: 0,
+        total_cost: 0,
+        total_cost_formatted: '$0.00',
+        avg_latency_ms: null,
+      };
+    }
   },
 
-  getTimeseries: async (params?: UsageQueryParams & { bucket_size?: 'hour' | 'day' | 'week' | 'month' }) => {
-    const response = await consoleApi.get<TimeSeriesResponse>('/usage/timeseries', { params });
-    return response.data;
+  /**
+   * Get time series data via VictoriaMetrics range query
+   */
+  getTimeseries: async (params?: UsageQueryParams & { bucket_size?: string }): Promise<TimeSeriesResponse> => {
+    try {
+      const timeRange = toMetricsTimeRange(params);
+      const filters = toMetricsFilters(params);
+      const step = toMetricsStep(params?.bucket_size);
+
+      // Parse step to seconds for rate multiplication
+      const stepSeconds = (() => {
+        const match = step.match(/^(\d+)([smhd])$/);
+        if (!match) return 300;
+        const [, num, unit] = match;
+        const n = parseInt(num);
+        switch (unit) {
+          case 's': return n;
+          case 'm': return n * 60;
+          case 'h': return n * 3600;
+          case 'd': return n * 86400;
+          default: return 300;
+        }
+      })();
+
+      // Query requests time series - use 'rate' and multiply by step
+      const response = await consoleApi.post<{
+        series?: Array<{ values: [number, number][] }>;
+      }>('/metrics/query_range', {
+        metric: 'orthic_gateway_requests_total',
+        aggregation: 'rate',
+        filters,
+        time_range: timeRange,
+        step,
+      });
+
+      const data: UsageDataPoint[] = (response.data.series?.[0]?.values || []).map(([ts, value]) => ({
+        time_bucket: new Date(ts).toISOString(),
+        request_count: Math.round(value * stepSeconds), // rate * step = count per interval
+        input_tokens: 0,
+        output_tokens: 0,
+        total_cost: 0,
+      }));
+
+      return {
+        data,
+        bucket_size: step,
+      };
+    } catch {
+      return { data: [], bucket_size: '15m' };
+    }
   },
 
-  getByRoute: async (params?: UsageQueryParams) => {
-    const response = await consoleApi.get<RouteUsageListResponse>('/usage/by-route', { params });
-    return response.data;
+  /**
+   * Get usage by route via VictoriaMetrics grouped query
+   */
+  getByRoute: async (params?: UsageQueryParams): Promise<RouteUsageListResponse> => {
+    try {
+      const timeRange = toMetricsTimeRange(params);
+      const filters = toMetricsFilters(params);
+
+      // Calculate duration for rate-based total
+      const start = new Date(timeRange.start).getTime();
+      const end = new Date(timeRange.end).getTime();
+      const durationSeconds = Math.ceil((end - start) / 1000);
+
+      const response = await consoleApi.post<{
+        result?: Array<{ labels: Record<string, string>; value: number }>;
+      }>('/metrics/query', {
+        metric: 'orthic_gateway_requests_total',
+        aggregation: 'rate',
+        filters,
+        group_by: ['route_id'],
+        time_range: timeRange,
+        limit: 100,
+        order_by: 'value_desc',
+      });
+
+      const items: RouteUsage[] = (response.data.result || []).map((r) => ({
+        route_id: r.labels['route_id'] || 'unknown',
+        request_count: Math.round(r.value * durationSeconds), // rate * duration
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+        total_cost: 0,
+        total_cost_formatted: '$0.00',
+        avg_latency_ms: null,
+      }));
+
+      return {
+        items,
+        total: items.length,
+        page: 1,
+        per_page: items.length,
+        total_pages: 1,
+      };
+    } catch {
+      return { items: [], total: 0, page: 1, per_page: 0, total_pages: 0 };
+    }
   },
 
-  getByApiKey: async (params?: UsageQueryParams) => {
-    const response = await consoleApi.get<ApiKeyUsageListResponse>('/usage/by-api-key', { params });
-    return response.data;
+  /**
+   * Get usage by API key via VictoriaMetrics grouped query
+   */
+  getByApiKey: async (params?: UsageQueryParams): Promise<ApiKeyUsageListResponse> => {
+    try {
+      const timeRange = toMetricsTimeRange(params);
+      const filters = toMetricsFilters(params);
+
+      // Calculate duration for rate-based total
+      const start = new Date(timeRange.start).getTime();
+      const end = new Date(timeRange.end).getTime();
+      const durationSeconds = Math.ceil((end - start) / 1000);
+
+      const response = await consoleApi.post<{
+        result?: Array<{ labels: Record<string, string>; value: number }>;
+      }>('/metrics/query', {
+        metric: 'orthic_gateway_requests_total',
+        aggregation: 'rate',
+        filters,
+        group_by: ['api_key_id'],
+        time_range: timeRange,
+        limit: 100,
+        order_by: 'value_desc',
+      });
+
+      const items: ApiKeyUsage[] = (response.data.result || []).map((r) => {
+        const count = Math.round(r.value * durationSeconds);
+        return {
+          api_key_id: r.labels['api_key_id'] || 'unknown',
+          request_count: count,
+          successful_requests: count,
+          failed_requests: 0,
+          success_rate: 100,
+          input_tokens: 0,
+          output_tokens: 0,
+          total_tokens: 0,
+          total_cost: 0,
+          total_cost_formatted: '$0.00',
+          avg_latency_ms: null,
+        };
+      });
+
+      return {
+        items,
+        total: items.length,
+        page: 1,
+        per_page: items.length,
+        total_pages: 1,
+      };
+    } catch {
+      return { items: [], total: 0, page: 1, per_page: 0, total_pages: 0 };
+    }
   },
 
-  getByModel: async (params?: UsageQueryParams) => {
-    const response = await consoleApi.get<ModelUsageListResponse>('/usage/by-model', { params });
-    return response.data;
+  /**
+   * Get usage by model via VictoriaMetrics grouped query
+   */
+  getByModel: async (params?: UsageQueryParams): Promise<ModelUsageListResponse> => {
+    try {
+      const timeRange = toMetricsTimeRange(params);
+      const filters = toMetricsFilters(params);
+
+      // Calculate duration for rate-based total
+      const start = new Date(timeRange.start).getTime();
+      const end = new Date(timeRange.end).getTime();
+      const durationSeconds = Math.ceil((end - start) / 1000);
+
+      const response = await consoleApi.post<{
+        result?: Array<{ labels: Record<string, string>; value: number }>;
+      }>('/metrics/query', {
+        metric: 'orthic_gateway_requests_total',
+        aggregation: 'rate',
+        filters,
+        group_by: ['model'],
+        time_range: timeRange,
+        limit: 100,
+        order_by: 'value_desc',
+      });
+
+      const items: ModelUsage[] = (response.data.result || []).map((r) => ({
+        model: r.labels['model'] || 'unknown',
+        request_count: Math.round(r.value * durationSeconds), // rate * duration
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+        total_cost: 0,
+        total_cost_formatted: '$0.00',
+        avg_latency_ms: null,
+      }));
+
+      return { items };
+    } catch {
+      return { items: [] };
+    }
   },
 
-  getRealtime: async (period: 'hour' | 'day' = 'hour') => {
-    const response = await consoleApi.get<UsageOverview>('/usage/realtime', { params: { period } });
-    return response.data;
+  /**
+   * Get realtime metrics (deprecated, use useRealtimeMetricsOverview hook instead)
+   */
+  getRealtime: async (period: 'hour' | 'day' = 'hour'): Promise<UsageOverview> => {
+    const now = new Date();
+    const start = new Date(now.getTime() - (period === 'hour' ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000));
+    return usageApi.getOverview({
+      start_date: start.toISOString(),
+      end_date: now.toISOString(),
+    });
   },
 };
 

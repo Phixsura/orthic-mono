@@ -1,11 +1,11 @@
 //! Billing management API handlers.
 //!
 //! REST API endpoints for billing operations:
-//! - GET /api/credits - Get credit account info
-//! - POST /api/credits/topup - Add credits
-//! - GET /api/credits/transactions - Transaction history
-//! - GET /api/billing/invoices - Invoice list
-//! - GET /api/billing/invoices/:id - Invoice details
+//! - GET /credits - Get credit account info
+//! - POST /credits/topup - Add credits
+//! - GET /credits/transactions - Transaction history
+//! - GET /billing/invoices - Invoice list
+//! - GET /billing/invoices/:id - Invoice details
 
 use axum::{
     extract::{Path, Query, State},
@@ -27,15 +27,15 @@ use crate::state::AppState;
 pub fn billing_routes() -> Router<Arc<AppState>> {
     Router::new()
         // Credit account endpoints
-        .route("/api/credits", get(get_credits))
-        .route("/api/credits/topup", post(topup_credits))
-        .route("/api/credits/transactions", get(get_transactions))
+        .route("/credits", get(get_credits))
+        .route("/credits/topup", post(topup_credits))
+        .route("/credits/transactions", get(get_transactions))
         // Invoice endpoints
-        .route("/api/billing/invoices", get(list_invoices))
-        .route("/api/billing/invoices/{id}", get(get_invoice))
+        .route("/billing/invoices", get(list_invoices))
+        .route("/billing/invoices/{id}", get(get_invoice))
 }
 
-/// GET /api/credits
+/// GET /credits
 ///
 /// Get credit account information.
 async fn get_credits(
@@ -47,7 +47,7 @@ async fn get_credits(
     Ok(Json(CreditAccountResponse::from(account)))
 }
 
-/// POST /api/credits/topup
+/// POST /credits/topup
 ///
 /// Add credits to the account.
 async fn topup_credits(
@@ -67,7 +67,7 @@ async fn topup_credits(
     Ok(Json(TopupResponse::from(txn)))
 }
 
-/// GET /api/credits/transactions
+/// GET /credits/transactions
 ///
 /// Get transaction history.
 async fn get_transactions(
@@ -89,7 +89,7 @@ async fn get_transactions(
     Ok(Json(TransactionListResponse::from(result)))
 }
 
-/// GET /api/billing/invoices
+/// GET /billing/invoices
 ///
 /// Get invoice list.
 async fn list_invoices(
@@ -110,7 +110,7 @@ async fn list_invoices(
     Ok(Json(InvoiceListResponse::from(result)))
 }
 
-/// GET /api/billing/invoices/:id
+/// GET /billing/invoices/:id
 ///
 /// Get a specific invoice by ID.
 async fn get_invoice(

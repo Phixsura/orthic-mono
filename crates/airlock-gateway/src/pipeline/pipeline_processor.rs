@@ -1,218 +1,128 @@
 //! DAG-based pipeline processor.
 //!
 //! Fully DAG-based request processing architecture with filter, audit, and rate limiting support.
-//! Uses CachedStore for high-performance configuration lookups with immediate invalidation.
-//! Supports dynamic settings for per-tenant configuration via orthic-settings.
+//! Uses GatewayCache for high-performance configuration lookups with immediate invalidation.
+//! All per-route configuration is driven by RouteConfig.
 
 use crate::audit::AuditLogger;
-use crate::auth::{ApiKeyAuth, AuthContext};
-use crate::filter::PiiDetection;
-use crate::quota::{QuotaChecker, UsageRecorder};
-use crate::ratelimit::{RateLimitConfig, SlidingWindow};
+use crate::quota::QuotaChecker;
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_settings::{CachedSettingsStore, PgSettingsStore};
-use orthic_storage::{BillingStore, CachedStore, UsageRecordChangeset};
-use orthic_telemetry::{debug_, info_, warn_};
+use orthic_storage::{BillingStore, GatewayCache, UsageRecordChangeset};
+use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 
 use super::dag::{Phase, Pipeline, PipelineContext, Step};
 use super::handlers::{
-    AuditHandler, AuthHandler, BillingHandler, CreditHandler, FilterConfig, FilterHandler,
-    QuotaHandler, QuotaRollbackHandler, RateLimitHandler, TokenizerHandler, UsageErrorHandler,
-    UsageHandler,
+    AuditHandler, AuthHandler, BillingHandler, CreditHandler, InputFilterHandler,
+    InputGuardrailHandler, NonceCache, OutputGuardrailHandler, PromptHandler, QuotaHandler,
+    QuotaRollbackHandler, RequestTransformHandler, ResponseTransformHandler, SignatureHandler,
+    TokenizerHandler, UsageHandler, WebhookClient,
 };
 use super::ResponseHeaders;
-
-/// Configuration for PipelineProcessor.
-#[derive(Clone)]
-pub struct PipelineConfig {
-    /// Enable content filtering (PII, injection, sensitive words).
-    pub filter_enabled: bool,
-    /// Filter configuration.
-    pub filter_config: FilterConfig,
-    /// Enable audit logging.
-    pub audit_enabled: bool,
-    /// Enable rate limiting.
-    pub ratelimit_enabled: bool,
-    /// Rate limit configuration.
-    pub ratelimit_config: RateLimitConfig,
-    /// Enable credit checking (Platform mode).
-    /// When disabled, requests bypass credit balance checks.
-    pub credit_enabled: bool,
-}
-
-impl Default for PipelineConfig {
-    fn default() -> Self {
-        Self {
-            filter_enabled: true,
-            filter_config: FilterConfig::default(),
-            audit_enabled: true,
-            ratelimit_enabled: false, // Disabled by default (quota handles RPM)
-            ratelimit_config: RateLimitConfig::default(),
-            credit_enabled: false, // Disabled by default for now
-        }
-    }
-}
-
-/// Type alias for settings store.
-pub type SettingsStoreType = CachedSettingsStore<PgSettingsStore>;
 
 /// DAG-based pipeline processor.
 ///
 /// Orchestrates request processing through a configurable DAG pipeline.
-/// Uses CachedStore for high-performance configuration lookups.
-/// Supports dynamic settings for per-tenant configuration.
+/// Uses GatewayCache for high-performance configuration lookups.
+/// All per-route configuration is driven by RouteConfig.
+///
+/// Shared resources (nonce_cache, webhook_client) are created once and
+/// passed to handlers on each request for efficiency.
 #[derive(Clone)]
 pub struct PipelineProcessor {
-    cached_store: Arc<CachedStore>,
-    billing: BillingStore,
-    quota: QuotaChecker,
-    auth: ApiKeyAuth,
-    recorder: UsageRecorder,
-    config: PipelineConfig,
-    audit_logger: Option<Arc<AuditLogger>>,
-    rate_limiter: Option<Arc<SlidingWindow>>,
-    /// Settings store for dynamic per-tenant configuration.
-    settings: Option<Arc<SettingsStoreType>>,
-    /// PII detector for content filtering.
-    pii_detector: Option<Arc<dyn PiiDetection>>,
+    gateway_cache: Arc<GatewayCache>,
+    billing_store: BillingStore,
+    quota_checker: QuotaChecker,
+    audit_logger: Arc<AuditLogger>,
+    /// Shared nonce cache for signature verification (replay prevention).
+    nonce_cache: NonceCache,
+    /// Shared webhook client for guardrail webhooks (connection pooling).
+    webhook_client: Arc<WebhookClient>,
 }
 
 impl PipelineProcessor {
-    /// Create a new pipeline processor with default config.
-    pub fn new(cached_store: Arc<CachedStore>, quota: QuotaChecker, billing: BillingStore) -> Self {
-        Self::with_config(cached_store, quota, billing, PipelineConfig::default())
-    }
-
-    /// Create a new pipeline processor with custom config.
-    pub fn with_config(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        config: PipelineConfig,
+    /// Create a new pipeline processor.
+    ///
+    /// # Arguments
+    /// * `gateway_cache` - Cached configuration store with Redis Pub/Sub invalidation
+    /// * `quota_checker` - Quota checker for RPM/TPM limits
+    /// * `billing_store` - Billing store for cost tracking
+    /// * `audit_logger` - Audit logger for request/response logging
+    pub fn new(
+        gateway_cache: Arc<GatewayCache>,
+        quota_checker: QuotaChecker,
+        billing_store: BillingStore,
+        audit_logger: Arc<AuditLogger>,
     ) -> Self {
-        Self::with_all_options(cached_store, quota, billing, config, None, None)
-    }
-
-    /// Create a new pipeline processor with settings store.
-    pub fn with_settings(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        settings: Arc<SettingsStoreType>,
-    ) -> Self {
-        Self::with_all_options(
-            cached_store,
-            quota,
-            billing,
-            PipelineConfig::default(),
-            Some(settings),
-            None,
-        )
-    }
-
-    /// Create a new pipeline processor with all options.
-    pub fn with_all_options(
-        cached_store: Arc<CachedStore>,
-        quota: QuotaChecker,
-        billing: BillingStore,
-        config: PipelineConfig,
-        settings: Option<Arc<SettingsStoreType>>,
-        pii_detector: Option<Arc<dyn PiiDetection>>,
-    ) -> Self {
-        let audit_logger = if config.audit_enabled {
-            Some(Arc::new(AuditLogger::new()))
-        } else {
-            None
-        };
-
-        let rate_limiter = if config.ratelimit_enabled {
-            Some(Arc::new(SlidingWindow::new(
-                config.ratelimit_config.clone(),
-            )))
-        } else {
-            None
-        };
-
-        let store = cached_store.store().clone();
-
         Self {
-            auth: ApiKeyAuth::new(cached_store.clone()),
-            recorder: UsageRecorder::new(store),
-            cached_store,
-            billing,
-            quota,
-            config,
+            gateway_cache,
+            billing_store,
+            quota_checker,
             audit_logger,
-            rate_limiter,
-            settings,
-            pii_detector,
+            // Shared resources for handlers
+            nonce_cache: NonceCache::new(),
+            webhook_client: Arc::new(WebhookClient::new()),
         }
-    }
-
-    /// Get the settings store if configured.
-    pub fn settings(&self) -> Option<&Arc<SettingsStoreType>> {
-        self.settings.as_ref()
     }
 
     /// Build pre-request phase (identity & validation).
     ///
-    /// Steps: auth (optional), filter, ratelimit
+    /// Steps: auth (optional), signature, input_guardrails, filter
     fn pre_req_phase(&self, auth: bool) -> Phase<PipelineContext> {
         let mut phase = Phase::sequential("pre_request");
 
         if auth {
             phase = phase.with_step(
-                Step::new("auth").with_handler(Box::new(AuthHandler::new(self.auth.clone()))),
+                Step::new("auth").with_handler(Box::new(AuthHandler::new(self.gateway_cache.clone()))),
             );
         }
 
-        if self.config.filter_enabled {
-            // Use with_full_config to include pii_detector and settings
-            let filter_handler = FilterHandler::with_full_config(
-                self.config.filter_config.clone(),
-                self.pii_detector.clone(),
-                self.settings.clone(),
-            );
-            phase = phase.with_step(Step::new("filter").with_handler(Box::new(filter_handler)));
-        }
+        // Request signature verification (HMAC-SHA256)
+        // Uses shared nonce_cache for replay prevention across requests
+        phase = phase.with_step(
+            Step::new("signature")
+                .with_handler(Box::new(SignatureHandler::with_nonce_cache(self.nonce_cache.clone()))),
+        );
 
-        if let Some(limiter) = &self.rate_limiter {
-            phase = phase.with_step(
-                Step::new("ratelimit")
-                    .with_handler(Box::new(RateLimitHandler::new(limiter.clone()))),
-            );
-        }
+        // RouteConfig-based input guardrails (injection, PII, sensitive words)
+        // Uses shared webhook_client for connection pooling
+        phase = phase.with_step(
+            Step::new("input_guardrails")
+                .with_handler(Box::new(InputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
+        );
+
+        // All filter config is now driven by parsed_config.guardrails
+        phase = phase
+            .with_step(Step::new("input_filter").with_handler(Box::new(InputFilterHandler::new())));
 
         phase
     }
 
     /// Build pre-forward phase (resource reservation).
     ///
-    /// Steps: tokenizer, quota, credit, audit_request
+    /// Steps: prompt, request_transform, tokenizer, quota, credit, audit_request
     fn pre_fwd_phase(&self) -> Phase<PipelineContext> {
-        let mut phase = Phase::sequential("pre_forward");
-
-        phase =
-            phase.with_step(Step::new("tokenizer").with_handler(Box::new(TokenizerHandler::new())));
-
-        phase = phase.with_step(
-            Step::new("quota").with_handler(Box::new(QuotaHandler::new(self.quota.clone()))),
-        );
-
-        if self.config.credit_enabled {
-            phase = phase.with_step(
-                Step::new("credit")
-                    .with_handler(Box::new(CreditHandler::new(self.billing.clone()))),
-            );
-        }
-
-        if let Some(logger) = &self.audit_logger {
-            phase = phase.with_step(
+        let phase = Phase::sequential("pre_forward")
+            // RouteConfig-based prompt injection (system prompt prepend/append/replace)
+            .with_step(Step::new("prompt").with_handler(Box::new(PromptHandler::new())))
+            // RouteConfig-based request transformation (params override, message limit, field strip)
+            .with_step(
+                Step::new("request_transform")
+                    .with_handler(Box::new(RequestTransformHandler::new())),
+            )
+            .with_step(Step::new("tokenizer").with_handler(Box::new(TokenizerHandler::new())))
+            .with_step(
+                Step::new("quota").with_handler(Box::new(QuotaHandler::new(self.quota_checker.clone()))),
+            )
+            // Credit check always runs (Platform mode)
+            .with_step(
+                Step::new("credit").with_handler(Box::new(CreditHandler::new(self.billing_store.clone()))),
+            )
+            // Audit: always log request
+            .with_step(
                 Step::new("audit_request")
-                    .with_handler(Box::new(AuditHandler::for_request(logger.clone()))),
+                    .with_handler(Box::new(AuditHandler::for_request(self.audit_logger.clone()))),
             );
-        }
 
         phase
     }
@@ -225,53 +135,59 @@ impl PipelineProcessor {
             .build()
     }
 
-    /// Build the post-response pipeline (billing + usage + audit).
+    /// Build the post-response pipeline (output_guardrails + response_transform + billing + usage + audit).
     fn build_post_response_pipeline(&self) -> Pipeline<PipelineContext> {
-        let store = self.cached_store.store().clone();
-        let mut phase = Phase::sequential("post_response")
+        let store = self.gateway_cache.store().clone();
+
+        let phase = Phase::sequential("post_response")
+            // RouteConfig-based output guardrails (PII redaction, content filtering)
+            // Uses shared webhook_client for connection pooling
+            .with_step(
+                Step::new("output_guardrails")
+                    .with_handler(Box::new(OutputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
+            )
+            // RouteConfig-based response transformation (normalize, strip, metadata)
+            .with_step(
+                Step::new("response_transform")
+                    .with_handler(Box::new(ResponseTransformHandler::new())),
+            )
             // Billing step
             .with_step(
                 Step::new("billing").with_handler(Box::new(BillingHandler::new(
                     store.clone(),
-                    self.billing.clone(),
+                    self.billing_store.clone(),
                 ))),
             )
             // Usage recording step
-            .with_step(Step::new("usage").with_handler(Box::new(UsageHandler::new(store.clone()))));
-
-        // Audit: log response
-        if let Some(logger) = &self.audit_logger {
-            phase = phase.with_step(
+            .with_step(Step::new("usage").with_handler(Box::new(UsageHandler::new(store.clone()))))
+            // Audit: always log response (audit_logger is always available)
+            .with_step(
                 Step::new("audit_response")
-                    .with_handler(Box::new(AuditHandler::for_response(logger.clone()))),
+                    .with_handler(Box::new(AuditHandler::for_response(self.audit_logger.clone()))),
             );
-        }
 
         Pipeline::builder().post_response(phase).build()
     }
 
-    /// Build the error pipeline (quota rollback + error usage + audit).
+    /// Build the error pipeline (quota rollback + usage + audit).
     fn build_error_pipeline(&self) -> Pipeline<PipelineContext> {
-        let store = self.cached_store.store().clone();
-        let mut phase = Phase::sequential("error_handling")
+        let store = self.gateway_cache.store().clone();
+        let phase = Phase::sequential("error_handling")
             // Quota rollback
             .with_step(
                 Step::new("quota_rollback")
-                    .with_handler(Box::new(QuotaRollbackHandler::new(self.quota.clone()))),
+                    .with_handler(Box::new(QuotaRollbackHandler::new(self.quota_checker.clone()))),
             )
-            // Error usage recording
+            // Usage recording (error_code in context triggers error mode)
             .with_step(
-                Step::new("usage_error")
-                    .with_handler(Box::new(UsageErrorHandler::new(store.clone()))),
-            );
-
-        // Audit: log error
-        if let Some(logger) = &self.audit_logger {
-            phase = phase.with_step(
+                Step::new("usage")
+                    .with_handler(Box::new(UsageHandler::new(store.clone()))),
+            )
+            // Audit: always log error
+            .with_step(
                 Step::new("audit_error")
-                    .with_handler(Box::new(AuditHandler::for_error(logger.clone()))),
+                    .with_handler(Box::new(AuditHandler::for_error(self.audit_logger.clone()))),
             );
-        }
 
         Pipeline::builder().post_response(phase).build()
     }
@@ -285,14 +201,14 @@ impl PipelineProcessor {
             let err = e.first_error();
             OrthicError::new(err.code, err.message.clone())
         })?;
-        debug_!(request_id = %ctx.request_id, "pre_request completed");
+        debug_!(logid = %ctx.logid, "pre_request completed");
 
         // Phase 2: pre_forward (resource reservation)
         pipe.execute_pre_forward(ctx).await.map_err(|e| {
             let err = e.first_error();
             OrthicError::new(err.code, err.message.clone())
         })?;
-        debug_!(request_id = %ctx.request_id, "pre_forward completed");
+        debug_!(logid = %ctx.logid, "pre_forward completed");
 
         Ok(())
     }
@@ -310,80 +226,118 @@ impl PipelineProcessor {
         }
     }
 
-    /// Try fallback endpoint on quota exceeded.
+    /// Try fallback route on quota exceeded.
+    ///
+    /// Iterates through ResolvedTarget.fallbacks and attempts each until one succeeds.
+    /// For each fallback target:
+    /// 1. Fetch the fallback provider from cache
+    /// 2. Create a new auth context with the fallback provider
+    /// 3. Re-run the pipeline with the new target
     async fn fallback(&self, ctx: &PipelineContext) -> Option<Result<(), OrthicError>> {
         let auth = ctx.auth()?;
-        let fallback_id = auth.endpoint.fallback_endpoint_id.as_ref()?;
 
-        info_!(
-            original = %auth.endpoint.id,
-            fallback = %fallback_id,
-            "attempting fallback"
-        );
-
-        let original_endpoint_id = auth.endpoint.id.clone();
-        let original_owner_id = auth.endpoint.owner_id.clone();
-        let api_key = auth.api_key.clone();
-
-        // Get fallback endpoint
-        let fallback_endpoint = match self.auth.store().get_endpoint(fallback_id).await {
-            Ok(ep) => ep,
-            Err(e) => {
-                warn_!(error = %e, "fallback endpoint not found");
-                return Some(Err(OrthicError::new(
-                    ErrorCode::RATE_LIMITED,
-                    "quota exceeded",
-                )));
-            }
-        };
-
-        // SECURITY: Verify fallback endpoint belongs to same owner
-        if fallback_endpoint.owner_id != original_owner_id {
-            warn_!(
-                original_owner = %original_owner_id,
-                fallback_owner = %fallback_endpoint.owner_id,
-                fallback_id = %fallback_id,
-                "fallback endpoint owner mismatch - security violation"
+        // Check if we have fallback targets
+        if auth.target.fallbacks.is_empty() {
+            debug_!(
+                route_id = %auth.route.id,
+                "no fallback targets configured"
             );
-            return Some(Err(OrthicError::new(
-                ErrorCode::RATE_LIMITED,
-                "quota exceeded",
-            )));
+            return None;
         }
 
-        // Get provider for fallback
-        let fallback_provider = match self
-            .auth
-            .store()
-            .get_provider(&fallback_endpoint.provider_id)
-            .await
-        {
-            Ok(p) => p,
-            Err(e) => {
-                warn_!(error = %e, "fallback provider not found");
-                return Some(Err(OrthicError::new(
-                    ErrorCode::RATE_LIMITED,
-                    "quota exceeded",
-                )));
+        // Store original route ID for tracking
+        ctx.set_original_route_id(auth.route.id.clone());
+
+        // Try each fallback target in order
+        for (idx, fallback_target) in auth.target.fallbacks.iter().enumerate() {
+            debug_!(
+                route_id = %auth.route.id,
+                fallback_idx = idx,
+                fallback_provider = %fallback_target.provider_id,
+                fallback_model = %fallback_target.model,
+                "trying fallback target"
+            );
+
+            // Fetch fallback provider from cache
+            let fallback_provider = match self
+                .gateway_cache
+                .get_provider(&fallback_target.provider_id)
+                .await
+            {
+                Ok(provider) => provider,
+                Err(e) => {
+                    warn_!(
+                        fallback_idx = idx,
+                        provider_id = %fallback_target.provider_id,
+                        error = %e,
+                        "failed to fetch fallback provider, trying next"
+                    );
+                    continue;
+                }
+            };
+
+            // Create fallback auth context
+            let fallback_auth = crate::routing::RouteAuthContext {
+                api_key: auth.api_key.clone(),
+                route: auth.route.clone(),
+                route_config: auth.route_config.clone(),
+                parsed_config: auth.parsed_config.clone(),
+                provider: fallback_provider,
+                target: crate::routing::ResolvedTarget::new(
+                    fallback_target.provider_id.clone(),
+                    fallback_target.model.clone(),
+                ),
+            };
+
+            // Create a new context for the fallback attempt
+            let fallback_ctx = PipelineContext::new(ctx.logid.clone());
+            if let Some(key) = ctx.api_key() {
+                fallback_ctx.set_api_key(key.clone());
             }
-        };
+            fallback_ctx.set_auth(fallback_auth);
+            if let Some(req) = ctx.request() {
+                fallback_ctx.set_request(req.clone());
+            }
+            fallback_ctx.set_stream(ctx.is_stream());
+            fallback_ctx.set_original_route_id(auth.route.id.clone());
 
-        // Set fallback context
-        let new_auth = AuthContext {
-            api_key,
-            endpoint: fallback_endpoint,
-            provider: fallback_provider,
-        };
-        ctx.set_fallback(&original_endpoint_id, new_auth);
+            // Try running pipeline with fallback (skip auth since we already have it)
+            match self.exec(&fallback_ctx, false).await {
+                Ok(()) => {
+                    debug_!(
+                        route_id = %auth.route.id,
+                        fallback_idx = idx,
+                        fallback_provider = %fallback_target.provider_id,
+                        "fallback succeeded"
+                    );
+                    // Copy fallback context data back to original context
+                    let (input, output) = fallback_ctx.tokens();
+                    ctx.set_tokens(input, output);
+                    let (est_in, est_out) = (
+                        fallback_ctx.estimated_input_tokens(),
+                        fallback_ctx.estimated_output_tokens(),
+                    );
+                    ctx.set_estimated_tokens(est_in, est_out);
+                    return Some(Ok(()));
+                }
+                Err(e) => {
+                    warn_!(
+                        route_id = %auth.route.id,
+                        fallback_idx = idx,
+                        error = %e,
+                        "fallback attempt failed, trying next"
+                    );
+                    continue;
+                }
+            }
+        }
 
-        info_!(
-            original_endpoint = %original_endpoint_id,
-            fallback_endpoint = %ctx.auth().unwrap().endpoint.id,
-            "using fallback endpoint"
+        warn_!(
+            route_id = %auth.route.id,
+            fallback_count = auth.target.fallbacks.len(),
+            "all fallback targets exhausted"
         );
-
-        // Run pipeline without auth on fallback
-        Some(self.exec(ctx, false).await)
+        None
     }
 
     /// Record token usage after response.
@@ -397,7 +351,7 @@ impl PipelineProcessor {
 
         // Record token quotas (TPM, RPD, TPD, monthly)
         if let Some(auth) = ctx.auth() {
-            self.quota
+            self.quota_checker
                 .record_usage(auth, input_tokens, output_tokens)
                 .await?;
         }
@@ -414,20 +368,20 @@ impl PipelineProcessor {
 
         // Record to database
         if let Some(auth) = ctx.auth() {
-            let endpoint_id = ctx
-                .original_endpoint_id()
+            let route_id = ctx
+                .original_route_id()
                 .cloned()
-                .unwrap_or_else(|| auth.endpoint.id.clone());
+                .unwrap_or_else(|| auth.route.id.clone());
 
             let (input_tokens, output_tokens) = ctx.tokens();
             let (provider_cost, service_fee) = ctx.cost();
 
             let record = UsageRecordChangeset::new()
                 .api_key_id(&auth.api_key.id)
-                .endpoint_id(&endpoint_id)
+                .route_id(&route_id)
                 .provider_id(&auth.provider.id)
-                .owner_id(&auth.api_key.owner_id)
-                .model(&auth.endpoint.model)
+                .workspace_id(&auth.api_key.workspace_id)
+                .model(&auth.target.model)
                 .input_tokens(input_tokens)
                 .output_tokens(output_tokens)
                 .latency_ms(Some(ctx.elapsed_ms() as i32))
@@ -450,7 +404,7 @@ impl PipelineProcessor {
                 })
                 .is_byok(Some(ctx.is_byok()));
 
-            match self.cached_store.store().record_usage(record).await {
+            match self.gateway_cache.store().record_usage(record).await {
                 Ok(id) => debug_!(usage_id = id, "usage recorded"),
                 Err(e) => warn_!(error = %e, "failed to record usage"),
             }
@@ -463,33 +417,34 @@ impl PipelineProcessor {
     pub async fn on_error(&self, ctx: &PipelineContext, error_code: &str) {
         // Rollback quota
         if let Some(auth) = ctx.auth() {
-            self.quota.rollback_request(auth).await;
-        }
-
-        // Record failure
-        if let Some(auth) = ctx.auth() {
-            self.recorder
-                .record_failure(auth, ctx.elapsed_ms() as i32, error_code);
+            self.quota_checker.rollback_request(auth).await;
         }
 
         // Store error code in context for usage recording
         ctx.insert("error_code", error_code.to_string());
 
-        // Run error pipeline
+        // Run error pipeline (UsageHandler detects error via error_code in context)
         let pipeline = self.build_error_pipeline();
         pipeline.execute_post_response(ctx).await;
     }
 
-    /// Get the actual model name (not endpoint ID).
+    /// Get the actual model name (not route ID).
     pub fn model<'a>(&self, ctx: &'a PipelineContext) -> &'a str {
-        ctx.auth().map(|a| a.endpoint.model.as_str()).unwrap_or("")
+        ctx.auth().map(|a| a.target.model.as_str()).unwrap_or("")
     }
 
     /// Get provider API key for forwarding.
     ///
     /// Note: Uses `Secret<String>` internally for memory protection.
-    pub fn get_provider_api_key<'a>(&self, ctx: &'a PipelineContext) -> Option<&'a str> {
-        ctx.auth().and_then(|a| a.provider.api_key.as_deref())
+    /// Now reads from api_key_encrypted (base64 encoded) field.
+    pub fn get_provider_api_key(&self, ctx: &PipelineContext) -> Option<String> {
+        ctx.auth().and_then(|a| {
+            a.provider.api_key_encrypted.as_ref().and_then(|encrypted| {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                STANDARD.decode(encrypted).ok()
+                    .and_then(|decoded| String::from_utf8(decoded).ok())
+            })
+        })
     }
 
     /// Get provider base URL.
@@ -504,13 +459,76 @@ impl PipelineProcessor {
         ResponseHeaders::from_pipeline_context(ctx)
     }
 
-    /// Get the pipeline configuration.
-    pub fn config(&self) -> &PipelineConfig {
-        &self.config
+    /// Get the audit logger.
+    pub fn audit_logger(&self) -> &Arc<AuditLogger> {
+        &self.audit_logger
     }
 
-    /// Get the audit logger if enabled.
-    pub fn audit_logger(&self) -> Option<&Arc<AuditLogger>> {
-        self.audit_logger.as_ref()
+    /// Process a stream chunk for output guardrails.
+    ///
+    /// For streaming responses, this method:
+    /// 1. Accumulates chunk content in context (key: "stream_content")
+    /// 2. Optionally runs lightweight per-chunk checks
+    /// 3. Returns processed chunk content (may be masked if PII detected)
+    ///
+    /// The full post_response pipeline runs after streaming completes.
+    pub async fn process_stream_chunk(
+        &self,
+        ctx: &PipelineContext,
+        chunk_content: &str,
+    ) -> Result<Option<String>, OrthicError> {
+        // Get current accumulated content
+        let accumulated: String = ctx
+            .get::<String>("stream_content")
+            .unwrap_or_default();
+
+        // Append new chunk
+        let new_accumulated = format!("{}{}", accumulated, chunk_content);
+        ctx.insert("stream_content", new_accumulated);
+
+        // Check if we should do per-chunk PII masking
+        let auth = match ctx.auth() {
+            Some(a) => a,
+            None => return Ok(None), // No auth context, pass through
+        };
+
+        // Check if output guardrails are configured
+        let Some(guardrails) = &auth.parsed_config.guardrails else {
+            return Ok(None);
+        };
+        let Some(output_guardrails) = &guardrails.output else {
+            return Ok(None);
+        };
+
+        // Check if output PII masking is enabled with mask action
+        if let Some(pii_config) = &output_guardrails.pii {
+            let enabled = pii_config.enabled.unwrap_or(false);
+            let is_mask_action = pii_config.action == Some(crate::routing::OutputPiiAction::Mask);
+
+            if enabled && is_mask_action {
+                // Use SimplePiiDetector for per-chunk masking with default types
+                let types = vec![
+                    crate::routing::PiiType::Email,
+                    crate::routing::PiiType::Phone,
+                    crate::routing::PiiType::CreditCard,
+                    crate::routing::PiiType::Ssn,
+                ];
+
+                let detector = crate::filter::SimplePiiDetector::new(types);
+                let masked = detector.mask(chunk_content);
+
+                if masked != chunk_content {
+                    debug_!(
+                        logid = %ctx.logid,
+                        "stream chunk PII masked"
+                    );
+                    return Ok(Some(masked));
+                }
+            }
+        }
+
+        // No modification needed
+        Ok(None)
     }
+
 }

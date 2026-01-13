@@ -52,6 +52,8 @@ const CHART_COLORS = {
   primary: '#6366f1',
 };
 
+const COMMON_TAGS = ['production', 'staging', 'internal', 'customer-facing', 'enterprise', 'dev', 'test', 'high-priority'];
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -66,7 +68,8 @@ export function RouteEditPage() {
   // State
   // ─────────────────────────────────────────────────────────────────────────
   const [isEditingInfo, setIsEditingInfo] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', description: '' });
+  const [editForm, setEditForm] = useState({ name: '', description: '', tags: [] as string[] });
+  const [tagInput, setTagInput] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteConfigConfirmOpen, setDeleteConfigConfirmOpen] = useState(false);
   const [selectedConfigId, setSelectedConfigId] = useState<string | null>(null);
@@ -154,7 +157,8 @@ export function RouteEditPage() {
   // ─────────────────────────────────────────────────────────────────────────
   const startEditingInfo = () => {
     if (route) {
-      setEditForm({ name: route.name, description: route.description || '' });
+      setEditForm({ name: route.name, description: route.description || '', tags: route.tags || [] });
+      setTagInput('');
       setIsEditingInfo(true);
     }
   };
@@ -167,7 +171,20 @@ export function RouteEditPage() {
     updateMutation.mutate({
       name: editForm.name,
       description: editForm.description || undefined,
+      tags: editForm.tags.length > 0 ? editForm.tags : undefined,
     });
+  };
+
+  const addTag = (tag: string) => {
+    const newTag = tag.trim().toLowerCase();
+    if (newTag && !editForm.tags.includes(newTag)) {
+      setEditForm({ ...editForm, tags: [...editForm.tags, newTag] });
+      setTagInput('');
+    }
+  };
+
+  const removeTag = (tag: string) => {
+    setEditForm({ ...editForm, tags: editForm.tags.filter((t) => t !== tag) });
   };
 
   const toggleConfigExpanded = (configId: string) => {
@@ -235,20 +252,72 @@ export function RouteEditPage() {
           </button>
           <div>
             {isEditingInfo ? (
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={editForm.name}
-                  onChange={e => setEditForm({ ...editForm, name: e.target.value })}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xl font-bold focus:border-primary-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800"
-                  autoFocus
-                />
-                <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50">
-                  <Check className="h-5 w-5" />
-                </button>
-                <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100">
-                  <X className="h-5 w-5" />
-                </button>
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={editForm.name}
+                    onChange={e => setEditForm({ ...editForm, name: e.target.value })}
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xl font-bold focus:border-primary-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800"
+                    autoFocus
+                  />
+                  <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50">
+                    <Check className="h-5 w-5" />
+                  </button>
+                  <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100">
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                {/* Tags Editor */}
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-gray-500">Tags</label>
+                  {editForm.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {editForm.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-400"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => removeTag(tag)}
+                            className="ml-0.5 rounded-full p-0.5 hover:bg-primary-200 dark:hover:bg-primary-800"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add tag..."
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addTag(tagInput);
+                        }
+                      }}
+                      className="w-40 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {COMMON_TAGS.filter((t) => !editForm.tags.includes(t)).slice(0, 5).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => addTag(tag)}
+                        className="rounded border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-600 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="flex items-center gap-3">
@@ -264,6 +333,19 @@ export function RouteEditPage() {
             <p className="mt-1 text-sm text-gray-500">
               {route.configs.length} version{route.configs.length !== 1 ? 's' : ''} • Created {formatRelativeTime(route.created_at)}
             </p>
+            {/* Tags Display (Read-only) */}
+            {!isEditingInfo && route.tags && route.tags.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {route.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -418,8 +500,8 @@ export function RouteEditPage() {
                         const date = new Date(value);
                         const bucketSize = getGranularity(timeRange);
                         return bucketSize === 'hour'
-                          ? date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-                          : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                          ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })
+                          : date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
                       }}
                       tick={{ fill: theme.mode === 'light' ? '#9ca3af' : '#6b7280', fontSize: 11 }}
                       axisLine={false}
@@ -438,7 +520,7 @@ export function RouteEditPage() {
                         borderRadius: '8px',
                         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
                       }}
-                      labelFormatter={(label) => new Date(label).toLocaleString()}
+                      labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
                       formatter={(value: number) => [formatNumber(value), 'Requests']}
                     />
                     <Area

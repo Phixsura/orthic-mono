@@ -10,6 +10,10 @@ description = "Unified management console backend for Orthic platform"
 name = "orthic-console"
 path = "src/main.rs"
 
+[[bin]]
+name = "synthetic-worker"
+path = "src/bin/synthetic-worker.rs"
+
 [lib]
 name = "orthic_console"
 path = "src/lib.rs"
@@ -30,6 +34,7 @@ axum = { version = "0.8", features = ["macros"] }
 tower = { version = "0.5", features = ["timeout", "limit"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id"] }
 http.workspace = true
+http-body-util.workspace = true
 
 # Serialization
 serde.workspace = true
@@ -54,6 +59,9 @@ uuid.workspace = true
 # Error handling
 thiserror.workspace = true
 anyhow = "1"
+
+# Regex (for sensitive field masking in logs)
+regex = "1"
 
 # Tracing
 tracing.workspace = true
@@ -82,7 +90,7 @@ metrics = { workspace = true, optional = true }
 metrics-exporter-prometheus = { workspace = true, optional = true }
 
 # OpenAPI documentation (optional)
-utoipa = { version = "5", features = ["axum_extras"], optional = true }
+utoipa = { version = "5", features = ["axum_extras", "chrono"], optional = true }
 utoipa-swagger-ui = { version = "9", features = ["axum"], optional = true }
 
 [features]

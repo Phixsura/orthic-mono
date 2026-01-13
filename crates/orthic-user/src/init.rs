@@ -17,15 +17,13 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::auth::{
-    JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher,
-    PasswordResetConfig, PasswordResetService, SessionConfig, SessionService,
-};
+use crate::auth::{AuditService, JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher, PasswordResetConfig, PasswordResetService, SessionConfig, SessionService};
 use crate::config::{self, Config, JwtAlgorithm};
 use crate::store::{
     InMemoryMfaTokenStore, PgAuthAuditStore, PgOrganizationStore, PgResetTokenStore,
     PgSessionStore, PgUserStore,
 };
+use orthic_storage::WorkspaceStore;
 
 #[cfg(feature = "http")]
 use crate::http::AppState;
@@ -39,6 +37,7 @@ pub struct Services {
     pub user_store: Arc<PgUserStore>,
     pub session_store: Arc<PgSessionStore>,
     pub org_store: Arc<PgOrganizationStore>,
+    pub workspace_store: Arc<WorkspaceStore>,
     pub mfa_token_store: Arc<InMemoryMfaTokenStore>,
     pub reset_token_store: Arc<PgResetTokenStore>,
     pub audit_store: Arc<PgAuthAuditStore>,
@@ -68,6 +67,7 @@ impl InitContext {
             self.services.user_store,
             self.services.session_store,
             self.services.org_store,
+            self.services.workspace_store,
             self.services.mfa_token_store,
             self.services.session_service,
             self.services.login_service,
@@ -165,6 +165,7 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
     let user_store = Arc::new(PgUserStore::new(pool.clone()));
     let session_store = Arc::new(PgSessionStore::new(pool.clone()));
     let org_store = Arc::new(PgOrganizationStore::new(pool.clone()));
+    let workspace_store = Arc::new(WorkspaceStore::new(pool.clone().into()));
     let mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
     let reset_token_store = Arc::new(PgResetTokenStore::new(pool.clone()));
     let audit_store = Arc::new(PgAuthAuditStore::new(pool.clone()));
@@ -175,29 +176,37 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
     // Create JWT service
     let jwt_service = create_jwt_service(config)?;
 
-    // Create session service
+    // Create session service with workspace store for JWT workspace_id resolution
     let session_config = SessionConfig {
         max_sessions_per_user: config.session.max_sessions_per_user as u32,
         refresh_token_ttl: Duration::seconds(config.session.ttl_secs as i64),
         ..Default::default()
     };
-    let session_service = Arc::new(SessionService::new(
+    let session_service = Arc::new(SessionService::with_workspace_store(
         session_store.clone(),
         jwt_service.clone(),
+        workspace_store.clone(),
         session_config,
     ));
 
+    // Create audit service
+    let audit_service = Arc::new(AuditService::with_defaults(audit_store.clone()));
+
     // Create login service
     let login_config = LoginConfig::default();
-    let login_service = Arc::new(LoginService::new(
-        user_store.clone(),
-        session_service.clone(),
-        org_store.clone(),
-        mfa_token_store.clone(),
-        password_hasher.clone(),
-        jwt_service.clone(),
-        login_config,
-    ));
+    let login_service = Arc::new(
+        LoginService::new(
+            user_store.clone(),
+            session_service.clone(),
+            org_store.clone(),
+            mfa_token_store.clone(),
+            password_hasher.clone(),
+            jwt_service.clone(),
+            workspace_store.clone(),
+            audit_service.clone(),
+            login_config,
+        )
+    );
 
     // Create MFA service
     let mfa_config = MfaConfig::default();
@@ -218,6 +227,7 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
         user_store,
         session_store,
         org_store,
+        workspace_store,
         mfa_token_store,
         reset_token_store,
         audit_store,

@@ -3,7 +3,7 @@
 use crate::audit::{AuditEvent, AuditLogger, EventType};
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
-use orthic_telemetry::debug_;
+use orthic_telemetry::{debug_, metrics};
 use std::sync::Arc;
 
 /// Handler for audit logging.
@@ -55,13 +55,22 @@ impl Handler<PipelineContext> for AuditHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
-        let mut event = AuditEvent::new(self.event_type, ctx.request_id.clone());
+        let mut event = AuditEvent::new(self.event_type, ctx.logid.clone());
 
         // Populate from auth context if available
         if let Some(auth) = ctx.auth() {
-            event.tenant_id = Some(auth.api_key.owner_id.clone());
-            event.model = Some(auth.endpoint.model.clone());
-            event.provider = Some(auth.provider.id.clone());
+            // Identity fields
+            event.api_key_id = Some(auth.api_key.id.clone());
+            event.workspace_id = Some(auth.api_key.workspace_id.clone());
+            event.organization_id = Some(auth.api_key.organization_id.clone());
+            event.tenant_id = Some(auth.api_key.workspace_id.clone()); // Use workspace_id as tenant
+
+            // Request information
+            event.model = Some(auth.target.model.clone());
+            event.provider = Some(auth.provider.provider_type.clone());
+            event.provider_id = Some(auth.provider.id.clone());
+            event.route_id = Some(auth.route.id.clone());
+            event.is_streaming = Some(ctx.is_stream());
         }
 
         // Populate token counts
@@ -82,10 +91,28 @@ impl Handler<PipelineContext> for AuditHandler {
         }
 
         debug_!(
-            request_id = %ctx.request_id,
+            logid = %ctx.logid,
             event_type = ?self.event_type,
             "logging audit event"
         );
+
+        // Record logging metrics
+        if let Some(auth) = ctx.auth() {
+            let rule = match self.event_type {
+                EventType::Error => "error",
+                EventType::RateLimited => "error",
+                EventType::QuotaExceeded => "error",
+                EventType::ContentBlocked => "error",
+                _ => "default",
+            };
+            metrics::record_logging_sampled(
+                &auth.api_key.organization_id,
+                &auth.api_key.workspace_id,
+                &auth.route.id,
+                "logged",
+                rule,
+            );
+        }
 
         self.logger.log(event);
 

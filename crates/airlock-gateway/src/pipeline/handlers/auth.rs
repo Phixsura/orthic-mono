@@ -1,18 +1,196 @@
 //! Authentication handler.
 
-use crate::auth::ApiKeyAuth;
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
+use crate::routing::{ParsedRouteConfig, ResolvedTarget, RoutingTarget};
 use async_trait::async_trait;
-use orthic_telemetry::debug_;
+use orthic_common::ErrorCode;
+use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, Route, RouteConfig, StorageError};
+use orthic_telemetry::{debug_, metrics};
+use std::sync::Arc;
 
-/// Handler for API key authentication and endpoint resolution.
+/// Authentication context for route-based requests.
+///
+/// Contains all resolved entities needed for request processing.
+/// Created by AuthHandler after successful authentication.
+#[derive(Debug, Clone)]
+pub struct RouteAuthContext {
+    /// The validated API key.
+    pub api_key: ApiKey,
+    /// The resolved route (rate limiting bucket).
+    pub route: Route,
+    /// The active route config (routing logic).
+    pub route_config: RouteConfig,
+    /// Pre-parsed configuration for guardrails, prompt, transform, etc.
+    pub parsed_config: ParsedRouteConfig,
+    /// The resolved primary provider.
+    pub provider: Provider,
+    /// The resolved target (provider + model).
+    pub target: ResolvedTarget,
+}
+
+/// Handler for API key authentication and route resolution.
 pub struct AuthHandler {
-    auth: ApiKeyAuth,
+    gateway_cache: Arc<GatewayCache>,
 }
 
 impl AuthHandler {
-    pub fn new(auth: ApiKeyAuth) -> Self {
-        Self { auth }
+    pub fn new(gateway_cache: Arc<GatewayCache>) -> Self {
+        Self { gateway_cache }
+    }
+
+    /// Parse the model field into route name and optional tag.
+    ///
+    /// # Examples
+    /// - `"finance-bot"` -> `("finance-bot", None)`
+    /// - `"finance-bot:dev"` -> `("finance-bot", Some("dev"))`
+    fn parse_model_field(model: &str) -> (&str, Option<&str>) {
+        if let Some(colon_pos) = model.rfind(':') {
+            let (name, tag_with_colon) = model.split_at(colon_pos);
+            let tag = &tag_with_colon[1..]; // Skip the colon
+            if !tag.is_empty() && !name.is_empty() {
+                return (name, Some(tag));
+            }
+        }
+        (model, None)
+    }
+
+    /// Authenticate API key and resolve route.
+    async fn authenticate(
+        &self,
+        api_key: &str,
+        model: &str,
+    ) -> Result<RouteAuthContext, OrthicError> {
+        // Parse model field
+        let (route_name, tag) = Self::parse_model_field(model);
+
+        // Hash the key for lookup
+        let key_hash = hash_key(api_key);
+
+        // Look up the API key (cached)
+        let api_key_record = self
+            .gateway_cache
+            .get_api_key_by_hash(&key_hash)
+            .await
+            .map_err(|e| match e {
+                StorageError::NotFound(_) => {
+                    OrthicError::new(ErrorCode::UNAUTHORIZED, "invalid or expired API key")
+                }
+                _ => OrthicError::from(e),
+            })?;
+
+        // Resolve route by name and tag (cached)
+        let (route, route_config) = self
+            .gateway_cache
+            .resolve_route(&api_key_record.workspace_id, route_name, tag)
+            .await
+            .map_err(|e| match e {
+                StorageError::NotFound(_) => {
+                    OrthicError::new(ErrorCode::ROUTE_NOT_FOUND, format!("route not found: {}", route_name))
+                }
+                _ => OrthicError::from(e),
+            })?;
+
+        // Check if route is allowed for this key
+        if let Some(ref allowed) = api_key_record.allowed_route_ids {
+            if !allowed.contains(&route.id) {
+                return Err(OrthicError::new(
+                    ErrorCode::FORBIDDEN,
+                    "route not allowed for this key",
+                ));
+            }
+        }
+
+        // Verify ownership: API key and route must belong to same workspace
+        if api_key_record.workspace_id != route.workspace_id {
+            return Err(OrthicError::new(
+                ErrorCode::FORBIDDEN,
+                "route not allowed for this key",
+            ));
+        }
+
+        // Check if route is enabled
+        if !route.enabled {
+            return Err(OrthicError::new(
+                ErrorCode::ROUTE_DISABLED,
+                "route is disabled",
+            ));
+        }
+
+        // Check if config is active
+        if !route_config.is_active {
+            return Err(OrthicError::new(
+                ErrorCode::ROUTE_CONFIG_INACTIVE,
+                format!("route config '{}' is inactive", route_config.tag),
+            ));
+        }
+
+        // Parse complete route config from YAML
+        let parsed_config = ParsedRouteConfig::from_yaml(&route_config.config_yaml)
+            .map_err(|e| OrthicError::new(ErrorCode::INVALID_CONFIG, format!("invalid route config: {}", e)))?;
+
+        // Use routing section for target selection
+        let routing_config = parsed_config.routing.as_ref()
+            .map(|r| crate::routing::RoutingConfig { targets: r.targets.clone() })
+            .unwrap_or_else(|| crate::routing::RoutingConfig { targets: vec![] });
+
+        // Select target based on strategy
+        let strategy = route_config.routing_strategy();
+        let selected_target = routing_config
+            .select_target(strategy)
+            .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?;
+
+        // Build resolved target with fallbacks if using fallback strategy
+        let target = if matches!(strategy, orthic_storage::RoutingStrategy::Fallback) {
+            let fallbacks: Vec<RoutingTarget> = routing_config
+                .fallback_targets()
+                .skip(1) // Skip primary target
+                .cloned()
+                .collect();
+            ResolvedTarget::with_fallbacks(
+                selected_target.provider_id.clone(),
+                selected_target.model.clone(),
+                fallbacks,
+            )
+        } else {
+            ResolvedTarget::new(
+                selected_target.provider_id.clone(),
+                selected_target.model.clone(),
+            )
+        };
+
+        // Get the primary provider (cached)
+        let provider = self
+            .gateway_cache
+            .get_provider(&target.provider_id)
+            .await
+            .map_err(|e| match e {
+                StorageError::NotFound(_) => {
+                    OrthicError::new(ErrorCode::PROVIDER_NOT_FOUND, "provider not found")
+                }
+                _ => OrthicError::from(e),
+            })?;
+
+        // Update last used timestamp in background
+        let gateway_cache = self.gateway_cache.clone();
+        let key_id = api_key_record.id.clone();
+        tokio::spawn(async move {
+            if let Err(e) = gateway_cache.update_api_key_last_used(&key_id).await {
+                tracing::warn!(
+                    key_id = %key_id,
+                    error = %e,
+                    "Failed to update API key last_used timestamp"
+                );
+            }
+        });
+
+        Ok(RouteAuthContext {
+            api_key: api_key_record,
+            route,
+            route_config,
+            parsed_config,
+            provider,
+            target,
+        })
     }
 }
 
@@ -25,28 +203,69 @@ impl Handler<PipelineContext> for AuthHandler {
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
         let api_key = ctx
             .api_key()
-            .ok_or_else(|| OrthicError::unauthorized("API key not provided"))?;
+            .ok_or_else(|| {
+                metrics::record_security_check("unknown", "unknown", "unknown", "api_key", "failed", "none");
+                OrthicError::unauthorized("API key not provided")
+            })?;
 
-        // Get endpoint_id from request model field
-        let endpoint_id = ctx
+        // Get model field from request (format: "route_name" or "route_name:tag")
+        let model = ctx
             .request()
             .map(|r| r.model.as_str())
             .ok_or_else(|| OrthicError::internal("request not set in context"))?;
 
         debug_!(
-            request_id = %ctx.request_id,
-            endpoint_id = %endpoint_id,
+            logid = %ctx.logid,
+            model = %model,
             "authenticating request"
         );
 
-        // Auth already returns OrthicError, just propagate it
-        let auth_ctx = self.auth.authenticate(api_key, endpoint_id).await?;
+        // Authenticate and resolve route
+        let auth_ctx = match self.authenticate(api_key, model).await {
+            Ok(ctx) => {
+                metrics::record_security_check(
+                    &ctx.api_key.organization_id,
+                    &ctx.api_key.workspace_id,
+                    &ctx.route.id,
+                    "api_key",
+                    "passed",
+                    "none",
+                );
+
+                // Record route match metrics
+                let route_labels = metrics::RouteLabels {
+                    org_id: &ctx.api_key.organization_id,
+                    workspace_id: &ctx.api_key.workspace_id,
+                    route_id: &ctx.route.id,
+                };
+                metrics::record_route_match(&route_labels);
+
+                // Record routing decision metrics
+                metrics::record_routing_decision(
+                    &ctx.api_key.organization_id,
+                    &ctx.api_key.workspace_id,
+                    &ctx.route.id,
+                    "single", // strategy
+                    &ctx.provider.provider_type,
+                    &ctx.target.model,
+                    "primary", // selection_reason
+                );
+
+                ctx
+            }
+            Err(e) => {
+                metrics::record_security_check("unknown", "unknown", "unknown", "api_key", "failed", "none");
+                return Err(e);
+            }
+        };
 
         debug_!(
-            request_id = %ctx.request_id,
+            logid = %ctx.logid,
             api_key_id = %auth_ctx.api_key.id,
-            endpoint_id = %auth_ctx.endpoint.id,
+            route_id = %auth_ctx.route.id,
+            route_config_id = %auth_ctx.route_config.id,
             provider_id = %auth_ctx.provider.id,
+            target_model = %auth_ctx.target.model,
             "authentication successful"
         );
 

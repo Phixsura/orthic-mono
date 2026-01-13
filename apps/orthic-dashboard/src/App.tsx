@@ -6,9 +6,6 @@ import { Layout } from '@/components/layout';
 import { LoginPage, RegisterPage, ForgotPasswordPage } from '@/pages';
 
 // Lazy load pages for code splitting
-const DashboardPage = lazy(() =>
-  import('@/pages/Dashboard').then((m) => ({ default: m.DashboardPage }))
-);
 const GatewayPage = lazy(() =>
   import('@/pages/Gateway').then((m) => ({ default: m.GatewayPage }))
 );
@@ -21,14 +18,29 @@ const RouteEditPage = lazy(() =>
 const RouteVersionCreatePage = lazy(() =>
   import('@/pages/RouteVersionCreate').then((m) => ({ default: m.RouteVersionCreatePage }))
 );
-const UsagePage = lazy(() =>
-  import('@/pages/Usage').then((m) => ({ default: m.UsagePage }))
+const ApiKeyCreatePage = lazy(() =>
+  import('@/pages/ApiKeyCreate').then((m) => ({ default: m.ApiKeyCreatePage }))
+);
+const ApiKeyEditPage = lazy(() =>
+  import('@/pages/ApiKeyEdit').then((m) => ({ default: m.ApiKeyEditPage }))
+);
+const ProviderCreatePage = lazy(() =>
+  import('@/pages/ProviderCreate').then((m) => ({ default: m.ProviderCreatePage }))
+);
+const ProviderEditPage = lazy(() =>
+  import('@/pages/ProviderEdit').then((m) => ({ default: m.ProviderEditPage }))
+);
+const MetricsPage = lazy(() =>
+  import('@/pages/Metrics').then((m) => ({ default: m.MetricsPage }))
 );
 const LogsPage = lazy(() =>
   import('@/pages/Logs').then((m) => ({ default: m.LogsPage }))
 );
 const SettingsPage = lazy(() =>
   import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
+);
+const PlaygroundPage = lazy(() =>
+  import('@/pages/Playground').then((m) => ({ default: m.PlaygroundPage }))
 );
 
 // Loading component
@@ -75,7 +87,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/metrics" replace />;
   }
 
   return <>{children}</>;
@@ -127,14 +139,7 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route
-          index
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <DashboardPage />
-            </Suspense>
-          }
-        />
+        <Route index element={<Navigate to="/metrics" replace />} />
         <Route
           path="gateway"
           element={
@@ -167,19 +172,53 @@ function App() {
             </Suspense>
           }
         />
+        <Route
+          path="gateway/api-keys/create"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ApiKeyCreatePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="gateway/api-keys/:id/edit"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ApiKeyEditPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="gateway/providers/create"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ProviderCreatePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="gateway/providers/:id"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ProviderEditPage />
+            </Suspense>
+          }
+        />
         {/* Legacy routes - redirect to gateway */}
         <Route path="api-keys" element={<Navigate to="/gateway?tab=api-keys" replace />} />
         <Route path="routes" element={<Navigate to="/gateway?tab=routes" replace />} />
         <Route path="routes/create" element={<Navigate to="/gateway/routes/create" replace />} />
         <Route path="providers" element={<Navigate to="/gateway?tab=providers" replace />} />
         <Route
-          path="usage"
+          path="metrics"
           element={
             <Suspense fallback={<PageLoader />}>
-              <UsagePage />
+              <MetricsPage />
             </Suspense>
           }
         />
+        {/* Legacy route - redirect usage to metrics */}
+        <Route path="usage" element={<Navigate to="/metrics" replace />} />
         <Route
           path="logs"
           element={
@@ -196,6 +235,16 @@ function App() {
             </Suspense>
           }
         />
+        <Route
+          path="playground"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <PlaygroundPage />
+            </Suspense>
+          }
+        />
+        {/* Legacy route - redirect to playground */}
+        <Route path="synthetic" element={<Navigate to="/playground?tab=synthetic" replace />} />
       </Route>
 
       {/* Catch all */}

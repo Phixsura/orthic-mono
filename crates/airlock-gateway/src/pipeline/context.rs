@@ -6,11 +6,11 @@ use std::time::Instant;
 /// Metadata collected during request processing.
 #[derive(Debug, Clone)]
 pub struct RequestMetadata {
-    /// Endpoint ID used (may differ from original if fallback occurred).
-    pub endpoint_id: String,
+    /// Route ID used (may differ from original if fallback occurred).
+    pub route_id: String,
     /// Provider ID used.
     pub provider_id: String,
-    /// Original endpoint ID (if fallback occurred).
+    /// Original route ID (if fallback occurred).
     pub fallback_from: Option<String>,
     /// Estimated input tokens (for pre-authorization).
     pub estimated_input_tokens: Option<i32>,
@@ -33,7 +33,7 @@ pub struct RequestMetadata {
 impl RequestMetadata {
     pub fn new(ctx: &AuthContext) -> Self {
         Self {
-            endpoint_id: ctx.endpoint.id.clone(),
+            route_id: ctx.route.id.clone(),
             provider_id: ctx.provider.id.clone(),
             fallback_from: None,
             estimated_input_tokens: None,
@@ -74,10 +74,10 @@ impl RequestContext {
         self.start_time.elapsed().as_millis() as i32
     }
 
-    /// Mark as fallback from another endpoint.
-    pub fn set_fallback(&mut self, original_endpoint_id: &str, new_auth: AuthContext) {
-        self.metadata.fallback_from = Some(original_endpoint_id.to_string());
-        self.metadata.endpoint_id = new_auth.endpoint.id.clone();
+    /// Mark as fallback from another route.
+    pub fn set_fallback(&mut self, original_route_id: &str, new_auth: AuthContext) {
+        self.metadata.fallback_from = Some(original_route_id.to_string());
+        self.metadata.route_id = new_auth.route.id.clone();
         self.metadata.provider_id = new_auth.provider.id.clone();
         self.metadata.is_byok = new_auth.provider.source == "byok";
         self.auth = new_auth;

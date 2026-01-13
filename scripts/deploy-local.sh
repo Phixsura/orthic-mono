@@ -8,12 +8,19 @@
 # Usage: ./scripts/deploy-local.sh [options]
 #
 # Options:
-#   --skip-deps     Skip dependency installation
-#   --skip-build    Skip Docker image building
-#   --enterprise    Deploy in enterprise mode (requires database)
-#   --clean         Clean up existing deployment before installing
-#   --uninstall     Uninstall the deployment and clean up
-#   -h, --help      Show this help message
+#   --skip-deps       Skip dependency installation
+#   --skip-build      Skip Docker image building
+#   --with-dashboard  Build and deploy the frontend dashboard
+#   --with-ingress    Deploy with unified Ingress (requires nginx-ingress)
+#   --clean           Clean up existing deployment before installing
+#   --uninstall       Uninstall the deployment and clean up
+#   -h, --help        Show this help message
+#
+# Unified Ingress Routes:
+#   /v1/*        -> gateway (LLM API)
+#   /api/iam/*   -> user-http (Identity & Access Management)
+#   /api/admin/* -> console (Administration)
+#   /health      -> gateway (health check)
 #
 
 set -e
@@ -30,11 +37,13 @@ NAMESPACE="orthic"
 RELEASE_NAME="orthic"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+INGRESS_HOST="api.orthic.local"
 
 # Default options
 SKIP_DEPS=false
 SKIP_BUILD=false
-ENTERPRISE_MODE=false
+WITH_DASHBOARD=false
+WITH_INGRESS=false
 CLEAN=false
 UNINSTALL=false
 
@@ -49,8 +58,12 @@ while [[ $# -gt 0 ]]; do
             SKIP_BUILD=true
             shift
             ;;
-        --enterprise)
-            ENTERPRISE_MODE=true
+        --with-dashboard)
+            WITH_DASHBOARD=true
+            shift
+            ;;
+        --with-ingress)
+            WITH_INGRESS=true
             shift
             ;;
         --clean)
@@ -62,7 +75,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            head -25 "$0" | tail -20
+            head -30 "$0" | tail -25
             exit 0
             ;;
         *)
@@ -249,6 +262,37 @@ setup_kubernetes() {
     fi
 }
 
+# Install nginx ingress controller
+install_ingress_controller() {
+    if [[ "$WITH_INGRESS" != true ]]; then
+        return
+    fi
+
+    log_info "Setting up nginx ingress controller..."
+
+    # Check if already installed
+    if kubectl get deployment -n ingress-nginx ingress-nginx-controller &> /dev/null; then
+        log_success "nginx ingress controller already installed"
+        return
+    fi
+
+    # Add helm repo
+    helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx 2>/dev/null || true
+    helm repo update
+
+    # Install
+    helm install ingress-nginx ingress-nginx/ingress-nginx \
+        --namespace ingress-nginx \
+        --create-namespace \
+        --wait
+
+    log_success "nginx ingress controller installed"
+
+    # Wait for controller to be ready
+    log_info "Waiting for ingress controller to be ready..."
+    kubectl rollout status deployment -n ingress-nginx ingress-nginx-controller --timeout=120s
+}
+
 # Build Docker images
 build_images() {
     if [[ "$SKIP_BUILD" == true ]]; then
@@ -271,6 +315,8 @@ target/
 .DS_Store
 sdk/python/
 docs/
+apps/*/node_modules/
+apps/*/dist/
 EOF
     fi
 
@@ -294,6 +340,22 @@ EOF
         log_error "Failed to build console image"
         exit 1
     }
+
+    # Build migration
+    log_info "Building migration image..."
+    docker build -f deploy/docker/Dockerfile.migrate -t orthic/migrate:latest . || {
+        log_error "Failed to build migrate image"
+        exit 1
+    }
+
+    # Build dashboard if requested
+    if [[ "$WITH_DASHBOARD" == true ]]; then
+        log_info "Building dashboard image..."
+        docker build -f deploy/docker/Dockerfile.dashboard -t orthic/dashboard:latest . || {
+            log_error "Failed to build dashboard image"
+            exit 1
+        }
+    fi
 
     log_success "All images built successfully"
 }
@@ -322,9 +384,13 @@ load_images() {
         minikube image load orthic/gateway:latest
         minikube image load orthic/user:latest
         minikube image load orthic/console:latest
+        minikube image load orthic/migrate:latest
         minikube image load bitnami/postgresql:latest
         minikube image load bitnami/redis:latest
         minikube image load busybox:1.36
+        if [[ "$WITH_DASHBOARD" == true ]]; then
+            minikube image load orthic/dashboard:latest
+        fi
         log_success "All images loaded to minikube"
     else
         log_success "OrbStack shares Docker daemon - no image loading needed"
@@ -339,15 +405,11 @@ deploy_helm() {
     # Create namespace
     kubectl create namespace "$NAMESPACE" 2>/dev/null || true
 
+    # Delete existing migration job if exists (it's immutable)
+    kubectl delete job "${RELEASE_NAME}-migration" -n "$NAMESPACE" 2>/dev/null || true
+
     # Update Helm dependencies
     helm dependency update deploy/helm/orthic
-
-    # Set deployment mode
-    if [[ "$ENTERPRISE_MODE" == true ]]; then
-        AIRLOCK_MODE="enterprise"
-    else
-        AIRLOCK_MODE="simple"
-    fi
 
     # Set image pull policy based on platform
     if [[ "$OS" == "linux" ]]; then
@@ -356,33 +418,48 @@ deploy_helm() {
         IMAGE_PULL_POLICY="IfNotPresent"  # OrbStack shares Docker daemon
     fi
 
-    # Deploy
-    helm upgrade --install "$RELEASE_NAME" deploy/helm/orthic \
-        --namespace "$NAMESPACE" \
-        --set gateway.enabled=true \
-        --set gateway.replicaCount=1 \
-        --set gateway.image.pullPolicy="$IMAGE_PULL_POLICY" \
-        --set gateway.ingress.enabled=false \
-        --set gateway.env.AIRLOCK_MODE="$AIRLOCK_MODE" \
-        --set user.enabled=true \
-        --set user.http.enabled=true \
-        --set user.http.replicaCount=1 \
-        --set user.http.image.pullPolicy="$IMAGE_PULL_POLICY" \
-        --set user.http.service.port=3001 \
-        --set user.grpc.enabled=true \
-        --set user.grpc.replicaCount=1 \
-        --set user.grpc.image.pullPolicy="$IMAGE_PULL_POLICY" \
-        --set console.enabled=true \
-        --set console.replicaCount=1 \
-        --set console.image.pullPolicy="$IMAGE_PULL_POLICY" \
-        --set console.ingress.enabled=false \
-        --set postgresql.enabled=true \
-        --set postgresql.auth.postgresPassword=postgres123 \
-        --set postgresql.auth.password=orthic123 \
-        --set postgresql.image.tag=latest \
-        --set redis.enabled=true \
-        --set redis.image.tag=latest \
+    # Build helm arguments
+    HELM_ARGS=(
+        --namespace "$NAMESPACE"
+        --set gateway.enabled=true
+        --set gateway.replicaCount=1
+        --set gateway.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set user.enabled=true
+        --set user.http.enabled=true
+        --set user.http.replicaCount=1
+        --set user.http.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set user.http.service.port=3000
+        --set user.grpc.enabled=true
+        --set user.grpc.replicaCount=1
+        --set user.grpc.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set console.enabled=true
+        --set console.replicaCount=1
+        --set console.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set migration.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set postgresql.enabled=true
+        --set postgresql.auth.postgresPassword=postgres123
+        --set postgresql.auth.password=orthic123
+        --set postgresql.image.tag=latest
+        --set redis.enabled=true
+        --set redis.image.tag=latest
         --set secrets.jwt.value="orthic-jwt-secret-change-in-production-32!"
+    )
+
+    # Add ingress configuration if requested
+    if [[ "$WITH_INGRESS" == true ]]; then
+        HELM_ARGS+=(
+            --set ingress.enabled=true
+            --set ingress.className=nginx
+            --set ingress.host="$INGRESS_HOST"
+        )
+    else
+        HELM_ARGS+=(
+            --set ingress.enabled=false
+        )
+    fi
+
+    # Deploy
+    helm upgrade --install "$RELEASE_NAME" deploy/helm/orthic "${HELM_ARGS[@]}"
 
     log_success "Helm deployment completed"
 }
@@ -395,14 +472,12 @@ wait_for_pods() {
     local attempt=0
 
     while [[ $attempt -lt $max_attempts ]]; do
-        local ready=$(kubectl get pods -n "$NAMESPACE" -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}' 2>/dev/null | tr ' ' '\n' | grep -c "True" || echo 0)
-        local total=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | wc -l | tr -d ' ')
-
-        # Exclude terminating pods
-        total=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -v "Terminating" | wc -l | tr -d ' ')
-        ready=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -v "Terminating" | grep -c "1/1\|2/2" || echo 0)
+        # Exclude terminating pods and completed jobs
+        local total=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -v "Terminating\|Completed\|Error" | wc -l | tr -d ' ')
+        local ready=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -v "Terminating\|Completed\|Error" | grep -c "1/1\|2/2" || echo 0)
 
         if [[ "$ready" -ge 6 ]]; then
+            echo ""
             log_success "All pods are ready ($ready/$total)"
             return 0
         fi
@@ -427,8 +502,23 @@ cleanup() {
         log_info "Deleting PVCs..."
         kubectl delete pvc --all -n "$NAMESPACE" 2>/dev/null || true
         kubectl delete namespace "$NAMESPACE" 2>/dev/null || true
+
+        # Uninstall ingress controller
+        helm uninstall ingress-nginx -n ingress-nginx 2>/dev/null || true
+
         log_success "Cleanup completed"
         exit 0
+    fi
+}
+
+# Get ingress IP
+get_ingress_ip() {
+    if [[ "$WITH_INGRESS" == true ]]; then
+        local ingress_ip=$(kubectl get svc -n ingress-nginx ingress-nginx-controller -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
+        if [[ -z "$ingress_ip" ]]; then
+            ingress_ip=$(kubectl get svc -n ingress-nginx ingress-nginx-controller -o jsonpath='{.spec.clusterIP}' 2>/dev/null)
+        fi
+        echo "$ingress_ip"
     fi
 }
 
@@ -439,37 +529,69 @@ print_access_info() {
     echo -e "${GREEN}  Orthic Platform Deployed Successfully ${NC}"
     echo -e "${GREEN}========================================${NC}"
     echo ""
-    echo -e "${BLUE}Services:${NC}"
-    kubectl get svc -n "$NAMESPACE" --no-headers | while read -r line; do
-        name=$(echo "$line" | awk '{print $1}')
-        port=$(echo "$line" | awk '{print $5}' | cut -d'/' -f1)
-        echo "  - $name: $port"
-    done
-    echo ""
+
     echo -e "${BLUE}Pod Status:${NC}"
-    kubectl get pods -n "$NAMESPACE" --no-headers | while read -r line; do
+    kubectl get pods -n "$NAMESPACE" --no-headers | grep -v "Completed\|Error" | while read -r line; do
         name=$(echo "$line" | awk '{print $1}')
         status=$(echo "$line" | awk '{print $3}')
-        echo "  - $name: $status"
+        ready=$(echo "$line" | awk '{print $2}')
+        echo "  - $name: $status ($ready)"
     done
     echo ""
-    echo -e "${BLUE}Access Services (run in separate terminals):${NC}"
-    echo ""
-    echo "  # Gateway (LLM API Proxy)"
-    echo "  kubectl port-forward -n $NAMESPACE svc/orthic-gateway 8080:8080"
-    echo "  # Then access: http://localhost:8080/health"
-    echo ""
-    echo "  # User Service (Authentication API)"
-    echo "  kubectl port-forward -n $NAMESPACE svc/orthic-user-http 3001:3001"
-    echo "  # Then access: http://localhost:3001/health"
-    echo ""
-    echo "  # Console (Management API)"
-    echo "  kubectl port-forward -n $NAMESPACE svc/orthic-console 3002:3002"
-    echo "  # Then access: http://localhost:3002/health"
-    echo ""
+
+    if [[ "$WITH_INGRESS" == true ]]; then
+        local ingress_ip=$(get_ingress_ip)
+        echo -e "${BLUE}Unified Ingress Access:${NC}"
+        echo ""
+        echo "  Ingress IP: $ingress_ip"
+        echo "  Host: $INGRESS_HOST"
+        echo ""
+        echo "  Add to /etc/hosts:"
+        echo "    $ingress_ip $INGRESS_HOST"
+        echo ""
+        echo -e "${BLUE}API Routes:${NC}"
+        echo "  - LLM API:    http://$INGRESS_HOST/v1/chat/completions"
+        echo "  - IAM API:    http://$INGRESS_HOST/api/iam/auth/login"
+        echo "  - Admin API:  http://$INGRESS_HOST/api/admin/providers"
+        echo "  - Health:     http://$INGRESS_HOST/health"
+        echo ""
+        echo -e "${BLUE}Test with curl (using Host header):${NC}"
+        echo ""
+        echo "  # Health check"
+        echo "  curl -H 'Host: $INGRESS_HOST' http://$ingress_ip/health"
+        echo ""
+        echo "  # Login"
+        echo "  curl -X POST -H 'Host: $INGRESS_HOST' -H 'Content-Type: application/json' \\"
+        echo "    http://$ingress_ip/api/iam/auth/login \\"
+        echo "    -d '{\"email\":\"admin@orthic.local\",\"password\":\"AdminPass123\"}'"
+        echo ""
+    else
+        echo -e "${BLUE}Services:${NC}"
+        kubectl get svc -n "$NAMESPACE" --no-headers | while read -r line; do
+            name=$(echo "$line" | awk '{print $1}')
+            port=$(echo "$line" | awk '{print $5}' | cut -d'/' -f1)
+            echo "  - $name: $port"
+        done
+        echo ""
+        echo -e "${BLUE}Access Services (run in separate terminals):${NC}"
+        echo ""
+        echo "  # Gateway (LLM API)"
+        echo "  kubectl port-forward -n $NAMESPACE svc/orthic-gateway 8080:8080"
+        echo "  # Access: http://localhost:8080/health"
+        echo ""
+        echo "  # User Service (IAM API)"
+        echo "  kubectl port-forward -n $NAMESPACE svc/orthic-user-http 3000:3000"
+        echo "  # Access: http://localhost:3000/api/iam/auth/login"
+        echo ""
+        echo "  # Console (Admin API)"
+        echo "  kubectl port-forward -n $NAMESPACE svc/orthic-console 3002:3002"
+        echo "  # Access: http://localhost:3002/api/admin/providers"
+        echo ""
+    fi
+
     echo -e "${YELLOW}Tips:${NC}"
     echo "  - Run 'kubectl logs -n $NAMESPACE <pod-name>' to view logs"
-    echo "  - Run 'minikube dashboard' to open Kubernetes dashboard"
+    echo "  - Run 'kubectl get ingress -n $NAMESPACE' to see ingress status"
     echo "  - Run '$0 --uninstall' to remove the deployment"
     echo ""
 }
@@ -497,6 +619,7 @@ main() {
     detect_os
     install_dependencies
     setup_kubernetes
+    install_ingress_controller
     build_images
     load_images
     deploy_helm

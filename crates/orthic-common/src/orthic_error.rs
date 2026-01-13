@@ -88,6 +88,14 @@ impl ErrorCode {
     pub const PROVIDER_NOT_FOUND: ErrorCode = ErrorCode(1010005, StatusCode::NOT_FOUND);
     /// Model not supported by endpoint.
     pub const MODEL_NOT_SUPPORTED: ErrorCode = ErrorCode(1010006, StatusCode::BAD_REQUEST);
+    /// Route not found.
+    pub const ROUTE_NOT_FOUND: ErrorCode = ErrorCode(1010007, StatusCode::NOT_FOUND);
+    /// Route is disabled.
+    pub const ROUTE_DISABLED: ErrorCode = ErrorCode(1010008, StatusCode::FORBIDDEN);
+    /// Route config is inactive.
+    pub const ROUTE_CONFIG_INACTIVE: ErrorCode = ErrorCode(1010009, StatusCode::FORBIDDEN);
+    /// Invalid configuration.
+    pub const INVALID_CONFIG: ErrorCode = ErrorCode(1010010, StatusCode::BAD_REQUEST);
 }
 
 // ============================================================================

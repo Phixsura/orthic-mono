@@ -6,28 +6,44 @@ use sha2::{Digest, Sha256};
 #[derive(Debug, Clone, Copy)]
 pub enum IdPrefix {
     Provider,
+    ProviderModel,
     Endpoint,
+    Route,
+    RouteConfig,
     ApiKey,
     Organization,
     OrganizationMember,
     Team,
     TeamMember,
+    Workspace,
+    WorkspaceMember,
+    WorkspaceInvitation,
+    SsoConfig,
     Webhook,
     EncryptionKey,
+    SyntheticConfig,
 }
 
 impl IdPrefix {
     fn as_str(self) -> &'static str {
         match self {
             Self::Provider => "prov_",
+            Self::ProviderModel => "pm_",
             Self::Endpoint => "ep_",
+            Self::Route => "rt_",
+            Self::RouteConfig => "rtc_",
             Self::ApiKey => "key_",
             Self::Organization => "org_",
             Self::OrganizationMember => "orgm_",
             Self::Team => "team_",
             Self::TeamMember => "tm_",
+            Self::Workspace => "ws_",
+            Self::WorkspaceMember => "wsm_",
+            Self::WorkspaceInvitation => "wsi_",
+            Self::SsoConfig => "sso_",
             Self::Webhook => "wh_",
             Self::EncryptionKey => "dek_",
+            Self::SyntheticConfig => "stc_",
         }
     }
 }

@@ -14,9 +14,16 @@
 //! API Key Resolution:
 //! - For BYOK providers: api_key from database
 //! - For platform providers: api_key from environment variable (e.g., OPENAI_API_KEY)
+//!
+//! Mock Provider:
+//! - provider_type == "mock" or base_url starts with "internal://mock"
+//! - Returns configurable mock responses for synthetic traffic testing
+//! - Simulates latency and token counts from provider.metadata
 
 use crate::config::HttpClientConfig;
-use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
+use airlock_providers::{
+    ChatRequest, ChatResponse, ChatStream, Choice, Message, ProviderError, Role, Usage,
+};
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
@@ -25,6 +32,8 @@ use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
+use rand::Rng;
+use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,29 +42,57 @@ use tokio::time::timeout;
 type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
-/// Retry configuration for hooks layer.
-#[derive(Debug, Clone)]
-pub struct RetryConfig {
-    pub max_retries: u32,
-    pub base_delay_ms: u64,
-    pub max_delay_ms: u64,
+/// Mock provider configuration from provider.metadata.
+///
+/// Example metadata JSON:
+/// ```json
+/// {
+///   "latency_ms": [100, 500],
+///   "tokens": [100, 2000],
+///   "error_rate": 0.0,
+///   "error_type": "timeout"
+/// }
+/// ```
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MockConfig {
+    /// Latency range in milliseconds [min, max].
+    #[serde(default = "default_latency_range")]
+    pub latency_ms: [u64; 2],
+    /// Token count range [min, max] for both input and output.
+    #[serde(default = "default_token_range")]
+    pub tokens: [u32; 2],
+    /// Error rate (0.0 - 1.0). If random < error_rate, return error.
+    #[serde(default)]
+    pub error_rate: f64,
+    /// Error type to simulate when error_rate triggers.
+    #[serde(default = "default_error_type")]
+    pub error_type: String,
+    /// Custom response content (optional).
+    #[serde(default)]
+    pub response_content: Option<String>,
 }
 
-impl Default for RetryConfig {
+fn default_latency_range() -> [u64; 2] {
+    [100, 500]
+}
+
+fn default_token_range() -> [u32; 2] {
+    [100, 2000]
+}
+
+fn default_error_type() -> String {
+    "server_error".to_string()
+}
+
+impl Default for MockConfig {
     fn default() -> Self {
         Self {
-            max_retries: 3,
-            base_delay_ms: 1000,
-            max_delay_ms: 30000,
+            latency_ms: default_latency_range(),
+            tokens: default_token_range(),
+            error_rate: 0.0,
+            error_type: default_error_type(),
+            response_content: None,
         }
-    }
-}
-
-impl RetryConfig {
-    /// Calculate retry delay with exponential backoff.
-    pub fn delay(&self, attempt: u32) -> std::time::Duration {
-        let delay = self.base_delay_ms * 2u64.pow(attempt);
-        std::time::Duration::from_millis(delay.min(self.max_delay_ms))
     }
 }
 
@@ -138,39 +175,277 @@ impl DynamicForwarder {
 
     /// Forward a chat request (single attempt, no retry).
     ///
-    /// Use this with hooks-layer retry logic for full control.
-    ///
-    /// # Arguments
-    /// * `provider` - Provider info from database (via RequestContext)
-    /// * `req` - The chat request (with model already set to actual model name)
-    pub async fn chat_once(
-        &self,
-        provider: &Provider,
-        req: &ChatRequest,
-    ) -> Result<ChatResponse, ProviderError> {
-        self.chat_once_with_key(provider, req, None).await
-    }
-
-    /// Forward a chat request with an optional decrypted API key.
-    ///
     /// Use this when the provider has an encrypted API key that has been
     /// decrypted by the EncryptionService.
-    pub async fn chat_once_with_key(
+    ///
+    /// For mock providers (provider_type == "mock" or base_url starts with "internal://mock"),
+    /// returns a simulated response based on provider.metadata configuration.
+    pub async fn chat_once(
         &self,
         provider: &Provider,
         req: &ChatRequest,
         decrypted_key: Option<&str>,
     ) -> Result<ChatResponse, ProviderError> {
+        // Detect mock provider
+        if Self::is_mock_provider(provider) {
+            return self.mock_chat(provider, req).await;
+        }
+
         let endpoint = format!(
             "{}/chat/completions",
             provider.base_url.trim_end_matches('/')
         );
         let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let (status, resp_body) = self
+        let result = self
             .do_request_with_key(&endpoint, provider, body, decrypted_key)
-            .await?;
-        Self::parse_response(status, resp_body)
+            .await;
+
+        match result {
+            Ok((status, resp_body)) => Self::parse_response(status, resp_body),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Check if this is a mock provider.
+    pub fn is_mock_provider(provider: &Provider) -> bool {
+        provider.provider_type == "mock" || provider.base_url.starts_with("internal://mock")
+    }
+
+    /// Generate mock chat response for synthetic traffic testing.
+    ///
+    /// Reads configuration from provider.metadata and simulates:
+    /// - Configurable latency
+    /// - Random token counts within range
+    /// - Error simulation based on error_rate
+    async fn mock_chat(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+    ) -> Result<ChatResponse, ProviderError> {
+        // Parse mock config from provider metadata
+        let config = provider
+            .metadata
+            .as_ref()
+            .and_then(|m| serde_json::from_value::<MockConfig>(m.clone()).ok())
+            .unwrap_or_default();
+
+        debug_!(
+            provider_id = %provider.id,
+            latency_min = config.latency_ms[0],
+            latency_max = config.latency_ms[1],
+            tokens_min = config.tokens[0],
+            tokens_max = config.tokens[1],
+            error_rate = config.error_rate,
+            "mock provider request"
+        );
+
+        // Simulate error based on error_rate
+        if config.error_rate > 0.0 {
+            let random: f64 = rand::rng().random();
+            if random < config.error_rate {
+                // Simulate latency even for errors
+                let latency = rand::rng().random_range(config.latency_ms[0]..=config.latency_ms[1]);
+                tokio::time::sleep(Duration::from_millis(latency)).await;
+
+                return match config.error_type.as_str() {
+                    "timeout" => Err(ProviderError::Timeout),
+                    "rate_limit" => Err(ProviderError::RateLimited),
+                    "auth" => Err(ProviderError::Auth("Mock auth error".to_string())),
+                    "unavailable" => {
+                        Err(ProviderError::Unavailable("Mock service unavailable".to_string()))
+                    }
+                    _ => Err(ProviderError::Request("Mock server error".to_string())),
+                };
+            }
+        }
+
+        // Simulate latency
+        let latency = rand::rng().random_range(config.latency_ms[0]..=config.latency_ms[1]);
+        tokio::time::sleep(Duration::from_millis(latency)).await;
+
+        // Generate random token counts
+        let input_tokens = Self::estimate_input_tokens(req);
+        let output_tokens = rand::rng().random_range(config.tokens[0]..=config.tokens[1]);
+
+        // Generate response content
+        let content = config.response_content.unwrap_or_else(|| {
+            format!(
+                "This is a mock response from the Airlock synthetic traffic generator. \
+                Request model: {}, latency: {}ms, output_tokens: {}",
+                req.model, latency, output_tokens
+            )
+        });
+
+        let response = ChatResponse {
+            id: format!("mock-{}", uuid::Uuid::new_v4()),
+            object: "chat.completion".to_string(),
+            created: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            model: req.model.clone(),
+            choices: vec![Choice {
+                index: 0,
+                message: Message {
+                    role: Role::Assistant,
+                    content,
+                },
+                finish_reason: Some("stop".to_string()),
+            }],
+            usage: Some(Usage {
+                prompt_tokens: input_tokens,
+                completion_tokens: output_tokens,
+                total_tokens: input_tokens + output_tokens,
+            }),
+        };
+
+        info_!(
+            provider_id = %provider.id,
+            latency_ms = latency,
+            input_tokens = input_tokens,
+            output_tokens = output_tokens,
+            "mock response generated"
+        );
+
+        Ok(response)
+    }
+
+    /// Estimate input token count from request messages.
+    fn estimate_input_tokens(req: &ChatRequest) -> u32 {
+        // Simple estimation: ~4 characters per token
+        let total_chars: usize = req.messages.iter().map(|m| m.content.len()).sum();
+        (total_chars / 4).max(1) as u32
+    }
+
+    /// Generate mock streaming response for synthetic traffic testing.
+    ///
+    /// Simulates OpenAI SSE format with chunked content delivery.
+    async fn mock_chat_stream(
+        &self,
+        provider: &Provider,
+        req: &ChatRequest,
+    ) -> Result<ChatStream, ProviderError> {
+        // Parse mock config from provider metadata
+        let config = provider
+            .metadata
+            .as_ref()
+            .and_then(|m| serde_json::from_value::<MockConfig>(m.clone()).ok())
+            .unwrap_or_default();
+
+        debug_!(
+            provider_id = %provider.id,
+            latency_min = config.latency_ms[0],
+            latency_max = config.latency_ms[1],
+            "mock stream request"
+        );
+
+        // Simulate error based on error_rate
+        if config.error_rate > 0.0 {
+            let random: f64 = rand::rng().random();
+            if random < config.error_rate {
+                return match config.error_type.as_str() {
+                    "timeout" => Err(ProviderError::Timeout),
+                    "rate_limit" => Err(ProviderError::RateLimited),
+                    "auth" => Err(ProviderError::Auth("Mock auth error".to_string())),
+                    _ => Err(ProviderError::Request("Mock server error".to_string())),
+                };
+            }
+        }
+
+        // Generate mock content and split into chunks
+        let output_tokens = rand::rng().random_range(config.tokens[0]..=config.tokens[1]);
+        let content = config.response_content.unwrap_or_else(|| {
+            format!(
+                "This is a mock streaming response from Airlock. Model: {}, tokens: {}. \
+                The synthetic traffic generator is working correctly.",
+                req.model, output_tokens
+            )
+        });
+
+        // Split content into ~10 chunks for realistic streaming
+        let chunk_size = (content.len() / 10).max(1);
+        let chunks: Vec<String> = content
+            .chars()
+            .collect::<Vec<_>>()
+            .chunks(chunk_size)
+            .map(|c| c.iter().collect())
+            .collect();
+
+        let request_id = format!("mock-stream-{}", uuid::Uuid::new_v4());
+        let model = req.model.clone();
+        let input_tokens = Self::estimate_input_tokens(req);
+        let latency_per_chunk = config.latency_ms[0] / chunks.len().max(1) as u64;
+
+        // Create async stream that yields SSE chunks
+        let stream = futures::stream::iter(chunks.into_iter().enumerate())
+            .then(move |(_i, chunk)| {
+                let request_id = request_id.clone();
+                let model = model.clone();
+                async move {
+                    // Simulate inter-chunk latency
+                    tokio::time::sleep(Duration::from_millis(latency_per_chunk)).await;
+
+                    // Build SSE chunk in OpenAI format
+                    let chunk_data = serde_json::json!({
+                        "id": request_id,
+                        "object": "chat.completion.chunk",
+                        "created": std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs(),
+                        "model": model,
+                        "choices": [{
+                            "index": 0,
+                            "delta": {
+                                "content": chunk
+                            },
+                            "finish_reason": null
+                        }]
+                    });
+
+                    let sse_line = format!("data: {}\n\n", chunk_data);
+                    Ok::<Bytes, ProviderError>(Bytes::from(sse_line))
+                }
+            })
+            .chain(futures::stream::once({
+                let request_id = format!("mock-stream-{}", uuid::Uuid::new_v4());
+                let model = req.model.clone();
+                async move {
+                    // Final chunk with finish_reason and usage
+                    let final_chunk = serde_json::json!({
+                        "id": request_id,
+                        "object": "chat.completion.chunk",
+                        "created": std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs(),
+                        "model": model,
+                        "choices": [{
+                            "index": 0,
+                            "delta": {},
+                            "finish_reason": "stop"
+                        }],
+                        "usage": {
+                            "prompt_tokens": input_tokens,
+                            "completion_tokens": output_tokens,
+                            "total_tokens": input_tokens + output_tokens
+                        }
+                    });
+
+                    let sse_line = format!("data: {}\n\ndata: [DONE]\n\n", final_chunk);
+                    Ok::<Bytes, ProviderError>(Bytes::from(sse_line))
+                }
+            }));
+
+        info_!(
+            provider_id = %provider.id,
+            input_tokens = input_tokens,
+            output_tokens = output_tokens,
+            "mock stream started"
+        );
+
+        Ok(Box::pin(stream))
     }
 
     /// Check if an error is retryable.
@@ -181,27 +456,20 @@ impl DynamicForwarder {
         )
     }
 
-    /// Check if a status code is retryable.
-    pub fn is_retryable_status(status: http::StatusCode) -> bool {
-        status.is_server_error()
-    }
-
-    /// Forward a streaming chat request.
-    pub async fn chat_stream(
-        &self,
-        provider: &Provider,
-        req: &ChatRequest,
-    ) -> Result<ChatStream, ProviderError> {
-        self.chat_stream_with_key(provider, req, None).await
-    }
-
     /// Forward a streaming chat request with an optional decrypted API key.
-    pub async fn chat_stream_with_key(
+    ///
+    /// For mock providers, simulates streaming by chunking the mock response.
+    pub async fn chat_stream(
         &self,
         provider: &Provider,
         req: &ChatRequest,
         decrypted_key: Option<&str>,
     ) -> Result<ChatStream, ProviderError> {
+        // Detect mock provider
+        if Self::is_mock_provider(provider) {
+            return self.mock_chat_stream(provider, req).await;
+        }
+
         let endpoint = format!(
             "{}/chat/completions",
             provider.base_url.trim_end_matches('/')
@@ -303,16 +571,21 @@ impl DynamicForwarder {
     /// - Keys are never logged in full, only prefix is logged for audit
     /// - Brief exposure via expose_secret() only when building HTTP headers
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
-        // First try database plaintext key
-        if let Some(ref key) = provider.api_key {
-            debug_!(
-                provider_id = %provider.id,
-                provider_name = %provider.name,
-                source = "database",
-                key_prefix = %Self::mask_key(key),
-                "api key resolved"
-            );
-            return Some(key.clone());
+        // First try decoding encrypted key from database (base64 encoded for now)
+        if let Some(ref encrypted) = provider.api_key_encrypted {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            if let Ok(decoded) = STANDARD.decode(encrypted) {
+                if let Ok(key) = String::from_utf8(decoded) {
+                    debug_!(
+                        provider_id = %provider.id,
+                        provider_name = %provider.name,
+                        source = "database_encrypted",
+                        key_prefix = %Self::mask_key(&key),
+                        "api key resolved"
+                    );
+                    return Some(key);
+                }
+            }
         }
 
         // Fallback to environment variable for platform providers
@@ -432,15 +705,6 @@ impl Default for DynamicForwarder {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_retry_config_delay() {
-        let config = RetryConfig::default();
-        assert_eq!(config.delay(0).as_millis(), 1000);
-        assert_eq!(config.delay(1).as_millis(), 2000);
-        assert_eq!(config.delay(2).as_millis(), 4000);
-        assert_eq!(config.delay(10).as_millis(), 30000); // capped
-    }
 
     #[test]
     fn test_is_retryable() {

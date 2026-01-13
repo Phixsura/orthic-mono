@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { providersApi, Provider, CreateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Server, Filter, X, ChevronLeft, ChevronRight, List, Loader2, CheckCircle, XCircle, Zap } from 'lucide-react';
+import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Server, Filter, X, ChevronLeft, ChevronRight, List, Loader2, CheckCircle, XCircle, Zap, Check, Square, CheckSquare } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -56,6 +56,10 @@ export function ProvidersPage() {
   const [showApiKey, setShowApiKey] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [testConnectionResult, setTestConnectionResult] = useState<TestConnectionResponse | null>(null);
+
+  // Model management state
+  const [enabledModels, setEnabledModels] = useState<Set<string>>(new Set());
+  const [modelsChanged, setModelsChanged] = useState(false);
 
   // Filter state
   const [filters, setFilters] = useState<ProviderFilters>({
@@ -110,6 +114,23 @@ export function ProvidersPage() {
     queryFn: () => providersApi.listModels(selectedProvider!.id),
     enabled: modelsModalOpen && !!selectedProvider?.id && selectedProvider.has_api_key,
   });
+
+  // Initialize enabled models when modal opens or models data loads
+  useEffect(() => {
+    if (modelsModalOpen && selectedProvider && modelsData?.models) {
+      const metadata = selectedProvider.metadata as { enabled_models?: string[]; all_models?: string[] } | null;
+      const savedEnabled = metadata?.enabled_models;
+
+      if (savedEnabled && Array.isArray(savedEnabled)) {
+        // Use saved enabled models
+        setEnabledModels(new Set(savedEnabled));
+      } else {
+        // Default: all models enabled
+        setEnabledModels(new Set(modelsData.models.map(m => m.id)));
+      }
+      setModelsChanged(false);
+    }
+  }, [modelsModalOpen, selectedProvider, modelsData]);
 
   // Check if any filters are active
   const hasActiveFilters = !!(filters.source || filters.provider_type || filters.enabled !== undefined);
@@ -184,6 +205,65 @@ export function ProvidersPage() {
       toast.error('Failed to test connection');
     },
   });
+
+  // Save enabled models mutation
+  const saveModelsMutation = useMutation({
+    mutationFn: async ({ providerId, enabledModels, allModels }: { providerId: string; enabledModels: string[]; allModels: string[] }) => {
+      return providersApi.update(providerId, {
+        metadata: {
+          ...(selectedProvider?.metadata || {}),
+          enabled_models: enabledModels,
+          all_models: allModels,
+        },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['providers'] });
+      setModelsModalOpen(false);
+      setSelectedProvider(null);
+      setModelsChanged(false);
+      toast.success('Model settings saved');
+    },
+    onError: () => {
+      toast.error('Failed to save model settings');
+    },
+  });
+
+  // Model toggle helpers
+  const toggleModel = (modelId: string) => {
+    setEnabledModels((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(modelId)) {
+        newSet.delete(modelId);
+      } else {
+        newSet.add(modelId);
+      }
+      return newSet;
+    });
+    setModelsChanged(true);
+  };
+
+  const toggleAllModels = () => {
+    if (!modelsData?.models) return;
+    const allIds = modelsData.models.map((m) => m.id);
+    if (enabledModels.size === allIds.length) {
+      // All selected, deselect all
+      setEnabledModels(new Set());
+    } else {
+      // Select all
+      setEnabledModels(new Set(allIds));
+    }
+    setModelsChanged(true);
+  };
+
+  const handleSaveModels = () => {
+    if (!selectedProvider || !modelsData?.models) return;
+    saveModelsMutation.mutate({
+      providerId: selectedProvider.id,
+      enabledModels: Array.from(enabledModels),
+      allModels: modelsData.models.map((m) => m.id),
+    });
+  };
 
   const resetForm = () => {
     setFormData({
@@ -583,6 +663,7 @@ export function ProvidersPage() {
                 variant="secondary"
                 size="sm"
                 onClick={() => {
+                  if (!formData.api_key) return;
                   setTestConnectionResult(null);
                   testConnectionMutation.mutate({
                     provider_type: formData.provider_type,
@@ -703,6 +784,7 @@ export function ProvidersPage() {
         onClose={() => {
           setModelsModalOpen(false);
           setSelectedProvider(null);
+          setModelsChanged(false);
         }}
         title={`Models - ${selectedProvider?.name || ''}`}
         size="md"
@@ -720,24 +802,68 @@ export function ProvidersPage() {
               </p>
             </div>
           ) : modelsData?.models && modelsData.models.length > 0 ? (
-            <div className="max-h-96 overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-white dark:bg-gray-800">
-                  <tr className="border-b border-gray-200 dark:border-gray-700">
-                    <th className="py-2 text-left font-medium text-gray-500">Model ID</th>
-                    <th className="py-2 text-left font-medium text-gray-500">Owner</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {modelsData.models.map((model: ModelInfo) => (
-                    <tr key={model.id} className="border-b border-gray-100 dark:border-gray-700/50">
-                      <td className="py-2 font-mono text-gray-900 dark:text-white">{model.id}</td>
-                      <td className="py-2 text-gray-500">{model.owned_by || '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {/* Select All / Deselect All */}
+              <div className="flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
+                <button
+                  onClick={toggleAllModels}
+                  className="flex items-center gap-2 text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400"
+                >
+                  {enabledModels.size === modelsData.models.length ? (
+                    <>
+                      <Square className="h-4 w-4" />
+                      Deselect All
+                    </>
+                  ) : (
+                    <>
+                      <CheckSquare className="h-4 w-4" />
+                      Select All
+                    </>
+                  )}
+                </button>
+                <span className="text-sm text-gray-500">
+                  {enabledModels.size} of {modelsData.models.length} enabled
+                </span>
+              </div>
+
+              {/* Models List */}
+              <div className="max-h-96 overflow-y-auto">
+                <div className="space-y-1">
+                  {modelsData.models.map((model: ModelInfo) => {
+                    const isEnabled = enabledModels.has(model.id);
+                    return (
+                      <button
+                        key={model.id}
+                        onClick={() => toggleModel(model.id)}
+                        className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
+                          isEnabled
+                            ? 'border-primary-200 bg-primary-50 dark:border-primary-800 dark:bg-primary-900/20'
+                            : 'border-gray-200 bg-gray-50 opacity-60 dark:border-gray-700 dark:bg-gray-800/50'
+                        }`}
+                      >
+                        <div
+                          className={`flex h-5 w-5 items-center justify-center rounded border ${
+                            isEnabled
+                              ? 'border-primary-500 bg-primary-500 text-white'
+                              : 'border-gray-300 dark:border-gray-600'
+                          }`}
+                        >
+                          {isEnabled && <Check className="h-3 w-3" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-mono text-sm text-gray-900 dark:text-white truncate">
+                            {model.id}
+                          </p>
+                          {model.owned_by && (
+                            <p className="text-xs text-gray-500">{model.owned_by}</p>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           ) : (
             <div className="py-8 text-center text-gray-500">
               No models available from this provider.
@@ -746,6 +872,9 @@ export function ProvidersPage() {
 
           <div className="text-xs text-gray-400">
             {modelsData?.models?.length || 0} model(s) available
+            {modelsChanged && (
+              <span className="ml-2 text-warning-600">• Unsaved changes</span>
+            )}
           </div>
 
           <ModalFooter>
@@ -754,9 +883,17 @@ export function ProvidersPage() {
               onClick={() => {
                 setModelsModalOpen(false);
                 setSelectedProvider(null);
+                setModelsChanged(false);
               }}
             >
-              Close
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveModels}
+              loading={saveModelsMutation.isPending}
+              disabled={!modelsChanged || enabledModels.size === 0}
+            >
+              Save Changes
             </Button>
           </ModalFooter>
         </div>
