@@ -306,6 +306,14 @@ impl GatewayCache {
         }
     }
 
+    /// Get a clone of the Redis connection manager.
+    ///
+    /// This can be used to create additional Redis-based services
+    /// like response caching (TieredCache).
+    pub fn redis_conn(&self) -> ConnectionManager {
+        self.redis.clone()
+    }
+
     /// Broadcast cache invalidation to all instances.
     async fn broadcast_invalidation(&self, msg: InvalidationMessage) {
         let mut redis = self.redis.clone();
@@ -396,6 +404,7 @@ impl GatewayCache {
     // ========================================================
 
     /// Update provider and broadcast invalidation.
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_provider(
         &self,
         id: &str,

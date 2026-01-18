@@ -47,7 +47,7 @@ use tower_http::cors::{Any, CorsLayer};
 use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, SessionService};
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService};
 use crate::store::{MfaTokenStore, OrganizationStore, SessionStore, UserStore};
-use orthic_storage::WorkspaceStore;
+use orthic_storage::{EncryptionService, WorkspaceStore};
 
 /// Application state shared across all routes.
 ///
@@ -96,6 +96,10 @@ pub struct AppState {
 
     /// Auth flow service.
     pub auth_flow_service: Arc<AuthFlowService>,
+
+    /// Encryption service for sensitive data (SSO secrets, etc.).
+    /// None if encryption is disabled.
+    pub encryption: Option<Arc<EncryptionService>>,
 }
 
 impl AppState {
@@ -112,6 +116,7 @@ impl AppState {
         login_service: Arc<LoginService>,
         mfa_service: Arc<MfaService>,
         reset_service: Arc<PasswordResetService>,
+        encryption: Option<Arc<EncryptionService>>,
     ) -> Self {
         // Create derived services
         let profile_service = Arc::new(ProfileService::new(user_store.clone()));
@@ -142,6 +147,7 @@ impl AppState {
             profile_service,
             session_mgmt_service,
             auth_flow_service,
+            encryption,
         }
     }
 }

@@ -22,23 +22,61 @@ pub struct CacheConfig {
 }
 
 /// Exact match cache configuration.
+///
+/// Supports Helicone-style cache control:
+/// - `key_fields`: whitelist of fields to include in cache key
+/// - `ignore_keys`: blacklist of fields to exclude from cache key
+/// - `cache_seed`: allows multiple cache variants for same request
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExactCacheConfig {
     /// Whether exact cache is enabled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
 
-    /// Time-to-live in seconds.
+    /// Time-to-live in seconds (default: 7 days, max: 365 days).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ttl_secs: Option<i32>,
+    pub ttl_secs: Option<u32>,
 
     /// Maximum cache size in MB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_size_mb: Option<i32>,
 
-    /// Fields to include in cache key.
+    /// Fields to include in cache key (whitelist).
+    /// If specified, only these fields are used for cache key generation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_fields: Option<Vec<String>>,
+
+    /// Fields to exclude from cache key (blacklist, Helicone style).
+    /// These fields are removed from request body before hashing.
+    /// Common use: exclude `request_id`, `timestamp`, `trace_id`.
+    ///
+    /// Supports nested paths and wildcards:
+    /// - `"request_id"` - top-level field
+    /// - `"metadata.trace_id"` - nested field
+    /// - `"messages.*.metadata"` - array wildcard (all elements)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_keys: Option<Vec<String>>,
+
+    /// Regex patterns for fields to exclude from cache key.
+    /// All fields matching any pattern will be removed.
+    ///
+    /// Examples:
+    /// - `"^x-.*"` - ignore all x- prefixed fields
+    /// - `".*_at$"` - ignore all _at suffixed fields (timestamps)
+    /// - `"trace_id|request_id"` - ignore specific fields by pattern
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_patterns: Option<Vec<String>>,
+
+    /// Default cache seed for this route (optional).
+    /// Can be overridden per-request via X-Cache-Seed header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_seed: Option<String>,
+
+    /// Maximum bucket size for same-request multiple responses (Helicone style).
+    /// When > 1, allows storing multiple responses for the same request.
+    /// Default: 1 (single response per request).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket_max_size: Option<u32>,
 }
 
 /// Semantic cache configuration.
@@ -52,9 +90,9 @@ pub struct SemanticCacheConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub similarity_threshold: Option<f64>,
 
-    /// Time-to-live in seconds.
+    /// Time-to-live in seconds (default: 7 days, max: 365 days).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ttl_secs: Option<i32>,
+    pub ttl_secs: Option<u32>,
 
     /// Embedding model to use.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,6 +191,11 @@ exact:
     - model
     - messages
     - temperature
+  ignore_keys:
+    - request_id
+    - timestamp
+  cache_seed: "v1"
+  bucket_max_size: 3
 semantic:
   enabled: true
   similarity_threshold: 0.92
@@ -174,7 +217,10 @@ exclude:
         let exact = config.exact.unwrap();
         assert_eq!(exact.enabled, Some(true));
         assert_eq!(exact.ttl_secs, Some(3600));
-        assert_eq!(exact.key_fields.unwrap().len(), 3);
+        assert_eq!(exact.key_fields.as_ref().unwrap().len(), 3);
+        assert_eq!(exact.ignore_keys.as_ref().unwrap().len(), 2);
+        assert_eq!(exact.cache_seed, Some("v1".to_string()));
+        assert_eq!(exact.bucket_max_size, Some(3));
 
         let semantic = config.semantic.unwrap();
         assert_eq!(semantic.similarity_threshold, Some(0.92));

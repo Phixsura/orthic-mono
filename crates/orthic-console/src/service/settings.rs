@@ -157,11 +157,7 @@ impl SettingsService {
             offset: None,
         };
 
-        let definitions = self
-            .store
-            .list_definitions(options)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let definitions = self.store.list_definitions(options).await?;
 
         Ok(definitions
             .into_iter()
@@ -174,8 +170,7 @@ impl SettingsService {
         let definition = self
             .store
             .get_definition(key)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?
+            .await?
             .ok_or_else(|| ConsoleError::not_found(&format!("setting definition: {}", key)))?;
 
         Ok(SettingDefinitionInfo::from(definition))
@@ -185,11 +180,7 @@ impl SettingsService {
     pub async fn get_value(&self, query: GetValueQuery) -> ConsoleResult<serde_json::Value> {
         let scope = parse_scope(query.scope.as_deref(), query.scope_id.as_deref());
 
-        let value = self
-            .store
-            .get_merged(&query.key, &scope)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let value = self.store.get_merged(&query.key, &scope).await?;
 
         Ok(value.as_json())
     }
@@ -201,11 +192,7 @@ impl SettingsService {
     ) -> ConsoleResult<SettingValueWithSource> {
         let scope = parse_scope(query.scope.as_deref(), query.scope_id.as_deref());
 
-        let with_source = self
-            .store
-            .get_with_source(&query.key, &scope)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let with_source = self.store.get_with_source(&query.key, &scope).await?;
 
         Ok(SettingValueWithSource::from(with_source))
     }
@@ -221,10 +208,7 @@ impl SettingsService {
             options = options.comment(comment);
         }
 
-        self.store
-            .set(&params.key, &scope, value, options)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        self.store.set(&params.key, &scope, value, options).await?;
 
         Ok(())
     }
@@ -239,11 +223,7 @@ impl SettingsService {
     ) -> ConsoleResult<bool> {
         let scope = parse_scope(scope, scope_id);
 
-        let deleted = self
-            .store
-            .delete(key, &scope, Some(actor))
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let deleted = self.store.delete(key, &scope, Some(actor)).await?;
 
         Ok(deleted)
     }
@@ -257,11 +237,7 @@ impl SettingsService {
 
         let keys: Vec<&str> = params.keys.iter().map(|s| s.as_str()).collect();
 
-        let values = self
-            .store
-            .get_batch(&keys, &scope)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let values = self.store.get_batch(&keys, &scope).await?;
 
         Ok(values.into_iter().map(|(k, v)| (k, v.as_json())).collect())
     }
@@ -285,8 +261,7 @@ impl SettingsService {
                 query.to,
                 query.limit.unwrap_or(100),
             )
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+            .await?;
 
         Ok(entries.into_iter().map(AuditLogEntryInfo::from).collect())
     }

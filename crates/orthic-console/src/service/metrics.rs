@@ -16,11 +16,31 @@ use std::time::Duration;
 
 use crate::error::ConsoleError;
 
+/// Helper macro to register metrics with less boilerplate
+macro_rules! register_metrics {
+    ($registry:expr, [$(
+        ($type:ident, $name:literal, $desc:literal, [$($label:literal),* $(,)?] $(, buckets: [$($bucket:expr),* $(,)?])?)
+    ),* $(,)?]) => {
+        $(
+            $registry.register(MetricMetadata {
+                name: $name.into(),
+                metric_type: MetricType::$type,
+                description: $desc.into(),
+                labels: vec![$($label),*].into_iter().map(String::from).collect(),
+                buckets: register_metrics!(@buckets $($($bucket),*)?),
+            });
+        )*
+    };
+    (@buckets) => { None };
+    (@buckets $($bucket:expr),+) => { Some(vec![$($bucket),+]) };
+}
+
 // ==================== Metric Types ====================
 
 /// Prometheus metric types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[derive(Default)]
 pub enum MetricType {
     /// Counter: Only increases, resets on restart
     /// Query: rate() or increase()
@@ -28,6 +48,7 @@ pub enum MetricType {
 
     /// Gauge: Can increase or decrease, reflects current state
     /// Query: Direct aggregation (avg, max, min, sum)
+    #[default]
     Gauge,
 
     /// Histogram: Data distribution, auto-generates _bucket/_count/_sum
@@ -39,11 +60,6 @@ pub enum MetricType {
     Summary,
 }
 
-impl Default for MetricType {
-    fn default() -> Self {
-        Self::Gauge
-    }
-}
 
 // ==================== Metric Metadata ====================
 
@@ -82,458 +98,122 @@ impl MetricRegistry {
     pub fn from_catalog() -> Self {
         let mut registry = Self::new();
 
-        // ============================================================================
-        // 1. 核心请求指标 (5个: 3 Counter + 2 Histogram)
-        // ============================================================================
+        register_metrics!(registry, [
+            // 1. 核心请求指标 (5个)
+            (Counter, "orthic_gateway_requests_total", "Total requests processed",
+                ["org_id", "workspace_id", "route_id", "provider", "model", "status", "error_type", "streaming"]),
+            (Histogram, "orthic_gateway_request_duration_histogram", "End-to-end request latency (seconds)",
+                ["org_id", "workspace_id", "route_id", "provider", "model", "streaming"],
+                buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
+            (Counter, "orthic_gateway_tokens_total", "Tokens processed",
+                ["org_id", "workspace_id", "route_id", "provider", "model", "direction"]),
+            (Counter, "orthic_gateway_cost_micro_cents_total", "Cost in micro-cents",
+                ["org_id", "workspace_id", "route_id", "provider", "model"]),
+            (Histogram, "orthic_gateway_time_to_first_token_histogram", "Time to first token (seconds)",
+                ["org_id", "workspace_id", "route_id", "provider", "model"],
+                buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_requests_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Total requests processed".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "model",
-                "status", "error_type", "streaming",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 2. API Key 指标 (3个)
+            (Counter, "orthic_gateway_api_key_requests_total", "Requests per API key",
+                ["org_id", "workspace_id", "api_key_id", "status"]),
+            (Counter, "orthic_gateway_api_key_tokens_total", "Tokens per API key",
+                ["org_id", "workspace_id", "api_key_id", "direction"]),
+            (Counter, "orthic_gateway_api_key_cost_micro_cents_total", "Cost per API key",
+                ["org_id", "workspace_id", "api_key_id"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_request_duration_histogram".into(),
-            metric_type: MetricType::Histogram,
-            description: "End-to-end request latency (seconds)".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "model", "streaming",
-            ].into_iter().map(String::from).collect(),
-            buckets: Some(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
-        });
+            // 3. Security 指标 (1个)
+            (Counter, "orthic_gateway_security_checks_total", "Security check results",
+                ["org_id", "workspace_id", "route_id", "check_type", "result", "failure_reason"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_tokens_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Tokens processed".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "model", "direction",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 4. Guardrails 指标 (2个)
+            (Counter, "orthic_gateway_guardrails_total", "Guardrail check results",
+                ["org_id", "workspace_id", "route_id", "stage", "guard_type", "guard_name", "action", "result"]),
+            (Histogram, "orthic_gateway_guardrails_duration_histogram", "Guardrail check latency (seconds)",
+                ["org_id", "workspace_id", "route_id", "stage", "guard_type"],
+                buckets: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_cost_micro_cents_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Cost in micro-cents".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "model",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 5. Prompt Engineering 指标 (2个)
+            (Counter, "orthic_gateway_prompt_operations_total", "Prompt engineering operations",
+                ["org_id", "workspace_id", "route_id", "operation"]),
+            (Counter, "orthic_gateway_prompt_tokens_injected_total", "Tokens added by prompt engineering",
+                ["org_id", "workspace_id", "route_id", "source"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_time_to_first_token_histogram".into(),
-            metric_type: MetricType::Histogram,
-            description: "Time to first token (seconds)".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "model",
-            ].into_iter().map(String::from).collect(),
-            buckets: Some(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0]),
-        });
+            // 6. Transform 指标 (2个)
+            (Counter, "orthic_gateway_transform_operations_total", "Transform operations",
+                ["org_id", "workspace_id", "route_id", "stage", "operation"]),
+            (Counter, "orthic_gateway_message_truncation_total", "Message truncation events",
+                ["org_id", "workspace_id", "route_id", "reason", "strategy"]),
 
-        // ============================================================================
-        // 2. API Key 指标 (3个 Counter)
-        // ============================================================================
+            // 7. Cache 指标 (4个)
+            (Counter, "orthic_gateway_cache_operations_total", "Cache operations",
+                ["org_id", "workspace_id", "route_id", "cache_type", "operation"]),
+            (Histogram, "orthic_gateway_cache_similarity_histogram", "Semantic cache similarity ratio (0-1)",
+                ["org_id", "workspace_id", "route_id", "result"],
+                buckets: [0.7, 0.75, 0.8, 0.85, 0.9, 0.92, 0.95, 0.98, 1.0]),
+            (Counter, "orthic_gateway_cache_tokens_saved_total", "Tokens saved by cache",
+                ["org_id", "workspace_id", "route_id", "cache_type", "direction"]),
+            (Counter, "orthic_gateway_cache_cost_saved_micro_cents_total", "Cost saved by cache",
+                ["org_id", "workspace_id", "route_id", "cache_type"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_api_key_requests_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Requests per API key".into(),
-            labels: vec!["org_id", "workspace_id", "api_key_id", "status"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 8. Quota 指标 (10个)
+            (Gauge, "orthic_gateway_quota_remaining_gauge", "Remaining quota (workspace level)",
+                ["org_id", "workspace_id", "quota_type"]),
+            (Gauge, "orthic_gateway_quota_limit_gauge", "Quota limit",
+                ["org_id", "workspace_id", "quota_type"]),
+            (Counter, "orthic_gateway_quota_exceeded_total", "Quota exceeded events",
+                ["org_id", "workspace_id", "quota_type"]),
+            (Gauge, "orthic_gateway_budget_used_gauge", "Current budget usage (micro_cents)",
+                ["org_id", "workspace_id", "budget_type"]),
+            (Gauge, "orthic_gateway_budget_limit_gauge", "Budget limit (micro_cents)",
+                ["org_id", "workspace_id", "budget_type"]),
+            (Counter, "orthic_gateway_budget_alert_triggered_total", "Budget alert triggers",
+                ["org_id", "workspace_id", "budget_type", "threshold"]),
+            (Gauge, "orthic_gateway_api_key_quota_remaining_gauge", "Remaining quota (API key level)",
+                ["org_id", "workspace_id", "api_key_id", "quota_type"]),
+            (Gauge, "orthic_gateway_concurrency_current_gauge", "Current concurrent requests",
+                ["org_id", "workspace_id", "route_id"]),
+            (Gauge, "orthic_gateway_concurrency_queue_size_gauge", "Current queue size",
+                ["org_id", "workspace_id", "route_id"]),
+            (Counter, "orthic_gateway_concurrency_queue_timeout_total", "Queue timeout events",
+                ["org_id", "workspace_id", "route_id"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_api_key_tokens_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Tokens per API key".into(),
-            labels: vec!["org_id", "workspace_id", "api_key_id", "direction"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 9. Routing 指标 (6个)
+            (Counter, "orthic_gateway_route_matches_total", "Route match count",
+                ["org_id", "workspace_id", "route_id"]),
+            (Counter, "orthic_gateway_routing_decisions_total", "Routing strategy decisions",
+                ["org_id", "workspace_id", "route_id", "strategy", "selected_provider", "selected_model", "selection_reason"]),
+            (Counter, "orthic_gateway_semantic_routing_matches_total", "Semantic routing intent matches",
+                ["org_id", "workspace_id", "route_id", "intent", "target_provider", "target_model"]),
+            (Gauge, "orthic_gateway_smart_routing_score_gauge", "Smart routing candidate score",
+                ["org_id", "workspace_id", "route_id", "candidate_provider", "candidate_model", "score_type"]),
+            (Counter, "orthic_gateway_fallbacks_total", "Fallback events",
+                ["org_id", "workspace_id", "route_id", "from_provider", "to_provider", "reason"]),
+            (Counter, "orthic_gateway_retries_total", "Retry attempts",
+                ["org_id", "workspace_id", "route_id", "provider", "attempt", "reason"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_api_key_cost_micro_cents_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Cost per API key".into(),
-            labels: vec!["org_id", "workspace_id", "api_key_id"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 10. Provider 指标 (4个)
+            (Counter, "orthic_gateway_provider_requests_total", "Provider upstream requests",
+                ["provider", "model", "status", "status_code"]),
+            (Histogram, "orthic_gateway_provider_duration_histogram", "Provider latency (seconds)",
+                ["provider", "model"],
+                buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
+            (Gauge, "orthic_gateway_provider_up_gauge", "Provider health status (1=up, 0=down)",
+                ["provider"]),
+            (Gauge, "orthic_gateway_provider_rate_limit_remaining_gauge", "Provider rate limit remaining",
+                ["provider", "limit_type"]),
 
-        // ============================================================================
-        // 3. Security 指标 (1个 Counter)
-        // ============================================================================
+            // 11. Logging 指标 (2个)
+            (Counter, "orthic_gateway_logging_sampled_total", "Logging sampling decisions",
+                ["org_id", "workspace_id", "route_id", "decision", "rule"]),
+            (Counter, "orthic_gateway_logging_redacted_total", "Redaction events",
+                ["org_id", "workspace_id", "route_id", "field_type"]),
 
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_security_checks_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Security check results".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "check_type", "result", "failure_reason",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 4. Guardrails 指标 (1 Counter + 1 Histogram)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_guardrails_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Guardrail check results".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "stage", "guard_type",
-                "guard_name", "action", "result",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_guardrails_duration_histogram".into(),
-            metric_type: MetricType::Histogram,
-            description: "Guardrail check latency (seconds)".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "stage", "guard_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: Some(vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5]),
-        });
-
-        // ============================================================================
-        // 5. Prompt Engineering 指标 (2个 Counter)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_prompt_operations_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Prompt engineering operations".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "operation"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_prompt_tokens_injected_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Tokens added by prompt engineering".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "source"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 6. Transform 指标 (2个 Counter)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_transform_operations_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Transform operations".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "stage", "operation"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_message_truncation_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Message truncation events".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "reason", "strategy"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 7. Cache 指标 (3 Counter + 1 Histogram)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_cache_operations_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Cache operations".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "cache_type", "operation"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_cache_similarity_histogram".into(),
-            metric_type: MetricType::Histogram,
-            description: "Semantic cache similarity ratio (0-1)".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "result"]
-                .into_iter().map(String::from).collect(),
-            buckets: Some(vec![0.7, 0.75, 0.8, 0.85, 0.9, 0.92, 0.95, 0.98, 1.0]),
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_cache_tokens_saved_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Tokens saved by cache".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "cache_type", "direction"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_cache_cost_saved_micro_cents_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Cost saved by cache".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "cache_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 8. Quota 指标 (4 Counter + 6 Gauge)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_quota_remaining_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Remaining quota (workspace level)".into(),
-            labels: vec!["org_id", "workspace_id", "quota_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_quota_limit_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Quota limit".into(),
-            labels: vec!["org_id", "workspace_id", "quota_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_quota_exceeded_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Quota exceeded events".into(),
-            labels: vec!["org_id", "workspace_id", "quota_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_budget_used_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Current budget usage (micro_cents)".into(),
-            labels: vec!["org_id", "workspace_id", "budget_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_budget_limit_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Budget limit (micro_cents)".into(),
-            labels: vec!["org_id", "workspace_id", "budget_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_budget_alert_triggered_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Budget alert triggers".into(),
-            labels: vec!["org_id", "workspace_id", "budget_type", "threshold"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_api_key_quota_remaining_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Remaining quota (API key level)".into(),
-            labels: vec!["org_id", "workspace_id", "api_key_id", "quota_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_concurrency_current_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Current concurrent requests".into(),
-            labels: vec!["org_id", "workspace_id", "route_id"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_concurrency_queue_size_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Current queue size".into(),
-            labels: vec!["org_id", "workspace_id", "route_id"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_concurrency_queue_timeout_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Queue timeout events".into(),
-            labels: vec!["org_id", "workspace_id", "route_id"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 9. Routing 指标 (5 Counter + 1 Gauge)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_route_matches_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Route match count".into(),
-            labels: vec!["org_id", "workspace_id", "route_id"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_routing_decisions_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Routing strategy decisions".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "strategy",
-                "selected_provider", "selected_model", "selection_reason",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_semantic_routing_matches_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Semantic routing intent matches".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "intent",
-                "target_provider", "target_model",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_smart_routing_score_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Smart routing candidate score".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id",
-                "candidate_provider", "candidate_model", "score_type",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_fallbacks_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Fallback events".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id",
-                "from_provider", "to_provider", "reason",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_retries_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Retry attempts".into(),
-            labels: vec![
-                "org_id", "workspace_id", "route_id", "provider", "attempt", "reason",
-            ].into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 10. Provider 指标 (1 Counter + 1 Histogram + 2 Gauge)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_provider_requests_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Provider upstream requests".into(),
-            labels: vec!["provider", "model", "status", "status_code"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_provider_duration_histogram".into(),
-            metric_type: MetricType::Histogram,
-            description: "Provider latency (seconds)".into(),
-            labels: vec!["provider", "model"]
-                .into_iter().map(String::from).collect(),
-            buckets: Some(vec![0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_provider_up_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Provider health status (1=up, 0=down)".into(),
-            labels: vec!["provider"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_provider_rate_limit_remaining_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Provider rate limit remaining".into(),
-            labels: vec!["provider", "limit_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 11. Logging 指标 (2个 Counter)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_logging_sampled_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Logging sampling decisions".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "decision", "rule"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_logging_redacted_total".into(),
-            metric_type: MetricType::Counter,
-            description: "Redaction events".into(),
-            labels: vec!["org_id", "workspace_id", "route_id", "field_type"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        // ============================================================================
-        // 12. 系统指标 (2个 Gauge)
-        // ============================================================================
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_active_requests_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "In-flight requests".into(),
-            labels: vec!["org_id", "workspace_id", "provider"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
-
-        registry.register(MetricMetadata {
-            name: "orthic_gateway_active_connections_gauge".into(),
-            metric_type: MetricType::Gauge,
-            description: "Active connections to providers".into(),
-            labels: vec!["provider"]
-                .into_iter().map(String::from).collect(),
-            buckets: None,
-        });
+            // 12. 系统指标 (2个)
+            (Gauge, "orthic_gateway_active_requests_gauge", "In-flight requests",
+                ["org_id", "workspace_id", "provider"]),
+            (Gauge, "orthic_gateway_active_connections_gauge", "Active connections to providers",
+                ["provider"]),
+        ]);
 
         registry
     }

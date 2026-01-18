@@ -169,7 +169,7 @@ impl BillingService {
             .billing_store
             .get_or_create_account(workspace_id)
             .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            ?;
 
         let available = account.balance + account.credit_limit.unwrap_or(0);
 
@@ -188,18 +188,12 @@ impl BillingService {
 
     /// Get current balance.
     pub async fn get_balance(&self, workspace_id: &str) -> ConsoleResult<i64> {
-        self.billing_store
-            .get_balance(workspace_id)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))
+        Ok(self.billing_store.get_balance(workspace_id).await?)
     }
 
     /// Check if account has sufficient balance.
     pub async fn check_balance(&self, workspace_id: &str, amount: i64) -> ConsoleResult<bool> {
-        self.billing_store
-            .check_balance(workspace_id, amount)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))
+        Ok(self.billing_store.check_balance(workspace_id, amount).await?)
     }
 
     /// Add credits to account.
@@ -223,7 +217,7 @@ impl BillingService {
                 params.description.as_deref(),
             )
             .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            ?;
 
         Ok(TransactionInfo {
             id: txn.id,
@@ -253,7 +247,7 @@ impl BillingService {
             .billing_store
             .get_transactions(workspace_id, limit, 0)
             .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            ?;
 
         // Apply filters
         let filtered: Vec<TransactionInfo> = all_txns
@@ -350,7 +344,7 @@ impl BillingService {
                     .billing_store
                     .get_usage_summary(workspace_id, start, end)
                     .await
-                    .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+                    ?;
 
                 // Determine status based on time
                 let status = if end <= now {
@@ -448,7 +442,7 @@ impl BillingService {
             .billing_store
             .get_usage_summary(workspace_id, period_start, period_end)
             .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            ?;
 
         let now = Utc::now();
         let status = if period_end <= now {

@@ -56,6 +56,12 @@ chrono.workspace = true
 # UUID
 uuid.workspace = true
 
+# Decimal for cost tracking
+rust_decimal = { version = "1", features = ["serde", "serde-with-str"] }
+
+# ID generation
+nanoid = "0.4"
+
 # Error handling
 thiserror.workspace = true
 anyhow = "1"
@@ -73,6 +79,7 @@ rand = "0.8"
 # Encryption (for provider API keys)
 aes-gcm = "0.10"
 base64 = "0.22"
+secrecy = "0.10"
 
 # HTTP client (for webhook delivery)
 reqwest = { version = "0.12", features = ["json"] }

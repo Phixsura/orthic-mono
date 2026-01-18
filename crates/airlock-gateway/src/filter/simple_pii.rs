@@ -43,7 +43,7 @@ impl SimplePiiDetector {
         // Pre-compile patterns for enabled types
         for pii_type in &types {
             if let Some(pattern) = Self::get_pattern(pii_type) {
-                patterns.insert(pii_type.clone(), pattern);
+                patterns.insert(*pii_type, pattern);
             }
         }
 

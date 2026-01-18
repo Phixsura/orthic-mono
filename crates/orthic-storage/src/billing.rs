@@ -460,6 +460,43 @@ impl BillingStore {
         (input_cost, output_cost, total_cost)
     }
 
+    /// Calculate cost with cache tokens support (Helicone style).
+    ///
+    /// # Arguments
+    /// * `pricing` - Model pricing from database
+    /// * `input_tokens` - Regular input tokens
+    /// * `output_tokens` - Output tokens
+    /// * `cached_input_tokens` - Cached input tokens (charged at 10%)
+    /// * `cache_write_tokens` - Cache write tokens (charged at 125%)
+    ///
+    /// # Returns
+    /// Tuple of (input_cost, output_cost, cached_cost, total_cost)
+    pub fn calculate_cost_with_cache(
+        &self,
+        pricing: &ModelPricing,
+        input_tokens: i32,
+        output_tokens: i32,
+        cached_input_tokens: i32,
+        cache_write_tokens: i32,
+    ) -> (i64, i64, i64, i64) {
+        // Regular token costs
+        let input_cost = (input_tokens as i64 * pricing.input_price_per_million) / 1_000_000;
+        let output_cost = (output_tokens as i64 * pricing.output_price_per_million) / 1_000_000;
+
+        // Cached input cost (10% of regular input price - Helicone style)
+        let cached_input_rate = pricing.input_price_per_million / 10; // 10%
+        let cached_input_cost = (cached_input_tokens as i64 * cached_input_rate) / 1_000_000;
+
+        // Cache write cost (125% of regular input price - Anthropic style)
+        let cache_write_rate = (pricing.input_price_per_million * 125) / 100; // 125%
+        let cache_write_cost = (cache_write_tokens as i64 * cache_write_rate) / 1_000_000;
+
+        let cached_cost = cached_input_cost + cache_write_cost;
+        let total_cost = input_cost + output_cost + cached_cost;
+
+        (input_cost, output_cost, cached_cost, total_cost)
+    }
+
     /// Calculate BYOK service fee (percentage of model cost).
     pub fn calculate_service_fee(&self, total_cost: i64, fee_percent: i32) -> i64 {
         (total_cost * fee_percent as i64) / 100
@@ -595,9 +632,11 @@ impl BillingStore {
             r#"
             INSERT INTO usage_records
                 (api_key_id, route_id, provider_id, workspace_id, model,
-                 input_tokens, output_tokens, total_tokens, latency_ms, status, error_code,
+                 input_tokens, output_tokens, total_tokens,
+                 cached_input_tokens, cache_write_tokens, cache_hit,
+                 latency_ms, status, error_code,
                  provider_cost, service_fee, total_cost, is_byok)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             RETURNING id
             "#,
         )
@@ -609,6 +648,9 @@ impl BillingStore {
         .bind(usage.input_tokens)
         .bind(usage.output_tokens)
         .bind(total)
+        .bind(usage.cached_input_tokens.flatten())
+        .bind(usage.cache_write_tokens.flatten())
+        .bind(usage.cache_hit.flatten())
         .bind(usage.latency_ms)
         .bind(&usage.status)
         .bind(&usage.error_code)
@@ -636,9 +678,11 @@ impl BillingStore {
             r#"
             INSERT INTO usage_records
                 (api_key_id, route_id, provider_id, workspace_id, model,
-                 input_tokens, output_tokens, total_tokens, latency_ms, status, error_code,
+                 input_tokens, output_tokens, total_tokens,
+                 cached_input_tokens, cache_write_tokens, cache_hit,
+                 latency_ms, status, error_code,
                  provider_cost, service_fee, total_cost, is_byok)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             RETURNING id
             "#,
         )
@@ -650,6 +694,9 @@ impl BillingStore {
         .bind(usage.input_tokens)
         .bind(usage.output_tokens)
         .bind(total)
+        .bind(usage.cached_input_tokens.flatten())
+        .bind(usage.cache_write_tokens.flatten())
+        .bind(usage.cache_hit.flatten())
         .bind(usage.latency_ms)
         .bind(&usage.status)
         .bind(&usage.error_code)

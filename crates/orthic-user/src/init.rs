@@ -60,6 +60,9 @@ pub struct InitContext {
 
 impl InitContext {
     /// Build HTTP AppState from the initialization context.
+    ///
+    /// Note: Encryption is disabled by default. Use `into_app_state_with_encryption`
+    /// to enable SSO secret encryption.
     #[cfg(feature = "http")]
     pub fn into_app_state(self) -> AppState {
         AppState::new(
@@ -73,6 +76,28 @@ impl InitContext {
             self.services.login_service,
             self.services.mfa_service,
             self.services.reset_service,
+            None, // Encryption disabled by default
+        )
+    }
+
+    /// Build HTTP AppState with encryption service for SSO secrets.
+    #[cfg(feature = "http")]
+    pub fn into_app_state_with_encryption(
+        self,
+        encryption: Arc<orthic_storage::EncryptionService>,
+    ) -> AppState {
+        AppState::new(
+            self.services.jwt_service,
+            self.services.user_store,
+            self.services.session_store,
+            self.services.org_store,
+            self.services.workspace_store,
+            self.services.mfa_token_store,
+            self.services.session_service,
+            self.services.login_service,
+            self.services.mfa_service,
+            self.services.reset_service,
+            Some(encryption),
         )
     }
 
@@ -165,7 +190,7 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
     let user_store = Arc::new(PgUserStore::new(pool.clone()));
     let session_store = Arc::new(PgSessionStore::new(pool.clone()));
     let org_store = Arc::new(PgOrganizationStore::new(pool.clone()));
-    let workspace_store = Arc::new(WorkspaceStore::new(pool.clone().into()));
+    let workspace_store = Arc::new(WorkspaceStore::new(pool.clone()));
     let mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
     let reset_token_store = Arc::new(PgResetTokenStore::new(pool.clone()));
     let audit_store = Arc::new(PgAuthAuditStore::new(pool.clone()));

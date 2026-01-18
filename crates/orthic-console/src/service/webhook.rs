@@ -189,11 +189,7 @@ impl WebhookService {
         let page = query.page.unwrap_or(1).max(1);
         let per_page = query.per_page.unwrap_or(20).min(100);
 
-        let all_webhooks = self
-            .webhook_store
-            .list_webhooks(workspace_id)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        let all_webhooks = self.webhook_store.list_webhooks(workspace_id).await?;
 
         // Apply filters
         let filtered: Vec<WebhookInfo> = all_webhooks
@@ -293,11 +289,7 @@ impl WebhookService {
             .timeout_seconds(params.timeout_seconds.unwrap_or(30))
             .headers(params.headers);
 
-        let webhook = self
-            .webhook_store
-            .create_webhook(changeset)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        let webhook = self.webhook_store.create_webhook(changeset).await?;
 
         Ok(WebhookInfo::from(webhook))
     }
@@ -343,8 +335,7 @@ impl WebhookService {
                 params.timeout_seconds,
                 params.headers,
             )
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            .await?;
 
         Ok(WebhookInfo::from(webhook))
     }
@@ -354,10 +345,7 @@ impl WebhookService {
         // Verify workspace membership first
         self.get_webhook(workspace_id, webhook_id).await?;
 
-        self.webhook_store
-            .delete_webhook(webhook_id)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        self.webhook_store.delete_webhook(webhook_id).await?;
 
         Ok(())
     }
@@ -430,8 +418,7 @@ impl WebhookService {
         let all_deliveries = self
             .webhook_store
             .list_deliveries(webhook_id, Some(1000))
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            .await?;
 
         // Apply filters
         let filtered: Vec<DeliveryInfo> = all_deliveries

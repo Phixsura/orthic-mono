@@ -34,3 +34,14 @@ tracing:
   otlp_endpoint: ""
   service_name: "airlock"
   sample_rate: 0.1  # Sample 10% of traces in production
+
+# Provider API key encryption (AES-256-GCM)
+# Must use same key as console!
+encryption:
+  enabled: true
+  # dek_strategy: single       # Private deployment (single tenant)
+  dek_strategy: organization   # SaaS deployment (multi-tenant, DEK per org)
+
+  # File-based (recommended for K8s) - same path as console
+  master_key_source: file
+  master_key_file: "/etc/orthic/master-key"

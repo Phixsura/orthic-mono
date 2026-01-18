@@ -91,6 +91,8 @@ impl Provider for MockProvider {
                 prompt_tokens: 10,
                 completion_tokens: 20,
                 total_tokens: 30,
+                cached_input_tokens: None,
+                cache_creation_input_tokens: None,
             }),
         })
     }

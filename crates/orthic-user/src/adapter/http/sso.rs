@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 use super::error::ApiError;
 use super::extract::AuthUser;
 use super::AppState;
-use orthic_storage::{SsoConfig, SsoConfigStore};
+use orthic_storage::{EncryptionService, SsoConfig, SsoConfigStore};
 
 // ============================================================
 // Path Parameters
@@ -214,6 +214,45 @@ pub struct DeleteSsoConfigResponse {
 }
 
 // ============================================================
+// Encryption Helpers
+// ============================================================
+
+/// Encrypt a secret value using the encryption service.
+///
+/// Returns encrypted value in format: `ciphertext_hex:nonce_base64`
+/// This combined format is used because the SSO config schema stores
+/// the encrypted value in a single column.
+async fn encrypt_secret(
+    encryption: &Option<Arc<EncryptionService>>,
+    org_id: &str,
+    secret: &str,
+) -> Result<String, ApiError> {
+    match encryption {
+        Some(enc) => {
+            let encrypted = enc
+                .encrypt_api_key(Some(org_id), secret)
+                .await
+                .map_err(|e| ApiError::internal(format!("Encryption failed: {}", e)))?;
+
+            // Store as combined format: ciphertext_hex:nonce_base64
+            let ciphertext_hex = hex::encode(&encrypted.ciphertext);
+            let nonce_b64 = {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                STANDARD.encode(&encrypted.nonce)
+            };
+            Ok(format!("{}:{}", ciphertext_hex, nonce_b64))
+        }
+        None => {
+            // No encryption service available - return error
+            // In production, encryption should always be enabled for secrets
+            Err(ApiError::internal(
+                "Encryption service not configured. Cannot store secrets securely.",
+            ))
+        }
+    }
+}
+
+// ============================================================
 // Handlers
 // ============================================================
 
@@ -378,15 +417,18 @@ async fn update_oidc_config_handler(
         return Err(ApiError::not_found("SSO configuration not found"));
     }
 
-    // TODO: Encrypt client_secret before storage
-    let client_secret_encrypted = body.client_secret.as_deref();
+    // Encrypt client_secret if provided
+    let client_secret_encrypted = match &body.client_secret {
+        Some(secret) => Some(encrypt_secret(&state.encryption, &path.org_id, secret).await?),
+        None => None,
+    };
 
     let config = sso_store
         .update_oidc_config(
             &path.sso_id,
             body.issuer.as_deref(),
             body.client_id.as_deref(),
-            client_secret_encrypted,
+            client_secret_encrypted.as_deref(),
             body.scopes,
             body.authorization_url.as_deref(),
             body.token_url.as_deref(),
@@ -418,15 +460,18 @@ async fn update_ldap_config_handler(
         return Err(ApiError::not_found("SSO configuration not found"));
     }
 
-    // TODO: Encrypt bind_password before storage
-    let bind_password_encrypted = body.bind_password.as_deref();
+    // Encrypt bind_password if provided
+    let bind_password_encrypted = match &body.bind_password {
+        Some(password) => Some(encrypt_secret(&state.encryption, &path.org_id, password).await?),
+        None => None,
+    };
 
     let config = sso_store
         .update_ldap_config(
             &path.sso_id,
             body.url.as_deref(),
             body.bind_dn.as_deref(),
-            bind_password_encrypted,
+            bind_password_encrypted.as_deref(),
             body.base_dn.as_deref(),
             body.user_filter.as_deref(),
             body.group_filter.as_deref(),

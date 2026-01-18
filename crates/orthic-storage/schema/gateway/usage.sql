@@ -14,6 +14,10 @@ CREATE TABLE usage_records (
     input_tokens INT NOT NULL DEFAULT 0,
     output_tokens INT NOT NULL DEFAULT 0,
     total_tokens INT NOT NULL DEFAULT 0,
+    -- Cache token support (Anthropic/Helicone style)
+    cached_input_tokens INT DEFAULT 0,    -- tokens from provider cache (10% cost)
+    cache_write_tokens INT DEFAULT 0,      -- tokens written to provider cache (125% cost)
+    cache_hit BOOLEAN DEFAULT false,       -- response served from our gateway cache
     latency_ms INT,
     status VARCHAR(32) NOT NULL,
     error_code VARCHAR(64),

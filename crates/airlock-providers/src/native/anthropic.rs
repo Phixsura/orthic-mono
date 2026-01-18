@@ -147,6 +147,8 @@ impl Anthropic {
                 prompt_tokens: resp.usage.input_tokens,
                 completion_tokens: resp.usage.output_tokens,
                 total_tokens: resp.usage.input_tokens + resp.usage.output_tokens,
+                cached_input_tokens: resp.usage.cache_read_input_tokens,
+                cache_creation_input_tokens: resp.usage.cache_creation_input_tokens,
             }),
         }
     }
@@ -415,6 +417,12 @@ struct ContentBlock {
 struct AnthropicUsage {
     input_tokens: u32,
     output_tokens: u32,
+    /// Tokens read from Anthropic's prompt cache
+    #[serde(default)]
+    cache_read_input_tokens: Option<u32>,
+    /// Tokens written to Anthropic's prompt cache
+    #[serde(default)]
+    cache_creation_input_tokens: Option<u32>,
 }
 
 // Anthropic streaming types

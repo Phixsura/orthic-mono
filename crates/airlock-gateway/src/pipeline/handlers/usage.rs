@@ -83,6 +83,11 @@ impl Handler<PipelineContext> for UsageHandler {
             return Ok(());
         }
 
+        // Get cache-related data from context
+        let cache_hit = ctx.get::<bool>("cache_hit").unwrap_or(false);
+        let cached_input_tokens: Option<i32> = ctx.get::<i32>("cached_input_tokens");
+        let cache_write_tokens: Option<i32> = ctx.get::<i32>("cache_write_tokens");
+
         let mut record = UsageRecordChangeset::new()
             .api_key_id(&auth.api_key.id)
             .route_id(&route_id)
@@ -91,6 +96,9 @@ impl Handler<PipelineContext> for UsageHandler {
             .model(&auth.target.model)
             .input_tokens(input_tokens)
             .output_tokens(output_tokens)
+            .cached_input_tokens(cached_input_tokens)
+            .cache_write_tokens(cache_write_tokens)
+            .cache_hit(Some(cache_hit))
             .latency_ms(Some(ctx.elapsed_ms() as i32))
             .status(status)
             .error_code(error_code)

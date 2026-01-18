@@ -57,9 +57,15 @@ pub struct Choice {
     pub finish_reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Usage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
     pub total_tokens: u32,
+    /// Tokens read from provider's prompt cache (Anthropic: cache_read_input_tokens)
+    #[serde(default)]
+    pub cached_input_tokens: Option<u32>,
+    /// Tokens written to provider's prompt cache (Anthropic: cache_creation_input_tokens)
+    #[serde(default)]
+    pub cache_creation_input_tokens: Option<u32>,
 }

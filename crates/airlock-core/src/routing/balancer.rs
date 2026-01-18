@@ -38,14 +38,10 @@ impl LoadBalancer {
                 let n = self.counter.fetch_add(1, Ordering::Relaxed);
                 (n.wrapping_mul(2654435769)) % endpoints
             }
-            Strategy::LeastConnections => {
-                // TODO: track connection counts
-                0
-            }
-            Strategy::WeightedRoundRobin => {
-                // TODO: implement weighted selection
-                self.counter.fetch_add(1, Ordering::Relaxed) % endpoints
-            }
+            // LeastConnections not yet implemented, use first endpoint
+            Strategy::LeastConnections => 0,
+            // WeightedRoundRobin not yet implemented, fall back to round-robin
+            Strategy::WeightedRoundRobin => self.counter.fetch_add(1, Ordering::Relaxed) % endpoints,
         }
     }
 }

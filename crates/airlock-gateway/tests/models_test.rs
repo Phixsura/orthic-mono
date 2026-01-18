@@ -438,7 +438,9 @@ mod edge_response {
 // from endpoints to routes system.
 // ============================================================
 
-// TODO: Re-enable and update these tests after routes migration:
+// NOTE: Routes migration completed (routes.rs exists).
+// These tests need to be re-enabled and updated to use the new routes API.
+// Blocked tests:
 // - US1: List models with valid API key
 // - US3.1: Invalid API key not found
 // - US4: Restricted route access

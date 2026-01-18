@@ -16,6 +16,12 @@ pub struct UsageRecord {
     pub input_tokens: i32,
     pub output_tokens: i32,
     pub total_tokens: i32,
+    /// Tokens served from provider cache (Anthropic style, 10% cost)
+    pub cached_input_tokens: Option<i32>,
+    /// Tokens written to provider cache (Anthropic style, 125% cost)
+    pub cache_write_tokens: Option<i32>,
+    /// Response served from our gateway cache (0 cost)
+    pub cache_hit: Option<bool>,
     pub latency_ms: Option<i32>,
     pub status: String,
     pub error_code: Option<String>,
@@ -38,6 +44,12 @@ pub struct UsageRecordChangeset {
     pub input_tokens: Option<i32>,
     pub output_tokens: Option<i32>,
     pub total_tokens: Option<i32>,
+    /// Tokens served from provider cache (Anthropic style)
+    pub cached_input_tokens: Option<Option<i32>>,
+    /// Tokens written to provider cache (Anthropic style)
+    pub cache_write_tokens: Option<Option<i32>>,
+    /// Response served from our gateway cache
+    pub cache_hit: Option<Option<bool>>,
     pub latency_ms: Option<Option<i32>>,
     pub status: Option<String>,
     pub error_code: Option<Option<String>>,
@@ -90,6 +102,21 @@ impl UsageRecordChangeset {
 
     pub fn total_tokens(mut self, v: i32) -> Self {
         self.total_tokens = Some(v);
+        self
+    }
+
+    pub fn cached_input_tokens(mut self, v: Option<i32>) -> Self {
+        self.cached_input_tokens = Some(v);
+        self
+    }
+
+    pub fn cache_write_tokens(mut self, v: Option<i32>) -> Self {
+        self.cache_write_tokens = Some(v);
+        self
+    }
+
+    pub fn cache_hit(mut self, v: Option<bool>) -> Self {
+        self.cache_hit = Some(v);
         self
     }
 

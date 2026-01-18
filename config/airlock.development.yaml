@@ -32,3 +32,12 @@ tracing:
   otlp_endpoint: "http://localhost:4317"
   service_name: "airlock-dev"
   sample_rate: 1.0
+
+# Provider API key encryption
+# Must match console encryption config (same key!)
+encryption:
+  enabled: true
+  dek_strategy: single
+  master_key_source: config
+  # Development-only key - same as console config
+  master_key: "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk="

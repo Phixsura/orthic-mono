@@ -169,18 +169,10 @@ impl ChatLogService {
             organization_id: Some(organization_id.to_string()),
             ..storage_query.clone()
         };
-        let total = self
-            .store
-            .count(count_query)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let total = self.store.count(count_query).await?;
 
         // Get logs
-        let logs = self
-            .store
-            .list(storage_query)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let logs = self.store.list(storage_query).await?;
 
         let items: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
 
@@ -201,11 +193,7 @@ impl ChatLogService {
     ) -> ConsoleResult<ChatLogInfo> {
         debug_!(organization_id = %organization_id, logid = %logid, "Getting chat log");
 
-        let log = self
-            .store
-            .get(logid)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let log = self.store.get(logid).await?;
 
         // Verify ownership via organization_id
         if log.organization_id.as_deref() != Some(organization_id) {
@@ -243,8 +231,7 @@ impl ChatLogService {
         let stats = self
             .store
             .stats(start_time, end_time, group_by, Some(organization_id), None)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+            .await?;
 
         let items: Vec<ChatLogStatsInfo> = stats.into_iter().map(ChatLogStatsInfo::from).collect();
 
@@ -290,8 +277,7 @@ impl ChatLogService {
         let logs = self
             .store
             .list_by_route_for_workspace(route_id, workspace_id, limit, offset)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+            .await?;
 
         let items: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
 

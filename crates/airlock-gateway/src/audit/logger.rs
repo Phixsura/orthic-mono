@@ -46,7 +46,7 @@ impl AuditLogger {
 
         let flush_interval = Duration::from_millis(DEFAULT_FLUSH_INTERVAL_MS);
         let written_count = Arc::new(AtomicU64::new(0));
-        let written_clone = written_count.clone();
+        let written_clone = written_count;
 
         // Background worker thread
         let worker = thread::spawn(move || {

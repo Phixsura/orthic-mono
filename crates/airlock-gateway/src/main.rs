@@ -14,6 +14,7 @@
 use airlock_gateway::{
     config::{Config, RateLimitAlgorithm},
     quota::QuotaChecker,
+    sidecar::{OptionalSidecar, SidecarClient},
     ChatLogRetention, GatewayServer, GatewayService,
 };
 use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache, ChatLogStore, Store};
@@ -189,13 +190,43 @@ async fn run(
     // Encryption is required
     let encryption = encryption.expect("encryption service is required");
 
-    let service = GatewayService::new(
+    // Initialize Sidecar for secure API key handling
+    let sidecar = if config.sidecar.enabled {
+        let sidecar_config = config.sidecar.to_sidecar_config();
+        let client = SidecarClient::new(sidecar_config);
+
+        // Try to connect to Sidecar
+        match client.connect().await {
+            Ok(()) => {
+                info_!(
+                    address = %config.sidecar.address,
+                    "sidecar connected - secure proxy mode enabled"
+                );
+                OptionalSidecar::with_client(client)
+            }
+            Err(e) => {
+                warn_!(
+                    address = %config.sidecar.address,
+                    error = %e,
+                    "sidecar connection failed - falling back to legacy mode"
+                );
+                OptionalSidecar::disabled()
+            }
+        }
+    } else {
+        info_!("sidecar disabled - using legacy decryption mode");
+        OptionalSidecar::disabled()
+    };
+
+    // Create gateway service with Sidecar support
+    let service = GatewayService::with_sidecar(
         gateway_cache,
         quota,
         billing,
         encryption,
         &config.http_client,
         pool,
+        sidecar,
     );
     let server = GatewayServer::new(addr, service);
 

@@ -129,7 +129,7 @@ pub struct RouteConfig {
 impl RouteConfig {
     /// Get the routing strategy as enum.
     pub fn routing_strategy(&self) -> RoutingStrategy {
-        RoutingStrategy::from_str(&self.strategy).unwrap_or_default()
+        self.strategy.parse().unwrap_or_default()
     }
 }
 

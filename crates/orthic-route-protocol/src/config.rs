@@ -8,6 +8,7 @@ use crate::prompt::PromptConfig;
 use crate::transform::TransformConfig;
 use crate::cache::CacheConfig;
 use crate::security::SecurityConfig;
+use crate::token_limit::TokenLimitConfig;
 
 /// Complete route configuration parsed from YAML.
 ///
@@ -70,6 +71,10 @@ pub struct ParsedRouteConfig {
     /// Security configuration (signature verification, IP allowlist).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub security: Option<SecurityConfig>,
+
+    /// Token limit handling configuration (truncate, middle-out, fallback).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_limit: Option<TokenLimitConfig>,
 
     /// Logging and audit configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]

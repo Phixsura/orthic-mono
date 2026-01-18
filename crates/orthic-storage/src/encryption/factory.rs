@@ -8,11 +8,9 @@ use std::sync::Arc;
 
 /// Create a MasterKeyProvider based on configuration.
 ///
-/// # Arguments
-/// * `config` - Encryption configuration
-///
-/// # Returns
-/// `Arc<dyn MasterKeyProvider>` or error if configuration is invalid
+/// Supports two sources:
+/// - `config`: Direct base64-encoded key in config file
+/// - `file`: Read key from file path (recommended for K8s)
 pub async fn create_master_key_provider(
     config: &EncryptionConfig,
 ) -> Result<Arc<dyn MasterKeyProvider>, EncryptionError> {
@@ -20,82 +18,23 @@ pub async fn create_master_key_provider(
     config.is_valid().map_err(EncryptionError::MasterKey)?;
 
     match config.master_key_source {
-        MasterKeySource::Env => {
-            info_!(
-                env_var = %config.master_key_env,
-                "creating EnvMasterKeyProvider"
-            );
-            let provider = EnvMasterKeyProvider::from_env(&config.master_key_env)?;
-            Ok(Arc::new(provider))
-        }
-
-        #[cfg(feature = "aws-kms")]
-        MasterKeySource::AwsKms => {
-            use super::{AwsKmsConfig, AwsKmsMasterKeyProvider};
-
-            let key_id = config.aws_kms_key_id.as_ref().ok_or_else(|| {
-                EncryptionError::MasterKey("aws_kms_key_id not configured".into())
+        MasterKeySource::Config => {
+            info_!("creating MasterKeyProvider from config");
+            let key = config.master_key.as_ref().ok_or_else(|| {
+                EncryptionError::MasterKey("master_key not configured".into())
             })?;
-
-            info_!(
-                key_id = %key_id,
-                region = ?config.aws_region,
-                "creating AwsKmsMasterKeyProvider"
-            );
-
-            let mut kms_config = AwsKmsConfig::new(key_id);
-
-            if let Some(ref region) = config.aws_region {
-                kms_config = kms_config.with_region(region);
-            }
-
-            if let Some(ref endpoint) = config.aws_endpoint_url {
-                kms_config = kms_config.with_endpoint(endpoint);
-            }
-
-            let provider = AwsKmsMasterKeyProvider::new(kms_config).await?;
-
-            // Validate the KMS key is accessible
-            provider.validate().await?;
-
+            let provider = EnvMasterKeyProvider::from_base64(key)?;
             Ok(Arc::new(provider))
         }
 
-        #[cfg(not(feature = "aws-kms"))]
-        MasterKeySource::AwsKms => Err(EncryptionError::MasterKey(
-            "AWS KMS support not enabled. Rebuild with --features aws-kms".into(),
-        )),
-
-        #[cfg(feature = "gcp-kms")]
-        MasterKeySource::GcpKms => {
-            use super::{GcpKmsConfig, GcpKmsMasterKeyProvider};
-
-            let key_name = config.gcp_kms_key_name.as_ref().ok_or_else(|| {
-                EncryptionError::MasterKey("gcp_kms_key_name not configured".into())
+        MasterKeySource::File => {
+            let path = config.master_key_file.as_ref().ok_or_else(|| {
+                EncryptionError::MasterKey("master_key_file not configured".into())
             })?;
-
-            info_!(
-                key_name = %key_name,
-                "creating GcpKmsMasterKeyProvider"
-            );
-
-            let kms_config = GcpKmsConfig::new(key_name);
-            let provider = GcpKmsMasterKeyProvider::new(kms_config).await?;
-
-            // Validate the KMS key is accessible
-            provider.validate().await?;
-
+            info_!(path = %path, "creating MasterKeyProvider from file");
+            let provider = EnvMasterKeyProvider::from_file(path)?;
             Ok(Arc::new(provider))
         }
-
-        #[cfg(not(feature = "gcp-kms"))]
-        MasterKeySource::GcpKms => Err(EncryptionError::MasterKey(
-            "GCP KMS support not enabled. Rebuild with --features gcp-kms".into(),
-        )),
-
-        MasterKeySource::Vault => Err(EncryptionError::MasterKey(
-            "HashiCorp Vault not yet implemented".into(),
-        )),
     }
 }
 
@@ -127,41 +66,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_env_provider_missing_var() {
+    async fn test_config_source_missing_key() {
         let config = EncryptionConfig {
             enabled: true,
-            master_key_source: MasterKeySource::Env,
-            master_key_env: "NONEXISTENT_VAR_12345".into(),
+            master_key_source: MasterKeySource::Config,
+            master_key: None,
             ..Default::default()
         };
 
+        let result = config.is_valid();
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_file_source_missing_path() {
+        let config = EncryptionConfig {
+            enabled: true,
+            master_key_source: MasterKeySource::File,
+            master_key_file: None,
+            ..Default::default()
+        };
+
+        let result = config.is_valid();
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_config_source_valid() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+
+        // Generate a valid 32-byte key
+        let key = [42u8; 32];
+        let encoded = STANDARD.encode(key);
+
+        let config = EncryptionConfig {
+            enabled: true,
+            master_key_source: MasterKeySource::Config,
+            master_key: Some(encoded),
+            ..Default::default()
+        };
+
+        assert!(config.is_valid().is_ok());
         let result = create_master_key_provider(&config).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_aws_kms_missing_key_id() {
-        let config = EncryptionConfig {
-            enabled: true,
-            master_key_source: MasterKeySource::AwsKms,
-            aws_kms_key_id: None,
-            ..Default::default()
-        };
-
-        let result = config.is_valid();
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_gcp_kms_missing_key_name() {
-        let config = EncryptionConfig {
-            enabled: true,
-            master_key_source: MasterKeySource::GcpKms,
-            gcp_kms_key_name: None,
-            ..Default::default()
-        };
-
-        let result = config.is_valid();
-        assert!(result.is_err());
+        assert!(result.is_ok());
     }
 }

@@ -211,8 +211,8 @@ impl SyntheticRunner {
             .and_then(|arr| {
                 if arr.len() >= 2 {
                     Some([
-                        arr[0].as_u64().unwrap_or(100) as u64,
-                        arr[1].as_u64().unwrap_or(500) as u64,
+                        arr[0].as_u64().unwrap_or(100),
+                        arr[1].as_u64().unwrap_or(500),
                     ])
                 } else {
                     None
@@ -521,6 +521,7 @@ impl SyntheticRunner {
             source: "platform".to_string(),
             enabled: true,
             metadata: Some(serde_json::to_value(&mock_config)?),
+            key_selection_mode: None,
             creator_id: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),

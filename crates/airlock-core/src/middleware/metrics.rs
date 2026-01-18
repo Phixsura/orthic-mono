@@ -7,10 +7,8 @@ pub struct MetricsMiddleware;
 impl Stage for MetricsMiddleware {
     fn process(&self, req: ProxyRequest) -> BoxFuture<Result<ProxyRequest, ProxyResponse>> {
         Box::pin(async move {
-            // TODO: record metrics
-            // - request count
-            // - latency histogram
-            // - body size
+            // Metrics are recorded in EnterpriseHooks (hooks.rs) where full context is available.
+            // This middleware is a pass-through placeholder for future per-request metrics.
             Ok(req)
         })
     }

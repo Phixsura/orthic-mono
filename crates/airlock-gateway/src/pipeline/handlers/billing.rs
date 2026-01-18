@@ -1,16 +1,27 @@
 //! Billing handler for credit deduction.
+//!
+//! Supports:
+//! - Platform mode: charge full token cost
+//! - BYOK mode: charge service fee only (after free tier)
+//! - Cache hit: no charge (tokens from cache)
+//! - Cache tokens: reduced cost for cached input (10%), increased for cache write (125%)
 
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use chrono::{Datelike, NaiveDate, Utc};
+use orthic_common::PricingRegistry;
 use orthic_storage::{BillingStore, Store};
-use orthic_telemetry::{debug_, warn_};
+use orthic_telemetry::{debug_, info_, warn_};
 
 /// BYOK free tier limit per month.
 const BYOK_FREE_LIMIT: i64 = 1_000_000;
 
 /// BYOK service fee percentage (5%).
 const BYOK_FEE_PERCENT: i32 = 5;
+
+/// Default pricing registry (fallback when database pricing unavailable).
+static PRICING_REGISTRY: std::sync::LazyLock<PricingRegistry> =
+    std::sync::LazyLock::new(PricingRegistry::new);
 
 /// Handler for processing billing after response.
 pub struct BillingHandler {
@@ -31,6 +42,16 @@ impl Handler<PipelineContext> for BillingHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        // Skip billing for cache hits - response served from cache, no provider cost
+        if ctx.get::<bool>("cache_hit").unwrap_or(false) {
+            info_!(
+                logid = %ctx.logid,
+                "cache hit, skipping billing"
+            );
+            ctx.set_cost(0, 0);
+            return Ok(());
+        }
+
         let auth = ctx
             .auth()
             .ok_or_else(|| OrthicError::internal("auth context not set"))?;
@@ -43,17 +64,71 @@ impl Handler<PipelineContext> for BillingHandler {
         let route_id = auth.route.id.clone();
         let is_byok = ctx.is_byok();
 
-        // Get pricing
-        let pricing = self
-            .billing
-            .get_pricing(&provider_type, &model)
-            .await
-            .map_err(|e| OrthicError::internal(format!("Failed to get pricing: {}", e)))?;
+        // Get pricing from database with fallback to static registry
+        let pricing = match self.billing.get_pricing(&provider_type, &model).await {
+            Ok(p) => p,
+            Err(e) => {
+                debug_!(
+                    logid = %ctx.logid,
+                    provider = %provider_type,
+                    model = %model,
+                    error = %e,
+                    "database pricing not found, using static registry"
+                );
+                // Use static pricing registry as fallback
+                if let Some(static_pricing) = PRICING_REGISTRY.find(&provider_type, &model) {
+                    // Get the first tier's pricing (base rate)
+                    let tier = &static_pricing.tiers[0];
+                    let precision_to_microcents = |p: i64| -> i64 {
+                        // Convert from COST_PRECISION (1B) to microcents (1M)
+                        p / 1000
+                    };
+                    orthic_storage::billing::ModelPricing {
+                        id: "static".to_string(),
+                        provider_type: provider_type.clone(),
+                        model_pattern: model.clone(),
+                        input_price_per_million: precision_to_microcents(tier.input_price),
+                        output_price_per_million: precision_to_microcents(tier.output_price),
+                        effective_from: chrono::Utc::now(),
+                        effective_to: None,
+                        created_at: chrono::Utc::now(),
+                        updated_at: chrono::Utc::now(),
+                    }
+                } else {
+                    // Ultimate fallback: default pricing ($1/$3 per 1M tokens)
+                    warn_!(
+                        logid = %ctx.logid,
+                        provider = %provider_type,
+                        model = %model,
+                        "no pricing found, using default fallback"
+                    );
+                    orthic_storage::billing::ModelPricing {
+                        id: "default".to_string(),
+                        provider_type: provider_type.clone(),
+                        model_pattern: model.clone(),
+                        input_price_per_million: 1_000_000,  // $1 per 1M
+                        output_price_per_million: 3_000_000, // $3 per 1M
+                        effective_from: chrono::Utc::now(),
+                        effective_to: None,
+                        created_at: chrono::Utc::now(),
+                        updated_at: chrono::Utc::now(),
+                    }
+                }
+            }
+        };
 
-        // Calculate cost
-        let (input_cost, output_cost, total_cost) =
-            self.billing
-                .calculate_cost(&pricing, input_tokens, output_tokens);
+        // Get cached token counts from context (set by provider response)
+        let cached_input_tokens = ctx.get::<i32>("cached_input_tokens").unwrap_or(0);
+        let cache_write_tokens = ctx.get::<i32>("cache_write_tokens").unwrap_or(0);
+
+        // Calculate cost with cache token support
+        let (input_cost, output_cost, cached_cost, total_cost) = self.billing.calculate_cost_with_cache(
+            &pricing,
+            input_tokens,
+            output_tokens,
+            cached_input_tokens,
+            cache_write_tokens,
+        );
 
         if is_byok {
             // BYOK mode: check free tier, calculate service fee
@@ -110,7 +185,10 @@ impl Handler<PipelineContext> for BillingHandler {
                 workspace_id = %workspace_id,
                 input_cost = input_cost,
                 output_cost = output_cost,
+                cached_cost = cached_cost,
                 total_cost = total_cost,
+                cached_input_tokens = cached_input_tokens,
+                cache_write_tokens = cache_write_tokens,
                 "Platform billing processed"
             );
         }

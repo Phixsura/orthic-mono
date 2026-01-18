@@ -25,3 +25,13 @@ cors:
     - "http://localhost:3000"
     - "http://localhost:3001"
     - "http://localhost:3002"
+
+# Provider API key encryption
+# For development only - DO NOT use this key in production!
+# Generate new key with: openssl rand -base64 32
+encryption:
+  enabled: true
+  dek_strategy: single
+  master_key_source: config
+  # Development-only key (44 chars base64 = 32 bytes)
+  master_key: "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk="

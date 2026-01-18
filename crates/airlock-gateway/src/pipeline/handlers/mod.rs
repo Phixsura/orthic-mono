@@ -10,7 +10,6 @@
 //! - `BillingHandler` - Credit deduction and BYOK fee calculation
 //! - `UsageHandler` - Usage recording to database
 //! - `AuditHandler` - Audit logging
-//! - `FilterHandler` - Content filtering (PII, injection detection)
 //! - `InputGuardrailHandler` - RouteConfig-based input security checks
 //! - `OutputGuardrailHandler` - RouteConfig-based output security checks
 //! - `PromptHandler` - System prompt injection
@@ -21,11 +20,13 @@ mod auth;
 mod billing;
 mod cache;
 mod credit;
-mod filter;
 mod guardrails;
+mod injection;
 mod prompt;
+mod provider_key;
 mod quota;
 mod signature;
+mod token_limit;
 mod tokenizer;
 mod transform;
 mod usage;
@@ -35,16 +36,19 @@ pub use auth::{AuthHandler, RouteAuthContext};
 pub use billing::BillingHandler;
 pub use cache::{
     redis_backend, CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache,
+    TieredCache, TieredCacheStats,
 };
 pub use credit::CreditHandler;
-pub use filter::{FilterMode, InputFilterHandler, OutputFilterHandler, OutputFilterMode};
 pub use guardrails::{
     GuardrailCheckResult, GuardrailFinding, InputGuardrailHandler, OutputGuardrailHandler,
     WebhookClient, WebhookError, WebhookFinding, WebhookRequest, WebhookResponse,
 };
+pub use injection::InjectionHandler;
 pub use prompt::PromptHandler;
+pub use provider_key::ProviderKeyHandler;
 pub use quota::{QuotaHandler, QuotaRollbackHandler};
 pub use signature::{NonceCache, SignatureHandler};
+pub use token_limit::TokenLimitHandler;
 pub use tokenizer::TokenizerHandler;
 pub use transform::{
     apply_stored_request_transforms, apply_stored_response_transforms, RequestTransformHandler,

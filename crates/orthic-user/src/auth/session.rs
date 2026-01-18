@@ -128,7 +128,7 @@ impl SessionService {
         // Get the default workspace for the organization
         let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
             ws_store
-                .get_default_workspace(org,&user_id)
+                .get_default_workspace(org,user_id)
                 .await
                 .ok()
                 .flatten()
@@ -228,7 +228,7 @@ impl SessionService {
         // Get the default workspace for the organization
         let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
             ws_store
-                .get_default_workspace(org,&user_id)
+                .get_default_workspace(org,user_id)
                 .await
                 .ok()
                 .flatten()

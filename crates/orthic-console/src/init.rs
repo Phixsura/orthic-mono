@@ -14,9 +14,9 @@ use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::api::{
-    api_key_routes, billing_routes, chat_log_routes, health_routes, metrics_routes,
-    pii_rule_routes, provider_routes, route_routes, settings_routes, synthetic_routes,
-    webhook_routes,
+    api_key_routes, billing_routes, chat_log_routes, feedback_routes, health_routes,
+    metrics_routes, pii_rule_routes, provider_key_routes, provider_routes, route_routes,
+    settings_routes, synthetic_routes, webhook_routes,
 };
 #[cfg(feature = "openapi")]
 use crate::api::openapi_routes;
@@ -77,8 +77,21 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
     // Initialize JWT validator
     let jwt_validator = create_jwt_validator(&config)?;
 
+    // Initialize encryption service if enabled
+    let encryption = if config.encryption.enabled {
+        info_!("initializing encryption service");
+        let svc = orthic_storage::create_encryption_service(&config.encryption, pool.clone())
+            .await
+            .map_err(|e| anyhow::anyhow!("encryption service error: {}", e))?;
+        info_!("encryption service initialized");
+        Some(svc)
+    } else {
+        info_!("encryption disabled, API keys will be stored as base64");
+        None
+    };
+
     // Create application state
-    let state = Arc::new(AppState::new(pool.clone(), jwt_validator, config.clone()));
+    let state = Arc::new(AppState::new(pool.clone(), jwt_validator, config.clone(), encryption));
 
     Ok(InitContext {
         config,
@@ -124,9 +137,11 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .merge(billing_routes())
                 .merge(route_routes())
                 .merge(provider_routes())
+                .merge(provider_key_routes())
                 .merge(webhook_routes())
                 .merge(metrics_routes())
                 .nest("/chat-logs", chat_log_routes())
+                .nest("/feedback", feedback_routes())
                 .nest("/pii-rules", pii_rule_routes())
                 .nest("/settings", settings_routes())
                 .nest("/synthetic", synthetic_routes())

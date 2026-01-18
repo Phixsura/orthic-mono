@@ -10,14 +10,17 @@
 //! - BillingService
 //! - WebhookService
 //! - ChatLogService, PiiRuleService, SettingsService
+//! - FeedbackService (Helicone-style user feedback)
 
 mod api_key;
 mod billing;
 mod chat_log;
 mod currency;
+mod feedback;
 mod metrics;
 mod pii_rule;
 mod provider;
+mod provider_key;
 mod route;
 mod settings;
 mod webhook;
@@ -38,6 +41,9 @@ pub use provider::{
     CreateProviderParams, ListProvidersQuery, PaginatedProviders, ProviderService,
     UpdateProviderParams,
 };
+pub use provider_key::{
+    CreateProviderKeyParams, ProviderKeyService, UpdateProviderKeyParams,
+};
 pub use route::{
     CreateRouteConfigParams, CreateRouteParams, ListRoutesQuery, PaginatedRoutes, RouteService,
     RouteWithConfigs, UpdateRouteConfigParams, UpdateRouteParams,
@@ -47,10 +53,14 @@ pub use webhook::{
     PaginatedWebhooks, TestWebhookResult, UpdateWebhookParams, WebhookInfo, WebhookService,
 };
 
-// M8: Chat logs, PII rules, Settings
+// M8: Chat logs, PII rules, Settings, Feedback
 pub use chat_log::{
     ChatLogInfo, ChatLogService, ChatLogStatsInfo, ChatLogStatsQuery, ListChatLogsQuery,
     PaginatedChatLogs, ToolUsageInfo,
+};
+pub use feedback::{
+    FeedbackInfo, FeedbackService, FeedbackStatsInfo, FeedbackStatsQuery, FeedbackSummary,
+    ListFeedbackQuery, PaginatedFeedback, SubmitFeedbackParams,
 };
 pub use pii_rule::{
     CreatePiiRuleParams, ListPiiRulesQuery, PiiRuleInfo, PiiRuleService, PiiRulesList,

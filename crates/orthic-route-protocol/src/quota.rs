@@ -34,6 +34,63 @@ pub struct QuotaConfig {
     /// Concurrency control configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concurrency: Option<ConcurrencyConfig>,
+
+    /// Multi-level quota policy (Workspace > Route > ApiKey > IP).
+    /// When specified, enables hierarchical rate limiting where all
+    /// configured levels must pass (additive check).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<QuotaPolicy>,
+}
+
+/// Multi-level quota policy configuration.
+///
+/// Implements hierarchical rate limiting with priority:
+/// Workspace > Route > ApiKey > IP
+///
+/// All configured levels are checked additively - a request
+/// must pass ALL configured quota limits.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuotaPolicy {
+    /// Workspace-level limits (highest priority).
+    /// Applied across all routes and API keys in the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<QuotaLevelConfig>,
+
+    /// Route-level limits.
+    /// Applied to the specific route regardless of API key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<QuotaLevelConfig>,
+
+    /// API key-level limits.
+    /// Note: API key limits are typically managed via API key settings,
+    /// but can be overridden here for route-specific policies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key: Option<QuotaLevelConfig>,
+
+    /// IP address-level limits.
+    /// Applied per client IP address for DDoS protection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip: Option<QuotaLevelConfig>,
+}
+
+/// Quota limits for a specific level in the hierarchy.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuotaLevelConfig {
+    /// Requests per minute limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpm: Option<i32>,
+
+    /// Tokens per minute limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tpm: Option<i32>,
+
+    /// Requests per day limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpd: Option<i32>,
+
+    /// Tokens per day limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tpd: Option<i64>,
 }
 
 /// Budget limit configuration.
@@ -129,5 +186,68 @@ rpm: 100
         assert_eq!(config.rpm, Some(100));
         assert!(config.tpm.is_none());
         assert!(config.budget.is_none());
+    }
+
+    #[test]
+    fn test_quota_policy_parse() {
+        let yaml = r#"
+rpm: 10000
+tpm: 50000000
+policy:
+  workspace:
+    rpm: 100000
+    tpm: 500000000
+  route:
+    rpm: 10000
+    tpm: 50000000
+  api_key:
+    rpm: 1000
+    tpm: 5000000
+  ip:
+    rpm: 100
+    tpm: 500000
+"#;
+        let config: QuotaConfig = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.rpm, Some(10000));
+
+        let policy = config.policy.unwrap();
+
+        // Workspace level
+        let workspace = policy.workspace.unwrap();
+        assert_eq!(workspace.rpm, Some(100000));
+        assert_eq!(workspace.tpm, Some(500000000));
+
+        // Route level
+        let route = policy.route.unwrap();
+        assert_eq!(route.rpm, Some(10000));
+
+        // API Key level
+        let api_key = policy.api_key.unwrap();
+        assert_eq!(api_key.rpm, Some(1000));
+
+        // IP level
+        let ip = policy.ip.unwrap();
+        assert_eq!(ip.rpm, Some(100));
+    }
+
+    #[test]
+    fn test_quota_policy_partial() {
+        let yaml = r#"
+policy:
+  workspace:
+    rpm: 50000
+  ip:
+    rpm: 50
+"#;
+        let config: QuotaConfig = serde_yaml::from_str(yaml).unwrap();
+        let policy = config.policy.unwrap();
+
+        assert!(policy.workspace.is_some());
+        assert!(policy.route.is_none());
+        assert!(policy.api_key.is_none());
+        assert!(policy.ip.is_some());
+
+        assert_eq!(policy.workspace.unwrap().rpm, Some(50000));
+        assert_eq!(policy.ip.unwrap().rpm, Some(50));
     }
 }

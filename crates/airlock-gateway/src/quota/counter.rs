@@ -35,14 +35,35 @@ pub enum EntityType {
     ApiKey,
     Endpoint,
     Route,
+    /// Workspace-level quota (aggregates all routes and API keys)
+    Workspace,
+    /// IP address-level quota (for DDoS protection)
+    IpAddress,
+    /// Provider Key-level quota (per-key rate limits)
+    ProviderKey,
 }
 
 impl EntityType {
-    fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::ApiKey => "key",
             Self::Endpoint => "ep",
             Self::Route => "rt",
+            Self::Workspace => "ws",
+            Self::IpAddress => "ip",
+            Self::ProviderKey => "pk",
+        }
+    }
+
+    /// Get a human-readable name for error messages
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::ApiKey => "api_key",
+            Self::Endpoint => "endpoint",
+            Self::Route => "route",
+            Self::Workspace => "workspace",
+            Self::IpAddress => "ip",
+            Self::ProviderKey => "provider_key",
         }
     }
 }

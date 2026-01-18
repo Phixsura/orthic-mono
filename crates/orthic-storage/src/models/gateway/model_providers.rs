@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::provider_keys::KeySelectionMode;
+
 /// Provider entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Provider {
@@ -15,6 +17,7 @@ pub struct Provider {
     pub mode: String,
     pub base_url: String,
     /// Encrypted API key (AES-256-GCM ciphertext, base64 encoded in DB).
+    /// Deprecated: Use provider_keys table for multi-key support.
     #[serde(skip_serializing)]
     pub api_key_encrypted: Option<String>,
     /// AES-GCM nonce for encrypted API key (base64 encoded in DB).
@@ -29,9 +32,22 @@ pub struct Provider {
     pub source: String,
     pub enabled: bool,
     pub metadata: Option<serde_json::Value>,
+    /// How to select among multiple provider_keys.
+    #[sqlx(default)]
+    pub key_selection_mode: Option<String>,
     pub creator_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl Provider {
+    /// Get key selection mode as enum.
+    pub fn key_selection(&self) -> KeySelectionMode {
+        self.key_selection_mode
+            .as_ref()
+            .map(|s| s.parse().unwrap())
+            .unwrap_or_default()
+    }
 }
 
 /// Provider changeset for create/update.
@@ -58,6 +74,7 @@ pub struct ProviderChangeset {
     pub source: Option<String>,
     pub enabled: Option<bool>,
     pub metadata: Option<Option<serde_json::Value>>,
+    pub key_selection_mode: Option<String>,
     pub creator_id: Option<String>,
 }
 
@@ -128,6 +145,11 @@ impl ProviderChangeset {
 
     pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
         self.metadata = Some(v);
+        self
+    }
+
+    pub fn key_selection_mode(mut self, v: KeySelectionMode) -> Self {
+        self.key_selection_mode = Some(v.as_str().to_string());
         self
     }
 

@@ -1,6 +1,7 @@
 //! Routing strategy definitions.
 
 use serde::{Deserialize, Serialize};
+use std::str::FromStr;
 
 /// Routing strategy for target selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -34,16 +35,20 @@ impl RoutingStrategy {
         }
     }
 
-    /// Parse from string.
-    pub fn from_str(s: &str) -> Option<Self> {
+}
+
+impl FromStr for RoutingStrategy {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "single" => Some(RoutingStrategy::Single),
-            "fallback" => Some(RoutingStrategy::Fallback),
-            "weighted" => Some(RoutingStrategy::Weighted),
-            "round_robin" => Some(RoutingStrategy::RoundRobin),
-            "semantic" => Some(RoutingStrategy::Semantic),
-            "smart" => Some(RoutingStrategy::Smart),
-            _ => None,
+            "single" => Ok(RoutingStrategy::Single),
+            "fallback" => Ok(RoutingStrategy::Fallback),
+            "weighted" => Ok(RoutingStrategy::Weighted),
+            "round_robin" => Ok(RoutingStrategy::RoundRobin),
+            "semantic" => Ok(RoutingStrategy::Semantic),
+            "smart" => Ok(RoutingStrategy::Smart),
+            _ => Err(()),
         }
     }
 }
@@ -60,13 +65,13 @@ mod tests {
 
     #[test]
     fn test_routing_strategy_from_str() {
-        assert_eq!(RoutingStrategy::from_str("single"), Some(RoutingStrategy::Single));
-        assert_eq!(RoutingStrategy::from_str("fallback"), Some(RoutingStrategy::Fallback));
-        assert_eq!(RoutingStrategy::from_str("weighted"), Some(RoutingStrategy::Weighted));
-        assert_eq!(RoutingStrategy::from_str("round_robin"), Some(RoutingStrategy::RoundRobin));
-        assert_eq!(RoutingStrategy::from_str("semantic"), Some(RoutingStrategy::Semantic));
-        assert_eq!(RoutingStrategy::from_str("smart"), Some(RoutingStrategy::Smart));
-        assert_eq!(RoutingStrategy::from_str("invalid"), None);
+        assert_eq!("single".parse(), Ok(RoutingStrategy::Single));
+        assert_eq!("fallback".parse(), Ok(RoutingStrategy::Fallback));
+        assert_eq!("weighted".parse(), Ok(RoutingStrategy::Weighted));
+        assert_eq!("round_robin".parse(), Ok(RoutingStrategy::RoundRobin));
+        assert_eq!("semantic".parse(), Ok(RoutingStrategy::Semantic));
+        assert_eq!("smart".parse(), Ok(RoutingStrategy::Smart));
+        assert!("invalid".parse::<RoutingStrategy>().is_err());
     }
 
     #[test]

@@ -46,7 +46,7 @@ async fn get_status(
     let workspace_id = user
         .workspace_id
         .as_deref()
-        .ok_or_else(|| ConsoleError::workspace_context_missing())?;
+        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     let config = state.store.get_synthetic_config(workspace_id).await?;
 
@@ -142,7 +142,7 @@ async fn start_traffic(
     let workspace_id = user
         .workspace_id
         .as_deref()
-        .ok_or_else(|| ConsoleError::workspace_context_missing())?;
+        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     // Validate request
     if req.requests_per_minute < 1 || req.requests_per_minute > 1000 {
@@ -161,7 +161,7 @@ async fn start_traffic(
 
     // Validate weights sum to approximately 1.0
     let total_weight: f64 = req.scenarios.iter().map(|s| s.weight).sum();
-    if total_weight < 0.99 || total_weight > 1.01 {
+    if !(0.99..=1.01).contains(&total_weight) {
         return Ok(Json(SyntheticActionResponse {
             success: false,
             message: format!(
@@ -213,7 +213,7 @@ async fn stop_traffic(
     let workspace_id = user
         .workspace_id
         .as_deref()
-        .ok_or_else(|| ConsoleError::workspace_context_missing())?;
+        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     // Update config to stop running
     match state.store.stop_synthetic_traffic(workspace_id).await {
@@ -247,11 +247,11 @@ async fn update_config(
     let workspace_id = user
         .workspace_id
         .as_deref()
-        .ok_or_else(|| ConsoleError::workspace_context_missing())?;
+        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     // Validate requests_per_minute if provided
     if let Some(rpm) = req.requests_per_minute {
-        if rpm < 1 || rpm > 1000 {
+        if !(1..=1000).contains(&rpm) {
             return Ok(Json(SyntheticActionResponse {
                 success: false,
                 message: "requests_per_minute must be between 1 and 1000".to_string(),
@@ -269,7 +269,7 @@ async fn update_config(
         }
 
         let total_weight: f64 = scenarios.iter().map(|s| s.weight).sum();
-        if total_weight < 0.99 || total_weight > 1.01 {
+        if !(0.99..=1.01).contains(&total_weight) {
             return Ok(Json(SyntheticActionResponse {
                 success: false,
                 message: format!(
@@ -425,7 +425,7 @@ async fn test_request(
     let workspace_id = user
         .workspace_id
         .as_deref()
-        .ok_or_else(|| ConsoleError::workspace_context_missing())?;
+        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     // Look up scenario template
     let scenario = state.store.get_synthetic_scenario(&req.scenario_id).await?;
@@ -529,7 +529,19 @@ async fn test_request(
     let should_error = error_rate > 0.0 && rand::thread_rng().gen::<f64>() < error_rate;
 
     if should_error {
-        // TODO: Record error metrics via new metrics system (orthic_gateway_requests_total)
+        // Record error metrics via Prometheus
+        let labels = orthic_telemetry::metrics::RequestLabels {
+            org_id: "synthetic",
+            workspace_id,
+            route_id: "synthetic_route",
+            provider: "synthetic_provider",
+            model: "synthetic-model",
+            status: "error",
+            error_type: &error_type,
+            streaming: false,
+        };
+        orthic_telemetry::metrics::record_request(&labels);
+        orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
 
         orthic_telemetry::debug_!(
             workspace_id = workspace_id,
@@ -556,10 +568,20 @@ async fn test_request(
     let input_tokens = rand::thread_rng().gen_range(tokens_range[0] / 10..=tokens_range[0] / 5);
     let output_tokens = rand::thread_rng().gen_range(tokens_range[0]..=tokens_range[1]);
 
-    // TODO: Record success metrics via new metrics system
-    // - orthic_gateway_requests_total
-    // - orthic_gateway_tokens_input_total
-    // - orthic_gateway_tokens_output_total
+    // Record success metrics via Prometheus
+    let labels = orthic_telemetry::metrics::RequestLabels {
+        org_id: "synthetic",
+        workspace_id,
+        route_id: "synthetic_route",
+        provider: "synthetic_provider",
+        model: "synthetic-model",
+        status: "success",
+        error_type: "none",
+        streaming: false,
+    };
+    orthic_telemetry::metrics::record_request(&labels);
+    orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
+    orthic_telemetry::metrics::record_tokens(&labels, input_tokens as u32, output_tokens as u32);
 
     orthic_telemetry::debug_!(
         workspace_id = workspace_id,

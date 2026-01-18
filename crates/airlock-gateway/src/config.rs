@@ -51,6 +51,9 @@ pub struct Config {
     pub http_client: HttpClientConfig,
     #[serde(default)]
     pub filter: FilterConfig,
+    /// Decryption Sidecar configuration.
+    #[serde(default)]
+    pub sidecar: SidecarConfigYaml,
 }
 
 
@@ -79,7 +82,94 @@ impl Default for Config {
             tracing: TracingConfig::default(),
             http_client: HttpClientConfig::default(),
             filter: FilterConfig::default(),
+            sidecar: SidecarConfigYaml::default(),
         })
+    }
+}
+
+/// Decryption Sidecar configuration (YAML representation).
+///
+/// Configuration can be set via:
+/// - YAML config file
+/// - Environment variables (AIRLOCK_SIDECAR__* or direct SIDECAR_*)
+///   - SIDECAR_ENABLED / AIRLOCK_SIDECAR__ENABLED
+///   - SIDECAR_ADDRESS / AIRLOCK_SIDECAR__ADDRESS
+#[derive(Debug, Clone, Deserialize)]
+pub struct SidecarConfigYaml {
+    /// Enable Sidecar for key decryption.
+    #[serde(default = "default_sidecar_enabled")]
+    pub enabled: bool,
+    /// Sidecar address (e.g., "unix:///var/run/decryption-sidecar.sock" or "http://127.0.0.1:50051").
+    #[serde(default = "default_sidecar_address")]
+    pub address: String,
+    /// Connection timeout in milliseconds.
+    #[serde(default = "default_sidecar_connect_timeout")]
+    pub connect_timeout_ms: u64,
+    /// Request timeout in milliseconds.
+    #[serde(default = "default_sidecar_request_timeout")]
+    pub request_timeout_ms: u64,
+    /// Enable health checks.
+    #[serde(default = "default_sidecar_health_check")]
+    pub health_check_enabled: bool,
+    /// Health check interval in seconds.
+    #[serde(default = "default_sidecar_health_interval")]
+    pub health_check_interval_secs: u64,
+}
+
+fn default_sidecar_enabled() -> bool {
+    // Check for direct environment variable first
+    std::env::var("SIDECAR_ENABLED")
+        .or_else(|_| std::env::var("AIRLOCK_SIDECAR__ENABLED"))
+        .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
+        .unwrap_or(false)
+}
+
+fn default_sidecar_address() -> String {
+    // Check for direct environment variable first
+    std::env::var("SIDECAR_ADDRESS")
+        .or_else(|_| std::env::var("AIRLOCK_SIDECAR__ADDRESS"))
+        .unwrap_or_else(|_| "unix:///var/run/decryption-sidecar.sock".to_string())
+}
+
+fn default_sidecar_connect_timeout() -> u64 {
+    5000 // 5 seconds
+}
+
+fn default_sidecar_request_timeout() -> u64 {
+    10000 // 10 seconds
+}
+
+fn default_sidecar_health_check() -> bool {
+    true
+}
+
+fn default_sidecar_health_interval() -> u64 {
+    30 // 30 seconds
+}
+
+impl Default for SidecarConfigYaml {
+    fn default() -> Self {
+        Self {
+            enabled: default_sidecar_enabled(),
+            address: default_sidecar_address(),
+            connect_timeout_ms: default_sidecar_connect_timeout(),
+            request_timeout_ms: default_sidecar_request_timeout(),
+            health_check_enabled: default_sidecar_health_check(),
+            health_check_interval_secs: default_sidecar_health_interval(),
+        }
+    }
+}
+
+impl SidecarConfigYaml {
+    /// Convert to SidecarConfig for use with SidecarClient.
+    pub fn to_sidecar_config(&self) -> crate::sidecar::SidecarConfig {
+        crate::sidecar::SidecarConfig {
+            address: self.address.clone(),
+            connect_timeout: std::time::Duration::from_millis(self.connect_timeout_ms),
+            request_timeout: std::time::Duration::from_millis(self.request_timeout_ms),
+            health_check_enabled: self.health_check_enabled,
+            health_check_interval: std::time::Duration::from_secs(self.health_check_interval_secs),
+        }
     }
 }
 

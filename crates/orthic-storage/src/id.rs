@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 pub enum IdPrefix {
     Provider,
     ProviderModel,
+    ProviderKey,
     Endpoint,
     Route,
     RouteConfig,
@@ -29,6 +30,7 @@ impl IdPrefix {
         match self {
             Self::Provider => "prov_",
             Self::ProviderModel => "pm_",
+            Self::ProviderKey => "pk_",
             Self::Endpoint => "ep_",
             Self::Route => "rt_",
             Self::RouteConfig => "rtc_",

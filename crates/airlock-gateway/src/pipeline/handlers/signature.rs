@@ -87,6 +87,7 @@ impl SignatureHandler {
     }
 
     /// Verify request signature.
+    #[allow(clippy::too_many_arguments)]
     fn verify_signature(
         &self,
         api_key: &str,

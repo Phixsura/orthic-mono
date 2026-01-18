@@ -8,10 +8,15 @@
 //! - Test provider connection
 //! - List available models from provider
 
-use orthic_storage::{Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset, Store};
+use orthic_storage::{
+    EncryptedData, EncryptionService, Provider, ProviderChangeset, ProviderModel,
+    ProviderModelChangeset, Store,
+};
 use orthic_telemetry::{debug_, info_, warn_};
 use reqwest::Client;
+use secrecy::ExposeSecret;
 use serde::Deserialize;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::dto::{ModelInfo, TestConnectionResponse};
@@ -91,12 +96,75 @@ pub struct UpdateProviderParams {
 #[derive(Clone)]
 pub struct ProviderService {
     store: Store,
+    encryption: Option<Arc<EncryptionService>>,
 }
 
 impl ProviderService {
     /// Create a new Provider service.
-    pub fn new(store: Store) -> Self {
-        Self { store }
+    pub fn new(store: Store, encryption: Option<Arc<EncryptionService>>) -> Self {
+        Self { store, encryption }
+    }
+
+    /// Encrypt API key if encryption is enabled, otherwise base64 encode.
+    async fn encrypt_api_key(
+        &self,
+        org_id: Option<&str>,
+        api_key: &str,
+    ) -> ConsoleResult<(String, Option<String>)> {
+        if let Some(ref encryption) = self.encryption {
+            let encrypted = encryption
+                .encrypt_api_key(org_id, api_key)
+                .await
+                .map_err(|e| ConsoleError::internal(format!("encryption error: {}", e)))?;
+            // Store ciphertext as hex, nonce as base64
+            let ciphertext_hex = hex::encode(&encrypted.ciphertext);
+            let nonce_b64 = {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                STANDARD.encode(encrypted.nonce)
+            };
+            Ok((ciphertext_hex, Some(nonce_b64)))
+        } else {
+            // Fallback to base64 encoding (no encryption)
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            let encoded = STANDARD.encode(api_key.as_bytes());
+            Ok((encoded, None))
+        }
+    }
+
+    /// Decrypt API key if encryption is enabled, otherwise base64 decode.
+    async fn decrypt_api_key(
+        &self,
+        org_id: Option<&str>,
+        encrypted_key: &str,
+        nonce: Option<&str>,
+    ) -> ConsoleResult<String> {
+        if let (Some(ref encryption), Some(nonce_b64)) = (&self.encryption, nonce) {
+            // Decrypt using EncryptionService
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            let ciphertext = hex::decode(encrypted_key)
+                .map_err(|e| ConsoleError::internal(format!("invalid ciphertext: {}", e)))?;
+            let nonce_vec = STANDARD
+                .decode(nonce_b64)
+                .map_err(|e| ConsoleError::internal(format!("invalid nonce: {}", e)))?;
+            let nonce: [u8; 12] = nonce_vec
+                .try_into()
+                .map_err(|_| ConsoleError::internal("invalid nonce length"))?;
+
+            let encrypted_data = EncryptedData { ciphertext, nonce };
+            let decrypted = encryption
+                .decrypt_api_key(org_id, &encrypted_data)
+                .await
+                .map_err(|e| ConsoleError::internal(format!("decryption error: {}", e)))?;
+            Ok(decrypted.expose_secret().to_string())
+        } else {
+            // Fallback to base64 decoding
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            let decoded = STANDARD
+                .decode(encrypted_key)
+                .map_err(|e| ConsoleError::internal(format!("invalid base64: {}", e)))?;
+            String::from_utf8(decoded)
+                .map_err(|e| ConsoleError::internal(format!("invalid UTF-8: {}", e)))
+        }
     }
 
     /// Create a new BYOK provider.
@@ -121,21 +189,25 @@ impl ProviderService {
             return Err(ConsoleError::provider_name_exists(&params.name));
         }
 
-        // TODO: Add proper encryption using EncryptionService
-        // For now, store api_key in api_key_encrypted field (base64 encoded)
-        let api_key_encrypted = params.api_key.as_ref().map(|k| {
-            use base64::{Engine, engine::general_purpose::STANDARD};
-            STANDARD.encode(k.as_bytes())
-        });
+        // Encrypt API key using EncryptionService (or base64 fallback)
+        let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
+            Some(key) => {
+                let (encrypted, nonce) = self
+                    .encrypt_api_key(Some(&params.organization_id), key)
+                    .await?;
+                (Some(encrypted), nonce)
+            }
+            None => (None, None),
+        };
 
         // Encode custom headers as JSON and then base64
         let custom_headers_encrypted = params.custom_headers.as_ref().map(|headers| {
-            use base64::{Engine, engine::general_purpose::STANDARD};
+            use base64::{engine::general_purpose::STANDARD, Engine};
             let json = serde_json::to_string(headers).unwrap_or_default();
             STANDARD.encode(json.as_bytes())
         });
 
-        let changeset = ProviderChangeset::new()
+        let mut changeset = ProviderChangeset::new()
             .name(&params.name)
             .provider_type(&params.provider_type)
             .mode(&params.mode)
@@ -147,6 +219,11 @@ impl ProviderService {
             .organization_id(&params.organization_id)
             .creator_id(&params.creator_id)
             .metadata(params.metadata);
+
+        // Set nonce if encryption was used
+        if let Some(nonce) = api_key_nonce {
+            changeset = changeset.api_key_nonce(Some(nonce));
+        }
 
         let provider = self
             .store
@@ -247,29 +324,33 @@ impl ProviderService {
             ));
         }
 
-        // TODO: Add proper encryption using EncryptionService
-        // For now, store api_key in api_key_encrypted field (base64 encoded)
-        let api_key_encrypted = params.api_key.as_ref().map(|k| {
-            use base64::{Engine, engine::general_purpose::STANDARD};
-            STANDARD.encode(k.as_bytes())
-        });
+        // Encrypt API key using EncryptionService (or base64 fallback)
+        let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
+            Some(key) => {
+                let org_id = provider.organization_id.as_deref();
+                let (encrypted, nonce) = self.encrypt_api_key(org_id, key).await?;
+                (Some(encrypted), nonce)
+            }
+            None => (None, None),
+        };
 
         // Encode custom headers as JSON and then base64
         let custom_headers_encrypted = params.custom_headers.as_ref().map(|headers| {
-            use base64::{Engine, engine::general_purpose::STANDARD};
+            use base64::{engine::general_purpose::STANDARD, Engine};
             let json = serde_json::to_string(headers).unwrap_or_default();
             STANDARD.encode(json.as_bytes())
         });
 
         // Update the provider
-        let updated = self.store
+        let updated = self
+            .store
             .update_provider(
                 provider_id,
                 params.name.as_deref(),
                 api_key_encrypted.as_deref(),
-                None, // api_key_nonce not used for base64
+                api_key_nonce.as_deref(),
                 custom_headers_encrypted.as_deref(),
-                None, // custom_headers_nonce not used for base64
+                None, // custom_headers_nonce not used yet
                 params.enabled,
             )
             .await
@@ -414,17 +495,19 @@ impl ProviderService {
 
         let provider = self.get(workspace_id, provider_id).await?;
 
-        // Decode API key from base64 (temporary encoding until proper encryption is implemented)
-        let api_key = provider.api_key_encrypted.as_ref()
-            .and_then(|encrypted| {
-                use base64::{Engine, engine::general_purpose::STANDARD};
-                STANDARD.decode(encrypted).ok()
-                    .and_then(|decoded| String::from_utf8(decoded).ok())
-            })
-            .ok_or_else(|| {
-                warn_!(provider_id = %provider_id, "Provider has no API key configured");
-                ConsoleError::provider_connection_failed("Provider has no API key configured")
-            })?;
+        // Decrypt API key using EncryptionService (or base64 fallback)
+        let encrypted_key = provider.api_key_encrypted.as_ref().ok_or_else(|| {
+            warn_!(provider_id = %provider_id, "Provider has no API key configured");
+            ConsoleError::provider_connection_failed("Provider has no API key configured")
+        })?;
+
+        let api_key = self
+            .decrypt_api_key(
+                provider.organization_id.as_deref(),
+                encrypted_key,
+                provider.api_key_nonce.as_deref(),
+            )
+            .await?;
 
         let response = self
             .test_connection(&provider.mode, &provider.base_url, &api_key)
