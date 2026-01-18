@@ -49,6 +49,7 @@ rand.workspace = true
 tiktoken-rs.workspace = true
 once_cell.workspace = true
 rust_decimal = "1.36"
+moka.workspace = true
 
 # Signature verification
 hmac = "0.12"
@@ -60,11 +61,20 @@ hex = "0.4"
 # Encryption support
 secrecy = "0.10"
 
+# gRPC client for Sidecar
+tonic = "0.12"
+prost = "0.13"
+tokio-stream = "0.1"
+tower = "0.5"
+
 # Optional for Redis hot reload
 futures-util = { version = "0.3", optional = true }
 
 # OpenAPI documentation (optional)
 utoipa = { version = "5", features = ["chrono"], optional = true }
+
+[build-dependencies]
+tonic-build = "0.12"
 
 [features]
 default = []

@@ -8,6 +8,7 @@
 //! - `billing` - Billing management
 //! - `webhook` - Webhook management
 //! - `chat_log` - Chat logs
+//! - `feedback` - User feedback (Helicone-style)
 //! - `pii_rule` - PII rules
 //! - `settings` - Settings management
 //! - `synthetic` - Synthetic traffic management
@@ -16,12 +17,14 @@
 pub mod api_key;
 pub mod billing;
 pub mod chat_log;
+pub mod feedback;
 pub mod health;
 pub mod metrics;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod pii_rule;
 pub mod provider;
+pub mod provider_key;
 pub mod route;
 pub mod settings;
 pub mod synthetic;
@@ -30,12 +33,14 @@ pub mod webhook;
 pub use api_key::api_key_routes;
 pub use billing::billing_routes;
 pub use chat_log::chat_log_routes;
+pub use feedback::feedback_routes;
 pub use health::{health_routes, DatabaseStatus, HealthResponse, ReadyResponse};
 pub use metrics::metrics_routes;
 #[cfg(feature = "openapi")]
 pub use openapi::openapi_routes;
 pub use pii_rule::pii_rule_routes;
 pub use provider::provider_routes;
+pub use provider_key::provider_key_routes;
 pub use route::route_routes;
 pub use settings::settings_routes;
 pub use synthetic::synthetic_routes;

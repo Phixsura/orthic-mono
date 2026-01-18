@@ -41,17 +41,10 @@ hex = "0.4"
 # Secrets
 secrecy = { version = "0.10", features = ["serde"] }
 
-# Encryption
+# Encryption (AES-256-GCM)
 aes-gcm = "0.10"
 rand = "0.8"
 base64 = "0.22"
-
-# AWS KMS (optional, for production encryption)
-aws-config = { version = "1.5", optional = true }
-aws-sdk-kms = { version = "1.50", optional = true }
-
-# GCP Cloud KMS (optional, for production encryption)
-google-cloud-kms = { version = "0.6", optional = true }
 
 # Caching
 moka = { version = "0.12", features = ["future"] }
@@ -67,6 +60,4 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [features]
 default = []
-aws-kms = ["aws-config", "aws-sdk-kms"]
-gcp-kms = ["google-cloud-kms"]
 user = []  # User-specific types, enums, and business methods

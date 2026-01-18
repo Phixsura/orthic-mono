@@ -445,7 +445,7 @@ fn mask_sensitive_fields(body: &str) -> String {
 
 /// Check if path is a health check endpoint.
 fn is_health_check(path: &str) -> bool {
-    HEALTH_CHECK_PATHS.iter().any(|p| path == *p)
+    HEALTH_CHECK_PATHS.contains(&path)
 }
 
 /// Extract client IP from request headers.

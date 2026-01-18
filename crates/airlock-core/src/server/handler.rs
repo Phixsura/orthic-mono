@@ -9,12 +9,26 @@ use std::convert::Infallible;
 
 pub type BoxBody = HttpBoxBody<Bytes, Infallible>;
 
+/// Create a full body from data.
+///
+/// # Safety
+/// The `unreachable!()` is safe because `Full<Bytes>` has error type `Infallible`,
+/// which is an enum with no variants and cannot be constructed.
 pub fn full(data: impl Into<Bytes>) -> BoxBody {
-    Full::new(data.into()).map_err(|_| unreachable!()).boxed()
+    Full::new(data.into())
+        .map_err(|infallible: Infallible| match infallible {})
+        .boxed()
 }
 
+/// Create an empty body.
+///
+/// # Safety
+/// The `unreachable!()` is safe because `Empty<Bytes>` has error type `Infallible`,
+/// which is an enum with no variants and cannot be constructed.
 pub fn empty() -> BoxBody {
-    Empty::new().map_err(|_| unreachable!()).boxed()
+    Empty::new()
+        .map_err(|infallible: Infallible| match infallible {})
+        .boxed()
 }
 
 pub fn stream<S>(stream: S) -> BoxBody

@@ -71,7 +71,7 @@ async fn create_provider(
 
     info_!(user_id = %user.user_id, name = %request.name, provider_type = %request.provider_type, "Create provider request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id and org_id from JWT claims - no fallback to user_id
     let workspace_id = user
@@ -114,7 +114,7 @@ async fn list_providers(
 
     debug_!(user_id = %user.user_id, "List providers request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id from JWT claims
     let workspace_id = user
@@ -144,7 +144,7 @@ async fn get_provider(
 
     debug_!(user_id = %user.user_id, provider_id = %id, "Get provider request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id from JWT claims
     let workspace_id = user
@@ -173,7 +173,7 @@ async fn update_provider(
 
     info_!(user_id = %user.user_id, provider_id = %id, "Update provider request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id from JWT claims
     let workspace_id = user
@@ -202,7 +202,7 @@ async fn delete_provider(
 
     info_!(user_id = %user.user_id, provider_id = %id, "Delete provider request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id from JWT claims
     let workspace_id = user
@@ -228,7 +228,7 @@ async fn test_provider_connection(
 ) -> impl IntoResponse {
     debug_!(mode = %request.mode, "Test provider connection request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
     let base_url = request.resolved_base_url();
     let response = service
         .test_connection(&request.mode, &base_url, &request.api_key)
@@ -252,7 +252,7 @@ async fn list_provider_models(
 
     debug_!(user_id = %user.user_id, provider_id = %id, "List provider models request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     // Require workspace_id from JWT claims
     let workspace_id = user
@@ -285,7 +285,7 @@ async fn list_persisted_models(
 
     debug_!(user_id = %user.user_id, provider_id = %id, "List persisted models request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     let workspace_id = user
         .workspace_id
@@ -316,7 +316,7 @@ async fn refresh_models(
 
     info_!(user_id = %user.user_id, provider_id = %id, "Refresh models request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     let workspace_id = user
         .workspace_id
@@ -345,7 +345,7 @@ async fn update_model_enabled(
 
     info_!(user_id = %user.user_id, provider_id = %provider_id, model_id = %model_id, enabled = request.enabled, "Update model enabled request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     let workspace_id = user
         .workspace_id
@@ -373,7 +373,7 @@ async fn batch_update_models(
 
     info_!(user_id = %user.user_id, provider_id = %id, model_count = request.model_ids.len(), enabled = request.enabled, "Batch update models request");
 
-    let service = ProviderService::new(state.store.clone());
+    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
 
     let workspace_id = user
         .workspace_id

@@ -6,12 +6,17 @@
 //! Supports two rate limiting algorithms:
 //! - **Fixed Window** (default): Simple counter per time bucket
 //! - **Token Bucket**: Smooth rate limiting with burst support
+//!
+//! Multi-level Policy (when `quota.policy` is configured):
+//! - Workspace > Route > ApiKey > IP
+//! - All configured levels must pass (additive check)
 
 use super::bucket::{BucketConfig, TokenBucket};
 use super::counter::{EntityType, QuotaCounter, QuotaLimits};
 use crate::routing::RouteAuthContext;
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_telemetry::{debug_, metrics, warn_};
+use orthic_route_protocol::QuotaLevelConfig;
+use orthic_telemetry::{debug_, info_, metrics, warn_};
 
 /// Quota checker that validates both API Key and Route limits.
 #[derive(Clone)]
@@ -339,5 +344,361 @@ impl QuotaChecker {
         }
 
         true
+    }
+
+    // =========================================================================
+    // Multi-level Policy Methods
+    // =========================================================================
+
+    /// Check request against multi-level quota policy.
+    ///
+    /// When `quota.policy` is configured, checks all levels in priority order:
+    /// 1. Workspace (if configured)
+    /// 2. Route (if configured in policy)
+    /// 3. API Key (if configured in policy)
+    /// 4. IP Address (if configured)
+    ///
+    /// All configured levels must pass (additive check).
+    pub async fn check_request_policy(
+        &self,
+        ctx: &RouteAuthContext,
+        client_ip: Option<&str>,
+    ) -> Result<(), OrthicError> {
+        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+            Some(p) => p,
+            None => return Ok(()), // No policy configured, use standard check
+        };
+
+        // Check Workspace level (highest priority)
+        if let Some(workspace_config) = &policy.workspace {
+            self.check_level(
+                EntityType::Workspace,
+                &ctx.api_key.workspace_id,
+                workspace_config,
+                ctx,
+            )
+            .await?;
+        }
+
+        // Check Route level
+        if let Some(route_config) = &policy.route {
+            self.check_level(EntityType::Route, &ctx.route.id, route_config, ctx)
+                .await?;
+        }
+
+        // Check API Key level (may override API key settings)
+        if let Some(api_key_config) = &policy.api_key {
+            self.check_level(EntityType::ApiKey, &ctx.api_key.id, api_key_config, ctx)
+                .await?;
+        }
+
+        // Check IP Address level
+        if let Some(ip_config) = &policy.ip {
+            if let Some(ip) = client_ip {
+                self.check_level(EntityType::IpAddress, ip, ip_config, ctx)
+                    .await?;
+            }
+        }
+
+        debug_!(
+            route_id = %ctx.route.id,
+            api_key_id = %ctx.api_key.id,
+            "multi-level quota policy check passed"
+        );
+
+        Ok(())
+    }
+
+    /// Check a single level of the quota policy.
+    async fn check_level(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+        config: &QuotaLevelConfig,
+        ctx: &RouteAuthContext,
+    ) -> Result<(), OrthicError> {
+        // Check RPM
+        if let Some(rpm_limit) = config.rpm {
+            let current = self
+                .counter
+                .check_request(entity_type, entity_id, Some(rpm_limit))
+                .await
+                .map_err(|_| {
+                    let quota_labels = metrics::QuotaLabels {
+                        org_id: &ctx.api_key.organization_id,
+                        workspace_id: &ctx.api_key.workspace_id,
+                        quota_type: "rpm",
+                    };
+                    metrics::record_quota_exceeded(&quota_labels);
+
+                    info_!(
+                        entity_type = ?entity_type,
+                        entity_id = %entity_id,
+                        limit = rpm_limit,
+                        "quota policy level exceeded"
+                    );
+
+                    OrthicError::new(
+                        ErrorCode::RATE_LIMITED,
+                        format!(
+                            "{} rpm limit {} exceeded",
+                            entity_type.display_name(),
+                            rpm_limit
+                        ),
+                    )
+                })?;
+
+            debug_!(
+                entity_type = ?entity_type,
+                entity_id = %entity_id,
+                current = current,
+                limit = rpm_limit,
+                "quota policy level RPM check passed"
+            );
+        }
+
+        Ok(())
+    }
+
+    /// Record token usage against multi-level quota policy.
+    ///
+    /// Records usage at all configured levels in the policy.
+    pub async fn record_usage_policy(
+        &self,
+        ctx: &RouteAuthContext,
+        input_tokens: i32,
+        output_tokens: i32,
+        client_ip: Option<&str>,
+    ) -> Result<(), OrthicError> {
+        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+            Some(p) => p,
+            None => return Ok(()), // No policy configured
+        };
+
+        let total_tokens = input_tokens + output_tokens;
+
+        // Record at Workspace level
+        if let Some(workspace_config) = &policy.workspace {
+            self.record_level_tokens(
+                EntityType::Workspace,
+                &ctx.api_key.workspace_id,
+                total_tokens,
+                workspace_config,
+            )
+            .await?;
+        }
+
+        // Record at Route level
+        if let Some(route_config) = &policy.route {
+            self.record_level_tokens(EntityType::Route, &ctx.route.id, total_tokens, route_config)
+                .await?;
+        }
+
+        // Record at API Key level
+        if let Some(api_key_config) = &policy.api_key {
+            self.record_level_tokens(
+                EntityType::ApiKey,
+                &ctx.api_key.id,
+                total_tokens,
+                api_key_config,
+            )
+            .await?;
+        }
+
+        // Record at IP level
+        if let Some(ip_config) = &policy.ip {
+            if let Some(ip) = client_ip {
+                self.record_level_tokens(EntityType::IpAddress, ip, total_tokens, ip_config)
+                    .await?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Record tokens at a specific policy level.
+    async fn record_level_tokens(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+        tokens: i32,
+        config: &QuotaLevelConfig,
+    ) -> Result<(), OrthicError> {
+        let limits = QuotaLimits {
+            rpm: None, // Already checked in check_level
+            tpm: config.tpm,
+            rpd: config.rpd,
+            tpd: config.tpd,
+            tpm_monthly: None,
+        };
+
+        self.counter
+            .record_tokens(entity_type, entity_id, tokens, &limits)
+            .await
+    }
+
+    /// Rollback RPM counters for policy levels.
+    pub async fn rollback_request_policy(&self, ctx: &RouteAuthContext, client_ip: Option<&str>) {
+        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+            Some(p) => p,
+            None => return,
+        };
+
+        // Rollback each configured level
+        if policy.workspace.as_ref().is_some_and(|c| c.rpm.is_some()) {
+            let _ = self
+                .counter
+                .rollback_request(EntityType::Workspace, &ctx.api_key.workspace_id)
+                .await;
+        }
+
+        if policy.route.as_ref().is_some_and(|c| c.rpm.is_some()) {
+            let _ = self
+                .counter
+                .rollback_request(EntityType::Route, &ctx.route.id)
+                .await;
+        }
+
+        if policy.api_key.as_ref().is_some_and(|c| c.rpm.is_some()) {
+            let _ = self
+                .counter
+                .rollback_request(EntityType::ApiKey, &ctx.api_key.id)
+                .await;
+        }
+
+        if let Some(ip) = client_ip {
+            if policy.ip.as_ref().is_some_and(|c| c.rpm.is_some()) {
+                let _ = self
+                    .counter
+                    .rollback_request(EntityType::IpAddress, ip)
+                    .await;
+            }
+        }
+    }
+
+    // =========================================================================
+    // Provider Key Quota Methods
+    // =========================================================================
+
+    /// Check request against provider key rate limits.
+    ///
+    /// Provider keys can have their own rate limits (rpm, rpd) separate from
+    /// API key and route limits.
+    pub async fn check_provider_key_request(
+        &self,
+        key_id: &str,
+        rpm_limit: Option<i32>,
+        rpd_limit: Option<i32>,
+    ) -> Result<(), OrthicError> {
+        // Check RPM
+        if let Some(rpm) = rpm_limit {
+            self.counter
+                .check_request(EntityType::ProviderKey, key_id, Some(rpm))
+                .await
+                .map_err(|e| {
+                    warn_!(
+                        key_id = %key_id,
+                        limit = rpm,
+                        "provider key rpm limit exceeded"
+                    );
+                    OrthicError::new(
+                        ErrorCode::RATE_LIMITED,
+                        format!("provider key rpm limit {} exceeded: {}", rpm, e),
+                    )
+                })?;
+
+            debug_!(
+                key_id = %key_id,
+                rpm_limit = rpm,
+                "provider key rpm check passed"
+            );
+        }
+
+        // Check RPD using record_tokens with rpd limit only
+        if let Some(rpd) = rpd_limit {
+            let limits = QuotaLimits {
+                rpm: None,
+                tpm: None,
+                rpd: Some(rpd),
+                tpd: None,
+                tpm_monthly: None,
+            };
+            // Record 0 tokens to just check RPD (requests per day)
+            self.counter
+                .record_tokens(EntityType::ProviderKey, key_id, 0, &limits)
+                .await
+                .map_err(|e| {
+                    warn_!(
+                        key_id = %key_id,
+                        limit = rpd,
+                        "provider key rpd limit exceeded"
+                    );
+                    OrthicError::new(
+                        ErrorCode::RATE_LIMITED,
+                        format!("provider key rpd limit {} exceeded: {}", rpd, e),
+                    )
+                })?;
+
+            debug_!(
+                key_id = %key_id,
+                rpd_limit = rpd,
+                "provider key rpd check passed"
+            );
+        }
+
+        Ok(())
+    }
+
+    /// Record token usage against provider key limits.
+    ///
+    /// Checks TPM and TPD limits for the provider key.
+    pub async fn record_provider_key_usage(
+        &self,
+        key_id: &str,
+        tokens: i32,
+        tpm_limit: Option<i32>,
+        tpd_limit: Option<i64>,
+    ) -> Result<(), OrthicError> {
+        let limits = QuotaLimits {
+            rpm: None, // Already checked in check_provider_key_request
+            tpm: tpm_limit,
+            rpd: None, // Already checked in check_provider_key_request
+            tpd: tpd_limit,
+            tpm_monthly: None,
+        };
+
+        self.counter
+            .record_tokens(EntityType::ProviderKey, key_id, tokens, &limits)
+            .await
+            .inspect_err(|_| {
+                warn_!(
+                    key_id = %key_id,
+                    tokens = tokens,
+                    "provider key token limit exceeded"
+                );
+            })?;
+
+        debug_!(
+            key_id = %key_id,
+            tokens = tokens,
+            "provider key token usage recorded"
+        );
+
+        Ok(())
+    }
+
+    /// Rollback RPM counter for provider key on request failure.
+    pub async fn rollback_provider_key_request(&self, key_id: &str) {
+        let _ = self
+            .counter
+            .rollback_request(EntityType::ProviderKey, key_id)
+            .await;
+    }
+
+    /// Check if retry is allowed for provider key based on RPM limit.
+    pub async fn provider_key_retry_allowed(&self, key_id: &str, rpm_limit: Option<i32>) -> bool {
+        self.counter
+            .retry_allowed(EntityType::ProviderKey, key_id, rpm_limit)
+            .await
     }
 }

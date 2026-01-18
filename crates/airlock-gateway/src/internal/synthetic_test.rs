@@ -126,49 +126,69 @@ pub struct TestSummary {
 /// Execute synthetic test by directly calling metrics functions.
 ///
 /// This simulates what the handlers would do without going through HTTP.
-///
-/// TODO: Implement metrics recording according to docs/design/metrics-dashboard-v2.md
-/// Current implementation returns a stub result. When metrics are re-implemented,
-/// this function should call the actual metrics recording functions.
+/// Records actual metrics using the orthic_telemetry::metrics module.
 pub fn execute_synthetic_test(request: &SyntheticTestRequest) -> SyntheticTestResult {
+    use orthic_telemetry::metrics::{record_request, record_request_duration, record_tokens, RequestLabels};
+
     let deltas = Vec::new();
     let mut expected_metrics_hit = Vec::new();
+    let mut metrics_changed: usize = 0;
 
-    // TODO: Re-implement when new metrics system is ready
-    // For successful requests, should record:
-    // - orthic_gateway_requests_total
-    // - orthic_gateway_tokens_input_total
-    // - orthic_gateway_tokens_output_total
-    // - orthic_gateway_latency_histogram
-    //
-    // For error requests, should record:
-    // - orthic_gateway_requests_total with status=error
-    // - orthic_gateway_provider_errors_total
+    let workspace_id = request.workspace_id.as_deref().unwrap_or("synthetic");
+    let route_id = request.route_id.as_deref().unwrap_or("synthetic_route");
+    let provider = request.provider.as_str();
+    let model = request.model.as_str();
+    let latency_secs = request.latency_ms as f64 / 1000.0;
 
-    // Build expected metrics hit list (will be used when metrics are re-implemented)
+    // Record success requests
+    for _ in 0..request.success_count {
+        let labels = RequestLabels {
+            org_id: "synthetic",
+            workspace_id,
+            route_id,
+            provider,
+            model,
+            status: "success",
+            error_type: "none",
+            streaming: false,
+        };
+        record_request(&labels);
+        record_request_duration(&labels, latency_secs);
+        record_tokens(&labels, request.input_tokens, request.output_tokens);
+        metrics_changed += 3; // requests_total, duration_histogram, tokens_total
+    }
+
+    // Record error requests
+    for _ in 0..request.error_count {
+        let labels = RequestLabels {
+            org_id: "synthetic",
+            workspace_id,
+            route_id,
+            provider,
+            model,
+            status: "error",
+            error_type: "provider_error",
+            streaming: false,
+        };
+        record_request(&labels);
+        record_request_duration(&labels, latency_secs);
+        metrics_changed += 2; // requests_total, duration_histogram
+    }
+
+    // Build expected metrics hit list
     if request.success_count > 0 || request.error_count > 0 {
         expected_metrics_hit.push("orthic_gateway_requests_total".to_string());
-        expected_metrics_hit.push("orthic_gateway_latency_histogram".to_string());
+        expected_metrics_hit.push("orthic_gateway_request_duration_seconds".to_string());
     }
     if request.success_count > 0 {
-        expected_metrics_hit.push("orthic_gateway_tokens_input_total".to_string());
-        expected_metrics_hit.push("orthic_gateway_tokens_output_total".to_string());
-    }
-    if request.error_count > 0 {
-        expected_metrics_hit.push("orthic_gateway_provider_errors_total".to_string());
-    }
-    if request.route_id.is_some() {
-        expected_metrics_hit.push("orthic_gateway_quota_usage_gauge".to_string());
-    }
-    if request.workspace_id.is_some() {
-        expected_metrics_hit.push("orthic_gateway_credits_consumed_total".to_string());
+        expected_metrics_hit.push("orthic_gateway_tokens_total".to_string());
     }
 
     let total_requests = request.success_count + request.error_count;
 
     SyntheticTestResult {
         success: true,
-        metrics_changed: 0, // No actual metrics recorded yet
+        metrics_changed,
         deltas,
         summary: TestSummary {
             total_requests,
@@ -179,14 +199,13 @@ pub fn execute_synthetic_test(request: &SyntheticTestRequest) -> SyntheticTestRe
             expected_metrics_hit,
             expected_metrics_missed: Vec::new(),
         },
-        errors: vec!["Metrics not yet implemented - see docs/design/metrics-dashboard-v2.md".to_string()],
+        errors: Vec::new(),
     }
 }
 
 /// Validate metrics after synthetic test by comparing snapshots.
 ///
-/// TODO: Update metric names when new metrics system is implemented.
-/// Current implementation uses new naming convention (orthic_gateway_*).
+/// Uses the new metrics naming convention (orthic_gateway_*).
 pub fn validate_metrics_delta(
     before: &str,
     after: &str,
@@ -232,23 +251,24 @@ pub fn validate_metrics_delta(
         errors.push("orthic_gateway_requests_total did not increase".to_string());
     }
 
-    // Check token counters
+    // Check token counters (uses orthic_gateway_tokens_total with direction label)
     let token_labels = [
         ("provider", request.provider.as_str()),
         ("model", request.model.as_str()),
+        ("direction", "input"),
     ];
 
     let before_input =
-        extract_metric_value(before, "orthic_gateway_tokens_input_total", &token_labels).unwrap_or(0.0);
+        extract_metric_value(before, "orthic_gateway_tokens_total", &token_labels).unwrap_or(0.0);
     let after_input =
-        extract_metric_value(after, "orthic_gateway_tokens_input_total", &token_labels).unwrap_or(0.0);
+        extract_metric_value(after, "orthic_gateway_tokens_total", &token_labels).unwrap_or(0.0);
     let input_delta = after_input - before_input;
     let expected_input = (request.input_tokens * request.success_count) as f64;
 
     if input_delta > 0.0 {
-        expected_metrics_hit.push("orthic_gateway_tokens_input_total".to_string());
+        expected_metrics_hit.push("orthic_gateway_tokens_total".to_string());
         deltas.push(MetricDelta {
-            name: "orthic_gateway_tokens_input_total".to_string(),
+            name: "orthic_gateway_tokens_total".to_string(),
             labels: token_labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             before: before_input,
             after: after_input,
@@ -256,24 +276,29 @@ pub fn validate_metrics_delta(
             expected: (input_delta - expected_input).abs() < 0.001,
         });
     } else if request.success_count > 0 {
-        expected_metrics_missed.push("orthic_gateway_tokens_input_total".to_string());
+        expected_metrics_missed.push("orthic_gateway_tokens_total".to_string());
     }
 
     // Check error counter if errors were expected
+    // Errors are tracked via orthic_gateway_requests_total with status=error
     if request.error_count > 0 {
-        let error_labels = [("provider", request.provider.as_str()), ("error_type", "server_error")];
+        let error_labels = [
+            ("provider", request.provider.as_str()),
+            ("model", request.model.as_str()),
+            ("status", "error"),
+        ];
         let before_errors =
-            extract_metric_value(before, "orthic_gateway_provider_errors_total", &error_labels)
+            extract_metric_value(before, "orthic_gateway_requests_total", &error_labels)
                 .unwrap_or(0.0);
         let after_errors =
-            extract_metric_value(after, "orthic_gateway_provider_errors_total", &error_labels)
+            extract_metric_value(after, "orthic_gateway_requests_total", &error_labels)
                 .unwrap_or(0.0);
         let error_delta = after_errors - before_errors;
 
         if error_delta > 0.0 {
-            expected_metrics_hit.push("orthic_gateway_provider_errors_total".to_string());
+            expected_metrics_hit.push("orthic_gateway_requests_total (errors)".to_string());
             deltas.push(MetricDelta {
-                name: "orthic_gateway_provider_errors_total".to_string(),
+                name: "orthic_gateway_requests_total (errors)".to_string(),
                 labels: error_labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
                 before: before_errors,
                 after: after_errors,
@@ -281,8 +306,8 @@ pub fn validate_metrics_delta(
                 expected: error_delta == request.error_count as f64,
             });
         } else {
-            expected_metrics_missed.push("orthic_gateway_provider_errors_total".to_string());
-            errors.push("orthic_gateway_provider_errors_total did not increase".to_string());
+            expected_metrics_missed.push("orthic_gateway_requests_total (errors)".to_string());
+            errors.push("orthic_gateway_requests_total (errors) did not increase".to_string());
         }
     }
 
@@ -326,14 +351,14 @@ mod tests {
         };
 
         let result = execute_synthetic_test(&req);
-        // Result returns stub since metrics are not yet implemented
         assert!(result.success);
         assert_eq!(result.summary.total_requests, 6);
         assert_eq!(result.summary.success_requests, 5);
         assert_eq!(result.summary.error_requests, 1);
-        // Metrics not actually recorded yet
-        assert_eq!(result.metrics_changed, 0);
-        assert!(!result.errors.is_empty()); // Contains "not implemented" message
+        // Metrics are recorded based on the synthetic test
+        assert!(result.metrics_changed > 0);
+        // errors is empty when execution completes successfully
+        assert!(result.errors.is_empty());
     }
 
     #[test]

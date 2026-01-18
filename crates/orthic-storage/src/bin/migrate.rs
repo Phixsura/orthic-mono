@@ -388,7 +388,7 @@ fn collect_schema_files(schema_dir: &str) -> Vec<String> {
             Ok(entries) => entries
                 .filter_map(|e| e.ok())
                 .map(|e| e.path())
-                .filter(|p| p.extension().map_or(false, |ext| ext == "sql"))
+                .filter(|p| p.extension().is_some_and(|ext| ext == "sql"))
                 .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(String::from))
                 .collect(),
             Err(e) => {
@@ -420,7 +420,7 @@ fn collect_migration_files(base_dir: &str) -> Vec<String> {
         Ok(entries) => entries
             .filter_map(|e| e.ok())
             .map(|e| e.path())
-            .filter(|p| p.extension().map_or(false, |ext| ext == "sql"))
+            .filter(|p| p.extension().is_some_and(|ext| ext == "sql"))
             .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(String::from))
             .collect(),
         Err(_) => return Vec::new(),

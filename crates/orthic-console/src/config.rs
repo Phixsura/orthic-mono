@@ -10,6 +10,7 @@ use figment::{
     providers::{Env, Format, Yaml},
     Figment,
 };
+use orthic_storage::EncryptionConfig;
 use serde::Deserialize;
 
 // Embed config at compile time based on build profile
@@ -38,6 +39,9 @@ pub struct Config {
     pub worker: WorkerConfig,
     #[serde(default)]
     pub victoriametrics: VictoriaMetricsConfig,
+    /// Encryption configuration for Provider API keys.
+    #[serde(default)]
+    pub encryption: EncryptionConfig,
 }
 
 fn default_env() -> String {
@@ -59,6 +63,7 @@ impl Default for Config {
             cors: CorsConfig::default(),
             worker: WorkerConfig::default(),
             victoriametrics: VictoriaMetricsConfig::default(),
+            encryption: EncryptionConfig::default(),
         })
     }
 }
@@ -328,6 +333,7 @@ impl WorkerConfig {
 
 /// VictoriaMetrics configuration for metrics queries.
 #[derive(Debug, Clone, Deserialize)]
+#[derive(Default)]
 pub struct VictoriaMetricsConfig {
     /// VictoriaMetrics server URL (e.g., "http://victoriametrics:8428").
     /// If not set, metrics queries will return empty results.
@@ -335,11 +341,6 @@ pub struct VictoriaMetricsConfig {
     pub url: Option<String>,
 }
 
-impl Default for VictoriaMetricsConfig {
-    fn default() -> Self {
-        Self { url: None }
-    }
-}
 
 impl VictoriaMetricsConfig {
     /// Get the VictoriaMetrics URL if configured.
@@ -385,6 +386,10 @@ impl Config {
 
         if let Err(e) = self.jwt.validate() {
             errors.push(format!("jwt: {}", e));
+        }
+
+        if let Err(e) = self.encryption.is_valid() {
+            errors.push(format!("encryption: {}", e));
         }
 
         // Environment-specific validations

@@ -297,6 +297,8 @@ impl DynamicForwarder {
                 prompt_tokens: input_tokens,
                 completion_tokens: output_tokens,
                 total_tokens: input_tokens + output_tokens,
+                cached_input_tokens: None,
+                cache_creation_input_tokens: None,
             }),
         };
 

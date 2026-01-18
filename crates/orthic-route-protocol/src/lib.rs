@@ -53,6 +53,7 @@ mod prompt;
 mod transform;
 mod cache;
 mod security;
+mod token_limit;
 
 // Strategy types
 pub use strategy::RoutingStrategy;
@@ -88,6 +89,8 @@ pub use quota::{
     BudgetConfig,
     BudgetAction,
     ConcurrencyConfig,
+    QuotaPolicy,
+    QuotaLevelConfig,
 };
 
 // Guardrails types
@@ -162,4 +165,10 @@ pub use security::{
     SignatureFailureAction,
     IpAllowlistConfig,
     IpAllowlistAction,
+};
+
+// Token limit types
+pub use token_limit::{
+    TokenLimitConfig,
+    TokenLimitStrategy,
 };

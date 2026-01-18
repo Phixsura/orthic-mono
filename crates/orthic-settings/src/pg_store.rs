@@ -436,7 +436,7 @@ impl SettingsStore for PgSettingsStore {
                 return Err(SettingsError::scope_not_allowed(
                     key,
                     scope.clone(),
-                    definition.allowed_scopes.clone(),
+                    definition.allowed_scopes,
                 ));
             }
 

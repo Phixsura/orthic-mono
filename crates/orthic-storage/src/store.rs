@@ -4,10 +4,12 @@ use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
     ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage,
     Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset,
+    ProviderKey, ProviderKeyChangeset,
     Route, RouteChangeset, RouteConfig, RouteConfigChangeset,
     RouteWithDefaultConfig, UsageRecordChangeset,
     SyntheticScenario, SyntheticTrafficConfig, SyntheticTrafficConfigChangeset,
 };
+use rust_decimal::Decimal;
 use crate::{DbPool, StorageError};
 
 /// Storage operations for providers, routes, and API keys.
@@ -40,7 +42,7 @@ impl Store {
                     SELECT id, workspace_id, organization_id, name, provider_type, mode,
                            base_url, api_key_encrypted, api_key_nonce,
                            custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, creator_id, created_at, updated_at
+                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
                     FROM model_providers
                     WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true
                     ORDER BY name
@@ -56,7 +58,7 @@ impl Store {
                     SELECT id, workspace_id, organization_id, name, provider_type, mode,
                            base_url, api_key_encrypted, api_key_nonce,
                            custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, creator_id, created_at, updated_at
+                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
                     FROM model_providers
                     WHERE enabled = true
                     ORDER BY name
@@ -111,7 +113,7 @@ impl Store {
             SELECT id, workspace_id, organization_id, name, provider_type, mode,
                    base_url, api_key_encrypted, api_key_nonce,
                    custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, creator_id, created_at, updated_at
+                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
             FROM model_providers
             WHERE (workspace_id = $1 OR source = 'platform')
               AND ($2::text IS NULL OR source = $2)
@@ -139,7 +141,7 @@ impl Store {
             SELECT id, workspace_id, organization_id, name, provider_type, mode,
                    base_url, api_key_encrypted, api_key_nonce,
                    custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, creator_id, created_at, updated_at
+                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
             FROM model_providers
             WHERE id = $1
             "#,
@@ -184,7 +186,7 @@ impl Store {
             RETURNING id, workspace_id, organization_id, name, provider_type, mode,
                       base_url, api_key_encrypted, api_key_nonce,
                       custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, creator_id, created_at, updated_at
+                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
             "#,
         )
         .bind(&id)
@@ -478,6 +480,303 @@ impl Store {
     }
 
     // ========================================================
+    // Provider Key operations (Multi-Key Support)
+    // ========================================================
+
+    /// List all keys for a provider.
+    pub async fn list_provider_keys(
+        &self,
+        provider_id: &str,
+    ) -> Result<Vec<ProviderKey>, StorageError> {
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            SELECT id, provider_id, workspace_id, organization_id, name, description,
+                   encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                   rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                   max_cost_usd, current_cost_usd, cost_reset_at,
+                   health_status, last_used_at, last_error, error_count, consecutive_failures,
+                   creator_id, created_at, updated_at, rotated_at
+            FROM provider_keys
+            WHERE provider_id = $1
+            ORDER BY priority, weight DESC
+            "#,
+        )
+        .bind(provider_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List enabled keys for a provider (for key selection).
+    pub async fn list_enabled_provider_keys(
+        &self,
+        provider_id: &str,
+    ) -> Result<Vec<ProviderKey>, StorageError> {
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            SELECT id, provider_id, workspace_id, organization_id, name, description,
+                   encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                   rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                   max_cost_usd, current_cost_usd, cost_reset_at,
+                   health_status, last_used_at, last_error, error_count, consecutive_failures,
+                   creator_id, created_at, updated_at, rotated_at
+            FROM provider_keys
+            WHERE provider_id = $1 AND enabled = true AND health_status != 'unhealthy'
+            ORDER BY priority, weight DESC
+            "#,
+        )
+        .bind(provider_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get a provider key by ID.
+    pub async fn get_provider_key(&self, id: &str) -> Result<ProviderKey, StorageError> {
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            SELECT id, provider_id, workspace_id, organization_id, name, description,
+                   encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                   rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                   max_cost_usd, current_cost_usd, cost_reset_at,
+                   health_status, last_used_at, last_error, error_count, consecutive_failures,
+                   creator_id, created_at, updated_at, rotated_at
+            FROM provider_keys
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("provider_key: {id}")))
+    }
+
+    /// Create a new provider key.
+    pub async fn create_provider_key(
+        &self,
+        k: ProviderKeyChangeset,
+    ) -> Result<ProviderKey, StorageError> {
+        let id = gen_id(IdPrefix::ProviderKey);
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            INSERT INTO provider_keys
+                (id, provider_id, workspace_id, organization_id, name, description,
+                 encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                 rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                 max_cost_usd, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+            RETURNING id, provider_id, workspace_id, organization_id, name, description,
+                      encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                      rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                      max_cost_usd, current_cost_usd, cost_reset_at,
+                      health_status, last_used_at, last_error, error_count, consecutive_failures,
+                      creator_id, created_at, updated_at, rotated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&k.provider_id)
+        .bind(&k.workspace_id)
+        .bind(&k.organization_id)
+        .bind(&k.name)
+        .bind(k.description.flatten())
+        .bind(&k.encrypted_key)
+        .bind(&k.key_nonce)
+        .bind(k.key_prefix.flatten())
+        .bind(k.enabled.unwrap_or(true))
+        .bind(k.weight.unwrap_or(100))
+        .bind(k.priority.unwrap_or(0))
+        .bind(k.rate_limit_rpm.flatten())
+        .bind(k.rate_limit_tpm.flatten())
+        .bind(k.rate_limit_rpd.flatten())
+        .bind(k.rate_limit_tpd.flatten())
+        .bind(k.max_cost_usd.flatten())
+        .bind(&k.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update a provider key.
+    pub async fn update_provider_key(
+        &self,
+        id: &str,
+        k: ProviderKeyChangeset,
+    ) -> Result<ProviderKey, StorageError> {
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            UPDATE provider_keys
+            SET name = COALESCE($2, name),
+                description = COALESCE($3, description),
+                enabled = COALESCE($4, enabled),
+                weight = COALESCE($5, weight),
+                priority = COALESCE($6, priority),
+                rate_limit_rpm = COALESCE($7, rate_limit_rpm),
+                rate_limit_tpm = COALESCE($8, rate_limit_tpm),
+                max_cost_usd = COALESCE($9, max_cost_usd),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, provider_id, workspace_id, organization_id, name, description,
+                      encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                      rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                      max_cost_usd, current_cost_usd, cost_reset_at,
+                      health_status, last_used_at, last_error, error_count, consecutive_failures,
+                      creator_id, created_at, updated_at, rotated_at
+            "#,
+        )
+        .bind(id)
+        .bind(&k.name)
+        .bind(k.description.flatten())
+        .bind(k.enabled)
+        .bind(k.weight)
+        .bind(k.priority)
+        .bind(k.rate_limit_rpm.flatten())
+        .bind(k.rate_limit_tpm.flatten())
+        .bind(k.max_cost_usd.flatten())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("provider_key: {id}")))
+    }
+
+    /// Rotate a provider key (update encrypted key).
+    pub async fn rotate_provider_key(
+        &self,
+        id: &str,
+        encrypted_key: &str,
+        key_nonce: &str,
+        key_prefix: Option<&str>,
+    ) -> Result<ProviderKey, StorageError> {
+        sqlx::query_as::<_, ProviderKey>(
+            r#"
+            UPDATE provider_keys
+            SET encrypted_key = $2,
+                key_nonce = $3,
+                key_prefix = COALESCE($4, key_prefix),
+                rotated_at = NOW(),
+                error_count = 0,
+                consecutive_failures = 0,
+                health_status = 'healthy',
+                last_error = NULL,
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, provider_id, workspace_id, organization_id, name, description,
+                      encrypted_key, key_nonce, key_prefix, enabled, weight, priority,
+                      rate_limit_rpm, rate_limit_tpm, rate_limit_rpd, rate_limit_tpd,
+                      max_cost_usd, current_cost_usd, cost_reset_at,
+                      health_status, last_used_at, last_error, error_count, consecutive_failures,
+                      creator_id, created_at, updated_at, rotated_at
+            "#,
+        )
+        .bind(id)
+        .bind(encrypted_key)
+        .bind(key_nonce)
+        .bind(key_prefix)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("provider_key: {id}")))
+    }
+
+    /// Update provider key health status after a request.
+    pub async fn update_provider_key_health(
+        &self,
+        id: &str,
+        success: bool,
+        error_message: Option<&str>,
+    ) -> Result<(), StorageError> {
+        if success {
+            // Success: reset error count, update last_used_at
+            sqlx::query(
+                r#"
+                UPDATE provider_keys
+                SET last_used_at = NOW(),
+                    error_count = 0,
+                    consecutive_failures = 0,
+                    health_status = 'healthy',
+                    last_error = NULL,
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        } else {
+            // Failure: increment error count, update health status
+            sqlx::query(
+                r#"
+                UPDATE provider_keys
+                SET last_used_at = NOW(),
+                    error_count = error_count + 1,
+                    consecutive_failures = consecutive_failures + 1,
+                    health_status = CASE
+                        WHEN consecutive_failures + 1 >= 5 THEN 'unhealthy'
+                        WHEN consecutive_failures + 1 >= 2 THEN 'degraded'
+                        ELSE 'healthy'
+                    END,
+                    last_error = $2,
+                    updated_at = NOW()
+                WHERE id = $1
+                "#,
+            )
+            .bind(id)
+            .bind(error_message)
+            .execute(&self.pool)
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Update provider key cost.
+    pub async fn update_provider_key_cost(
+        &self,
+        id: &str,
+        cost_delta: Decimal,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            r#"
+            UPDATE provider_keys
+            SET current_cost_usd = current_cost_usd + $2,
+                last_used_at = NOW(),
+                updated_at = NOW()
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .bind(cost_delta)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Reset provider key monthly costs (for cron job).
+    pub async fn reset_provider_key_costs(&self) -> Result<u64, StorageError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE provider_keys
+            SET current_cost_usd = 0,
+                cost_reset_at = NOW(),
+                updated_at = NOW()
+            WHERE cost_reset_at IS NULL OR cost_reset_at < date_trunc('month', NOW())
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    /// Delete a provider key.
+    pub async fn delete_provider_key(&self, id: &str) -> Result<(), StorageError> {
+        let result = sqlx::query("DELETE FROM provider_keys WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("provider_key: {id}")));
+        }
+        Ok(())
+    }
+
+    // ========================================================
     // Usage operations
     // ========================================================
 
@@ -604,6 +903,7 @@ impl Store {
     // ========================================================
 
     /// Update provider with encrypted API key and custom headers.
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_provider(
         &self,
         id: &str,
@@ -628,7 +928,7 @@ impl Store {
             RETURNING id, workspace_id, organization_id, name, provider_type, mode,
                       base_url, api_key_encrypted, api_key_nonce,
                       custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, creator_id, created_at, updated_at
+                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
             "#,
         )
         .bind(id)
@@ -638,6 +938,35 @@ impl Store {
         .bind(custom_headers_encrypted)
         .bind(custom_headers_nonce)
         .bind(enabled)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
+    }
+
+    /// Update provider with changeset (supports key_selection_mode).
+    pub async fn update_provider_with_changeset(
+        &self,
+        id: &str,
+        changeset: ProviderChangeset,
+    ) -> Result<Provider, StorageError> {
+        sqlx::query_as::<_, Provider>(
+            r#"
+            UPDATE model_providers
+            SET name = COALESCE($2, name),
+                enabled = COALESCE($3, enabled),
+                key_selection_mode = COALESCE($4, key_selection_mode),
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
+                      base_url, api_key_encrypted, api_key_nonce,
+                      custom_headers_encrypted, custom_headers_nonce, source,
+                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(&changeset.name)
+        .bind(changeset.enabled)
+        .bind(&changeset.key_selection_mode)
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
@@ -791,7 +1120,7 @@ impl Store {
         .bind(&r.organization_id)
         .bind(&r.name)
         .bind(&r.description)
-        .bind(&r.metadata.flatten())
+        .bind(r.metadata.flatten())
         .bind(&r.creator_id)
         .fetch_one(&self.pool)
         .await
@@ -815,9 +1144,9 @@ impl Store {
         )
         .bind(id)
         .bind(&r.name)
-        .bind(&r.description.flatten())
+        .bind(r.description.flatten())
         .bind(r.enabled)
-        .bind(&r.metadata.flatten())
+        .bind(r.metadata.flatten())
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| StorageError::NotFound(format!("route: {id}")))
@@ -1002,9 +1331,9 @@ impl Store {
         .bind(&c.tag)
         .bind(&c.strategy)
         .bind(&c.config_yaml)
-        .bind(&c.primary_provider_id.flatten())
-        .bind(&c.primary_model.flatten())
-        .bind(&c.metadata.flatten())
+        .bind(c.primary_provider_id.flatten())
+        .bind(c.primary_model.flatten())
+        .bind(c.metadata.flatten())
         .bind(&c.creator_id)
         .fetch_one(&self.pool)
         .await
@@ -1038,10 +1367,10 @@ impl Store {
         .bind(&c.tag)
         .bind(&c.strategy)
         .bind(&c.config_yaml)
-        .bind(&c.primary_provider_id.flatten())
-        .bind(&c.primary_model.flatten())
+        .bind(c.primary_provider_id.flatten())
+        .bind(c.primary_model.flatten())
         .bind(c.is_active)
-        .bind(&c.metadata.flatten())
+        .bind(c.metadata.flatten())
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| StorageError::NotFound(format!("route_config: {id}")))
@@ -1209,10 +1538,10 @@ impl Store {
         .bind(changeset.enabled)
         .bind(changeset.requests_per_minute)
         .bind(&changeset.scenarios)
-        .bind(&changeset.route_id.flatten())
-        .bind(&changeset.api_key_id.flatten())
+        .bind(changeset.route_id.flatten())
+        .bind(changeset.api_key_id.flatten())
         .bind(changeset.is_running)
-        .bind(&changeset.started_at.flatten())
+        .bind(changeset.started_at.flatten())
         .bind(changeset.requests_sent)
         .bind(&changeset.stats)
         .fetch_one(&self.pool)
@@ -1250,11 +1579,11 @@ impl Store {
         .bind(changeset.enabled)
         .bind(changeset.requests_per_minute)
         .bind(&changeset.scenarios)
-        .bind(&changeset.route_id.flatten())
-        .bind(&changeset.api_key_id.flatten())
+        .bind(changeset.route_id.flatten())
+        .bind(changeset.api_key_id.flatten())
         .bind(changeset.is_running)
-        .bind(&changeset.started_at.flatten())
-        .bind(&changeset.stopped_at.flatten())
+        .bind(changeset.started_at.flatten())
+        .bind(changeset.stopped_at.flatten())
         .bind(changeset.requests_sent)
         .bind(&changeset.stats)
         .fetch_optional(&self.pool)

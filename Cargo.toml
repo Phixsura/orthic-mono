@@ -78,6 +78,9 @@ chrono = { version = "0.4", features = ["serde"] }
 # Redis
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
 
+# Cache
+moka = { version = "0.12", features = ["future"] }
+
 # Internal - Shared
 orthic-common = { path = "crates/orthic-common" }
 orthic-telemetry = { path = "crates/orthic-telemetry" }

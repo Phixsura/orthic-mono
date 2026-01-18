@@ -1,0 +1,606 @@
+//! Enterprise hooks implementation.
+//!
+//! Implements the `airlock_core::Hooks` trait with full enterprise features:
+//! - API key authentication
+//! - Request signature verification (optional)
+//! - Quota checking (RPM, TPM, TPD)
+//! - Credit checking (Platform mode)
+//! - Billing and usage recording
+//! - Provider API key encryption/decryption
+//!
+//! This bridges `airlock_core::ProxyService` with enterprise functionality.
+
+mod forward;
+
+use crate::audit::AuditLogger;
+use crate::config::HttpClientConfig;
+use crate::context_store::ContextStore;
+use crate::forwarder::DynamicForwarder;
+use crate::pipeline::{PipelineContext, PipelineProcessor};
+use crate::quota::QuotaChecker;
+use crate::sidecar::OptionalSidecar;
+use airlock_core::{HookContext, Hooks, ProxyError, Usage};
+use airlock_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
+use async_trait::async_trait;
+use bytes::Bytes;
+use forward::ForwardService;
+use orthic_common::OrthicError;
+use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache};
+use orthic_telemetry::{debug_, info_, metrics, session::SessionContext, warn_};
+use std::sync::Arc;
+use tracing::Span;
+
+/// Keys for storing enterprise context in HookContext extensions.
+mod ext_keys {
+    pub const API_KEY: &str = "api_key";
+    pub const ROUTE_ID: &str = "route_id";
+    pub const WORKSPACE_ID: &str = "workspace_id";
+    pub const PROVIDER_ID: &str = "provider_id";
+    pub const IS_BYOK: &str = "is_byok";
+}
+
+/// Enterprise hooks for airlock-core ProxyService.
+///
+/// Provides authentication, quota, billing, and audit capabilities.
+/// Uses a high-performance context store with TTL-based cleanup.
+pub struct EnterpriseHooks {
+    processor: PipelineProcessor,
+    forward: ForwardService,
+    /// Active request contexts with TTL-based expiration.
+    contexts: Arc<ContextStore>,
+}
+
+impl EnterpriseHooks {
+    /// Create new enterprise hooks with all required dependencies.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        gateway_cache: Arc<GatewayCache>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Arc<EncryptionService>,
+        http_config: &HttpClientConfig,
+        db_pool: orthic_storage::DbPool,
+    ) -> Self {
+        Self::with_sidecar(
+            gateway_cache,
+            quota,
+            billing,
+            encryption,
+            http_config,
+            db_pool,
+            OptionalSidecar::disabled(),
+        )
+    }
+
+    /// Create new enterprise hooks with Sidecar support.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_sidecar(
+        gateway_cache: Arc<GatewayCache>,
+        quota: QuotaChecker,
+        billing: BillingStore,
+        encryption: Arc<EncryptionService>,
+        http_config: &HttpClientConfig,
+        db_pool: orthic_storage::DbPool,
+        sidecar: OptionalSidecar,
+    ) -> Self {
+        let contexts = Arc::new(ContextStore::new());
+        contexts.start_cleanup_task();
+
+        let forwarder = Arc::new(DynamicForwarder::with_config(http_config));
+        let audit_logger = Arc::new(AuditLogger::with_pool(db_pool));
+
+        let processor = PipelineProcessor::with_cache(
+            gateway_cache,
+            quota.clone(),
+            billing,
+            audit_logger,
+        );
+
+        let forward = ForwardService::new(forwarder, quota, encryption, sidecar);
+
+        Self {
+            processor,
+            forward,
+            contexts,
+        }
+    }
+
+    /// Get the DynamicForwarder for provider resolution.
+    pub fn forwarder(&self) -> Arc<DynamicForwarder> {
+        self.forward.forwarder()
+    }
+
+    /// Get context store metrics for monitoring.
+    pub fn context_metrics(&self) -> crate::context_store::ContextStoreMetrics {
+        self.contexts.metrics()
+    }
+
+    /// Get PipelineContext for a request (cloned from store).
+    fn get_context(&self, logid: &str) -> Option<PipelineContext> {
+        self.contexts.get(logid)
+    }
+
+    /// Store PipelineContext for a request.
+    fn store_context(&self, logid: &str, ctx: PipelineContext) {
+        self.contexts.insert(logid, ctx);
+    }
+
+    /// Remove PipelineContext for a request.
+    fn remove_context(&self, logid: &str) -> Option<PipelineContext> {
+        self.contexts.remove(logid)
+    }
+}
+
+#[async_trait]
+impl Hooks for EnterpriseHooks {
+    /// Called when a request is received.
+    async fn on_request(&self, ctx: &mut HookContext) -> Result<(), OrthicError> {
+        let api_key = ctx
+            .extensions
+            .get(ext_keys::API_KEY)
+            .ok_or_else(|| OrthicError::unauthorized("API key not provided"))?
+            .to_string();
+
+        debug_!(
+            logid = %ctx.logid,
+            model = %ctx.model,
+            "enterprise on_request: initializing context"
+        );
+
+        let pipeline_ctx = PipelineContext::new(ctx.logid.clone());
+        pipeline_ctx.set_api_key(api_key);
+
+        // Extract client IP for rate limiting
+        if let Some(client_ip) = ctx.extensions.get("client_ip") {
+            pipeline_ctx.insert("client_ip", client_ip.to_string());
+        }
+
+        // Extract session tracking headers
+        let mut session = SessionContext::new();
+        if let Some(session_id) = ctx.extensions.get("session_id") {
+            session = session.with_session_id(session_id);
+            pipeline_ctx.insert("session_id", session_id.to_string());
+        }
+        if let Some(trace_id) = ctx.extensions.get("trace_id") {
+            session = session.with_trace_id(trace_id);
+            pipeline_ctx.insert("trace_id", trace_id.to_string());
+        }
+        if let Some(parent_span_id) = ctx.extensions.get("parent_span_id") {
+            session = session.with_parent_span_id(parent_span_id);
+            pipeline_ctx.insert("parent_span_id", parent_span_id.to_string());
+        }
+
+        // Generate and store span ID
+        let span_id = session.generate_span_id();
+        pipeline_ctx.insert("span_id", span_id.clone());
+        pipeline_ctx.insert("span_index", session.span_index);
+        ctx.extensions.insert("span_id", span_id.clone());
+        Span::current().record("span_id", &span_id);
+
+        if session.has_session() {
+            debug_!(
+                logid = %ctx.logid,
+                session_id = ?session.session_id(),
+                trace_id = ?session.trace_id(),
+                span_id = ?session.span_id(),
+                "session tracking enabled"
+            );
+        }
+
+        // Extract cache control headers
+        if let Some(enabled) = ctx.extensions.get("cache_enabled") {
+            if enabled == "true" {
+                let cache_read = ctx
+                    .extensions
+                    .get("cache_read")
+                    .map(|s| s != "false")
+                    .unwrap_or(true);
+                pipeline_ctx.insert("cache_read_enabled", cache_read);
+
+                let cache_save = ctx
+                    .extensions
+                    .get("cache_save")
+                    .map(|s| s != "false")
+                    .unwrap_or(true);
+                pipeline_ctx.insert("cache_save_enabled", cache_save);
+
+                if let Some(seed) = ctx.extensions.get("cache_seed") {
+                    pipeline_ctx.insert("cache_seed", seed.to_string());
+                }
+
+                debug_!(
+                    logid = %ctx.logid,
+                    cache_read = cache_read,
+                    cache_save = cache_save,
+                    "cache control headers extracted"
+                );
+            }
+        }
+
+        // Extract signature headers for verification
+        if let Some(signature) = ctx.extensions.get("sig_signature") {
+            pipeline_ctx.insert("sig_signature", signature.to_string());
+
+            if let Some(method) = ctx.extensions.get("sig_method") {
+                pipeline_ctx.insert("sig_method", method.to_string());
+            }
+            if let Some(path) = ctx.extensions.get("sig_path") {
+                pipeline_ctx.insert("sig_path", path.to_string());
+            }
+            if let Some(timestamp) = ctx.extensions.get("sig_timestamp") {
+                pipeline_ctx.insert("sig_timestamp", timestamp.to_string());
+            }
+            if let Some(nonce) = ctx.extensions.get("sig_nonce") {
+                pipeline_ctx.insert("sig_nonce", nonce.to_string());
+            }
+            if let Some(body_hash_hex) = ctx.extensions.get("sig_body_hash") {
+                if let Ok(body_hash) = hex::decode(body_hash_hex) {
+                    pipeline_ctx.insert("sig_body_hash", body_hash);
+                }
+            }
+
+            debug_!(
+                logid = %ctx.logid,
+                "signature headers extracted for verification"
+            );
+        }
+
+        self.store_context(&ctx.logid, pipeline_ctx);
+
+        info_!(
+            logid = %ctx.logid,
+            "enterprise on_request: context initialized"
+        );
+
+        Ok(())
+    }
+
+    /// Called before forwarding the request to the provider.
+    async fn before_forward(
+        &self,
+        ctx: &mut HookContext,
+        request: &mut ChatRequest,
+    ) -> Result<(), OrthicError> {
+        let pipeline_ctx = self
+            .get_context(&ctx.logid)
+            .ok_or_else(|| OrthicError::internal("request context not found"))?;
+
+        pipeline_ctx.set_request(request.clone());
+
+        debug_!(
+            logid = %ctx.logid,
+            model = %request.model,
+            "enterprise before_forward: executing unified DAG pipeline"
+        );
+
+        self.processor.run(&pipeline_ctx).await?;
+
+        // Store context in HookContext extensions
+        if let Some(auth) = pipeline_ctx.auth() {
+            ctx.extensions
+                .insert(ext_keys::ROUTE_ID, auth.route.id.clone());
+            ctx.extensions
+                .insert(ext_keys::WORKSPACE_ID, auth.api_key.workspace_id.clone());
+            ctx.extensions
+                .insert(ext_keys::PROVIDER_ID, auth.provider.id.clone());
+            ctx.extensions.insert(
+                ext_keys::IS_BYOK,
+                (auth.provider.source == "byok").to_string(),
+            );
+        }
+
+        // Store cache status
+        if pipeline_ctx.get::<bool>("cache_hit").unwrap_or(false) {
+            ctx.extensions.insert("cache_hit", "true".to_string());
+            if let Some(key) = pipeline_ctx.get::<String>("cache_key") {
+                ctx.extensions.insert("cache_key", key);
+            }
+            if let Some(cached_at) = pipeline_ctx.get::<i64>("cached_at") {
+                let age = chrono::Utc::now().timestamp() - cached_at;
+                ctx.extensions.insert("cache_age", age.to_string());
+            }
+        }
+
+        // Apply modified messages from pipeline handlers
+        if let Some(modified_messages) =
+            pipeline_ctx.get::<Vec<airlock_providers::Message>>("modified_messages")
+        {
+            debug_!(
+                logid = %ctx.logid,
+                original_count = request.messages.len(),
+                modified_count = modified_messages.len(),
+                "applying modified messages from pipeline"
+            );
+            request.messages = modified_messages;
+        }
+
+        // Apply fallback model if needed
+        if let Some(fallback_model) = pipeline_ctx.get::<String>("fallback_model") {
+            debug_!(
+                logid = %ctx.logid,
+                original_model = %request.model,
+                fallback_model = %fallback_model,
+                "applying fallback model from token limit handler"
+            );
+            ctx.extensions.insert("fallback_model", fallback_model);
+        }
+
+        // Update request with actual model name
+        let actual_model = self.processor.model(&pipeline_ctx);
+        request.model = actual_model.to_string();
+
+        self.store_context(&ctx.logid, pipeline_ctx);
+
+        info_!(
+            logid = %ctx.logid,
+            model = %request.model,
+            "enterprise before_forward: DAG pipeline completed"
+        );
+
+        Ok(())
+    }
+
+    /// Called for each chunk in a streaming response.
+    async fn on_stream_chunk(&self, ctx: &HookContext, chunk: &Bytes) -> Result<(), OrthicError> {
+        self.contexts.touch(&ctx.logid);
+
+        let pipeline_ctx = match self.get_context(&ctx.logid) {
+            Some(c) => c,
+            None => return Ok(()),
+        };
+
+        let chunk_str = match std::str::from_utf8(chunk) {
+            Ok(s) => s,
+            Err(_) => return Ok(()),
+        };
+
+        for line in chunk_str.lines() {
+            if let Some(json_str) = line.strip_prefix("data: ") {
+                if json_str == "[DONE]" {
+                    continue;
+                }
+
+                if let Ok(json) = serde_json::from_str::<serde_json::Value>(json_str) {
+                    if let Some(content) = json
+                        .get("choices")
+                        .and_then(|c| c.get(0))
+                        .and_then(|c| c.get("delta"))
+                        .and_then(|d| d.get("content"))
+                        .and_then(|c| c.as_str())
+                    {
+                        if let Err(e) = self
+                            .processor
+                            .process_stream_chunk(&pipeline_ctx, content)
+                            .await
+                        {
+                            warn_!(
+                                logid = %ctx.logid,
+                                error = %e,
+                                "stream chunk blocked by guardrail"
+                            );
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+        }
+
+        self.store_context(&ctx.logid, pipeline_ctx);
+        Ok(())
+    }
+
+    /// Called after the response completes successfully.
+    async fn after_response(
+        &self,
+        ctx: &mut HookContext,
+        usage: &Usage,
+    ) -> Result<(), OrthicError> {
+        let pipeline_ctx = match self.remove_context(&ctx.logid) {
+            Some(c) => c,
+            None => {
+                warn_!(logid = %ctx.logid, "context not found in after_response");
+                return Ok(());
+            }
+        };
+
+        debug_!(
+            logid = %ctx.logid,
+            input_tokens = usage.input_tokens,
+            output_tokens = usage.output_tokens,
+            "enterprise after_response: recording usage"
+        );
+
+        // Store cache token counts
+        if let Some(cached) = usage.cached_input_tokens {
+            pipeline_ctx.insert("cached_input_tokens", cached);
+        }
+        if let Some(write) = usage.cache_write_tokens {
+            pipeline_ctx.insert("cache_write_tokens", write);
+        }
+
+        if let Err(e) = self
+            .processor
+            .record(&pipeline_ctx, usage.input_tokens, usage.output_tokens)
+            .await
+        {
+            warn_!(error = %e, "failed to record usage");
+        }
+
+        if let Err(e) = self.processor.finalize(&pipeline_ctx, "success").await {
+            warn_!(error = %e, "billing finalization failed");
+        }
+
+        // Record success metrics
+        if let Some(auth) = pipeline_ctx.auth() {
+            let duration_seconds = pipeline_ctx.elapsed_ms() as f64 / 1000.0;
+            let streaming = ctx.extensions.get("streaming") == Some("true");
+            let cost_micro_cents = pipeline_ctx.get::<u64>("total_cost_micro_cents").unwrap_or(0);
+
+            metrics::record_success(
+                &auth.api_key.organization_id,
+                &auth.api_key.workspace_id,
+                &auth.route.id,
+                &auth.api_key.id,
+                &auth.provider.provider_type,
+                &auth.target.model,
+                streaming,
+                duration_seconds,
+                usage.input_tokens as u32,
+                usage.output_tokens as u32,
+                cost_micro_cents,
+            );
+
+            metrics::dec_active_requests(
+                &auth.api_key.organization_id,
+                &auth.api_key.workspace_id,
+                &auth.provider.provider_type,
+            );
+        }
+
+        info_!(
+            logid = %ctx.logid,
+            input_tokens = usage.input_tokens,
+            output_tokens = usage.output_tokens,
+            "enterprise after_response: completed"
+        );
+
+        Ok(())
+    }
+
+    /// Called when an error occurs during request processing.
+    async fn on_error(&self, ctx: &HookContext, error: &ProxyError) {
+        let (error_code, error_type, is_client_error) = match error {
+            ProxyError::Hook(e) => {
+                let code = e.error_code().to_string();
+                let is_client = e.status().is_client_error();
+                let err_type = if is_client { "client" } else { "server" };
+                (code, err_type, is_client)
+            }
+            ProxyError::Provider(msg) => {
+                let err_type = if msg.contains("rate") || msg.contains("429") {
+                    "rate_limit"
+                } else if msg.contains("auth") || msg.contains("401") || msg.contains("403") {
+                    "auth"
+                } else if msg.contains("timeout") {
+                    "timeout"
+                } else {
+                    "provider"
+                };
+                ("8880004".to_string(), err_type, false)
+            }
+            ProxyError::Internal(_) => ("8880001".to_string(), "internal", false),
+        };
+
+        debug_!(
+            logid = %ctx.logid,
+            error_code = %error_code,
+            error_type = error_type,
+            is_client_error = is_client_error,
+            "enterprise on_error: handling error"
+        );
+
+        if let Some(pipeline_ctx) = self.remove_context(&ctx.logid) {
+            if let Some(auth) = pipeline_ctx.auth() {
+                let duration_seconds = pipeline_ctx.elapsed_ms() as f64 / 1000.0;
+                let streaming = ctx.extensions.get("streaming") == Some("true");
+
+                let status_code: u16 = match error_type {
+                    "rate_limit" => 429,
+                    "auth" => 401,
+                    "timeout" => 504,
+                    "client" => 400,
+                    _ => 500,
+                };
+
+                metrics::record_error(
+                    &auth.api_key.organization_id,
+                    &auth.api_key.workspace_id,
+                    &auth.route.id,
+                    &auth.api_key.id,
+                    &auth.provider.provider_type,
+                    &auth.target.model,
+                    streaming,
+                    duration_seconds,
+                    error_type,
+                    status_code,
+                );
+
+                metrics::dec_active_requests(
+                    &auth.api_key.organization_id,
+                    &auth.api_key.workspace_id,
+                    &auth.provider.provider_type,
+                );
+
+                if let Some(stream_content) = pipeline_ctx.get::<String>("stream_content") {
+                    if !stream_content.is_empty() {
+                        debug_!(
+                            logid = %ctx.logid,
+                            content_len = stream_content.len(),
+                            "stream error: accumulated content before failure"
+                        );
+                    }
+                }
+
+                let log_enabled = auth
+                    .parsed_config
+                    .logging
+                    .as_ref()
+                    .is_none_or(|l| l.enabled.unwrap_or(true));
+                if log_enabled {
+                    info_!(
+                        logid = %ctx.logid,
+                        route_id = %auth.route.id,
+                        provider = %auth.provider.provider_type,
+                        model = %auth.target.model,
+                        error_code = %error_code,
+                        error_type = error_type,
+                        latency_ms = pipeline_ctx.elapsed_ms(),
+                        "request failed"
+                    );
+                }
+            }
+
+            self.processor.on_error(&pipeline_ctx, &error_code).await;
+        }
+
+        warn_!(
+            logid = %ctx.logid,
+            error = %error,
+            error_type = error_type,
+            "enterprise on_error: completed"
+        );
+    }
+
+    /// Forward non-streaming requests.
+    async fn forward_chat(
+        &self,
+        ctx: &HookContext,
+        request: &ChatRequest,
+    ) -> Option<Result<ChatResponse, ProviderError>> {
+        let pipeline_ctx = self.get_context(&ctx.logid)?;
+        self.forward.forward_chat(&ctx.logid, &pipeline_ctx, request).await
+    }
+
+    /// Forward streaming requests.
+    async fn forward_chat_stream(
+        &self,
+        ctx: &HookContext,
+        request: &ChatRequest,
+    ) -> Option<Result<ChatStream, ProviderError>> {
+        let pipeline_ctx = self.get_context(&ctx.logid)?;
+        self.forward
+            .forward_chat_stream(&ctx.logid, &pipeline_ctx, request)
+            .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ext_keys() {
+        assert_eq!(ext_keys::API_KEY, "api_key");
+        assert_eq!(ext_keys::ROUTE_ID, "route_id");
+    }
+}

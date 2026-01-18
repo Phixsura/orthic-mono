@@ -182,7 +182,7 @@ impl ChatLogChangeset {
 
     /// Set tools_used from a vector of ToolUsage.
     pub fn tools_used_from_vec(mut self, tools: Option<Vec<ToolUsage>>) -> Self {
-        self.tools_used = Some(tools.map(|t| serde_json::to_value(t).ok()).flatten());
+        self.tools_used = Some(tools.and_then(|t| serde_json::to_value(t).ok()));
         self
     }
 

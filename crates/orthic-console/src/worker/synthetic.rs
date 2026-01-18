@@ -51,7 +51,7 @@ impl SyntheticTrafficWorker {
         let running = self.running.clone();
         running.store(true, Ordering::SeqCst);
 
-        let worker = self.clone();
+        let worker = self;
         tokio::spawn(async move {
             worker.run().await;
         });
@@ -174,7 +174,7 @@ impl SyntheticTrafficWorker {
             let scenario = self.select_scenario(&scenarios);
 
             // Generate the synthetic request
-            let result = self.execute_synthetic_request(&scenario, config).await;
+            let result = self.execute_synthetic_request(scenario, config).await;
 
             // Update batch stats
             match result {
@@ -350,27 +350,39 @@ impl SyntheticTrafficWorker {
 
         // Check if this should be an error
         if should_error {
-            // TODO: Record error metrics via new metrics system (orthic_gateway_requests_total)
+            // Record error metrics via Prometheus
+            let labels = orthic_telemetry::metrics::RequestLabels {
+                org_id: "synthetic",
+                workspace_id: &config.workspace_id,
+                route_id: &route_id,
+                provider: "synthetic_provider",
+                model: "synthetic-model",
+                status: "error",
+                error_type: &error_type,
+                streaming: false,
+            };
+            orthic_telemetry::metrics::record_request(&labels);
+            orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
 
             // Write error usage record to database
-            let usage = UsageRecordChangeset {
-                api_key_id: Some(api_key_id.clone()),
-                route_id: Some(route_id.clone()),
-                provider_id: Some("synthetic_provider".to_string()),
-                workspace_id: Some(config.workspace_id.clone()),
-                model: Some("synthetic-model".to_string()),
-                input_tokens: Some(input_tokens as i32),
-                output_tokens: Some(0),
-                total_tokens: Some(input_tokens as i32),
-                latency_ms: Some(Some(elapsed_ms as i32)),
-                status: Some("error".to_string()),
-                error_code: Some(Some(error_type.clone())),
-                provider_cost: Some(Some(0)),
-                service_fee: Some(Some(0)),
-                total_cost: Some(Some(0)),
-                is_byok: Some(Some(false)),
-                is_synthetic: Some(Some(true)),
-            };
+            let usage = UsageRecordChangeset::new()
+                .api_key_id(api_key_id.clone())
+                .route_id(route_id.clone())
+                .provider_id("synthetic_provider")
+                .workspace_id(&config.workspace_id)
+                .model("synthetic-model")
+                .input_tokens(input_tokens as i32)
+                .output_tokens(0)
+                .total_tokens(input_tokens as i32)
+                .latency_ms(Some(elapsed_ms as i32))
+                .status("error")
+                .error_code(Some(error_type.clone()))
+                .provider_cost(Some(0))
+                .service_fee(Some(0))
+                .total_cost(Some(0))
+                .is_byok(Some(false))
+                .is_synthetic(Some(true))
+                .cache_hit(Some(false));
 
             if let Err(e) = self.store.record_usage(usage).await {
                 orthic_telemetry::warn_!(error = %e, "failed to record synthetic error usage");
@@ -387,30 +399,40 @@ impl SyntheticTrafficWorker {
             return Err(anyhow::anyhow!("simulated error: {}", error_type));
         }
 
-        // TODO: Record success metrics via new metrics system
-        // - orthic_gateway_requests_total
-        // - orthic_gateway_tokens_input_total
-        // - orthic_gateway_tokens_output_total
+        // Record success metrics via Prometheus
+        let labels = orthic_telemetry::metrics::RequestLabels {
+            org_id: "synthetic",
+            workspace_id: &config.workspace_id,
+            route_id: &route_id,
+            provider: "synthetic_provider",
+            model: "synthetic-model",
+            status: "success",
+            error_type: "none",
+            streaming: false,
+        };
+        orthic_telemetry::metrics::record_request(&labels);
+        orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
+        orthic_telemetry::metrics::record_tokens(&labels, input_tokens as u32, output_tokens as u32);
 
         // Write success usage record to database
-        let usage = UsageRecordChangeset {
-            api_key_id: Some(api_key_id),
-            route_id: Some(route_id),
-            provider_id: Some("synthetic_provider".to_string()),
-            workspace_id: Some(config.workspace_id.clone()),
-            model: Some("synthetic-model".to_string()),
-            input_tokens: Some(input_tokens as i32),
-            output_tokens: Some(output_tokens as i32),
-            total_tokens: Some((input_tokens + output_tokens) as i32),
-            latency_ms: Some(Some(elapsed_ms as i32)),
-            status: Some("success".to_string()),
-            error_code: Some(None),
-            provider_cost: Some(Some(0)),
-            service_fee: Some(Some(0)),
-            total_cost: Some(Some(0)),
-            is_byok: Some(Some(false)),
-            is_synthetic: Some(Some(true)),
-        };
+        let usage = UsageRecordChangeset::new()
+            .api_key_id(api_key_id)
+            .route_id(route_id)
+            .provider_id("synthetic_provider")
+            .workspace_id(&config.workspace_id)
+            .model("synthetic-model")
+            .input_tokens(input_tokens as i32)
+            .output_tokens(output_tokens as i32)
+            .total_tokens((input_tokens + output_tokens) as i32)
+            .latency_ms(Some(elapsed_ms as i32))
+            .status("success")
+            .error_code(None)
+            .provider_cost(Some(0))
+            .service_fee(Some(0))
+            .total_cost(Some(0))
+            .is_byok(Some(false))
+            .is_synthetic(Some(true))
+            .cache_hit(Some(false));
 
         if let Err(e) = self.store.record_usage(usage).await {
             orthic_telemetry::warn_!(error = %e, "failed to record synthetic success usage");

@@ -147,13 +147,13 @@ struct VmQueryResponse {
     data: Option<VmQueryData>,
     error: Option<String>,
     #[serde(rename = "errorType")]
-    error_type: Option<String>,
+    _error_type: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct VmQueryData {
     #[serde(rename = "resultType")]
-    result_type: String,
+    _result_type: String,
     result: Vec<VmResult>,
 }
 
@@ -425,11 +425,11 @@ async fn execute_query(
     };
     let promql = builder.build(&service_req)?;
 
-    // Determine if this is an instant or range query
+    // Determine if this is a range query (step provided) or instant query
     let is_range_query = req.step.is_some();
 
-    let (endpoint, params) = if is_range_query {
-        let step = req.step.as_ref().unwrap();
+    // Build query based on whether step is provided
+    let (endpoint, params) = if let Some(step) = req.step.as_ref() {
         (
             format!("{}/api/v1/query_range", vm_url),
             vec![

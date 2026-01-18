@@ -9,6 +9,7 @@
 //! Note: Authentication and route resolution logic is in `pipeline::handlers::auth`.
 
 mod config;
+pub mod key_selector;
 mod target;
 
 // Re-export all shared types from orthic-route-protocol (via config.rs)
@@ -41,6 +42,7 @@ pub use config::{
 };
 
 pub use target::{ResolvedTarget, RoutingConfig};
+pub use key_selector::ProviderKeySelector;
 
 // Re-export RouteAuthContext from auth handler
 pub use crate::pipeline::handlers::RouteAuthContext;

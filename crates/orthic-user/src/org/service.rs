@@ -707,7 +707,7 @@ impl OrganizationService {
         // Fetch the user's default workspace in this organization
         let workspace_id = if let Some(ws_store) = &self.workspace_store {
             ws_store
-                .get_default_workspace(org_id,&user_id)
+                .get_default_workspace(org_id,user_id)
                 .await
                 .ok()
                 .flatten()

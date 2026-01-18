@@ -23,16 +23,25 @@
 //! # Metrics Example
 //!
 //! ```rust,ignore
-//! use orthic_telemetry::metrics;
+//! use orthic_telemetry::metrics::{init_metrics, record_request, record_request_duration, record_tokens, RequestLabels};
 //!
 //! // Initialize Prometheus metrics server
-//! metrics::init_metrics("0.0.0.0:9090")?;
+//! init_metrics("0.0.0.0:9090")?;
 //!
-//! // TODO: Metrics recording functions to be implemented
-//! // See docs/design/metrics-dashboard-v2.md for naming conventions:
-//! // - Counter: orthic_gateway_*_total
-//! // - Histogram: orthic_gateway_*_histogram
-//! // - Gauge: orthic_gateway_*_gauge
+//! // Record request metrics
+//! let labels = RequestLabels {
+//!     org_id: "org_123",
+//!     workspace_id: "ws_456",
+//!     route_id: "rt_789",
+//!     provider: "openai",
+//!     model: "gpt-4o",
+//!     status: "success",
+//!     error_type: "none",
+//!     streaming: false,
+//! };
+//! record_request(&labels);
+//! record_request_duration(&labels, 0.150);  // 150ms
+//! record_tokens(&labels, 100, 500);  // input/output tokens
 //! ```
 //!
 //! # Spans Example (GenAI Semantic Conventions)
@@ -54,6 +63,7 @@
 mod macros;
 pub mod metrics;
 pub mod otel;
+pub mod session;
 pub mod spans;
 
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};

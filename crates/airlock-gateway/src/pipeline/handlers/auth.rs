@@ -4,7 +4,7 @@ use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::routing::{ParsedRouteConfig, ResolvedTarget, RoutingTarget};
 use async_trait::async_trait;
 use orthic_common::ErrorCode;
-use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, Route, RouteConfig, StorageError};
+use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, ProviderKey, Route, RouteConfig, StorageError};
 use orthic_telemetry::{debug_, metrics};
 use std::sync::Arc;
 
@@ -26,6 +26,9 @@ pub struct RouteAuthContext {
     pub provider: Provider,
     /// The resolved target (provider + model).
     pub target: ResolvedTarget,
+    /// The selected provider key (if using multi-key rotation).
+    /// When set, this key's encrypted_key should be used instead of provider.api_key_encrypted.
+    pub selected_provider_key: Option<ProviderKey>,
 }
 
 /// Handler for API key authentication and route resolution.
@@ -190,6 +193,7 @@ impl AuthHandler {
             parsed_config,
             provider,
             target,
+            selected_provider_key: None, // Will be set by ProviderKeyHandler if multi-key is enabled
         })
     }
 }

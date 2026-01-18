@@ -64,12 +64,26 @@ impl EnvMasterKeyProvider {
         Self::from_base64(&encoded)
     }
 
+    /// Create a new provider from a file path.
+    ///
+    /// # Arguments
+    /// * `path` - Path to file containing base64-encoded key
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or contains an invalid key.
+    pub fn from_file(path: &str) -> Result<Self, EncryptionError> {
+        let encoded = std::fs::read_to_string(path)
+            .map_err(|e| EncryptionError::MasterKey(format!("failed to read key file {}: {}", path, e)))?;
+
+        Self::from_base64(encoded.trim())
+    }
+
     /// Create a new provider from a base64-encoded key.
     pub fn from_base64(encoded: &str) -> Result<Self, EncryptionError> {
         use base64::{engine::general_purpose::STANDARD, Engine};
 
         let key_bytes = STANDARD
-            .decode(encoded)
+            .decode(encoded.trim())
             .map_err(|e| EncryptionError::MasterKey(format!("invalid base64: {}", e)))?;
 
         if key_bytes.len() != KEY_LENGTH {

@@ -10,7 +10,9 @@ use http_body_util::BodyExt;
 use hyper::body::Frame;
 use orthic_common::{LogId, OrthicError};
 use orthic_telemetry::{debug_, info_span_, warn_};
+use tracing::Span;
 use sha2::{Digest, Sha256};
+use serde::Serialize;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -21,6 +23,34 @@ fn sha2_hash(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(data);
     hasher.finalize().into()
+}
+
+/// SSE error response structure for proper JSON escaping.
+#[derive(Serialize)]
+struct SseError {
+    error: String,
+}
+
+/// Extract header value as String.
+fn header_str<B>(req: &Request<B>, name: &str) -> Option<String> {
+    req.headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+}
+
+/// Extract header value as lowercase bool check.
+fn header_bool<B>(req: &Request<B>, name: &str, default_true: bool) -> Option<bool> {
+    req.headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| {
+            if default_true {
+                s.to_lowercase() != "false"
+            } else {
+                s.to_lowercase() == "true"
+            }
+        })
 }
 
 /// Proxy service with configurable hooks.
@@ -64,7 +94,14 @@ impl<H: Hooks> ProxyService<H> {
     ) -> Result<Response<BoxBody>, Infallible> {
         // Generate logid for this request chain
         let logid = LogId::new();
-        let span = info_span_!("request", logid = %logid);
+        let span = info_span_!(
+            "request",
+            logid = %logid,
+            session_id = tracing::field::Empty,
+            trace_id = tracing::field::Empty,
+            parent_span_id = tracing::field::Empty,
+            span_id = tracing::field::Empty
+        );
 
         let path = req.uri().path().to_string();
         let method = req.method().clone();
@@ -73,7 +110,7 @@ impl<H: Hooks> ProxyService<H> {
 
         // Process request within trace span
         let mut response = async {
-            match (method.clone(), path.as_str()) {
+            match (method, path.as_str()) {
                 (Method::GET, "/health") => handler::health(),
                 (Method::POST, "/v1/chat/completions") => self.chat(req, &logid).await,
                 _ => handler::not_found(),
@@ -87,13 +124,13 @@ impl<H: Hooks> ProxyService<H> {
             response.headers_mut().insert("X-Log-Id", v);
         }
 
-        // Add CORS headers to expose X-Log-Id
+        // Add CORS headers to expose custom headers
         response
             .headers_mut()
             .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
         response.headers_mut().insert(
             "Access-Control-Expose-Headers",
-            HeaderValue::from_static("X-Log-Id"),
+            HeaderValue::from_static("X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id"),
         );
 
         Ok(response)
@@ -109,21 +146,34 @@ impl<H: Hooks> ProxyService<H> {
             .map(|s| s.to_string());
 
         // Extract signature headers for enterprise verification
-        let sig_timestamp = req
+        let sig_timestamp = header_str(&req, "x-signature-timestamp");
+        let sig_nonce = header_str(&req, "x-signature-nonce");
+        let sig_value = header_str(&req, "x-signature");
+
+        // Extract client IP for rate limiting (priority: X-Forwarded-For > X-Real-IP)
+        let client_ip = req
             .headers()
-            .get("x-signature-timestamp")
+            .get("x-forwarded-for")
             .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let sig_nonce = req
-            .headers()
-            .get("x-signature-nonce")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let sig_value = req
-            .headers()
-            .get("x-signature")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
+            .and_then(|s| s.split(',').next())
+            .map(|s| s.trim().to_string())
+            .or_else(|| {
+                req.headers()
+                    .get("x-real-ip")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.to_string())
+            });
+
+        // Extract cache control headers (Helicone style)
+        let cache_enabled = header_bool(&req, "x-cache-enabled", false);
+        let cache_read = header_bool(&req, "x-cache-read", true);
+        let cache_save = header_bool(&req, "x-cache-save", true);
+        let cache_seed = header_str(&req, "x-cache-seed");
+
+        // Extract session tracking headers
+        let session_id = header_str(&req, "x-session-id");
+        let trace_id = header_str(&req, "x-trace-id");
+        let parent_span_id = header_str(&req, "x-parent-span-id");
 
         let method = req.method().to_string();
         let path = req.uri().path().to_string();
@@ -157,18 +207,57 @@ impl<H: Hooks> ProxyService<H> {
         }
 
         // Add signature data to extensions for enterprise signature verification
-        ctx.extensions.insert("http_method", method);
-        ctx.extensions.insert("http_path", path);
-        ctx.extensions
-            .insert("body_hash", hex::encode(sha2_hash(&body)));
-        if let Some(ts) = sig_timestamp {
-            ctx.extensions.insert("sig_timestamp", ts);
+        // Only compute body_hash when signature verification is requested (lazy computation)
+        if sig_value.is_some() {
+            ctx.extensions.insert("sig_method", method);
+            ctx.extensions.insert("sig_path", path);
+            // Body hash only computed when signature headers present
+            // Stored as hex string, will be decoded in hooks.rs
+            ctx.extensions
+                .insert("sig_body_hash", hex::encode(sha2_hash(&body)));
+            if let Some(ts) = sig_timestamp {
+                ctx.extensions.insert("sig_timestamp", ts);
+            }
+            if let Some(nonce) = sig_nonce {
+                ctx.extensions.insert("sig_nonce", nonce);
+            }
+            if let Some(sig) = sig_value {
+                ctx.extensions.insert("sig_signature", sig);
+            }
         }
-        if let Some(nonce) = sig_nonce {
-            ctx.extensions.insert("sig_nonce", nonce);
+
+        // Add client IP to extensions for rate limiting
+        if let Some(ip) = client_ip {
+            ctx.extensions.insert("client_ip", ip);
         }
-        if let Some(sig) = sig_value {
-            ctx.extensions.insert("sig_value", sig);
+
+        // Add cache control headers to extensions
+        if let Some(enabled) = cache_enabled {
+            ctx.extensions
+                .insert("cache_enabled", enabled.to_string());
+        }
+        if let Some(read) = cache_read {
+            ctx.extensions.insert("cache_read", read.to_string());
+        }
+        if let Some(save) = cache_save {
+            ctx.extensions.insert("cache_save", save.to_string());
+        }
+        if let Some(seed) = cache_seed {
+            ctx.extensions.insert("cache_seed", seed);
+        }
+
+        // Add session tracking headers to extensions and record on current span
+        if let Some(sid) = session_id {
+            ctx.extensions.insert("session_id", sid.clone());
+            Span::current().record("session_id", &sid);
+        }
+        if let Some(tid) = trace_id {
+            ctx.extensions.insert("trace_id", tid.clone());
+            Span::current().record("trace_id", &tid);
+        }
+        if let Some(psid) = parent_span_id {
+            ctx.extensions.insert("parent_span_id", psid.clone());
+            Span::current().record("parent_span_id", &psid);
         }
 
         debug_!(model = %chat_req.model, stream = chat_req.stream, "chat request");
@@ -213,13 +302,15 @@ impl<H: Hooks> ProxyService<H> {
 
         match result {
             Ok(resp) => {
-                // Extract usage for hooks
+                // Extract usage for hooks (including cache tokens from provider)
                 let usage = resp
                     .usage
                     .as_ref()
                     .map(|u| Usage {
                         input_tokens: u.prompt_tokens as i32,
                         output_tokens: u.completion_tokens as i32,
+                        cached_input_tokens: u.cached_input_tokens.map(|t| t as i32),
+                        cache_write_tokens: u.cache_creation_input_tokens.map(|t| t as i32),
                     })
                     .unwrap_or_default();
 
@@ -230,11 +321,13 @@ impl<H: Hooks> ProxyService<H> {
                 }
 
                 let body = serde_json::to_vec(&resp).unwrap_or_default();
-                Response::builder()
+                let response = Response::builder()
                     .status(200)
-                    .header("content-type", "application/json")
+                    .header("content-type", "application/json");
+                let response = Self::add_tracking_headers(response, &ctx);
+                response
                     .body(handler::full(body))
-                    .unwrap()
+                    .expect("response body build should not fail")
             }
             Err(e) => {
                 let proxy_error = ProxyError::Provider(e.to_string());
@@ -270,7 +363,12 @@ impl<H: Hooks> ProxyService<H> {
                         }
                         Err(e) => {
                             warn_!(error = %e, "stream error");
-                            let err_data = format!("data: {{\"error\":\"{}\"}}\n\n", e);
+                            // Use serde_json for proper JSON escaping to prevent injection
+                            let error_json = serde_json::to_string(&SseError {
+                                error: e.to_string(),
+                            })
+                            .unwrap_or_else(|_| r#"{"error":"stream error"}"#.to_string());
+                            let err_data = format!("data: {}\n\n", error_json);
                             Ok(Frame::data(Bytes::from(err_data)))
                         }
                     };
@@ -278,7 +376,7 @@ impl<H: Hooks> ProxyService<H> {
                 });
 
                 // Spawn task to call after_response when stream completes
-                let hooks_for_completion = hooks.clone();
+                let hooks_for_completion = hooks;
                 let mut ctx_for_completion = ctx.clone();
                 let tracker_for_completion = tracker;
                 tokio::spawn(async move {
@@ -308,13 +406,15 @@ impl<H: Hooks> ProxyService<H> {
                     }
                 });
 
-                Response::builder()
+                let response = Response::builder()
                     .status(200)
                     .header("content-type", "text/event-stream")
                     .header("cache-control", "no-cache")
-                    .header("connection", "keep-alive")
+                    .header("connection", "keep-alive");
+                let response = Self::add_tracking_headers(response, &ctx);
+                response
                     .body(handler::stream(stream))
-                    .unwrap()
+                    .expect("response body build should not fail")
             }
             Err(e) => {
                 let proxy_error = ProxyError::Provider(e.to_string());
@@ -324,12 +424,35 @@ impl<H: Hooks> ProxyService<H> {
         }
     }
 
+    /// Add cache and session headers to response.
+    fn add_tracking_headers(
+        mut builder: http::response::Builder,
+        ctx: &HookContext,
+    ) -> http::response::Builder {
+        // Cache headers
+        if ctx.extensions.get("cache_hit").map(|v| v == "true").unwrap_or(false) {
+            builder = builder.header("X-Cache", "HIT");
+            if let Some(age) = ctx.extensions.get("cache_age") {
+                builder = builder.header("X-Cache-Age", age);
+            }
+        } else {
+            builder = builder.header("X-Cache", "MISS");
+        }
+
+        // Session tracking
+        if let Some(span_id) = ctx.extensions.get("span_id") {
+            builder = builder.header("X-Span-Id", span_id);
+        }
+
+        builder
+    }
+
     fn hook_error_response(e: &OrthicError) -> Response<BoxBody> {
         Response::builder()
             .status(e.status())
             .header("content-type", "application/json")
             .body(handler::full(e.to_json()))
-            .unwrap()
+            .expect("error response body build should not fail")
     }
 
     fn provider_error_response(e: &ProviderError) -> Response<BoxBody> {

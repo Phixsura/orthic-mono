@@ -84,6 +84,9 @@ impl StreamTracker {
         Usage {
             input_tokens: self.input_tokens.load(Ordering::SeqCst),
             output_tokens: self.output_tokens.load(Ordering::SeqCst),
+            // Cache tokens from streaming are tracked via context extensions
+            cached_input_tokens: None,
+            cache_write_tokens: None,
         }
     }
 

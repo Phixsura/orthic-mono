@@ -129,33 +129,31 @@ filter:
 # =============================================================================
 # Encryption (Provider API Key Encryption)
 # =============================================================================
+#
+# Uses AES-256-GCM encryption similar to Portkey's Virtual Key approach.
+# Provider API keys are encrypted at rest and only decrypted at request time.
 
 encryption:
   # Enable/disable provider API key encryption
-  enabled: false
+  enabled: true
+
   # DEK (Data Encryption Key) strategy:
-  # - "single": Single DEK for entire instance (simpler, for single-tenant)
-  # - "organization": DEK per organization (multi-tenant isolation)
+  # - "single": Single DEK for entire instance (private deployment)
+  # - "organization": DEK per organization (SaaS multi-tenant isolation)
   dek_strategy: single
+
   # Master key source:
-  # - "env": Read from environment variable (dev/private deployment)
-  # - "aws_kms": Use AWS KMS (production SaaS)
-  # - "gcp_kms": Use GCP Cloud KMS (production SaaS)
-  # - "vault": Use HashiCorp Vault (not yet implemented)
-  master_key_source: env
-  # Environment variable for master key (base64-encoded 32-byte key)
+  # - "config": Direct in config file (simplest for private deployment)
+  # - "file": Read from file path (recommended for K8s with Secret mount)
+  master_key_source: config
+
+  # Base64-encoded 32-byte key
   # Generate with: openssl rand -base64 32
-  master_key_env: AIRLOCK_MASTER_KEY
-  # AWS KMS configuration (only used when master_key_source = "aws_kms")
-  # Requires building with --features aws-kms
-  # aws_kms_key_id: "alias/airlock-master-key"  # or full ARN
-  # aws_region: "us-east-1"  # Optional, uses SDK default chain if not set
-  # aws_endpoint_url: "http://localhost:4566"  # For LocalStack testing
-  #
-  # GCP Cloud KMS configuration (only used when master_key_source = "gcp_kms")
-  # Requires building with --features gcp-kms
-  # Uses GOOGLE_APPLICATION_CREDENTIALS env var or GCE metadata for auth
-  # gcp_kms_key_name: "projects/my-project/locations/global/keyRings/airlock-ring/cryptoKeys/master-key"
+  master_key: "YOUR_BASE64_ENCODED_32_BYTE_KEY_HERE"
+
+  # Alternative: File-based (recommended for K8s)
+  # master_key_source: file
+  # master_key_file: "/etc/orthic/master-key"
 
 # =============================================================================
 # Observability

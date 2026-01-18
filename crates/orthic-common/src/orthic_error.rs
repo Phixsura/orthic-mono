@@ -279,6 +279,66 @@ impl ErrorCode {
 }
 
 // ============================================================================
+// Console 500_xxxx: General Console errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Token missing in Authorization header.
+    pub const CONSOLE_TOKEN_MISSING: ErrorCode = ErrorCode(5000101, StatusCode::UNAUTHORIZED);
+    /// Token invalid or malformed.
+    pub const CONSOLE_TOKEN_INVALID: ErrorCode = ErrorCode(5000102, StatusCode::UNAUTHORIZED);
+    /// Token expired.
+    pub const CONSOLE_TOKEN_EXPIRED: ErrorCode = ErrorCode(5000103, StatusCode::UNAUTHORIZED);
+    /// Organization context missing (X-Org-Id header).
+    pub const CONSOLE_ORG_CONTEXT_MISSING: ErrorCode =
+        ErrorCode(5000106, StatusCode::UNPROCESSABLE_ENTITY);
+    /// Workspace context missing (X-Workspace-Id header).
+    pub const CONSOLE_WORKSPACE_CONTEXT_MISSING: ErrorCode =
+        ErrorCode(5000107, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+// ============================================================================
+// Console 501_xxxx: API Key errors
+// ============================================================================
+
+impl ErrorCode {
+    /// API key not found.
+    pub const CONSOLE_API_KEY_NOT_FOUND: ErrorCode = ErrorCode(5010001, StatusCode::NOT_FOUND);
+    /// API key revoked.
+    pub const CONSOLE_API_KEY_REVOKED: ErrorCode = ErrorCode(5010003, StatusCode::FORBIDDEN);
+    /// API key expired.
+    pub const CONSOLE_API_KEY_EXPIRED: ErrorCode = ErrorCode(5010004, StatusCode::FORBIDDEN);
+}
+
+// ============================================================================
+// Console 502_xxxx: Endpoint/Route errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Endpoint not found.
+    pub const CONSOLE_ENDPOINT_NOT_FOUND: ErrorCode = ErrorCode(5020001, StatusCode::NOT_FOUND);
+    /// Endpoint has associations and cannot be deleted.
+    pub const CONSOLE_ENDPOINT_HAS_ASSOCIATIONS: ErrorCode =
+        ErrorCode(5020006, StatusCode::CONFLICT);
+}
+
+// ============================================================================
+// Console 503_xxxx: Provider errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Provider not found.
+    pub const CONSOLE_PROVIDER_NOT_FOUND: ErrorCode = ErrorCode(5030001, StatusCode::NOT_FOUND);
+    /// Provider has endpoints and cannot be deleted.
+    pub const CONSOLE_PROVIDER_HAS_ENDPOINTS: ErrorCode = ErrorCode(5030006, StatusCode::CONFLICT);
+    /// Provider name already exists.
+    pub const CONSOLE_PROVIDER_NAME_EXISTS: ErrorCode = ErrorCode(5030007, StatusCode::CONFLICT);
+    /// Provider connection failed.
+    pub const CONSOLE_PROVIDER_CONNECTION_FAILED: ErrorCode =
+        ErrorCode(5030004, StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+// ============================================================================
 // Settings 900_xxxx: Configuration management errors
 // ============================================================================
 
@@ -440,6 +500,127 @@ impl OrthicError {
     /// Create a provider error.
     pub fn provider_error(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::PROVIDER_ERROR, message)
+    }
+
+    // ========================================================================
+    // Console-specific constructors
+    // ========================================================================
+
+    /// Create a token missing error.
+    pub fn token_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_TOKEN_MISSING,
+            "Authorization header is required",
+        )
+    }
+
+    /// Create a token invalid error.
+    pub fn token_invalid(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CONSOLE_TOKEN_INVALID, message)
+    }
+
+    /// Create a token expired error.
+    pub fn token_expired() -> Self {
+        Self::new(ErrorCode::CONSOLE_TOKEN_EXPIRED, "Token has expired")
+    }
+
+    /// Create an organization context missing error.
+    pub fn org_context_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ORG_CONTEXT_MISSING,
+            "X-Org-Id header is required",
+        )
+    }
+
+    /// Create a workspace context missing error.
+    pub fn workspace_context_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_WORKSPACE_CONTEXT_MISSING,
+            "X-Workspace-Id header is required",
+        )
+    }
+
+    /// Create a validation error.
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INVALID_PARAM, message)
+    }
+
+    /// Create an API key not found error.
+    pub fn api_key_not_found(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_NOT_FOUND,
+            format!("API key '{}' not found", key_id),
+        )
+    }
+
+    /// Create an API key revoked error.
+    pub fn api_key_revoked(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_REVOKED,
+            format!("API key '{}' has been revoked", key_id),
+        )
+    }
+
+    /// Create an API key expired error.
+    pub fn api_key_expired(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_EXPIRED,
+            format!("API key '{}' has expired", key_id),
+        )
+    }
+
+    /// Create a route not found error.
+    pub fn route_not_found(route_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ENDPOINT_NOT_FOUND,
+            format!("Route '{}' not found", route_id),
+        )
+    }
+
+    /// Create a console provider not found error.
+    pub fn console_provider_not_found(provider_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_NOT_FOUND,
+            format!("Provider '{}' not found", provider_id),
+        )
+    }
+
+    /// Create a route has associations error.
+    pub fn route_has_associations(route_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ENDPOINT_HAS_ASSOCIATIONS,
+            format!(
+                "Route '{}' has associated API keys. Remove associations first.",
+                route_id
+            ),
+        )
+    }
+
+    /// Create a provider has routes error.
+    pub fn provider_has_routes(provider_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_HAS_ENDPOINTS,
+            format!(
+                "Provider '{}' has associated routes. Remove routes first.",
+                provider_id
+            ),
+        )
+    }
+
+    /// Create a provider name exists error.
+    pub fn provider_name_exists(name: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_NAME_EXISTS,
+            format!(
+                "Provider with name '{}' already exists in this workspace",
+                name
+            ),
+        )
+    }
+
+    /// Create a provider connection failed error.
+    pub fn provider_connection_failed(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CONSOLE_PROVIDER_CONNECTION_FAILED, message)
     }
 }
 

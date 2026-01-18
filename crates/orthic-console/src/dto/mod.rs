@@ -9,8 +9,10 @@
 mod api_key;
 mod billing;
 pub mod chat_log;
+pub mod feedback;
 pub mod pii_rule;
 mod provider;
+mod provider_key;
 mod route;
 pub mod settings;
 pub mod synthetic;
@@ -39,4 +41,9 @@ pub use webhook::{
     CreateWebhookRequest, DeliveryListResponse, DeliveryResponse, ListDeliveriesParams,
     ListWebhooksParams, TestWebhookResponse, UpdateWebhookRequest, WebhookListResponse,
     WebhookResponse, WebhookWithSecretResponse,
+};
+pub use provider_key::{
+    CreateProviderKeyRequest, HealthStatusDto, KeySelectionModeDto, ProviderKeyListResponse,
+    ProviderKeyResponse, ProviderKeyWithSecretResponse, RotateProviderKeyRequest,
+    UpdateKeySelectionRequest, UpdateProviderKeyRequest,
 };

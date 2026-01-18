@@ -49,28 +49,35 @@ pub struct CategorySummary {
 
 /// Parse Prometheus metrics text format and extract metric status.
 ///
-/// TODO: Update when new metrics system is implemented according to docs/design/metrics-dashboard-v2.md
+/// Uses metric names from orthic_telemetry::metrics module.
 pub fn parse_prometheus_metrics(text: &str) -> MetricsHealthResponse {
     let mut metrics = Vec::new();
     let mut by_category: HashMap<String, CategorySummary> = HashMap::new();
 
     // Define expected metrics with their types and categories
-    // Using new naming convention: orthic_gateway_*
-    // Suffix convention: _total (counter), _histogram (histogram), _gauge (gauge)
+    // Using naming convention from orthic_telemetry::metrics
+    // Suffix convention: _total (counter), _seconds (histogram), _gauge (gauge)
     let expected_metrics = [
+        // Core request metrics
         ("orthic_gateway_requests_total", "counter", "request"),
-        ("orthic_gateway_latency_histogram", "histogram", "request"),
-        ("orthic_gateway_tokens_input_total", "counter", "token"),
-        ("orthic_gateway_tokens_output_total", "counter", "token"),
+        ("orthic_gateway_request_duration_seconds", "histogram", "request"),
+        ("orthic_gateway_tokens_total", "counter", "token"),
+        ("orthic_gateway_cost_micro_cents_total", "counter", "cost"),
+        ("orthic_gateway_time_to_first_token_seconds", "histogram", "request"),
+        // Provider metrics
         ("orthic_gateway_provider_requests_total", "counter", "provider"),
-        ("orthic_gateway_provider_errors_total", "counter", "provider"),
-        ("orthic_gateway_provider_latency_histogram", "histogram", "provider"),
-        ("orthic_gateway_quota_usage_gauge", "gauge", "quota"),
+        ("orthic_gateway_provider_duration_seconds", "histogram", "provider"),
+        ("orthic_gateway_provider_up_gauge", "gauge", "provider"),
+        // Quota metrics
+        ("orthic_gateway_quota_remaining_gauge", "gauge", "quota"),
+        ("orthic_gateway_quota_limit_gauge", "gauge", "quota"),
         ("orthic_gateway_quota_exceeded_total", "counter", "quota"),
-        ("orthic_gateway_credits_balance_gauge", "gauge", "credit"),
-        ("orthic_gateway_credits_consumed_total", "counter", "credit"),
+        // System metrics
+        ("orthic_gateway_active_requests_gauge", "gauge", "connection"),
         ("orthic_gateway_active_connections_gauge", "gauge", "connection"),
-        ("orthic_gateway_stream_connections_gauge", "gauge", "connection"),
+        // Cache metrics
+        ("orthic_gateway_cache_operations_total", "counter", "cache"),
+        ("orthic_gateway_cache_tokens_saved_total", "counter", "cache"),
     ];
 
     for (name, metric_type, category) in expected_metrics {

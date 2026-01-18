@@ -48,6 +48,13 @@ pub mod attr {
     pub const AIRLOCK_FALLBACK_USED: &str = "airlock.fallback_used";
     pub const AIRLOCK_COST_USD: &str = "airlock.cost_usd";
 
+    // Session tracking attributes
+    pub const AIRLOCK_SESSION_ID: &str = "airlock.session_id";
+    pub const AIRLOCK_TRACE_ID: &str = "airlock.trace_id";
+    pub const AIRLOCK_PARENT_SPAN_ID: &str = "airlock.parent_span_id";
+    pub const AIRLOCK_SPAN_ID: &str = "airlock.span_id";
+    pub const AIRLOCK_SPAN_INDEX: &str = "airlock.span_index";
+
     // Error attributes
     pub const ERROR: &str = "error";
     pub const ERROR_TYPE: &str = "error.type";
@@ -74,6 +81,13 @@ pub struct SpanContext {
     pub provider_id: Option<String>,
     pub synthetic: bool,
     pub streaming: bool,
+
+    // Session tracking attributes
+    pub session_id: Option<String>,
+    pub trace_id: Option<String>,
+    pub parent_span_id: Option<String>,
+    pub span_id: Option<String>,
+    pub span_index: Option<u64>,
 }
 
 impl SpanContext {
@@ -110,6 +124,26 @@ impl SpanContext {
 
     pub fn with_streaming(mut self, streaming: bool) -> Self {
         self.streaming = streaming;
+        self
+    }
+
+    /// Set session tracking information.
+    pub fn with_session(
+        mut self,
+        session_id: Option<&str>,
+        trace_id: Option<&str>,
+        parent_span_id: Option<&str>,
+    ) -> Self {
+        self.session_id = session_id.map(|s| s.to_string());
+        self.trace_id = trace_id.map(|s| s.to_string());
+        self.parent_span_id = parent_span_id.map(|s| s.to_string());
+        self
+    }
+
+    /// Set the current span ID and index.
+    pub fn with_span(mut self, span_id: &str, span_index: u64) -> Self {
+        self.span_id = Some(span_id.to_string());
+        self.span_index = Some(span_index);
         self
     }
 }
@@ -174,6 +208,26 @@ impl RequestSpan {
                 attr::AIRLOCK_PROVIDER_ID,
                 provider_id.clone(),
             ));
+        }
+
+        // Session tracking attributes
+        if let Some(ref session_id) = ctx.session_id {
+            attributes.push(KeyValue::new(attr::AIRLOCK_SESSION_ID, session_id.clone()));
+        }
+        if let Some(ref trace_id) = ctx.trace_id {
+            attributes.push(KeyValue::new(attr::AIRLOCK_TRACE_ID, trace_id.clone()));
+        }
+        if let Some(ref parent_span_id) = ctx.parent_span_id {
+            attributes.push(KeyValue::new(
+                attr::AIRLOCK_PARENT_SPAN_ID,
+                parent_span_id.clone(),
+            ));
+        }
+        if let Some(ref span_id) = ctx.span_id {
+            attributes.push(KeyValue::new(attr::AIRLOCK_SPAN_ID, span_id.clone()));
+        }
+        if let Some(span_index) = ctx.span_index {
+            attributes.push(KeyValue::new(attr::AIRLOCK_SPAN_INDEX, span_index as i64));
         }
 
         let span = tracer

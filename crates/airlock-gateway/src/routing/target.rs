@@ -49,8 +49,9 @@ impl RoutingConfig {
             RoutingStrategy::Fallback => self.targets.first(),
             RoutingStrategy::Weighted => self.select_weighted(),
             RoutingStrategy::RoundRobin => self.select_round_robin(),
-            RoutingStrategy::Semantic => self.targets.first(), // TODO: implement
-            RoutingStrategy::Smart => self.targets.first(),    // TODO: implement
+            // Semantic/Smart routing not yet implemented, fall back to first target
+            RoutingStrategy::Semantic => self.targets.first(),
+            RoutingStrategy::Smart => self.targets.first(),
         }
     }
 
@@ -119,11 +120,11 @@ impl ResolvedTarget {
 /// Simple random u32 using system time.
 fn rand_u32() -> u32 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
+    
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .subsec_nanos();
-    nanos
+        .subsec_nanos()
 }
 
 #[cfg(test)]

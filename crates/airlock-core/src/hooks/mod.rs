@@ -72,6 +72,10 @@ impl Extensions {
 pub struct Usage {
     pub input_tokens: i32,
     pub output_tokens: i32,
+    /// Tokens read from provider's prompt cache (Anthropic style)
+    pub cached_input_tokens: Option<i32>,
+    /// Tokens written to provider's prompt cache (Anthropic style)
+    pub cache_write_tokens: Option<i32>,
 }
 
 /// Hook error type alias for OrthicError.
@@ -233,6 +237,8 @@ mod tests {
         let usage = Usage {
             input_tokens: 10,
             output_tokens: 20,
+            cached_input_tokens: None,
+            cache_write_tokens: None,
         };
         assert!(hooks.after_response(&mut ctx, &usage).await.is_ok());
 

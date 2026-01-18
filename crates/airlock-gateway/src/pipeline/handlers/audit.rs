@@ -87,7 +87,7 @@ impl Handler<PipelineContext> for AuditHandler {
 
         // Check for error
         if let Some(error_code) = ctx.get::<String>("error_code") {
-            event.error = Some(error_code.clone());
+            event.error = Some(error_code);
         }
 
         debug_!(

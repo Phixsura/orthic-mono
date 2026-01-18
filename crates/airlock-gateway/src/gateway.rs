@@ -7,8 +7,10 @@
 //! Note: Management API has been moved to orthic-console crate.
 
 use crate::config::HttpClientConfig;
+use crate::feedback::FeedbackHandler;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
+use crate::sidecar::OptionalSidecar;
 use airlock_core::server::BoxBody;
 use airlock_core::ProxyService;
 use airlock_providers::ProviderRegistry;
@@ -27,7 +29,7 @@ const HEALTH_CHECK_PATHS: &[&str] = &["/health", "/ready", "/livez", "/readyz", 
 
 /// Check if path is a health check endpoint.
 fn is_health_check(path: &str) -> bool {
-    HEALTH_CHECK_PATHS.iter().any(|p| path == *p)
+    HEALTH_CHECK_PATHS.contains(&path)
 }
 
 /// Extract client IP from request headers.
@@ -68,6 +70,7 @@ pub struct ModelListResponse {
 pub struct GatewayService {
     proxy: Arc<ProxyService<EnterpriseHooks>>,
     gateway_cache: Arc<GatewayCache>,
+    feedback_handler: FeedbackHandler,
 }
 
 impl GatewayService {
@@ -87,16 +90,57 @@ impl GatewayService {
             billing_store,
             encryption_service,
             http_config,
-            db_pool,
+            db_pool.clone(),
         );
 
         // Create empty provider registry (hooks handle forwarding dynamically)
         let empty_registry = ProviderRegistry::new();
         let proxy = Arc::new(ProxyService::with_hooks(empty_registry, hooks));
 
+        // Create feedback handler
+        let feedback_handler = FeedbackHandler::new(gateway_cache.clone(), db_pool);
+
         Self {
             proxy,
             gateway_cache,
+            feedback_handler,
+        }
+    }
+
+    /// Create a new gateway service with Sidecar support for secure API key handling.
+    ///
+    /// When Sidecar is enabled and healthy, plaintext API keys never leave the Sidecar process.
+    pub fn with_sidecar(
+        gateway_cache: Arc<GatewayCache>,
+        quota_checker: QuotaChecker,
+        billing_store: BillingStore,
+        encryption_service: Arc<EncryptionService>,
+        http_config: &HttpClientConfig,
+        db_pool: orthic_storage::DbPool,
+        sidecar: OptionalSidecar,
+    ) -> Self {
+        // Create enterprise hooks with Sidecar support
+        let hooks = EnterpriseHooks::with_sidecar(
+            gateway_cache.clone(),
+            quota_checker,
+            billing_store,
+            encryption_service,
+            http_config,
+            db_pool.clone(),
+            sidecar,
+        );
+
+        // Create empty provider registry (hooks handle forwarding dynamically)
+        let empty_registry = ProviderRegistry::new();
+        let proxy = Arc::new(ProxyService::with_hooks(empty_registry, hooks));
+
+        // Create feedback handler
+        let feedback_handler = FeedbackHandler::new(gateway_cache.clone(), db_pool);
+
+        Self {
+            proxy,
+            gateway_cache,
+            feedback_handler,
         }
     }
 
@@ -159,6 +203,11 @@ impl GatewayService {
             // Handle /v1/models endpoint
             if method == Method::GET && path == "/v1/models" {
                 return self.handle_list_models(&req).await;
+            }
+
+            // Handle /v1/feedback endpoint for B2B2C feedback submission
+            if method == Method::POST && path == "/v1/feedback" {
+                return self.feedback_handler.handle(req, &logid).await;
             }
 
             // Delegate to ProxyService for chat completions
@@ -299,13 +348,12 @@ impl GatewayService {
         {
             Some(key) => key,
             None => {
-                return Response::builder()
-                    .status(StatusCode::UNAUTHORIZED)
-                    .header("Content-Type", "application/json")
-                    .body(airlock_core::server::full(
-                        r#"{"error":{"message":"Missing API key","type":"invalid_request_error","code":"missing_api_key"}}"#,
-                    ))
-                    .unwrap();
+                return error_response(
+                    StatusCode::UNAUTHORIZED,
+                    "Missing API key",
+                    "invalid_request_error",
+                    "missing_api_key",
+                );
             }
         };
 
@@ -315,25 +363,23 @@ impl GatewayService {
             Ok(record) => record,
             Err(e) => {
                 warn_!(error = %e, "invalid API key");
-                return Response::builder()
-                    .status(StatusCode::UNAUTHORIZED)
-                    .header("Content-Type", "application/json")
-                    .body(airlock_core::server::full(
-                        r#"{"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}"#,
-                    ))
-                    .unwrap();
+                return error_response(
+                    StatusCode::UNAUTHORIZED,
+                    "Invalid API key",
+                    "invalid_request_error",
+                    "invalid_api_key",
+                );
             }
         };
 
         // Check if API key is enabled
         if !api_key_record.enabled {
-            return Response::builder()
-                .status(StatusCode::UNAUTHORIZED)
-                .header("Content-Type", "application/json")
-                .body(airlock_core::server::full(
-                    r#"{"error":{"message":"API key is disabled","type":"invalid_request_error","code":"api_key_disabled"}}"#,
-                ))
-                .unwrap();
+            return error_response(
+                StatusCode::UNAUTHORIZED,
+                "API key is disabled",
+                "invalid_request_error",
+                "api_key_disabled",
+            );
         }
 
         // Get routes for workspace from database
@@ -346,13 +392,12 @@ impl GatewayService {
             Ok(routes) => routes,
             Err(e) => {
                 warn_!(error = %e, "failed to list routes");
-                return Response::builder()
-                    .status(StatusCode::INTERNAL_SERVER_ERROR)
-                    .header("Content-Type", "application/json")
-                    .body(airlock_core::server::full(
-                        r#"{"error":{"message":"Failed to list models","type":"server_error"}}"#,
-                    ))
-                    .unwrap();
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to list models",
+                    "server_error",
+                    "internal_error",
+                );
             }
         };
 
@@ -390,6 +435,19 @@ impl GatewayService {
             .body(airlock_core::server::full(json))
             .unwrap()
     }
+}
+
+/// Build JSON error response in OpenAI format.
+fn error_response(status: StatusCode, message: &str, error_type: &str, code: &str) -> Response<BoxBody> {
+    let body = format!(
+        r#"{{"error":{{"message":"{}","type":"{}","code":"{}"}}}}"#,
+        message, error_type, code
+    );
+    Response::builder()
+        .status(status)
+        .header("Content-Type", "application/json")
+        .body(airlock_core::server::full(body))
+        .unwrap()
 }
 
 /// Extension type for storing API key in request extensions.
@@ -432,7 +490,7 @@ impl GatewayServer {
 
             // Increment active connections
             let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
-            orthic_telemetry::metrics::set_active_connections("gateway", count as i64);
+            orthic_telemetry::metrics::set_active_connections("gateway", count);
 
             tokio::spawn(async move {
                 let svc = service_fn(move |req| {
@@ -446,7 +504,7 @@ impl GatewayServer {
 
                 // Decrement active connections when done
                 let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
-                orthic_telemetry::metrics::set_active_connections("gateway", count as i64);
+                orthic_telemetry::metrics::set_active_connections("gateway", count);
             });
         }
     }
