@@ -9,10 +9,10 @@ This guide covers how to run tests and add new tests to the Orthic project.
 cargo test
 
 # Run tests for a specific crate
-cargo test -p airlock-core
+cargo test -p orthic-core
 
 # Run a specific test
-cargo test -p airlock-core test_chat_completion_success
+cargo test -p orthic-core test_chat_completion_success
 
 # Run tests with output
 cargo test -- --nocapture
@@ -23,7 +23,7 @@ cargo test -- --nocapture
 ```
 orthic/
 ├── crates/
-│   └── airlock-core/
+│   └── orthic-core/
 │       ├── src/                    # Unit tests (inline)
 │       ├── tests/                  # Integration tests
 │       │   ├── common/mod.rs       # Test utilities
@@ -86,10 +86,10 @@ Located in `benches/` directory. Use Criterion for performance testing.
 
 ```bash
 # Run benchmarks
-cargo bench -p airlock-core
+cargo bench -p orthic-core
 
 # Run specific benchmark
-cargo bench -p airlock-core -- health_endpoint
+cargo bench -p orthic-core -- health_endpoint
 ```
 
 ### 4. Load Tests
@@ -116,8 +116,8 @@ Use the provided `TestServer` utility for in-process testing:
 ```rust
 mod common;
 
-use airlock_core::{NoopHooks, ProxyService, Server};
-use airlock_providers::ProviderRegistry;
+use orthic_core::{NoopHooks, ProxyService, Server};
+use orthic_providers::ProviderRegistry;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU16, Ordering};
 use tokio::sync::oneshot;
@@ -154,7 +154,7 @@ async fn start_test_server() -> (String, oneshot::Sender<()>) {
 Create a mock provider for testing without real API calls:
 
 ```rust
-use airlock_providers::{ChatRequest, ChatResponse, ChatStream, Provider, ProviderError};
+use orthic_providers::{ChatRequest, ChatResponse, ChatStream, Provider, ProviderError};
 use std::sync::Arc;
 
 struct MockProvider {
@@ -484,7 +484,7 @@ jobs:
 
       - name: Start server
         run: |
-          ./target/release/airlock &
+          ./target/release/orthic-gateway &
           sleep 5
 
       - name: Install k6

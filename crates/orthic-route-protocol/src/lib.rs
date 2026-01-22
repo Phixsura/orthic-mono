@@ -1,7 +1,7 @@
 //! Shared route configuration protocol types for Orthic.
 //!
 //! This crate defines the YAML configuration protocol used by both:
-//! - `airlock-gateway`: Parses and executes route configurations
+//! - `orthic-gateway`: Parses and executes route configurations
 //! - `orthic-console`: Validates and stores route configurations
 //!
 //! By sharing these types, both services are guaranteed to use the same schema.

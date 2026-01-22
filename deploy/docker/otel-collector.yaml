@@ -1,6 +1,6 @@
 # OpenTelemetry Collector Configuration for Orthic
 #
-# This collector receives telemetry from Airlock Gateway and exports to:
+# This collector receives telemetry from Orthic Gateway and exports to:
 # - VictoriaMetrics (metrics) via Prometheus remote write
 # - Jaeger (traces)
 #
@@ -20,14 +20,14 @@ receivers:
   prometheus:
     config:
       scrape_configs:
-        - job_name: 'airlock-gateway'
+        - job_name: 'orthic-gateway'
           scrape_interval: 15s
           static_configs:
             - targets: ['orthic-gateway:9090']
           metric_relabel_configs:
-            # Rename airlock_* to orthic_gateway_* for consistency
+            # Rename orthic_* to orthic_gateway_* for consistency
             - source_labels: [__name__]
-              regex: 'airlock_(.*)'
+              regex: 'orthic_(.*)'
               target_label: __name__
               replacement: 'orthic_gateway_$1'
             # Keep only orthic_gateway_* metrics

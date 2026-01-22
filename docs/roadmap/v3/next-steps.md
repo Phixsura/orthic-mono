@@ -1,4 +1,4 @@
-# Airlock v3 Next Steps
+# Orthic Gateway v3 Next Steps
 
 > 按优先级排序的下一步开发计划
 
@@ -19,12 +19,12 @@
 
 ### P0-1: Liability Detector (责任风险检测)
 
-**为什么优先：** 这是 Airlock 与竞品的最大差异点，路线图中明确标注为核心卖点。
+**为什么优先：** 这是 Orthic Gateway 与竞品的最大差异点，路线图中明确标注为核心卖点。
 
 **实现范围：**
 
 ```
-crates/airlock-gateway/src/liability/
+crates/orthic-gateway/src/liability/
 ├── mod.rs
 ├── detector.rs      # 核心检测逻辑
 ├── patterns.rs      # 承诺模式定义
@@ -81,7 +81,7 @@ impl LiabilityDetector {
 **实现范围：**
 
 ```
-crates/airlock-gateway/src/policy/
+crates/orthic-gateway/src/policy/
 ├── mod.rs
 ├── engine.rs        # 策略引擎核心
 ├── dsl.rs           # YAML DSL 解析
@@ -253,7 +253,7 @@ pub struct Redaction {
 ### P1-4: 模型定价表
 
 ```rust
-// crates/airlock-gateway/src/pricing/
+// crates/orthic-gateway/src/pricing/
 pub struct PricingTable {
     models: HashMap<String, ModelPrice>,
 }
@@ -378,10 +378,10 @@ alerts:
 ### P2-3: 管理 CLI
 
 ```bash
-airlock-cli config validate
-airlock-cli policy test --file policy.yaml --input "test message"
-airlock-cli logs query --tenant xxx --last 1h
-airlock-cli stats --tenant xxx --period day
+orthic-cli config validate
+orthic-cli policy test --file policy.yaml --input "test message"
+orthic-cli logs query --tenant xxx --last 1h
+orthic-cli stats --tenant xxx --period day
 ```
 
 ---

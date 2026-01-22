@@ -14,6 +14,7 @@ use orthic_storage::{
 use orthic_telemetry::{debug_, info_, warn_};
 
 use crate::error::{ConsoleError, ConsoleResult, ValidationError};
+use crate::pagination::Paginated;
 
 /// Query parameters for listing routes.
 #[derive(Debug, Clone, Default)]
@@ -29,19 +30,7 @@ pub struct ListRoutesQuery {
 }
 
 /// Paginated response for route listing.
-#[derive(Debug, Clone)]
-pub struct PaginatedRoutes {
-    /// List of routes with their default configs.
-    pub items: Vec<RouteWithDefaultConfig>,
-    /// Total number of items.
-    pub total: usize,
-    /// Current page (1-based).
-    pub page: u32,
-    /// Items per page.
-    pub per_page: u32,
-    /// Total number of pages.
-    pub total_pages: u32,
-}
+pub type PaginatedRoutes = Paginated<RouteWithDefaultConfig>;
 
 /// Parameters for creating a route.
 #[derive(Debug, Clone)]
@@ -217,10 +206,9 @@ impl RouteService {
             })
             .collect();
 
-        let total = filtered.len();
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
+        let page = query.page.unwrap_or(1).max(1) as i64;
+        let per_page = query.per_page.unwrap_or(20).min(100) as i64;
 
         // Apply pagination
         let start = ((page - 1) * per_page) as usize;
@@ -231,13 +219,7 @@ impl RouteService {
             .collect();
 
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "Routes listed");
-        Ok(PaginatedRoutes {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a single route by ID with all its configs.

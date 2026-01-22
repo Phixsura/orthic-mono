@@ -121,7 +121,7 @@ curl -X GET http://localhost:3002/api/keys \
 
 ### 共享错误码
 
-Console 也使用 Airlock 和系统级错误码：
+Console 也使用 Orthic Gateway 和系统级错误码：
 
 | 错误码 | HTTP 状态 | 说明 |
 |--------|-----------|------|

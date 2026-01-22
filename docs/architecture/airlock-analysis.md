@@ -1,4 +1,4 @@
-# Airlock Gateway 架构分析文档
+# Orthic Gateway 架构分析文档
 
 ## 目录
 
@@ -15,7 +15,7 @@
 
 ## 1. 概述
 
-Airlock 是一个企业级 LLM API 网关，支持多模式部署：
+Orthic Gateway 是一个企业级 LLM API 网关，支持多模式部署：
 
 - **Simple Mode**: 轻量级代理，无需数据库，适合开发和小规模部署
 - **Enterprise Mode**: 完整企业功能，包括认证、配额、计费、审计等
@@ -35,9 +35,9 @@ Airlock 是一个企业级 LLM API 网关，支持多模式部署：
 
 ```
 crates/
-├── airlock-core/        # 核心代理功能（开源）
-├── airlock-gateway/     # 企业网关功能
-├── airlock-providers/   # LLM 提供商适配器
+├── orthic-core/        # 核心代理功能（开源）
+├── orthic-gateway/     # 企业网关功能
+├── orthic-providers/   # LLM 提供商适配器
 ├── orthic-storage/      # PostgreSQL 存储层
 ├── orthic-pipeline/     # 通用 DAG 管道框架
 └── orthic-telemetry/    # 日志和遥测
@@ -111,18 +111,18 @@ crates/
 
 | 模式 | 配置源 | 依赖 | 功能 |
 |------|--------|------|------|
-| Simple | `AIRLOCK_CONFIG_SOURCE=env` | 无 | 纯代理转发 |
-| Enterprise | `AIRLOCK_CONFIG_SOURCE=database` | PostgreSQL + Redis | 完整企业功能 |
+| Simple | `ORTHIC_CONFIG_SOURCE=env` | 无 | 纯代理转发 |
+| Enterprise | `ORTHIC_CONFIG_SOURCE=database` | PostgreSQL + Redis | 完整企业功能 |
 
 ---
 
 ## 3. 核心组件分析
 
-### 3.1 airlock-core
+### 3.1 orthic-core
 
 核心代理层，提供：
 
-**Hooks 系统** (`crates/airlock-core/src/hooks/mod.rs`)
+**Hooks 系统** (`crates/orthic-core/src/hooks/mod.rs`)
 
 ```rust
 pub trait Hooks: Send + Sync + 'static {
@@ -140,7 +140,7 @@ pub trait Hooks: Send + Sync + 'static {
 - Hook 扩展点覆盖请求全生命周期
 - `forward_chat` hook 支持动态提供商选择
 
-### 3.2 airlock-gateway
+### 3.2 orthic-gateway
 
 企业功能层：
 
@@ -362,7 +362,7 @@ pub struct ProxyService<H: Hooks> {
 
 **问题**: `EnterpriseHooks` 使用 `RwLock<HashMap<String, PipelineContext>>` 在 hook 间共享上下文
 
-**代码位置**: `crates/airlock-gateway/src/hooks.rs:36-71`
+**代码位置**: `crates/orthic-gateway/src/hooks.rs:36-71`
 
 ```rust
 pub struct EnterpriseHooks {
@@ -383,10 +383,10 @@ pub struct EnterpriseHooks {
 **问题**: 各模块错误类型不统一
 
 **示例**:
-- `HookError` (`airlock-core/src/hooks/mod.rs`)
+- `HookError` (`orthic-core/src/hooks/mod.rs`)
 - `StepError` (`orthic-pipeline/src/error.rs`)
 - `StorageError` (`orthic-storage/src/error.rs`)
-- `ProviderError` (`airlock-providers`)
+- `ProviderError` (`orthic-providers`)
 
 错误转换链路复杂，可能丢失上下文信息。
 
@@ -411,7 +411,7 @@ pub struct EnterpriseHooks {
 
 **问题**: 流式响应的 token 计数依赖 chunk 解析
 
-**代码位置**: `crates/airlock-gateway/src/hooks.rs:180-182`
+**代码位置**: `crates/orthic-gateway/src/hooks.rs:180-182`
 
 ```rust
 async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<(), HookError> {
@@ -430,7 +430,7 @@ async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<()
 
 **问题**: 重试逻辑在 `DynamicForwarder` 中，但配额已在重试前扣减
 
-**代码位置**: `crates/airlock-gateway/src/forwarder.rs:65-150`
+**代码位置**: `crates/orthic-gateway/src/forwarder.rs:65-150`
 
 **影响**:
 - 重试时不会重新检查配额
@@ -456,7 +456,7 @@ async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<()
 
 **问题**: 审计日志写入可能丢失
 
-**代码位置**: `crates/airlock-gateway/src/pipeline/handlers/audit.rs`
+**代码位置**: `crates/orthic-gateway/src/pipeline/handlers/audit.rs`
 
 **影响**: 合规性风险，审计记录不完整
 
@@ -510,7 +510,7 @@ async fn on_stream_chunk(&self, _ctx: &HookContext, _chunk: &Bytes) -> Result<()
 
 **问题**: 大部分测试标记为 `#[ignore]`
 
-**示例**: `crates/airlock-core/tests/trace_id_test.rs`
+**示例**: `crates/orthic-core/tests/trace_id_test.rs`
 
 ```rust
 #[tokio::test]
@@ -592,13 +592,13 @@ async fn on_stream_chunk(&self, ctx: &HookContext, chunk: &Bytes) -> Result<(), 
 ```rust
 lazy_static! {
     static ref REQUEST_LATENCY: HistogramVec = register_histogram_vec!(
-        "airlock_request_latency_seconds",
+        "orthic_request_latency_seconds",
         "Request latency",
         &["provider", "model", "status"]
     ).unwrap();
 
     static ref QUOTA_USAGE: GaugeVec = register_gauge_vec!(
-        "airlock_quota_usage_ratio",
+        "orthic_gateway_quota_usage_ratio",
         "Quota usage ratio",
         &["entity_type", "entity_id", "quota_type"]
     ).unwrap();
@@ -626,7 +626,7 @@ const CHECK_AND_INCREMENT: &str = r#"
 
 ```rust
 #[derive(Debug, thiserror::Error)]
-pub enum AirlockError {
+pub enum Orthic GatewayError {
     #[error("Authentication failed: {0}")]
     Auth(#[from] AuthError),
 
@@ -735,7 +735,7 @@ pub trait SecretsManager: Send + Sync {
 
 ### 9.3 整体评价
 
-Airlock 是一个设计良好的企业级 LLM 网关：
+Orthic Gateway 是一个设计良好的企业级 LLM 网关：
 
 **优点**:
 - 分层架构清晰，core/gateway 分离
@@ -754,4 +754,4 @@ Airlock 是一个设计良好的企业级 LLM 网关：
 
 *文档版本: 1.0*
 *生成日期: 2025-12-16*
-*基于代码分支: feat/airlock-gateway-v2*
+*基于代码分支: feat/orthic-gateway-v2*

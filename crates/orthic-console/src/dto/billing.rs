@@ -122,13 +122,13 @@ pub struct TransactionListResponse {
     /// List of transactions.
     pub items: Vec<TransactionResponse>,
     /// Total number of items.
-    pub total: usize,
+    pub total: i64,
     /// Current page (1-based).
-    pub page: u32,
+    pub page: i64,
     /// Items per page.
-    pub per_page: u32,
+    pub per_page: i64,
     /// Total number of pages.
-    pub total_pages: u32,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedTransactions> for TransactionListResponse {
@@ -247,13 +247,13 @@ pub struct InvoiceListResponse {
     /// List of invoices.
     pub items: Vec<InvoiceResponse>,
     /// Total number of items.
-    pub total: usize,
+    pub total: i64,
     /// Current page (1-based).
-    pub page: u32,
+    pub page: i64,
     /// Items per page.
-    pub per_page: u32,
+    pub per_page: i64,
     /// Total number of pages.
-    pub total_pages: u32,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedInvoices> for InvoiceListResponse {

@@ -36,24 +36,24 @@ pub mod attr {
     pub const GEN_AI_USAGE_TOTAL_TOKENS: &str = "gen_ai.usage.total_tokens";
     pub const GEN_AI_RESPONSE_FINISH_REASON: &str = "gen_ai.response.finish_reason";
 
-    // Airlock custom attributes
-    pub const AIRLOCK_ROUTE_ID: &str = "airlock.route_id";
-    pub const AIRLOCK_ROUTE_NAME: &str = "airlock.route_name";
-    pub const AIRLOCK_API_KEY_ID: &str = "airlock.api_key_id";
-    pub const AIRLOCK_WORKSPACE_ID: &str = "airlock.workspace_id";
-    pub const AIRLOCK_ORGANIZATION_ID: &str = "airlock.organization_id";
-    pub const AIRLOCK_PROVIDER_ID: &str = "airlock.provider_id";
-    pub const AIRLOCK_SYNTHETIC: &str = "airlock.synthetic";
-    pub const AIRLOCK_STREAMING: &str = "airlock.streaming";
-    pub const AIRLOCK_FALLBACK_USED: &str = "airlock.fallback_used";
-    pub const AIRLOCK_COST_USD: &str = "airlock.cost_usd";
+    // Orthic Gateway custom attributes
+    pub const ORTHIC_ROUTE_ID: &str = "orthic.route_id";
+    pub const ORTHIC_ROUTE_NAME: &str = "orthic.route_name";
+    pub const ORTHIC_API_KEY_ID: &str = "orthic.api_key_id";
+    pub const ORTHIC_WORKSPACE_ID: &str = "orthic.workspace_id";
+    pub const ORTHIC_ORGANIZATION_ID: &str = "orthic.organization_id";
+    pub const ORTHIC_PROVIDER_ID: &str = "orthic.provider_id";
+    pub const ORTHIC_SYNTHETIC: &str = "orthic.synthetic";
+    pub const ORTHIC_STREAMING: &str = "orthic.streaming";
+    pub const ORTHIC_FALLBACK_USED: &str = "orthic.fallback_used";
+    pub const ORTHIC_COST_USD: &str = "orthic.cost_usd";
 
     // Session tracking attributes
-    pub const AIRLOCK_SESSION_ID: &str = "airlock.session_id";
-    pub const AIRLOCK_TRACE_ID: &str = "airlock.trace_id";
-    pub const AIRLOCK_PARENT_SPAN_ID: &str = "airlock.parent_span_id";
-    pub const AIRLOCK_SPAN_ID: &str = "airlock.span_id";
-    pub const AIRLOCK_SPAN_INDEX: &str = "airlock.span_index";
+    pub const ORTHIC_SESSION_ID: &str = "orthic.session_id";
+    pub const ORTHIC_TRACE_ID: &str = "orthic.trace_id";
+    pub const ORTHIC_PARENT_SPAN_ID: &str = "orthic.parent_span_id";
+    pub const ORTHIC_SPAN_ID: &str = "orthic.span_id";
+    pub const ORTHIC_SPAN_INDEX: &str = "orthic.span_index";
 
     // Error attributes
     pub const ERROR: &str = "error";
@@ -72,7 +72,7 @@ pub struct SpanContext {
     pub temperature: Option<f64>,
     pub max_tokens: Option<i32>,
 
-    // Airlock attributes
+    // Orthic Gateway attributes
     pub route_id: Option<String>,
     pub route_name: Option<String>,
     pub api_key_id: Option<String>,
@@ -160,17 +160,17 @@ pub struct RequestSpan {
 impl RequestSpan {
     /// Start a new request span with the given context.
     pub fn start(ctx: &SpanContext) -> Self {
-        let tracer = global::tracer("airlock-gateway");
+        let tracer = global::tracer("orthic-gateway");
 
         let mut attributes = vec![
             // GenAI standard attributes
-            KeyValue::new(attr::GEN_AI_SYSTEM, "airlock"),
+            KeyValue::new(attr::GEN_AI_SYSTEM, "orthic"),
             KeyValue::new(attr::GEN_AI_REQUEST_MODEL, ctx.model.clone()),
             KeyValue::new(attr::GEN_AI_PROVIDER_NAME, ctx.provider.clone()),
             KeyValue::new(attr::GEN_AI_OPERATION_NAME, ctx.operation.clone()),
-            // Airlock custom attributes
-            KeyValue::new(attr::AIRLOCK_SYNTHETIC, ctx.synthetic),
-            KeyValue::new(attr::AIRLOCK_STREAMING, ctx.streaming),
+            // Orthic Gateway custom attributes
+            KeyValue::new(attr::ORTHIC_SYNTHETIC, ctx.synthetic),
+            KeyValue::new(attr::ORTHIC_STREAMING, ctx.streaming),
         ];
 
         // Optional GenAI attributes
@@ -184,50 +184,50 @@ impl RequestSpan {
             ));
         }
 
-        // Optional Airlock attributes
+        // Optional Orthic Gateway attributes
         if let Some(ref route_id) = ctx.route_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_ROUTE_ID, route_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_ROUTE_ID, route_id.clone()));
         }
         if let Some(ref route_name) = ctx.route_name {
-            attributes.push(KeyValue::new(attr::AIRLOCK_ROUTE_NAME, route_name.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_ROUTE_NAME, route_name.clone()));
         }
         if let Some(ref api_key_id) = ctx.api_key_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_API_KEY_ID, api_key_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_API_KEY_ID, api_key_id.clone()));
         }
         if let Some(ref workspace_id) = ctx.workspace_id {
             attributes.push(KeyValue::new(
-                attr::AIRLOCK_WORKSPACE_ID,
+                attr::ORTHIC_WORKSPACE_ID,
                 workspace_id.clone(),
             ));
         }
         if let Some(ref org_id) = ctx.organization_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_ORGANIZATION_ID, org_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_ORGANIZATION_ID, org_id.clone()));
         }
         if let Some(ref provider_id) = ctx.provider_id {
             attributes.push(KeyValue::new(
-                attr::AIRLOCK_PROVIDER_ID,
+                attr::ORTHIC_PROVIDER_ID,
                 provider_id.clone(),
             ));
         }
 
         // Session tracking attributes
         if let Some(ref session_id) = ctx.session_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_SESSION_ID, session_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_SESSION_ID, session_id.clone()));
         }
         if let Some(ref trace_id) = ctx.trace_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_TRACE_ID, trace_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_TRACE_ID, trace_id.clone()));
         }
         if let Some(ref parent_span_id) = ctx.parent_span_id {
             attributes.push(KeyValue::new(
-                attr::AIRLOCK_PARENT_SPAN_ID,
+                attr::ORTHIC_PARENT_SPAN_ID,
                 parent_span_id.clone(),
             ));
         }
         if let Some(ref span_id) = ctx.span_id {
-            attributes.push(KeyValue::new(attr::AIRLOCK_SPAN_ID, span_id.clone()));
+            attributes.push(KeyValue::new(attr::ORTHIC_SPAN_ID, span_id.clone()));
         }
         if let Some(span_index) = ctx.span_index {
-            attributes.push(KeyValue::new(attr::AIRLOCK_SPAN_INDEX, span_index as i64));
+            attributes.push(KeyValue::new(attr::ORTHIC_SPAN_INDEX, span_index as i64));
         }
 
         let span = tracer
@@ -247,9 +247,10 @@ impl RequestSpan {
             attr::GEN_AI_USAGE_OUTPUT_TOKENS,
             output as i64,
         ));
+        // Use saturating_add to prevent overflow when input + output exceeds i32::MAX
         self.span.set_attribute(KeyValue::new(
             attr::GEN_AI_USAGE_TOTAL_TOKENS,
-            (input + output) as i64,
+            input.saturating_add(output) as i64,
         ));
     }
 
@@ -264,13 +265,13 @@ impl RequestSpan {
     /// Set the cost in USD.
     pub fn set_cost(&mut self, cost_usd: f64) {
         self.span
-            .set_attribute(KeyValue::new(attr::AIRLOCK_COST_USD, cost_usd));
+            .set_attribute(KeyValue::new(attr::ORTHIC_COST_USD, cost_usd));
     }
 
     /// Set whether fallback was used.
     pub fn set_fallback_used(&mut self, used: bool) {
         self.span
-            .set_attribute(KeyValue::new(attr::AIRLOCK_FALLBACK_USED, used));
+            .set_attribute(KeyValue::new(attr::ORTHIC_FALLBACK_USED, used));
     }
 
     /// Mark the span as an error with type and message.

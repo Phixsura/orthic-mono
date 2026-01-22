@@ -55,7 +55,7 @@ Level 3: 硬件隔离 (未来可选)
        │ API Key                              │
        ▼                                      │ encrypted_key
 ┌──────────────────────────────────┐          │
-│        Airlock Gateway           │          │
+│        Orthic Gateway           │          │
 │  ┌────────────────────────────┐  │          │
 │  │  1. Auth (验证 API Key)    │  │          │
 │  │  2. Route (查找路由)       │  │          │
@@ -534,14 +534,14 @@ async fn decrypt_and_forward(
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: airlock-gateway
+  name: orthic-gateway
 spec:
   template:
     spec:
       containers:
         # 主容器：Gateway
         - name: gateway
-          image: orthic/airlock-gateway:latest
+          image: orthic/orthic-gateway:latest
           ports:
             - containerPort: 8080
           env:
@@ -651,7 +651,7 @@ Route → Provider (保持原有方式)
 ## 九、配置示例
 
 ```yaml
-# airlock.yaml
+# orthic.yaml
 
 encryption:
   enabled: true

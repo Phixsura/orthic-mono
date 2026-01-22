@@ -46,7 +46,7 @@
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │ 链路 1: LLM 调用 (核心路径，低延迟要求)                                       │
 │                                                                             │
-│   Client ──(API Key)──→ airlock-gateway ──→ Provider                        │
+│   Client ──(API Key)──→ orthic-gateway ──→ Provider                        │
 │            sk-air-xxx         │                                             │
 │                               │                                             │
 │                     ┌─────────┴─────────┐                                   │
@@ -149,7 +149,7 @@ User (平台级)
 - **owner_id 仅用于归属**：计费、审计用，不影响运行时权限
 
 > **注意**: `api_keys` 表定义在 `orthic-storage` 模块中
-> (见 `crates/orthic-storage/migrations/001_init.sql`)，由 airlock-gateway 直接使用。
+> (见 `crates/orthic-storage/migrations/001_init.sql`)，由 orthic-gateway 直接使用。
 
 ---
 
@@ -162,7 +162,7 @@ User (平台级)
 │                                      LLM 调用链路                                        │
 │                                  (API Key, 无 RPC 开销)                                  │
 │                                                                                         │
-│    Client ───(API Key)──→ airlock-gateway ───(HTTP)──→ LLM Provider                     │
+│    Client ───(API Key)──→ orthic-gateway ───(HTTP)──→ LLM Provider                     │
 │                                 │                                                       │
 │                    ┌────────────┴────────────┐                                         │
 │                    │ 本地处理 (PostgreSQL)    │                                         │
@@ -194,7 +194,7 @@ User (平台级)
 │                           └─────────────────┘             └──────────────────┘          │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 
-注意: airlock-gateway 与 orthic-user 无直接通信，两者完全解耦。
+注意: orthic-gateway 与 orthic-user 无直接通信，两者完全解耦。
 ```
 
 ### 2.2 服务职责划分
@@ -202,13 +202,13 @@ User (平台级)
 | 服务 | 职责 | 与 orthic-user 交互 |
 |------|------|---------------------|
 | **orthic-user** | 用户登录、SSO、RBAC (Dashboard 权限) | - (中心服务) |
-| **airlock-gateway** | LLM 请求转发、API Key 认证、Quota | **❌ 不交互** (本地 PostgreSQL/Redis) |
+| **orthic-gateway** | LLM 请求转发、API Key 认证、Quota | **❌ 不交互** (本地 PostgreSQL/Redis) |
 | **orthic-admin** | Dashboard 后台 API | gRPC: 登录、权限检查 |
 | **orthic-billing** | 计费账单 | gRPC: 用户/组织信息查询 |
 | **orthic-**(未来) | 其他服务 | 统一认证/授权 |
 
 **关键设计原则:**
-- `airlock-gateway` 零 RPC 开销，所有认证/授权数据本地缓存
+- `orthic-gateway` 零 RPC 开销，所有认证/授权数据本地缓存
 - `orthic-user` 只服务 Dashboard 管理场景，不参与热路径
 - JWT 使用 RS256/ES256，客户端可本地验签，无需 RPC
 
@@ -221,7 +221,7 @@ package orthic.user.v1;
 
 // ========== 认证服务 ==========
 service AuthService {
-  // Token 验证 (高频，airlock-gateway 调用)
+  // Token 验证 (高频，orthic-gateway 调用)
   rpc VerifyToken(VerifyTokenRequest) returns (VerifyTokenResponse);
 
   // Token 刷新
@@ -1883,7 +1883,7 @@ POST   /api/v1/sso/providers/{id}/test 测试连接
 
 ## 7. 服务间集成 (RPC)
 
-> **注意**: airlock-gateway 与 orthic-user 无直接通信。本节展示 **orthic-admin** 如何调用 orthic-user。
+> **注意**: orthic-gateway 与 orthic-user 无直接通信。本节展示 **orthic-admin** 如何调用 orthic-user。
 
 ### 7.1 orthic-admin 集成
 
@@ -1967,9 +1967,9 @@ impl DashboardAuthMiddleware {
 ### 7.3 Gateway 不调用 orthic-user
 
 ```rust
-// crates/airlock-gateway/src/hooks.rs
+// crates/orthic-gateway/src/hooks.rs
 //
-// ⚠️ airlock-gateway 只使用本地数据:
+// ⚠️ orthic-gateway 只使用本地数据:
 // - API Key: 从 PostgreSQL 缓存查询
 // - Quota: 从 Redis 检查
 // - 不依赖 orthic-user 服务
@@ -2037,7 +2037,7 @@ orthic/
 │   │       ├── cached.rs         # CachedUserClient (带 Moka 缓存)
 │   │       └── error.rs
 │   │
-│   ├── airlock-gateway/          # 不依赖 orthic-user (独立认证)
+│   ├── orthic-gateway/          # 不依赖 orthic-user (独立认证)
 │   │   ├── Cargo.toml            # 仅依赖 orthic-storage (api_keys 表)
 │   │   └── src/
 │   │       └── auth/
@@ -2078,7 +2078,7 @@ pub struct JwtConfig {
     pub algorithm: JwtAlgorithm,             // 默认: RS256 (生产)
 
     // === HS256 配置 (对称密钥) ===
-    pub secret: Option<String>,              // 环境变量: AIRLOCK_USER__JWT__SECRET
+    pub secret: Option<String>,              // 环境变量: ORTHIC_USER__JWT__SECRET
 
     // === RS256 配置 (非对称密钥) ===
     pub private_key_pem: Option<String>,     // 私钥 (PEM 格式，仅 orthic-user 持有)

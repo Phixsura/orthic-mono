@@ -13,7 +13,7 @@ pub struct ListPiiRulesParams {
 }
 
 /// Request to create a PII rule.
-/// Matches airlock-gateway format (confidence as f64).
+/// Matches orthic-gateway format (confidence as f64).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct CreatePiiRuleRequest {
@@ -32,7 +32,7 @@ pub struct CreatePiiRuleRequest {
 }
 
 /// Request to update a PII rule.
-/// Matches airlock-gateway format (confidence as f64).
+/// Matches orthic-gateway format (confidence as f64).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct UpdatePiiRuleRequest {
@@ -50,7 +50,7 @@ pub struct UpdatePiiRuleRequest {
     pub priority: Option<i32>,
 }
 
-/// PII rule response (matches airlock-gateway format).
+/// PII rule response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PiiRuleResponse {
@@ -72,7 +72,7 @@ pub struct PiiRuleResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-/// List of PII rules response (matches airlock-gateway format).
+/// List of PII rules response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PiiRulesListResponse {

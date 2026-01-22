@@ -1,0 +1,24 @@
+{
+  "id": "guides/rate-limiting",
+  "title": "限流配置指南",
+  "description": "本指南介绍如何为不同场景配置合适的限流策略。",
+  "source": "@site/docs/guides/rate-limiting.md",
+  "sourceDirName": "guides",
+  "slug": "/guides/rate-limiting",
+  "permalink": "/guides/rate-limiting",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "多 Provider 配置指南",
+    "permalink": "/guides/multi-provider"
+  },
+  "next": {
+    "title": "PII 检测配置指南",
+    "permalink": "/guides/pii-detection"
+  }
+}

@@ -26,7 +26,7 @@ let client = Client::builder(TokioExecutor::new()).build(connector);
 ### 3.1 连接池配置结构
 
 ```yaml
-# airlock.yaml
+# orthic.yaml
 http_client:
   # 连接池设置
   pool:
@@ -136,10 +136,10 @@ impl DynamicForwarder {
 ```rust
 // 新增指标
 pub mod names {
-    pub const POOL_CONNECTIONS_ACTIVE: &str = "airlock_http_pool_connections_active";
-    pub const POOL_CONNECTIONS_IDLE: &str = "airlock_http_pool_connections_idle";
-    pub const POOL_CONNECTIONS_CREATED: &str = "airlock_http_pool_connections_created_total";
-    pub const POOL_CONNECTIONS_CLOSED: &str = "airlock_http_pool_connections_closed_total";
+    pub const POOL_CONNECTIONS_ACTIVE: &str = "orthic_http_pool_connections_active";
+    pub const POOL_CONNECTIONS_IDLE: &str = "orthic_http_pool_connections_idle";
+    pub const POOL_CONNECTIONS_CREATED: &str = "orthic_http_pool_connections_created_total";
+    pub const POOL_CONNECTIONS_CLOSED: &str = "orthic_http_pool_connections_closed_total";
 }
 ```
 

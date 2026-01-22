@@ -1,4 +1,4 @@
-.PHONY: all build release test check fmt lint clean run-airlock run-nexus docker help
+.PHONY: all build release test check fmt lint clean run-gateway docker help
 
 # Default target
 all: check build test
@@ -78,25 +78,25 @@ pre-push: fmt-check lint check
 # Run
 # =============================================================================
 
-## Run Airlock gateway
-run-airlock:
-	cargo run -p airlock-gateway
+## Run Orthic Gateway
+run-gateway:
+	cargo run -p orthic-gateway
 
-## Run Airlock in release mode
-run-airlock-release:
-	cargo run --release -p airlock-gateway
+## Run Orthic Gateway in release mode
+run-gateway-release:
+	cargo run --release -p orthic-gateway
 
 ## Run with specific config
-run-airlock-config:
-	AIRLOCK__ENV=production cargo run -p airlock-gateway
+run-gateway-config:
+	ORTHIC__ENV=production cargo run -p orthic-gateway
 
 # =============================================================================
 # Docker
 # =============================================================================
 
-## Build Docker image for Airlock
-docker-airlock:
-	docker build -f deploy/docker/Dockerfile.airlock -t orthic/airlock:latest .
+## Build Docker image for Orthic Gateway
+docker-gateway:
+	docker build -f deploy/docker/Dockerfile.gateway -t orthic/gateway:latest .
 
 ## Run Docker compose
 docker-up:
@@ -156,13 +156,13 @@ bench-%:
 
 ## Create release build and strip symbols
 dist: release
-	strip target/release/airlock
+	strip target/release/orthic-gateway
 
 ## Package release artifacts
 package: dist
 	mkdir -p dist
-	cp target/release/airlock dist/
-	tar -czvf dist/orthic-$(shell git describe --tags --always).tar.gz -C dist airlock
+	cp target/release/orthic-gateway dist/
+	tar -czvf dist/orthic-$(shell git describe --tags --always).tar.gz -C dist orthic-gateway
 
 # =============================================================================
 # Python SDK
@@ -170,15 +170,15 @@ package: dist
 
 ## Install Python SDK in dev mode
 py-install:
-	cd python/nexus && pip install -e .
+	cd python/orthic && pip install -e .
 
 ## Run Python tests
 py-test:
-	cd python/nexus && pytest
+	cd python/orthic && pytest
 
 ## Build Python wheel
 py-build:
-	cd python/nexus && python -m build
+	cd python/orthic && python -m build
 
 # =============================================================================
 # Help
@@ -196,5 +196,5 @@ help:
 	@echo "Examples:"
 	@echo "  make build          Build all crates"
 	@echo "  make test           Run all tests"
-	@echo "  make run-airlock    Run Airlock gateway"
+	@echo "  make run-gateway    Run Orthic Gateway"
 	@echo "  make docker-up      Start Docker containers"

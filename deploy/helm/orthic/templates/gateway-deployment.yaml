@@ -49,22 +49,29 @@ spec:
               value: {{ .Values.gateway.env.RUST_LOG | quote }}
             - name: DATABASE_PASSWORD
               {{- include "orthic.databasePassword" . | nindent 14 }}
-            - name: AIRLOCK_DATABASE__URL
+            - name: ORTHIC_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             {{- if .Values.redis.enabled }}
-            - name: AIRLOCK_REDIS__URL
+            - name: ORTHIC_REDIS__URL
               {{- include "orthic.redisUrl" . | nindent 14 }}
             {{- end }}
             # Encryption configuration
-            - name: AIRLOCK_ENCRYPTION__ENABLED
+            - name: ORTHIC_ENCRYPTION__ENABLED
               value: "true"
-            - name: AIRLOCK_ENCRYPTION__MASTER_KEY_SOURCE
-              value: "env"
-            - name: AIRLOCK_MASTER_KEY
+            - name: ORTHIC_ENCRYPTION__MASTER_KEY_SOURCE
+              value: "config"
+            - name: ORTHIC_ENCRYPTION__MASTER_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "orthic.fullname" . }}-secrets
                   key: master-key
+            {{- if ((.Values.gateway).sidecar).enabled }}
+            # Sidecar configuration
+            - name: ORTHIC_SIDECAR__ENABLED
+              value: "true"
+            - name: ORTHIC_SIDECAR__ADDRESS
+              value: "unix://{{ .Values.gateway.sidecar.socketPath }}"
+            {{- end }}
             {{- if (.Values.observability).enabled }}
             # OTLP Configuration
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
@@ -74,18 +81,55 @@ spec:
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: "service.namespace=orthic,deployment.environment={{ .Release.Namespace }}"
             {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
-            - name: AIRLOCK_METRICS__ENABLED
+            - name: ORTHIC_METRICS__ENABLED
               value: "true"
-            - name: AIRLOCK_METRICS__PORT
+            - name: ORTHIC_METRICS__PORT
               value: {{ .Values.observability.prometheus.metricsPort | default 9090 | quote }}
             {{- end }}
             {{- end }}
+          {{- if ((.Values.gateway).sidecar).enabled }}
+          volumeMounts:
+            - name: sidecar-socket
+              mountPath: /var/run/sidecar
+          {{- end }}
           livenessProbe:
             {{- toYaml .Values.gateway.livenessProbe | nindent 12 }}
           readinessProbe:
             {{- toYaml .Values.gateway.readinessProbe | nindent 12 }}
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
+        {{- if ((.Values.gateway).sidecar).enabled }}
+        # Decryption Sidecar - handles secure API key decryption
+        - name: decryption-sidecar
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.gateway.sidecar.image.repository }}:{{ .Values.gateway.sidecar.image.tag }}"
+          imagePullPolicy: {{ .Values.gateway.sidecar.image.pullPolicy }}
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.gateway.env.RUST_LOG | quote }}
+            - name: SIDECAR_SERVER__LISTEN_ADDR
+              value: "unix://{{ .Values.gateway.sidecar.socketPath }}"
+            - name: SIDECAR_ENCRYPTION__KEY_SOURCE
+              value: "env"
+            - name: SIDECAR_ENCRYPTION__KEY_ENV_VAR
+              value: "ENCRYPTION_KEY"
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
+          volumeMounts:
+            - name: sidecar-socket
+              mountPath: /var/run/sidecar
+          resources:
+            {{- toYaml .Values.gateway.sidecar.resources | nindent 12 }}
+        {{- end }}
+      {{- if ((.Values.gateway).sidecar).enabled }}
+      volumes:
+        - name: sidecar-socket
+          emptyDir: {}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

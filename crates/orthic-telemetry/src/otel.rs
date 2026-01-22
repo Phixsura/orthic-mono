@@ -12,10 +12,10 @@
 //! use orthic_telemetry::otel::{init_tracing, init_otel_metrics, shutdown_tracing};
 //!
 //! // Initialize tracing with OTLP endpoint
-//! init_tracing("airlock", "http://localhost:4317").await?;
+//! init_tracing("orthic-gateway", "http://localhost:4317").await?;
 //!
 //! // Initialize OTLP metrics export (alongside Prometheus)
-//! init_otel_metrics("airlock", "http://localhost:4317").await?;
+//! init_otel_metrics("orthic-gateway", "http://localhost:4317").await?;
 //!
 //! // Your application code with tracing spans...
 //!
@@ -53,7 +53,7 @@ pub struct OtelConfig {
 impl Default for OtelConfig {
     fn default() -> Self {
         Self {
-            service_name: "airlock".to_string(),
+            service_name: "orthic-gateway".to_string(),
             otlp_endpoint: "http://localhost:4317".to_string(),
             sample_rate: 1.0,
             with_console: true,
@@ -194,7 +194,7 @@ pub struct OtelMetricsConfig {
 impl Default for OtelMetricsConfig {
     fn default() -> Self {
         Self {
-            service_name: "airlock-gateway".to_string(),
+            service_name: "orthic-gateway".to_string(),
             otlp_endpoint: "http://localhost:4317".to_string(),
             export_interval_secs: 15,
             resource_attributes: vec![],

@@ -9,7 +9,7 @@
 //! - EEEE (4 digits): Error code within module
 //!
 //! Module allocation:
-//! - 100-199: Airlock (LLM Gateway)
+//! - 100-199: Orthic Gateway (LLM Gateway)
 //!   - 100_xxxx: General/validation errors
 //!   - 101_xxxx: Authentication/authorization errors
 //!   - 102_xxxx: Compliance/filter errors
@@ -57,7 +57,7 @@ pub trait IntoOrthicError {
 }
 
 // ============================================================================
-// Airlock 100_xxxx: General/validation errors
+// Orthic Gateway 100_xxxx: General/validation errors
 // ============================================================================
 
 impl ErrorCode {
@@ -72,7 +72,7 @@ impl ErrorCode {
 }
 
 // ============================================================================
-// Airlock 101_xxxx: Authentication/authorization errors
+// Orthic Gateway 101_xxxx: Authentication/authorization errors
 // ============================================================================
 
 impl ErrorCode {
@@ -99,7 +99,7 @@ impl ErrorCode {
 }
 
 // ============================================================================
-// Airlock 102_xxxx: Compliance/filter errors
+// Orthic Gateway 102_xxxx: Compliance/filter errors
 // ============================================================================
 
 impl ErrorCode {
@@ -112,7 +112,7 @@ impl ErrorCode {
 }
 
 // ============================================================================
-// Airlock 103_xxxx: Billing/quota errors
+// Orthic Gateway 103_xxxx: Billing/quota errors
 // ============================================================================
 
 impl ErrorCode {
@@ -678,20 +678,20 @@ mod tests {
 
     #[test]
     fn test_error_code_segments() {
-        // Airlock general (100_xxxx)
+        // Orthic Gateway general (100_xxxx)
         assert!(
             ErrorCode::INVALID_PARAM.code() >= 1000000 && ErrorCode::INVALID_PARAM.code() < 1010000
         );
-        // Airlock auth (101_xxxx)
+        // Orthic Gateway auth (101_xxxx)
         assert!(
             ErrorCode::UNAUTHORIZED.code() >= 1010000 && ErrorCode::UNAUTHORIZED.code() < 1020000
         );
-        // Airlock compliance (102_xxxx)
+        // Orthic Gateway compliance (102_xxxx)
         assert!(
             ErrorCode::CONTENT_BLOCKED.code() >= 1020000
                 && ErrorCode::CONTENT_BLOCKED.code() < 1030000
         );
-        // Airlock billing (103_xxxx)
+        // Orthic Gateway billing (103_xxxx)
         assert!(
             ErrorCode::RATE_LIMITED.code() >= 1030000 && ErrorCode::RATE_LIMITED.code() < 1040000
         );

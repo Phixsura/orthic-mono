@@ -178,16 +178,16 @@ pub struct ApiKeyWithSecretResponse {
     pub secret: String,
 }
 
-/// Paginated API keys response (matches airlock-gateway format).
+/// Paginated API keys response.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct ApiKeyListResponse {
     pub keys: Vec<ApiKeyResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedApiKeys> for ApiKeyListResponse {

@@ -20,7 +20,7 @@ pub struct ChatLogService {
 }
 
 /// Query parameters for listing chat logs.
-/// Uses limit/offset pagination to match airlock-gateway.
+/// Uses limit/offset pagination to match orthic-gateway.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ListChatLogsQuery {
@@ -133,7 +133,7 @@ impl ChatLogService {
     /// List chat logs with optional filtering and pagination.
     ///
     /// Note: organization_id is used to scope logs to the organization.
-    /// Uses limit/offset pagination to match airlock-gateway format.
+    /// Uses limit/offset pagination to match orthic-gateway format.
     pub async fn list_chat_logs(
         &self,
         organization_id: &str,
@@ -162,6 +162,9 @@ impl ChatLogService {
             limit: Some(limit),
             offset: Some(offset),
             order: query.order,
+            user: None,
+            metadata_key: None,
+            metadata_filter: None,
         };
 
         // Get total count

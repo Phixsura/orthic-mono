@@ -1,0 +1,71 @@
+{
+  "provider": "openai",
+  "currency": "USD",
+  "description": "OpenAI GPT models",
+  "models": {
+    "gpt-4o": {
+      "display_name": "GPT-4o",
+      "input_price_per_million": 2500000,
+      "output_price_per_million": 10000000,
+      "cache_read_price_per_million": 1250000,
+      "context_window": 128000,
+      "max_output_tokens": 16384,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "gpt-4o-mini": {
+      "display_name": "GPT-4o Mini",
+      "input_price_per_million": 150000,
+      "output_price_per_million": 600000,
+      "cache_read_price_per_million": 75000,
+      "context_window": 128000,
+      "max_output_tokens": 16384,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "gpt-4-turbo": {
+      "display_name": "GPT-4 Turbo",
+      "input_price_per_million": 10000000,
+      "output_price_per_million": 30000000,
+      "context_window": 128000,
+      "max_output_tokens": 4096,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "gpt-3.5-turbo": {
+      "display_name": "GPT-3.5 Turbo",
+      "input_price_per_million": 500000,
+      "output_price_per_million": 1500000,
+      "context_window": 16385,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "o1": {
+      "display_name": "O1",
+      "input_price_per_million": 15000000,
+      "output_price_per_million": 60000000,
+      "cache_read_price_per_million": 7500000,
+      "context_window": 200000,
+      "max_output_tokens": 100000,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "o1-mini": {
+      "display_name": "O1 Mini",
+      "input_price_per_million": 3000000,
+      "output_price_per_million": 12000000,
+      "cache_read_price_per_million": 1500000,
+      "context_window": 128000,
+      "max_output_tokens": 65536,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

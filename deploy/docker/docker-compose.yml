@@ -55,7 +55,7 @@ services:
     environment:
       RUST_LOG: ${RUST_LOG:-info}
       # Gateway mode: simple or enterprise
-      AIRLOCK_MODE: ${AIRLOCK_MODE:-enterprise}
+      ORTHIC_MODE: ${ORTHIC_MODE:-enterprise}
       # Database (for enterprise mode)
       DATABASE_URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic}@postgres:5432/${POSTGRES_DB:-orthic}
       # Redis (for quota/rate limiting)

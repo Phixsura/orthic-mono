@@ -28,18 +28,18 @@ scrape_configs:
     static_configs:
       - targets: ['otel-collector:8889']
     metric_relabel_configs:
-      # Keep airlock_* metrics from collector
+      # Keep orthic_* metrics from collector
       - source_labels: [__name__]
-        regex: 'airlock_.*'
+        regex: 'orthic_.*'
         action: keep
 
   # Direct scrape of Gateway metrics (backup/comparison)
-  - job_name: 'airlock-gateway-direct'
+  - job_name: 'orthic-gateway-direct'
     static_configs:
       - targets: ['orthic-gateway:9090']
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: 'airlock_.*'
+        regex: 'orthic_.*'
         action: keep
       # Add source label to distinguish from collector
       - target_label: scrape_source

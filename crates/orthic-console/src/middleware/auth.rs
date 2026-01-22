@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, TokenData, Validation};
-use orthic_common::LogId;
+use orthic_common::{LogId, OrthicError};
 use orthic_telemetry::{debug_, info_, info_span_, warn_};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -70,6 +70,11 @@ pub struct Claims {
     /// Session ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sid: Option<String>,
+
+    /// Claims version for staleness detection (HIGH-002 fix).
+    /// Tokens with version lower than current user version are rejected.
+    #[serde(default)]
+    pub claims_version: i64,
 }
 
 impl Claims {
@@ -179,7 +184,13 @@ impl JwtValidator {
     }
 
     /// Create validator from configuration.
+    ///
+    /// Validates the configuration before creating the validator, including
+    /// checking secret length for HS256 (minimum 32 bytes for security).
     pub fn from_config(config: &JwtConfig) -> Result<Self, String> {
+        // Validate configuration first (includes secret length check for HS256)
+        config.validate()?;
+
         match config.algorithm {
             JwtAlgorithm::Hs256 => {
                 let secret = config
@@ -235,7 +246,7 @@ impl From<JwtError> for ConsoleError {
         match err {
             JwtError::Missing => ConsoleError::token_missing(),
             JwtError::Malformed => ConsoleError::token_invalid("malformed Authorization header"),
-            JwtError::Expired => ConsoleError::token_expired(),
+            JwtError::Expired => OrthicError::token_expired().into(),
             JwtError::Invalid(msg) => ConsoleError::token_invalid(msg),
         }
     }
@@ -332,12 +343,37 @@ pub async fn require_org_middleware(mut request: Request<Body>, next: Next) -> R
     };
 
     // Verify user has access to this organization
-    // For now, we just check if the token's org_id matches (if present)
-    // In the future, this could query the organization membership
+    //
+    // SECURITY NOTE: This check relies on JWT claims which may become stale if:
+    // - User is removed from the organization after token issuance
+    // - Organization membership changes during token lifetime
+    //
+    // Mitigations in place:
+    // - Short JWT expiry times (configurable via JWT_EXPIRY)
+    // - Token blacklist for logout (via jti claim and Redis)
+    //
+    // TODO: For stricter security, implement gRPC call to orthic-user to verify
+    // current membership. This adds latency (~5-10ms) but ensures real-time
+    // membership verification. Enable via config: STRICT_ORG_MEMBERSHIP_CHECK=true
     if let Some(ref token_org_id) = user_ctx.org_id {
         if token_org_id != &org_id {
+            warn_!(
+                user_id = %user_ctx.user_id,
+                token_org = %token_org_id,
+                requested_org = %org_id,
+                "organization access denied: token org_id mismatch"
+            );
             return ConsoleError::forbidden("access denied to this organization").into_response();
         }
+    } else {
+        // Token doesn't have org_id - user may have logged in without selecting an org
+        // For strict security, we should deny access here
+        warn_!(
+            user_id = %user_ctx.user_id,
+            requested_org = %org_id,
+            "organization access denied: no org_id in token"
+        );
+        return ConsoleError::forbidden("no organization context in token").into_response();
     }
 
     // Inject organization ID into extensions
@@ -376,12 +412,27 @@ pub async fn require_workspace_middleware(mut request: Request<Body>, next: Next
     };
 
     // Verify user has access to this workspace
-    // For now, we just check if the token's workspace_id matches (if present)
-    // In the future, this could query the workspace membership
+    //
+    // SECURITY NOTE: Same stale JWT considerations as organization check above.
+    // See require_org_middleware for details.
     if let Some(ref token_workspace_id) = user_ctx.workspace_id {
         if token_workspace_id != &workspace_id {
+            warn_!(
+                user_id = %user_ctx.user_id,
+                token_workspace = %token_workspace_id,
+                requested_workspace = %workspace_id,
+                "workspace access denied: token workspace_id mismatch"
+            );
             return ConsoleError::forbidden("access denied to this workspace").into_response();
         }
+    } else {
+        // Token doesn't have workspace_id - deny access
+        warn_!(
+            user_id = %user_ctx.user_id,
+            requested_workspace = %workspace_id,
+            "workspace access denied: no workspace_id in token"
+        );
+        return ConsoleError::forbidden("no workspace context in token").into_response();
     }
 
     // Inject workspace ID into extensions

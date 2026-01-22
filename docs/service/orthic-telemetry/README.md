@@ -32,7 +32,7 @@ orthic_telemetry::init_json();
 
 ```bash
 RUST_LOG=info cargo run
-RUST_LOG=debug,airlock_gateway=trace cargo run
+RUST_LOG=debug,orthic_gateway=trace cargo run
 ```
 
 ## 日志宏
@@ -127,7 +127,7 @@ fn handle_request(request_id: &str) {
 use orthic_telemetry::where_;
 
 let location = where_!();
-// "crates/airlock-core/src/server/service.rs:42"
+// "crates/orthic-core/src/server/service.rs:42"
 ```
 
 ## Prometheus 指标
@@ -151,10 +151,10 @@ metrics::record_tokens("openai", "gpt-4", 100, 50);
 
 | 指标 | 类型 | 说明 |
 |------|------|------|
-| `airlock_requests_total` | Counter | 请求总数 |
-| `airlock_request_duration_seconds` | Histogram | 请求延迟 |
-| `airlock_tokens_total` | Counter | Token 总数 |
-| `airlock_active_requests` | Gauge | 活跃请求数 |
+| `orthic_gateway_requests_total` | Counter | 请求总数 |
+| `orthic_gateway_request_duration_seconds` | Histogram | 请求延迟 |
+| `orthic_tokens_total` | Counter | Token 总数 |
+| `orthic_active_requests` | Gauge | 活跃请求数 |
 
 ### 指标标签
 
@@ -173,7 +173,7 @@ metrics::record_tokens("openai", "gpt-4", 100, 50);
 use orthic_telemetry::otel;
 
 // 初始化 OTLP 导出器
-otel::init_tracer("airlock-gateway", "http://localhost:4317")?;
+otel::init_tracer("orthic-gateway", "http://localhost:4317")?;
 
 // 之后的 span 会自动导出到 OTLP 后端
 ```
@@ -224,16 +224,16 @@ pub mod otel;
 ### 标准格式
 
 ```
-2024-01-15T10:30:45.123Z  INFO airlock_gateway::server: where_="crates/airlock-gateway/src/server.rs:42" server started on port 8080
-2024-01-15T10:30:46.456Z  INFO airlock_gateway::handler: where_="crates/airlock-gateway/src/handler.rs:89" request_id="req_abc123" processing request
-2024-01-15T10:30:46.789Z WARN airlock_gateway::quota: where_="crates/airlock-gateway/src/quota.rs:56" user_id="usr_123" usage=95% quota warning
+2024-01-15T10:30:45.123Z  INFO orthic_gateway::server: where_="crates/orthic-gateway/src/server.rs:42" server started on port 8080
+2024-01-15T10:30:46.456Z  INFO orthic_gateway::handler: where_="crates/orthic-gateway/src/handler.rs:89" request_id="req_abc123" processing request
+2024-01-15T10:30:46.789Z WARN orthic_gateway::quota: where_="crates/orthic-gateway/src/quota.rs:56" user_id="usr_123" usage=95% quota warning
 ```
 
 ### JSON 格式
 
 ```json
-{"timestamp":"2024-01-15T10:30:45.123Z","level":"INFO","target":"airlock_gateway::server","where_":"crates/airlock-gateway/src/server.rs:42","message":"server started on port 8080"}
-{"timestamp":"2024-01-15T10:30:46.456Z","level":"INFO","target":"airlock_gateway::handler","where_":"crates/airlock-gateway/src/handler.rs:89","request_id":"req_abc123","message":"processing request"}
+{"timestamp":"2024-01-15T10:30:45.123Z","level":"INFO","target":"orthic_gateway::server","where_":"crates/orthic-gateway/src/server.rs:42","message":"server started on port 8080"}
+{"timestamp":"2024-01-15T10:30:46.456Z","level":"INFO","target":"orthic_gateway::handler","where_":"crates/orthic-gateway/src/handler.rs:89","request_id":"req_abc123","message":"processing request"}
 ```
 
 ## Features

@@ -1,0 +1,43 @@
+{
+  "provider": "anthropic",
+  "currency": "USD",
+  "description": "Anthropic Claude models",
+  "models": {
+    "claude-3-5-sonnet-20241022": {
+      "display_name": "Claude 3.5 Sonnet",
+      "input_price_per_million": 3000000,
+      "output_price_per_million": 15000000,
+      "cache_read_price_per_million": 300000,
+      "cache_write_price_per_million": 3750000,
+      "context_window": 200000,
+      "max_output_tokens": 8192,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "claude-3-5-haiku-20241022": {
+      "display_name": "Claude 3.5 Haiku",
+      "input_price_per_million": 800000,
+      "output_price_per_million": 4000000,
+      "cache_read_price_per_million": 80000,
+      "cache_write_price_per_million": 1000000,
+      "context_window": 200000,
+      "max_output_tokens": 8192,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "claude-3-opus-20240229": {
+      "display_name": "Claude 3 Opus",
+      "input_price_per_million": 15000000,
+      "output_price_per_million": 75000000,
+      "cache_read_price_per_million": 1500000,
+      "cache_write_price_per_million": 18750000,
+      "context_window": 200000,
+      "max_output_tokens": 4096,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

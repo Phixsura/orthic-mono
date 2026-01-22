@@ -1149,7 +1149,7 @@ export function OperationsDashboard() {
     <div>
       <PageHeader
         title="运营仪表盘"
-        description="Airlock Gateway 实时运营监控 - 40+ 核心指标"
+        description="Orthic Gateway 实时运营监控 - 40+ 核心指标"
         action={
           <div className="flex items-center gap-3">
             <span className={cn('text-xs', theme.text_tertiary)}>

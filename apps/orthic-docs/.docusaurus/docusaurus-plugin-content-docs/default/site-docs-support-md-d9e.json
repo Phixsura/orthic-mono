@@ -1,0 +1,20 @@
+{
+  "id": "support",
+  "title": "支持与资源",
+  "description": "获取帮助、报告问题、参与社区。",
+  "source": "@site/docs/support.md",
+  "sourceDirName": ".",
+  "slug": "/support",
+  "permalink": "/support",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "常见问题",
+    "permalink": "/faq"
+  }
+}

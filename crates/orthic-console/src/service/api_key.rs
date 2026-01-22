@@ -8,10 +8,12 @@
 //! - Rotate API keys (create new secret, keep config)
 
 use chrono::{DateTime, Utc};
+use orthic_common::OrthicError;
 use orthic_storage::{ApiKey, ApiKeyChangeset, ApiKeyWithSecret, StorageError, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 
 /// Query parameters for listing API keys.
 #[derive(Debug, Clone, Default)]
@@ -27,19 +29,7 @@ pub struct ListApiKeysQuery {
 }
 
 /// Paginated response for API key listing.
-#[derive(Debug, Clone)]
-pub struct PaginatedApiKeys {
-    /// List of API keys.
-    pub items: Vec<ApiKey>,
-    /// Total number of items.
-    pub total: usize,
-    /// Current page (1-based).
-    pub page: u32,
-    /// Items per page.
-    pub per_page: u32,
-    /// Total number of pages.
-    pub total_pages: u32,
-}
+pub type PaginatedApiKeys = Paginated<ApiKey>;
 
 /// Parameters for creating an API key.
 #[derive(Debug, Clone)]
@@ -166,10 +156,9 @@ impl ApiKeyService {
             })
             .collect();
 
-        let total = filtered.len();
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
+        let page = query.page.unwrap_or(1).max(1) as i64;
+        let per_page = query.per_page.unwrap_or(20).min(100) as i64;
 
         // Apply pagination
         let start = ((page - 1) * per_page) as usize;
@@ -180,13 +169,7 @@ impl ApiKeyService {
             .collect();
 
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "API keys listed");
-        Ok(PaginatedApiKeys {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a single API key by ID.
@@ -206,7 +189,7 @@ impl ApiKeyService {
             .find(|k| k.id == key_id)
             .ok_or_else(|| {
                 warn_!(workspace_id = %workspace_id, key_id = %key_id, "API key not found");
-                ConsoleError::api_key_not_found(key_id)
+                OrthicError::api_key_not_found(key_id).into()
             })
     }
 
@@ -227,7 +210,7 @@ impl ApiKeyService {
         // Check if key is already revoked
         if !existing.enabled && params.enabled != Some(true) {
             warn_!(key_id = %key_id, "Cannot update revoked API key");
-            return Err(ConsoleError::api_key_revoked(key_id));
+            return Err(OrthicError::api_key_revoked(key_id).into());
         }
 
         let updated = self
@@ -331,7 +314,7 @@ impl From<StorageError> for ConsoleError {
         match &err {
             StorageError::NotFound(entity) => {
                 if entity.starts_with("api_key") {
-                    ConsoleError::api_key_not_found(entity)
+                    OrthicError::api_key_not_found(entity).into()
                 } else {
                     ConsoleError::not_found(entity)
                 }

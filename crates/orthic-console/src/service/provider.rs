@@ -8,6 +8,7 @@
 //! - Test provider connection
 //! - List available models from provider
 
+use orthic_common::OrthicError;
 use orthic_storage::{
     EncryptedData, EncryptionService, Provider, ProviderChangeset, ProviderModel,
     ProviderModelChangeset, Store,
@@ -21,6 +22,7 @@ use std::time::Duration;
 
 use crate::dto::{ModelInfo, TestConnectionResponse};
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 
 /// Query parameters for listing providers.
 #[derive(Debug, Clone, Default)]
@@ -38,19 +40,7 @@ pub struct ListProvidersQuery {
 }
 
 /// Paginated response for provider listing.
-#[derive(Debug, Clone)]
-pub struct PaginatedProviders {
-    /// List of providers.
-    pub items: Vec<Provider>,
-    /// Total number of items.
-    pub total: usize,
-    /// Current page (1-based).
-    pub page: u32,
-    /// Items per page.
-    pub per_page: u32,
-    /// Total number of pages.
-    pub total_pages: u32,
-}
+pub type PaginatedProviders = Paginated<Provider>;
 
 use crate::dto::CustomHeader;
 
@@ -186,7 +176,7 @@ impl ProviderService {
 
         if exists {
             warn_!(workspace_id = %params.workspace_id, name = %params.name, "Provider name already exists");
-            return Err(ConsoleError::provider_name_exists(&params.name));
+            return Err(OrthicError::provider_name_exists(&params.name).into());
         }
 
         // Encrypt API key using EncryptionService (or base64 fallback)
@@ -263,17 +253,8 @@ impl ProviderService {
             .await
             .map_err(ConsoleError::from)?;
 
-        let total = total as usize;
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
-
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "Providers listed");
-        Ok(PaginatedProviders {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page as i64, per_page as i64))
     }
 
     /// Get a single provider by ID.
@@ -387,7 +368,7 @@ impl ProviderService {
 
         if !route_configs.is_empty() {
             warn_!(provider_id = %provider_id, "Cannot delete provider with associated route configs");
-            return Err(ConsoleError::provider_has_routes(provider_id));
+            return Err(OrthicError::provider_has_routes(provider_id).into());
         }
 
         self.store
@@ -498,7 +479,7 @@ impl ProviderService {
         // Decrypt API key using EncryptionService (or base64 fallback)
         let encrypted_key = provider.api_key_encrypted.as_ref().ok_or_else(|| {
             warn_!(provider_id = %provider_id, "Provider has no API key configured");
-            ConsoleError::provider_connection_failed("Provider has no API key configured")
+            ConsoleError::from(OrthicError::provider_connection_failed("Provider has no API key configured"))
         })?;
 
         let api_key = self
@@ -518,9 +499,9 @@ impl ProviderService {
             debug_!(provider_id = %provider_id, model_count = models.len(), "Models listed successfully");
             Ok(models)
         } else {
-            Err(ConsoleError::provider_connection_failed(
+            Err(OrthicError::provider_connection_failed(
                 response.error.unwrap_or_else(|| "Unknown error".to_string()),
-            ))
+            ).into())
         }
     }
 

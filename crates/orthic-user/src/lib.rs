@@ -2,7 +2,7 @@
 //!
 //! This crate provides user management, authentication, and RBAC for the
 //! Dashboard management interface. It does **NOT** participate in the LLM
-//! call path - that uses API Keys validated locally by airlock-gateway.
+//! call path - that uses API Keys validated locally by orthic-gateway.
 //!
 //! # Architecture
 //!

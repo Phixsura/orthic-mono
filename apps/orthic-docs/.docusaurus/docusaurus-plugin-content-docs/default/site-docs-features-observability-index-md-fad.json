@@ -1,0 +1,29 @@
+{
+  "id": "features/observability/index",
+  "title": "可观测性",
+  "description": "一目了然地了解你的 LLM 使用情况",
+  "source": "@site/docs/features/observability/index.md",
+  "sourceDirName": "features/observability",
+  "slug": "/features/observability",
+  "permalink": "/features/observability",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {
+    "id": "index",
+    "title": "可观测性",
+    "sidebar_label": "概览",
+    "slug": "/features/observability"
+  },
+  "sidebar": "docs",
+  "previous": {
+    "title": "内容防护",
+    "permalink": "/features/security/guardrails"
+  },
+  "next": {
+    "title": "审计日志",
+    "permalink": "/features/observability/logging"
+  }
+}

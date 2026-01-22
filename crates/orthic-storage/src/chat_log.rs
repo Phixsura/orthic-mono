@@ -33,6 +33,12 @@ pub struct ChatLogQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub order: Option<String>, // "asc" or "desc"
+    /// Filter by user attribution (from metadata._user)
+    pub user: Option<String>,
+    /// Filter by metadata key existence
+    pub metadata_key: Option<String>,
+    /// Filter by metadata key-value (JSONB contains)
+    pub metadata_filter: Option<serde_json::Value>,
 }
 
 /// Aggregated statistics for chat logs.
@@ -76,8 +82,8 @@ impl ChatLogStore {
                  tokens_in, tokens_out, cost_microcents,
                  latency_ms, ttft_ms,
                  status, status_code, error_message,
-                 risk_level, risk_types)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+                 risk_level, risk_types, metadata)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
             RETURNING id
             "#,
         )
@@ -105,6 +111,7 @@ impl ChatLogStore {
         .bind(&entry.error_message)
         .bind(&entry.risk_level)
         .bind(&entry.risk_types)
+        .bind(&entry.metadata)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.0)
@@ -121,7 +128,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, created_at
+                   risk_level, risk_types, metadata, created_at
             FROM chat_logs
             WHERE logid = $1
             "#,
@@ -153,7 +160,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, created_at
+                   risk_level, risk_types, metadata, created_at
             FROM chat_logs
             WHERE logid = $1 AND workspace_id = $2
             "#,
@@ -184,7 +191,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, created_at
+                   risk_level, risk_types, metadata, created_at
             FROM chat_logs
             WHERE 1=1
             "#,
@@ -268,6 +275,25 @@ impl ChatLogStore {
         if let Some(v) = query.max_tokens {
             sql.push_str(&format!(" AND tokens_total <= ${param_idx}"));
             bindings.push(QueryBinding::Int(v));
+            param_idx += 1;
+        }
+
+        // Metadata filters
+        if let Some(ref user) = query.user {
+            sql.push_str(&format!(" AND metadata->>'_user' = ${param_idx}"));
+            bindings.push(QueryBinding::String(user.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref key) = query.metadata_key {
+            sql.push_str(&format!(" AND metadata ? ${param_idx}"));
+            bindings.push(QueryBinding::String(key.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref filter) = query.metadata_filter {
+            sql.push_str(&format!(" AND metadata @> ${param_idx}"));
+            bindings.push(QueryBinding::Json(filter.clone()));
             let _ = param_idx; // Silence unused warning
         }
 
@@ -281,6 +307,7 @@ impl ChatLogStore {
                 QueryBinding::String(v) => sqlx_query.bind(v),
                 QueryBinding::DateTime(v) => sqlx_query.bind(v),
                 QueryBinding::Int(v) => sqlx_query.bind(v),
+                QueryBinding::Json(v) => sqlx_query.bind(v),
             };
         }
 
@@ -304,7 +331,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, created_at
+                   risk_level, risk_types, metadata, created_at
             FROM chat_logs
             WHERE route_id = $1 AND workspace_id = $2
             ORDER BY created_at DESC
@@ -321,12 +348,20 @@ impl ChatLogStore {
     }
 
     /// Count chat logs matching the query.
+    ///
+    /// Supports all the same filters as `list()` for consistency.
     pub async fn count(&self, query: ChatLogQuery) -> Result<i64, StorageError> {
-        // Build count query with same filters
+        // Build count query with same filters as list()
         let mut sql = String::from("SELECT COUNT(*) FROM chat_logs WHERE 1=1");
 
         let mut param_idx = 1;
         let mut bindings: Vec<QueryBinding> = Vec::new();
+
+        if let Some(ref v) = query.logid {
+            sql.push_str(&format!(" AND logid = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
 
         if let Some(ref v) = query.api_key_id {
             sql.push_str(&format!(" AND api_key_id = ${param_idx}"));
@@ -340,6 +375,42 @@ impl ChatLogStore {
             param_idx += 1;
         }
 
+        if let Some(ref v) = query.workspace_id {
+            sql.push_str(&format!(" AND workspace_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.route_id {
+            sql.push_str(&format!(" AND route_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.model {
+            sql.push_str(&format!(" AND model = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.provider {
+            sql.push_str(&format!(" AND provider = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.status {
+            sql.push_str(&format!(" AND status = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.risk_level {
+            sql.push_str(&format!(" AND risk_level = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
         if let Some(v) = query.start_time {
             sql.push_str(&format!(" AND created_at >= ${param_idx}"));
             bindings.push(QueryBinding::DateTime(v));
@@ -349,7 +420,38 @@ impl ChatLogStore {
         if let Some(v) = query.end_time {
             sql.push_str(&format!(" AND created_at <= ${param_idx}"));
             bindings.push(QueryBinding::DateTime(v));
-            // param_idx += 1;
+            param_idx += 1;
+        }
+
+        if let Some(v) = query.min_tokens {
+            sql.push_str(&format!(" AND tokens_total >= ${param_idx}"));
+            bindings.push(QueryBinding::Int(v));
+            param_idx += 1;
+        }
+
+        if let Some(v) = query.max_tokens {
+            sql.push_str(&format!(" AND tokens_total <= ${param_idx}"));
+            bindings.push(QueryBinding::Int(v));
+            param_idx += 1;
+        }
+
+        // Metadata filters
+        if let Some(ref user) = query.user {
+            sql.push_str(&format!(" AND metadata->>'_user' = ${param_idx}"));
+            bindings.push(QueryBinding::String(user.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref key) = query.metadata_key {
+            sql.push_str(&format!(" AND metadata ? ${param_idx}"));
+            bindings.push(QueryBinding::String(key.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref filter) = query.metadata_filter {
+            sql.push_str(&format!(" AND metadata @> ${param_idx}"));
+            bindings.push(QueryBinding::Json(filter.clone()));
+            let _ = param_idx; // Silence unused warning
         }
 
         let mut sqlx_query = sqlx::query_as::<_, (i64,)>(&sql);
@@ -358,6 +460,7 @@ impl ChatLogStore {
                 QueryBinding::String(v) => sqlx_query.bind(v),
                 QueryBinding::DateTime(v) => sqlx_query.bind(v),
                 QueryBinding::Int(v) => sqlx_query.bind(v),
+                QueryBinding::Json(v) => sqlx_query.bind(v),
             };
         }
 
@@ -496,6 +599,7 @@ enum QueryBinding {
     String(String),
     DateTime(DateTime<Utc>),
     Int(i32),
+    Json(serde_json::Value),
 }
 
 // Implement FromRow for ChatLogStats
@@ -659,6 +763,9 @@ mod tests {
             limit: Some(50),
             offset: Some(10),
             order: Some("asc".to_string()),
+            user: None,
+            metadata_key: None,
+            metadata_filter: None,
         };
 
         assert_eq!(query.api_key_id, Some("ak_test".to_string()));

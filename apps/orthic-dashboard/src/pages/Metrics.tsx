@@ -191,12 +191,12 @@ const ERROR_COLORS: Record<string, string> = {
 };
 
 const AVAILABLE_METRICS = [
-  { id: 'airlock_requests_total', name: 'Total Requests', type: 'Counter' },
-  { id: 'airlock_request_duration_seconds', name: 'Latency (Duration)', type: 'Histogram' },
-  { id: 'airlock_ttft_seconds', name: 'Time to First Token (TTFT)', type: 'Histogram' },
-  { id: 'airlock_cost_total', name: 'Total Cost', type: 'Counter' },
-  { id: 'airlock_provider_errors_total', name: 'Provider Errors', type: 'Counter' },
-  { id: 'airlock_quota_usage', name: 'Quota Usage', type: 'Gauge' },
+  { id: 'orthic_gateway_requests_total', name: 'Total Requests', type: 'Counter' },
+  { id: 'orthic_gateway_request_duration_seconds', name: 'Latency (Duration)', type: 'Histogram' },
+  { id: 'orthic_gateway_ttft_seconds', name: 'Time to First Token (TTFT)', type: 'Histogram' },
+  { id: 'orthic_gateway_cost_total', name: 'Total Cost', type: 'Counter' },
+  { id: 'orthic_gateway_provider_errors_total', name: 'Provider Errors', type: 'Counter' },
+  { id: 'orthic_gateway_quota_usage', name: 'Quota Usage', type: 'Gauge' },
 ];
 
 const DIMENSIONS = [
@@ -2236,7 +2236,7 @@ function ExplorerTab({
   customEndDate?: Date;
 }) {
   const [explorerConfig, setExplorerConfig] = useState<ExplorerConfig>({
-    metric: 'airlock_requests_total',
+    metric: 'orthic_gateway_requests_total',
     groupBy: 'none',
     visualization: 'line',
     showComparison: false,

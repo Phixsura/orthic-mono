@@ -1,0 +1,57 @@
+{
+  "provider": "zhipu",
+  "currency": "CNY",
+  "description": "Zhipu AI (智谱) - GLM series",
+  "models": {
+    "glm-4-plus": {
+      "display_name": "GLM-4 Plus",
+      "input_price_per_million": 50000000,
+      "output_price_per_million": 50000000,
+      "context_window": 128000,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "glm-4-air": {
+      "display_name": "GLM-4 Air",
+      "input_price_per_million": 1000000,
+      "output_price_per_million": 1000000,
+      "context_window": 128000,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "glm-4-airx": {
+      "display_name": "GLM-4 AirX",
+      "input_price_per_million": 10000000,
+      "output_price_per_million": 10000000,
+      "context_window": 8192,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "glm-4-flash": {
+      "display_name": "GLM-4 Flash",
+      "input_price_per_million": 100000,
+      "output_price_per_million": 100000,
+      "context_window": 128000,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "glm-4v-plus": {
+      "display_name": "GLM-4V Plus (Vision)",
+      "input_price_per_million": 50000000,
+      "output_price_per_million": 50000000,
+      "context_window": 8192,
+      "max_output_tokens": 1024,
+      "supports_vision": true,
+      "supports_function_calling": false,
+      "supports_streaming": true
+    }
+  }
+}

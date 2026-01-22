@@ -1,13 +1,13 @@
 //! Chat log DTOs for API layer.
 //!
-//! Note: Response format is aligned with airlock-gateway for consistency.
+//! Note: Response format is aligned with orthic-gateway for consistency.
 
 use crate::service::{ChatLogInfo, ChatLogStatsInfo};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Query parameters for listing chat logs.
-/// Uses limit/offset to match airlock-gateway pagination style.
+/// Uses limit/offset to match orthic-gateway pagination style.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ListChatLogsParams {
@@ -50,7 +50,7 @@ pub struct ToolUsageResponse {
     pub result: Option<serde_json::Value>,
 }
 
-/// Chat log response (matches airlock-gateway format).
+/// Chat log response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatLogResponse {
@@ -110,7 +110,7 @@ pub struct ChatLogResponse {
     pub created_at: DateTime<Utc>,
 }
 
-/// Pagination info (matches airlock-gateway format).
+/// Pagination info (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PaginationResponse {
@@ -120,7 +120,7 @@ pub struct PaginationResponse {
     pub has_more: bool,
 }
 
-/// Paginated chat logs response (matches airlock-gateway format).
+/// Paginated chat logs response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ListChatLogsResponse {
@@ -128,7 +128,7 @@ pub struct ListChatLogsResponse {
     pub pagination: PaginationResponse,
 }
 
-/// Stats entry (matches airlock-gateway format).
+/// Stats entry (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatLogStatsEntry {
@@ -152,7 +152,7 @@ pub struct PeriodResponse {
     pub end: DateTime<Utc>,
 }
 
-/// Stats list response (matches airlock-gateway format).
+/// Stats list response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ChatLogsStatsResponse {

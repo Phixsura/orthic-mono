@@ -6,7 +6,7 @@ server:
   port: 3002
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
   max_connections: 10
   min_connections: 2
 

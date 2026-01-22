@@ -86,14 +86,14 @@ pub struct SettingDefinitionResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-/// List of setting definitions response (matches airlock-gateway format).
+/// List of setting definitions response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SettingDefinitionsListResponse {
     pub definitions: Vec<SettingDefinitionResponse>,
 }
 
-/// Scope response type (matches airlock-gateway format).
+/// Scope response type (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SettingScopeResponse {
@@ -103,7 +103,7 @@ pub struct SettingScopeResponse {
     pub id: Option<String>,
 }
 
-/// Setting value response (matches airlock-gateway format).
+/// Setting value response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SettingValueResponse {
@@ -112,7 +112,7 @@ pub struct SettingValueResponse {
     pub scope: SettingScopeResponse,
 }
 
-/// Setting value with source response (matches airlock-gateway format).
+/// Setting value with source response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SettingValueWithSourceResponse {
@@ -122,7 +122,7 @@ pub struct SettingValueWithSourceResponse {
     pub inheritance_chain: Vec<InheritanceEntryResponse>,
 }
 
-/// Inheritance entry response (matches airlock-gateway format).
+/// Inheritance entry response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct InheritanceEntryResponse {
@@ -131,14 +131,14 @@ pub struct InheritanceEntryResponse {
     pub is_source: bool,
 }
 
-/// Batch get response (matches airlock-gateway format).
+/// Batch get response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct BatchGetResponse {
     pub settings: HashMap<String, serde_json::Value>,
 }
 
-/// Audit log entry response (matches airlock-gateway format).
+/// Audit log entry response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AuditLogEntryResponse {
@@ -152,7 +152,7 @@ pub struct AuditLogEntryResponse {
     pub created_at: DateTime<Utc>,
 }
 
-/// Audit log list response (matches airlock-gateway format).
+/// Audit log list response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AuditLogListResponse {

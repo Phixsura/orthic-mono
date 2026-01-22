@@ -1,0 +1,57 @@
+{
+  "provider": "doubao",
+  "currency": "CNY",
+  "description": "ByteDance Doubao (豆包)",
+  "models": {
+    "doubao-pro-4k": {
+      "display_name": "Doubao Pro 4K",
+      "input_price_per_million": 800000,
+      "output_price_per_million": 2000000,
+      "context_window": 4096,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "doubao-pro-32k": {
+      "display_name": "Doubao Pro 32K",
+      "input_price_per_million": 800000,
+      "output_price_per_million": 2000000,
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "doubao-pro-128k": {
+      "display_name": "Doubao Pro 128K",
+      "input_price_per_million": 5000000,
+      "output_price_per_million": 9000000,
+      "context_window": 131072,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "doubao-lite-4k": {
+      "display_name": "Doubao Lite 4K",
+      "input_price_per_million": 300000,
+      "output_price_per_million": 600000,
+      "context_window": 4096,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "doubao-lite-32k": {
+      "display_name": "Doubao Lite 32K",
+      "input_price_per_million": 300000,
+      "output_price_per_million": 600000,
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

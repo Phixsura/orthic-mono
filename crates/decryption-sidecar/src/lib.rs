@@ -33,9 +33,11 @@
 
 pub mod config;
 pub mod proto;
+pub mod security;
 pub mod server;
 pub mod service;
 
 pub use config::SidecarConfig;
+pub use security::{clear_env_var, harden_process, mlock_key, platform_security_info, verify_hardening};
 pub use server::start_server;
 pub use service::DecryptionServiceImpl;

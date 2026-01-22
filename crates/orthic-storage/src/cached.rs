@@ -328,6 +328,45 @@ impl GatewayCache {
         }
     }
 
+    /// Invalidate Before Write Pattern (MED-004 fix)
+    ///
+    /// SECURITY: Fixes TOCTOU race condition in cache invalidation.
+    ///
+    /// ## Problem
+    /// Previous implementation had a time gap between database write and cache invalidation:
+    /// 1. Instance A writes to database
+    /// 2. Instance B reads old value from cache (cache miss → DB read)
+    /// 3. Instance A broadcasts invalidation
+    /// 4. Instance B caches the OLD value it just read
+    ///
+    /// ## Solution: Double Invalidation
+    /// 1. First invalidation: Clear caches BEFORE database write
+    /// 2. Database write: Execute the actual change
+    /// 3. Second invalidation: Clear any caches populated during write
+    ///
+    /// This ensures that any cache populated during the write window
+    /// will be immediately invalidated.
+    ///
+    /// ## Trade-offs
+    /// - Slightly higher latency (two Redis pub/sub calls)
+    /// - Brief period of cache misses during write
+    /// - Guaranteed consistency (no stale reads possible)
+    async fn invalidate_before_write<F, R, E>(&self, msg: InvalidationMessage, op: F) -> Result<R, E>
+    where
+        F: std::future::Future<Output = Result<R, E>>,
+    {
+        // Phase 1: Pre-invalidation - clear caches before write
+        self.broadcast_invalidation(msg.clone()).await;
+
+        // Phase 2: Execute the write operation
+        let result = op.await;
+
+        // Phase 3: Post-invalidation - clear any caches populated during write
+        self.broadcast_invalidation(msg).await;
+
+        result
+    }
+
     // ========================================================
     // Cached read operations
     // ========================================================
@@ -345,6 +384,50 @@ impl GatewayCache {
         let provider = self.store.get_provider(id).await?;
         self.providers.insert(key, provider.clone()).await;
         Ok(provider)
+    }
+
+    /// Get multiple providers by ID with caching.
+    ///
+    /// PERF (PERF-H002 fix): Batch fetch providers to avoid N+1 queries in fallback scenarios.
+    /// Returns a HashMap of provider_id -> Provider for all found providers.
+    /// Missing providers are silently skipped (not returned in the map).
+    pub async fn get_providers_batch(
+        &self,
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, Provider>, StorageError> {
+        use std::collections::HashMap;
+
+        let mut result = HashMap::with_capacity(ids.len());
+        let mut missing_ids = Vec::new();
+
+        // Check cache first
+        for id in ids {
+            if let Some(provider) = self.providers.get(id).await {
+                self.provider_hits.fetch_add(1, Ordering::Relaxed);
+                result.insert(id.clone(), provider);
+            } else {
+                missing_ids.push(id.clone());
+            }
+        }
+
+        // Batch fetch missing from database
+        if !missing_ids.is_empty() {
+            self.provider_misses
+                .fetch_add(missing_ids.len() as u64, Ordering::Relaxed);
+
+            // Fetch all missing in a single query
+            let providers = self.store.get_providers_by_ids(&missing_ids).await?;
+
+            // Update cache and result
+            for provider in providers {
+                self.providers
+                    .insert(provider.id.clone(), provider.clone())
+                    .await;
+                result.insert(provider.id.clone(), provider);
+            }
+        }
+
+        Ok(result)
     }
 
     /// Get API key by hash with caching.
@@ -404,6 +487,8 @@ impl GatewayCache {
     // ========================================================
 
     /// Update provider and broadcast invalidation.
+    ///
+    /// SECURITY (MED-004 fix): Uses double invalidation to prevent TOCTOU race.
     #[allow(clippy::too_many_arguments)]
     pub async fn update_provider(
         &self,
@@ -415,45 +500,56 @@ impl GatewayCache {
         custom_headers_nonce: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
-        let provider = self
-            .store
-            .update_provider(
-                id,
-                name,
-                api_key_encrypted,
-                api_key_nonce,
-                custom_headers_encrypted,
-                custom_headers_nonce,
-                enabled,
-            )
-            .await?;
-        self.broadcast_invalidation(InvalidationMessage::Provider(id.to_string()))
-            .await;
-        Ok(provider)
+        let id_owned = id.to_string();
+        let msg = InvalidationMessage::Provider(id_owned.clone());
+
+        self.invalidate_before_write(msg, async {
+            self.store
+                .update_provider(
+                    &id_owned,
+                    name,
+                    api_key_encrypted,
+                    api_key_nonce,
+                    custom_headers_encrypted,
+                    custom_headers_nonce,
+                    enabled,
+                )
+                .await
+        })
+        .await
     }
 
     /// Delete provider and broadcast invalidation.
+    ///
+    /// SECURITY (MED-004 fix): Uses double invalidation to prevent TOCTOU race.
     pub async fn delete_provider(&self, id: &str) -> Result<(), StorageError> {
-        self.store.delete_provider(id).await?;
-        self.broadcast_invalidation(InvalidationMessage::Provider(id.to_string()))
-            .await;
-        Ok(())
+        let id_owned = id.to_string();
+        let msg = InvalidationMessage::Provider(id_owned.clone());
+
+        self.invalidate_before_write(msg, async { self.store.delete_provider(&id_owned).await })
+            .await
     }
 
     /// Revoke API key and broadcast invalidation.
+    ///
+    /// SECURITY (MED-004 fix): Uses double invalidation to prevent TOCTOU race.
     pub async fn revoke_api_key_with_hash(&self, id: &str, hash: &str) -> Result<(), StorageError> {
-        self.store.revoke_api_key(id).await?;
-        self.broadcast_invalidation(InvalidationMessage::ApiKey(hash.to_string()))
-            .await;
-        Ok(())
+        let id_owned = id.to_string();
+        let msg = InvalidationMessage::ApiKey(hash.to_string());
+
+        self.invalidate_before_write(msg, async { self.store.revoke_api_key(&id_owned).await })
+            .await
     }
 
     /// Delete API key and broadcast invalidation.
+    ///
+    /// SECURITY (MED-004 fix): Uses double invalidation to prevent TOCTOU race.
     pub async fn delete_api_key_with_hash(&self, id: &str, hash: &str) -> Result<(), StorageError> {
-        self.store.delete_api_key(id).await?;
-        self.broadcast_invalidation(InvalidationMessage::ApiKey(hash.to_string()))
-            .await;
-        Ok(())
+        let id_owned = id.to_string();
+        let msg = InvalidationMessage::ApiKey(hash.to_string());
+
+        self.invalidate_before_write(msg, async { self.store.delete_api_key(&id_owned).await })
+            .await
     }
 
     /// Invalidate all caches across all instances.

@@ -11,6 +11,7 @@ use orthic_storage::{Store, Webhook, WebhookChangeset, WebhookDelivery, WebhookS
 use sha2::Sha256;
 
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 
 /// Webhook information for API responses.
 #[derive(Debug, Clone)]
@@ -97,24 +98,10 @@ impl From<WebhookDelivery> for DeliveryInfo {
 }
 
 /// Paginated webhook list.
-#[derive(Debug, Clone)]
-pub struct PaginatedWebhooks {
-    pub items: Vec<WebhookInfo>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
-}
+pub type PaginatedWebhooks = Paginated<WebhookInfo>;
 
 /// Paginated delivery list.
-#[derive(Debug, Clone)]
-pub struct PaginatedDeliveries {
-    pub items: Vec<DeliveryInfo>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
-}
+pub type PaginatedDeliveries = Paginated<DeliveryInfo>;
 
 /// Query parameters for webhooks.
 #[derive(Debug, Clone, Default)]
@@ -205,8 +192,7 @@ impl WebhookService {
             .map(WebhookInfo::from)
             .collect();
 
-        let total = filtered.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<WebhookInfo> = filtered
@@ -215,13 +201,7 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedWebhooks {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page as i64, per_page as i64))
     }
 
     /// Get a webhook by ID.
@@ -434,8 +414,7 @@ impl WebhookService {
             .map(DeliveryInfo::from)
             .collect();
 
-        let total = filtered.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<DeliveryInfo> = filtered
@@ -444,13 +423,7 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedDeliveries {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page as i64, per_page as i64))
     }
 
     /// Get a delivery by ID.
@@ -487,9 +460,13 @@ impl WebhookService {
 }
 
 /// Generate a random webhook secret.
+///
+/// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for security-sensitive random values.
+/// Required for SOC2, GDPR, and 等保 compliance.
 fn generate_secret() -> String {
+    use rand::rngs::OsRng;
     use rand::Rng;
-    let mut rng = rand::thread_rng();
+    let mut rng = OsRng;
     let bytes: Vec<u8> = (0..32).map(|_| rng.gen()).collect();
     format!("whsec_{}", hex::encode(bytes))
 }

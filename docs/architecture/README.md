@@ -2,30 +2,25 @@
 
 ## Overview
 
-Orthic is an enterprise AI infrastructure platform consisting of three products:
+Orthic is an enterprise LLM gateway providing high-performance proxy with security, observability, and multi-tenancy.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                        Orthic Platform                          │
-├─────────────────┬─────────────────────┬─────────────────────────┤
-│    Airlock      │       Nexus         │        Helix            │
-│   LLM Gateway   │     Agent OS        │    Agent Framework      │
-│                 │                     │                         │
-│  • Routing      │  • Workflows        │  • Agent Definition     │
-│  • Caching      │  • Orchestration    │  • Memory Systems       │
-│  • Security     │  • Integrations     │  • Tool Ecosystem       │
-│  • Observability│  • Multi-tenant     │  • Multi-agent          │
-└─────────────────┴─────────────────────┴─────────────────────────┘
-         ▲                  ▲                      ▲
-         │                  │                      │
-         └──────────────────┴──────────────────────┘
-                            │
-              ┌─────────────┴─────────────┐
-              │     Shared Foundation     │
-              │  orthic-common            │
-              │  orthic-config            │
-              │  orthic-telemetry         │
-              └───────────────────────────┘
+│                      Orthic Platform                            │
+├─────────────────────────────────────────────────────────────────┤
+│                         Orthic Gateway                                 │
+│                       LLM Gateway                               │
+│                                                                 │
+│  • Routing          • Security         • Multi-tenancy          │
+│  • Caching          • Observability    • Billing                │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                ┌─────────────┴─────────────┐
+                │     Shared Foundation     │
+                │  orthic-common            │
+                │  orthic-storage           │
+                │  orthic-telemetry         │
+                └───────────────────────────┘
 ```
 
 ## Crate Dependency Graph
@@ -38,49 +33,33 @@ Orthic is an enterprise AI infrastructure platform consisting of three products:
               ┌──────────────┼──────────────┐
               ▼              ▼              ▼
     ┌─────────────────┐ ┌─────────────┐ ┌─────────────────┐
-    │ orthic-config   │ │orthic-telem │ │                 │
-    └────────┬────────┘ └──────┬──────┘ │                 │
-             │                 │        │                 │
-             └────────┬────────┘        │                 │
-                      │                 │                 │
-        ┌─────────────┼─────────────────┤                 │
-        ▼             ▼                 ▼                 │
-  ┌───────────┐ ┌───────────┐    ┌───────────┐           │
-  │ airlock-  │ │ airlock-  │    │  nexus-   │           │
-  │ providers │ │   core    │    │   core    │           │
-  └─────┬─────┘ └─────┬─────┘    └─────┬─────┘           │
-        │             │                │                 │
-        └──────┬──────┘                │                 │
-               ▼                       ▼                 │
-        ┌───────────┐           ┌───────────┐           │
-        │ airlock-  │           │  nexus-   │           │
-        │  gateway  │           │ adapters  │           │
-        └───────────┘           └─────┬─────┘           │
-                                      │                 │
-                                      ▼                 │
-                                ┌───────────┐           │
-                                │  nexus-   │           │
-                                │ platform  │           │
-                                └───────────┘           │
-                                                        │
-                              ┌─────────────────────────┘
-                              ▼
-                        ┌───────────┐
-                        │  helix-   │
-                        │   core    │
-                        └─────┬─────┘
-                              │
-                    ┌─────────┴─────────┐
-                    ▼                   ▼
-              ┌───────────┐       ┌───────────┐
-              │  helix-   │       │  helix-   │
-              │   tools   │       │  python   │
-              └───────────┘       └───────────┘
+    │ orthic-storage  │ │orthic-telem │ │ orthic-pipeline │
+    └────────┬────────┘ └──────┬──────┘ └────────┬────────┘
+             │                 │                 │
+             └────────┬────────┴─────────────────┘
+                      │
+        ┌─────────────┼─────────────────┐
+        ▼             ▼                 ▼
+  ┌───────────┐ ┌───────────┐    ┌───────────┐
+  │ orthic-   │ │ orthic-   │    │  orthic-  │
+  │ providers │ │   core    │    │   user    │
+  └─────┬─────┘ └─────┬─────┘    └───────────┘
+        │             │
+        └──────┬──────┘
+               ▼
+        ┌───────────┐
+        │ orthic-   │
+        │  gateway  │
+        └───────────┘
+               │
+               ▼
+        ┌───────────┐
+        │  orthic-  │
+        │  console  │
+        └───────────┘
 ```
 
-## Airlock Architecture
-
-### Request Flow
+## Request Flow
 
 ```
 Client Request
@@ -88,7 +67,7 @@ Client Request
       ▼
 ┌─────────────────────────────────────────────────────────┐
 │                    HTTP Server (Hyper)                  │
-│                   airlock-core/server                   │
+│                   orthic-core/server                   │
 └──────────────────────────┬──────────────────────────────┘
                            │
       ┌────────────────────┼────────────────────┐
@@ -124,7 +103,7 @@ Client Request
 └───────────┘   └───────────┘   └───────────┘
 ```
 
-### Provider Modes
+## Provider Modes
 
 | Mode | Use Case | Protocol |
 |------|----------|----------|
@@ -132,61 +111,13 @@ Client Request
 | **Compatible** | OpenAI-compatible APIs | OpenAI format |
 | **Proxy** | Raw forwarding or custom transform | Passthrough |
 
-### Key Components
+## Key Components
 
 - **ProxyService** (`server/service.rs`): Main request handler
-- **Pipeline** (`proxy/pipeline.rs`): Composable processing stages
+- **Pipeline** (`pipeline/pipeline_processor.rs`): DAG-based processing stages
 - **Router** (`routing/router.rs`): Model → Provider mapping
 - **LoadBalancer** (`routing/balancer.rs`): Round-robin, weighted
 - **ProviderRegistry** (`providers/registry.rs`): Provider management
-
-## Nexus Architecture
-
-### Workflow Engine
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Workflow Definition                   │
-│                                                         │
-│  ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐  │
-│  │Start│───▶│ LLM │───▶│Tool │───▶│Cond │───▶│ End │  │
-│  └─────┘    └─────┘    └─────┘    └──┬──┘    └─────┘  │
-│                                      │                 │
-│                                      ▼                 │
-│                                 ┌─────────┐            │
-│                                 │Approval │            │
-│                                 └─────────┘            │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────┐
-│                    Execution Engine                      │
-│                                                         │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐ │
-│  │  Scheduler  │───▶│   Worker    │───▶│   Runtime   │ │
-│  │   (Queue)   │    │   (Pool)    │    │  (Execute)  │ │
-│  └─────────────┘    └─────────────┘    └─────────────┘ │
-└─────────────────────────────────────────────────────────┘
-```
-
-### Node Types
-
-| Type | Description |
-|------|-------------|
-| Start/End | Flow control |
-| LLM | Call language model |
-| Tool | Execute external tool |
-| Condition | Branch based on expression |
-| Loop | Iterate over data |
-| Parallel | Concurrent execution |
-| Approval | Human-in-the-loop |
-
-### Platform Features
-
-- **Multi-tenant** (`nexus-platform/tenant`): Workspace isolation
-- **Marketplace** (`nexus-platform/marketplace`): Share workflows
-- **Versioning** (`nexus-platform/versioning`): Canary deployments
-- **Billing** (`nexus-platform/billing`): Cost tracking
 
 ## Data Flow
 
@@ -204,31 +135,15 @@ Client Request
 9. Audit logger records the request
 ```
 
-### Workflow Execution
-
-```
-1. API receives workflow run request
-2. Scheduler enqueues task
-3. Worker picks up task
-4. Runtime loads workflow definition
-5. Engine executes nodes in topological order
-6. Each node:
-   - Receives inputs from previous nodes
-   - Executes (LLM call, tool, etc.)
-   - Outputs to next nodes
-7. Approval nodes pause for human input
-8. Results stored, webhook triggered
-```
-
 ## Configuration
 
 ### Layered Config (figment)
 
 ```
 ┌─────────────────┐
-│   Environment   │  AIRLOCK__SERVER__PORT=9090
+│   Environment   │  ORTHIC__SERVER__PORT=9090
 ├─────────────────┤
-│  config/*.toml  │  [server] port = 8080
+│  config/*.yaml  │  server.port: 8080
 ├─────────────────┤
 │    Defaults     │  Built-in defaults
 └─────────────────┘
@@ -238,24 +153,25 @@ Client Request
 
 ### Example
 
-```toml
-# config/airlock.toml
-[server]
-host = "0.0.0.0"
-port = 8080
+```yaml
+# config/orthic.yaml
+server:
+  host: "0.0.0.0"
+  port: 8080
 
-[providers.openai]
-base_url = "https://api.openai.com/v1"
-api_key = "${OPENAI_API_KEY}"
-timeout_ms = 30000
+database:
+  url: "postgres://user:pass@localhost/orthic"
 
-[ratelimit]
-requests_per_second = 100
-burst = 200
+redis:
+  url: "redis://localhost:6379"
 
-[filter]
-pii_enabled = true
-injection_detection = true
+ratelimit:
+  requests_per_second: 100
+  burst: 200
+
+filter:
+  pii_enabled: true
+  injection_detection: true
 ```
 
 ## Error Handling
@@ -263,7 +179,7 @@ injection_detection = true
 ### Error Types
 
 ```rust
-pub enum Error {
+pub enum OrthicError {
     Auth(String),      // 401
     RateLimited,       // 429
     Blocked(String),   // 403
@@ -279,9 +195,9 @@ pub enum Error {
 ```json
 {
   "error": {
-    "type": "rate_limited",
-    "message": "Too many requests",
-    "retry_after": 1000
+    "code": 1010001,
+    "type": "unauthorized",
+    "message": "Invalid API key"
   }
 }
 ```
@@ -291,7 +207,9 @@ pub enum Error {
 ### Tracing
 
 ```rust
-tracing::info!(
+use orthic_telemetry::info_;
+
+info_!(
     request_id = %ctx.request_id,
     model = %req.model,
     provider = %provider.name(),
@@ -302,11 +220,9 @@ tracing::info!(
 
 ### Metrics
 
-- `airlock_requests_total` - Counter by status, provider
-- `airlock_latency_seconds` - Histogram by provider
-- `airlock_tokens_total` - Counter by direction (in/out)
-- `nexus_workflow_runs_total` - Counter by status
-- `nexus_node_executions_total` - Counter by type
+- `orthic_gateway_requests_total` - Counter by status, provider
+- `orthic_latency_seconds` - Histogram by provider
+- `orthic_tokens_total` - Counter by direction (in/out)
 
 ### Audit Log
 

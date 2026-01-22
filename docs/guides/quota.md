@@ -1,10 +1,10 @@
 # 配额与限流配置
 
-本指南介绍如何配置 Airlock Gateway 的配额和限流功能。
+本指南介绍如何配置 Orthic Gateway 的配额和限流功能。
 
 ## 概述
 
-Airlock 提供两层限流：
+Orthic Gateway 提供两层限流：
 
 1. **全局限流**（`ratelimit`）：保护网关整体
 2. **租户配额**（`quota`）：按 API Key 的 RPM/TPM/RPD/TPD 限制
@@ -161,7 +161,7 @@ redis-cli GET "quota:ep_xxx:tpd:$(date +%Y%m%d)"
 
 ```bash
 # 启用 debug 日志查看配额检查
-RUST_LOG=airlock_gateway::quota=debug ./target/release/airlock
+RUST_LOG=orthic_gateway::quota=debug ./target/release/orthic-gateway
 ```
 
 ## 最佳实践
@@ -188,8 +188,8 @@ WHERE id = 'ep_xxx';
 ### 3. 监控告警
 
 监控以下指标：
-- `airlock_quota_exceeded_total` - 配额超限次数
-- `airlock_quota_usage_ratio` - 配额使用率
+- `orthic_quota_exceeded_total` - 配额超限次数
+- `orthic_gateway_quota_usage_ratio` - 配额使用率
 
 ## 配置参考
 
