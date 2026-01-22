@@ -1,6 +1,6 @@
 //! Orthic Storage Layer.
 //!
-//! Provides PostgreSQL-backed storage for Airlock API gateway.
+//! Provides PostgreSQL-backed storage for Orthic Gateway API gateway.
 //!
 //! # Architecture
 //!
@@ -36,26 +36,28 @@ mod store;
 mod webhook;
 mod workspace;
 
-pub use audit::*;
-pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
-pub use feedback::{FeedbackHistoryQuery, FeedbackQuery, FeedbackStats, FeedbackStatsGroupBy, FeedbackStore};
-pub use pii_rule::PiiRuleStore;
-// Explicit exports from billing to avoid ambiguous glob re-exports with models
+// Explicit re-exports (prefer explicit over glob for clarity)
+pub use audit::{AuditAction, AuditActorType, AuditLogQuery, AuditResourceType, AuditStatus, AuditStore};
 pub use billing::{
     BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
     UsageSummary,
 };
 pub use cached::{CacheConfig, CacheMetrics, GatewayCache};
+pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
 pub use encryption::{
     create_encryption_service, create_master_key_provider, DekStrategy, EncryptedData,
     EncryptionConfig, EncryptionError, EncryptionService, MasterKeySource,
 };
 pub use error::StorageError;
+pub use feedback::{FeedbackHistoryQuery, FeedbackQuery, FeedbackStats, FeedbackStatsGroupBy, FeedbackStore};
 pub use id::{gen_id, hash_key, IdPrefix};
-pub use models::*;
-pub use organization::*;
+pub use organization::OrganizationStore;
+pub use pii_rule::PiiRuleStore;
 pub use pool::{create_pool, health_check, DbPool};
 pub use sso_config::SsoConfigStore;
 pub use store::Store;
-pub use webhook::*;
+pub use webhook::{DeliveryStatus, WebhookEvent, WebhookStore};
 pub use workspace::WorkspaceStore;
+
+// Models: glob re-export acceptable for auto-generated types
+pub use models::*;

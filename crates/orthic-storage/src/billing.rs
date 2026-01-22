@@ -1,29 +1,18 @@
 //! Billing models and storage operations.
+//!
+//! Uses the new `model_pricing` table with region support.
+//! Prices are stored in internal units (microcents for USD, 微分 for CNY).
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::id::{gen_id, IdPrefix};
+use crate::models::gateway::ModelPricing;
 use crate::{DbPool, StorageError};
 
-// ============================================================
-// Model Pricing
-// ============================================================
-
-/// Model pricing configuration.
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct ModelPricing {
-    pub id: String,
-    pub provider_type: String,
-    pub model_pattern: String,
-    pub input_price_per_million: i64,  // microcents
-    pub output_price_per_million: i64, // microcents
-    pub effective_from: DateTime<Utc>,
-    pub effective_to: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
+// Re-export ModelPricing for backward compatibility
+pub use crate::models::gateway::ModelPricing as ModelPricingEntity;
 
 // ============================================================
 // Credit Account
@@ -186,32 +175,38 @@ impl BillingStore {
     }
 
     // --------------------------------------------------------
-    // Model Pricing
+    // Model Pricing (uses new model_pricing table with region support)
     // --------------------------------------------------------
 
-    /// Get pricing for a model.
-    pub async fn get_pricing(
+    /// Get pricing for a model in a specific region.
+    ///
+    /// Queries the new `model_pricing` table which supports:
+    /// - Region-specific pricing (cn, us, eu)
+    /// - Cache token pricing
+    /// - Model deprecation tracking
+    pub async fn get_pricing_for_region(
         &self,
         provider_type: &str,
         model: &str,
+        region: &str,
     ) -> Result<ModelPricing, StorageError> {
-        // Try exact match first, then pattern match
+        // Try exact match for model_id
         let pricing = sqlx::query_as::<_, ModelPricing>(
             r#"
-            SELECT id, provider_type, model_pattern,
-                   input_price_per_million, output_price_per_million,
-                   effective_from, effective_to, created_at, updated_at
-            FROM model_pricing
+            SELECT * FROM model_pricing
             WHERE provider_type = $1
-              AND $2 LIKE model_pattern
+              AND model_id = $2
+              AND region = $3
+              AND enabled = true
               AND effective_from <= NOW()
-              AND (effective_to IS NULL OR effective_to > NOW())
-            ORDER BY LENGTH(model_pattern) DESC
+              AND (effective_until IS NULL OR effective_until > NOW())
+            ORDER BY effective_from DESC
             LIMIT 1
             "#,
         )
         .bind(provider_type)
         .bind(model)
+        .bind(region)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -219,22 +214,33 @@ impl BillingStore {
             return Ok(p);
         }
 
-        // Fall back to default pricing
+        // Fall back to default pricing for region
         sqlx::query_as::<_, ModelPricing>(
             r#"
-            SELECT id, provider_type, model_pattern,
-                   input_price_per_million, output_price_per_million,
-                   effective_from, effective_to, created_at, updated_at
-            FROM model_pricing
+            SELECT * FROM model_pricing
             WHERE provider_type = 'default'
+              AND region = $1
+              AND enabled = true
               AND effective_from <= NOW()
-              AND (effective_to IS NULL OR effective_to > NOW())
+              AND (effective_until IS NULL OR effective_until > NOW())
             LIMIT 1
             "#,
         )
+        .bind(region)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound("default pricing".to_string()))
+        .ok_or_else(|| StorageError::NotFound(format!("pricing for {}:{} in {}", provider_type, model, region)))
+    }
+
+    /// Get pricing for a model (default region: us).
+    ///
+    /// For backward compatibility. Use `get_pricing_for_region` for multi-region deployments.
+    pub async fn get_pricing(
+        &self,
+        provider_type: &str,
+        model: &str,
+    ) -> Result<ModelPricing, StorageError> {
+        self.get_pricing_for_region(provider_type, model, "us").await
     }
 
     // --------------------------------------------------------
@@ -338,6 +344,8 @@ impl BillingStore {
     }
 
     /// Deduct credits for usage.
+    ///
+    /// Uses SELECT FOR UPDATE to prevent race conditions in concurrent charges.
     pub async fn charge(
         &self,
         workspace_id: &str,
@@ -345,17 +353,52 @@ impl BillingStore {
         reference_id: &str,
         description: Option<&str>,
     ) -> Result<CreditTransaction, StorageError> {
-        let account = self.get_or_create_account(workspace_id).await?;
+        // SECURITY: Use transaction with row locking to prevent double-spend
+        let mut tx = self.pool.begin().await?;
 
-        // Check balance with credit limit
+        // Lock the account row and get current balance atomically
+        let account: Option<CreditAccount> = sqlx::query_as(
+            r#"
+            SELECT id, workspace_id, balance, currency, credit_limit, status,
+                   metadata, created_at, updated_at
+            FROM credit_accounts
+            WHERE workspace_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let account = match account {
+            Some(a) => a,
+            None => {
+                // Create account within transaction if not exists
+                let id = gen_id(IdPrefix::Provider);
+                let id = format!("acct_{}", &id[5..]);
+                sqlx::query_as::<_, CreditAccount>(
+                    r#"
+                    INSERT INTO credit_accounts (id, workspace_id, currency)
+                    VALUES ($1, $2, 'USD')
+                    RETURNING id, workspace_id, balance, currency, credit_limit, status,
+                              metadata, created_at, updated_at
+                    "#,
+                )
+                .bind(&id)
+                .bind(workspace_id)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+
+        // Check balance with credit limit (row is now locked)
         let available = account.balance + account.credit_limit.unwrap_or(0);
         if available < amount {
+            tx.rollback().await?;
             return Err(StorageError::Invalid("insufficient balance".to_string()));
         }
 
-        // Deduct balance and record transaction
-        let mut tx = self.pool.begin().await?;
-
+        // Safe to deduct - row is locked, no concurrent modification possible
         let new_balance: i64 = sqlx::query_scalar(
             "UPDATE credit_accounts SET balance = balance - $1, updated_at = NOW() WHERE id = $2 RETURNING balance",
         )
@@ -448,29 +491,43 @@ impl BillingStore {
     }
 
     /// Calculate cost for tokens.
+    ///
+    /// Uses saturating arithmetic to prevent overflow attacks.
     pub fn calculate_cost(
         &self,
         pricing: &ModelPricing,
         input_tokens: i32,
         output_tokens: i32,
     ) -> (i64, i64, i64) {
-        let input_cost = (input_tokens as i64 * pricing.input_price_per_million) / 1_000_000;
-        let output_cost = (output_tokens as i64 * pricing.output_price_per_million) / 1_000_000;
-        let total_cost = input_cost + output_cost;
+        // SECURITY: Clamp negative tokens to 0, use saturating arithmetic for overflow
+        let input = input_tokens.max(0) as i64;
+        let output = output_tokens.max(0) as i64;
+
+        let input_cost = input
+            .saturating_mul(pricing.input_price_per_million)
+            / 1_000_000;
+        let output_cost = output
+            .saturating_mul(pricing.output_price_per_million)
+            / 1_000_000;
+        let total_cost = input_cost.saturating_add(output_cost);
+
         (input_cost, output_cost, total_cost)
     }
 
-    /// Calculate cost with cache tokens support (Helicone style).
+    /// Calculate cost with cache tokens support.
     ///
-    /// # Arguments
-    /// * `pricing` - Model pricing from database
-    /// * `input_tokens` - Regular input tokens
-    /// * `output_tokens` - Output tokens
-    /// * `cached_input_tokens` - Cached input tokens (charged at 10%)
-    /// * `cache_write_tokens` - Cache write tokens (charged at 125%)
+    /// Uses pricing from the new `model_pricing` table which includes:
+    /// - `cache_read_price_per_million` - explicit cache read price
+    /// - `cache_write_price_per_million` - explicit cache write price
+    ///
+    /// Falls back to percentage-based pricing if explicit prices not set:
+    /// - Cache read: 10% of input price (Helicone style)
+    /// - Cache write: 125% of input price (Anthropic style)
     ///
     /// # Returns
     /// Tuple of (input_cost, output_cost, cached_cost, total_cost)
+    ///
+    /// Uses saturating arithmetic to prevent overflow attacks.
     pub fn calculate_cost_with_cache(
         &self,
         pricing: &ModelPricing,
@@ -479,20 +536,40 @@ impl BillingStore {
         cached_input_tokens: i32,
         cache_write_tokens: i32,
     ) -> (i64, i64, i64, i64) {
+        // SECURITY: Clamp negative tokens to 0, use saturating arithmetic
+        let input = input_tokens.max(0) as i64;
+        let output = output_tokens.max(0) as i64;
+        let cached_input = cached_input_tokens.max(0) as i64;
+        let cache_write = cache_write_tokens.max(0) as i64;
+
         // Regular token costs
-        let input_cost = (input_tokens as i64 * pricing.input_price_per_million) / 1_000_000;
-        let output_cost = (output_tokens as i64 * pricing.output_price_per_million) / 1_000_000;
+        let input_cost = input
+            .saturating_mul(pricing.input_price_per_million)
+            / 1_000_000;
+        let output_cost = output
+            .saturating_mul(pricing.output_price_per_million)
+            / 1_000_000;
 
-        // Cached input cost (10% of regular input price - Helicone style)
-        let cached_input_rate = pricing.input_price_per_million / 10; // 10%
-        let cached_input_cost = (cached_input_tokens as i64 * cached_input_rate) / 1_000_000;
+        // Cache read cost: use explicit price if available, else 10% of input
+        let cache_read_rate = pricing
+            .cache_read_price_per_million
+            .unwrap_or(pricing.input_price_per_million / 10);
+        let cached_input_cost = cached_input
+            .saturating_mul(cache_read_rate)
+            / 1_000_000;
 
-        // Cache write cost (125% of regular input price - Anthropic style)
-        let cache_write_rate = (pricing.input_price_per_million * 125) / 100; // 125%
-        let cache_write_cost = (cache_write_tokens as i64 * cache_write_rate) / 1_000_000;
+        // Cache write cost: use explicit price if available, else 125% of input
+        let cache_write_rate = pricing
+            .cache_write_price_per_million
+            .unwrap_or_else(|| pricing.input_price_per_million.saturating_mul(125) / 100);
+        let cache_write_cost = cache_write
+            .saturating_mul(cache_write_rate)
+            / 1_000_000;
 
-        let cached_cost = cached_input_cost + cache_write_cost;
-        let total_cost = input_cost + output_cost + cached_cost;
+        let cached_cost = cached_input_cost.saturating_add(cache_write_cost);
+        let total_cost = input_cost
+            .saturating_add(output_cost)
+            .saturating_add(cached_cost);
 
         (input_cost, output_cost, cached_cost, total_cost)
     }

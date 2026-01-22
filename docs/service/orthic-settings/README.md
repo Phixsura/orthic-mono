@@ -479,5 +479,5 @@ orthic-settings
 
 | Crate | 说明 |
 |-------|------|
-| airlock-gateway | 使用配置系统 |
+| orthic-gateway | 使用配置系统 |
 | orthic-user | 使用配置系统 |

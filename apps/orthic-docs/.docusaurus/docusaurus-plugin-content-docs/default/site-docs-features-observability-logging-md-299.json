@@ -1,0 +1,24 @@
+{
+  "id": "features/observability/logging",
+  "title": "审计日志",
+  "description": "记录每一次 LLM 调用，让问题无处遁形",
+  "source": "@site/docs/features/observability/logging.md",
+  "sourceDirName": "features/observability",
+  "slug": "/features/observability/logging",
+  "permalink": "/features/observability/logging",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "概览",
+    "permalink": "/features/observability"
+  },
+  "next": {
+    "title": "分布式追踪",
+    "permalink": "/features/observability/tracing"
+  }
+}

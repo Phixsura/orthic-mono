@@ -1,4 +1,4 @@
-# Airlock v3 Development Progress
+# Orthic Gateway v3 Development Progress
 
 > 基于 [v3.md](../v3.md) 产品规格文档的实现进度跟踪
 
@@ -23,7 +23,7 @@
 
 ### 已完成 ✅
 
-- 基础网关架构 (airlock-core)
+- 基础网关架构 (orthic-core)
 - 多 Provider 支持 (OpenAI, Anthropic, DeepSeek 等)
 - 流式响应处理
 - API Key 认证
@@ -55,7 +55,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    AIRLOCK GATEWAY                       │
+│                    ORTHIC GATEWAY                       │
 ├─────────────────────────────────────────────────────────┤
 │  ┌─────────────────────────────────────────────────┐   │
 │  │              REQUEST PIPELINE (DAG)              │   │

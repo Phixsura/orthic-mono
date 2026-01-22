@@ -85,6 +85,12 @@ pub struct Claims {
     /// Session ID (links to user_sessions table).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sid: Option<String>,
+
+    /// Claims version for staleness detection (HIGH-002 fix).
+    /// Tokens with version lower than current user version are rejected.
+    /// This enables immediate invalidation without short token lifetimes.
+    #[serde(default)]
+    pub claims_version: i64,
 }
 
 impl Claims {
@@ -97,6 +103,32 @@ impl Claims {
         workspace_id: Option<&str>,
         roles: Vec<String>,
         session_id: Option<&str>,
+    ) -> Self {
+        Self::new_with_version(
+            user_id,
+            email,
+            config,
+            org_id,
+            workspace_id,
+            roles,
+            session_id,
+            0, // Default version for backward compatibility
+        )
+    }
+
+    /// Create new claims for a user with explicit claims version.
+    ///
+    /// The `claims_version` should be fetched from Redis via `ClaimsRefreshService`
+    /// to ensure the token reflects the current permission state.
+    pub fn new_with_version(
+        user_id: &str,
+        email: &str,
+        config: &JwtConfig,
+        org_id: Option<&str>,
+        workspace_id: Option<&str>,
+        roles: Vec<String>,
+        session_id: Option<&str>,
+        claims_version: i64,
     ) -> Self {
         let now = Utc::now();
         let exp = now + config.access_token_ttl;
@@ -115,6 +147,7 @@ impl Claims {
             workspace_id: workspace_id.map(Into::into),
             roles,
             sid: session_id.map(Into::into),
+            claims_version,
         }
     }
 

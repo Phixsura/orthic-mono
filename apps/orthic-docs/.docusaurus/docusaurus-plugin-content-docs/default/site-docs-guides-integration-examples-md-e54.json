@@ -1,0 +1,24 @@
+{
+  "id": "guides/integration-examples",
+  "title": "集成示例",
+  "description": "本指南提供各种语言和框架与 Orthic Gateway 集成的完整示例。",
+  "source": "@site/docs/guides/integration-examples.md",
+  "sourceDirName": "guides",
+  "slug": "/guides/integration-examples",
+  "permalink": "/guides/integration-examples",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "PII 检测配置指南",
+    "permalink": "/guides/pii-detection"
+  },
+  "next": {
+    "title": "安全最佳实践",
+    "permalink": "/guides/security-best-practices"
+  }
+}

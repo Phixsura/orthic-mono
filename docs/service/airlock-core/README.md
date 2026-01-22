@@ -1,12 +1,12 @@
-# airlock-core
+# orthic-core
 
 High-Performance LLM Proxy Core - 高性能 LLM 代理核心
 
 ## 简介
 
-airlock-core 是一个高性能、可扩展的 LLM 代理核心库。它提供了请求代理、流式响应、路由分发等基础能力，并通过可插拔的 Hook 系统支持灵活的扩展。
+orthic-core 是一个高性能、可扩展的 LLM 代理核心库。它提供了请求代理、流式响应、路由分发等基础能力，并通过可插拔的 Hook 系统支持灵活的扩展。
 
-可单独使用（通过 TOML 配置），也可被 `airlock-gateway` 扩展以支持企业级特性。
+可单独使用（通过 TOML 配置），也可被 `orthic-gateway` 扩展以支持企业级特性。
 
 ## 核心功能
 
@@ -21,7 +21,7 @@ airlock-core 是一个高性能、可扩展的 LLM 代理核心库。它提供�
 
 ## Hook 系统
 
-airlock-core 的核心扩展机制是 Hook 系统，在请求生命周期的关键节点提供扩展点：
+orthic-core 的核心扩展机制是 Hook 系统，在请求生命周期的关键节点提供扩展点：
 
 ```
 Request ──▶ on_request ──▶ before_forward ──▶ Provider
@@ -56,20 +56,20 @@ pub trait Hooks: Send + Sync {
 ### 内置实现
 
 - **NoopHooks**: 空实现，不做任何处理
-- **EnterpriseHooks** (airlock-gateway): 企业级实现，包含认证、配额、计费等
+- **EnterpriseHooks** (orthic-gateway): 企业级实现，包含认证、配额、计费等
 
 ## 快速开始
 
 ### 作为库使用
 
 ```rust
-use airlock_core::{Server, AirlockConfig, NoopHooks};
+use orthic_core::{Server, Orthic GatewayConfig, NoopHooks};
 use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // 加载配置
-    let config = AirlockConfig::load("config/airlock.toml")?;
+    let config = Orthic GatewayConfig::load("config/orthic.yaml")?;
 
     // 创建服务器
     let hooks = Arc::new(NoopHooks);
@@ -85,7 +85,7 @@ async fn main() -> anyhow::Result<()> {
 ### 自定义 Hooks
 
 ```rust
-use airlock_core::{Hooks, HookContext, HookError, Usage};
+use orthic_core::{Hooks, HookContext, HookError, Usage};
 use async_trait::async_trait;
 
 struct MyHooks;
@@ -114,7 +114,7 @@ impl Hooks for MyHooks {
 ### TOML 配置格式
 
 ```toml
-# config/airlock.toml
+# config/orthic.yaml
 
 [server]
 host = "0.0.0.0"
@@ -149,7 +149,7 @@ providers = ["anthropic"]  # fallback 提供商顺序
 ## 模块结构
 
 ```
-airlock-core/
+orthic-core/
 ├── src/
 │   ├── lib.rs               # 库入口
 │   ├── config.rs            # 配置加载
@@ -189,7 +189,7 @@ airlock-core/
 
 ```rust
 // 配置
-pub use config::{AirlockConfig, ConfigError};
+pub use config::{Orthic GatewayConfig, ConfigError};
 
 // Hook 系统
 pub use hooks::{HookContext, HookError, Hooks, NoopHooks, ProxyError, Usage};
@@ -201,8 +201,8 @@ pub use server::{ProxyService, Server};
 ## 依赖关系
 
 ```
-airlock-core
-├── airlock-providers   # 提供商适配
+orthic-core
+├── orthic-providers   # 提供商适配
 ├── orthic-common       # 公共类型
 └── orthic-telemetry    # 可观测性
 ```
@@ -214,11 +214,11 @@ airlock-core
 - **连接复用**: HTTP 连接池，减少连接开销
 - **轻量级**: 最小依赖，低内存占用
 
-## 与 airlock-gateway 的关系
+## 与 orthic-gateway 的关系
 
 ```
 ┌──────────────────────────────────────────┐
-│         airlock-gateway (企业版)          │
+│         orthic-gateway (企业版)          │
 │  ┌────────────────────────────────────┐  │
 │  │       EnterpriseHooks              │  │
 │  │  Auth, Quota, Billing, Audit, ...  │  │
@@ -226,7 +226,7 @@ airlock-core
 │                    │                      │
 │                    ▼                      │
 │  ┌────────────────────────────────────┐  │
-│  │         airlock-core               │  │
+│  │         orthic-core               │  │
 │  │    Proxy, Routing, Streaming       │  │
 │  └────────────────────────────────────┘  │
 └──────────────────────────────────────────┘
@@ -239,7 +239,7 @@ airlock-core
 │                    │                      │
 │                    ▼                      │
 │  ┌────────────────────────────────────┐  │
-│  │         airlock-core               │  │
+│  │         orthic-core               │  │
 │  │    Proxy, Routing, Streaming       │  │
 │  └────────────────────────────────────┘  │
 └──────────────────────────────────────────┘
@@ -249,5 +249,5 @@ airlock-core
 
 | Crate | 说明 |
 |-------|------|
-| airlock-gateway | 企业级网关，扩展 core |
-| airlock-providers | 提供商适配器 |
+| orthic-gateway | 企业级网关，扩展 core |
+| orthic-providers | 提供商适配器 |

@@ -3,6 +3,7 @@
 //! Provides business logic for managing user feedback on LLM responses (Helicone-style).
 
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 use chrono::{DateTime, Utc};
 use orthic_storage::{
     ActorType, ChatLogStore, FeedbackQuery, FeedbackStatsGroupBy, FeedbackStore,
@@ -70,15 +71,7 @@ pub struct FeedbackInfo {
 }
 
 /// Paginated feedback list.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct PaginatedFeedback {
-    pub items: Vec<FeedbackInfo>,
-    pub total: i64,
-    pub page: i64,
-    pub per_page: i64,
-    pub total_pages: i64,
-}
+pub type PaginatedFeedback = Paginated<FeedbackInfo>;
 
 /// Feedback stats info.
 #[derive(Debug, Clone, Serialize)]
@@ -248,8 +241,6 @@ impl FeedbackService {
             })
             .await?;
 
-        let total_pages = (total as f64 / per_page as f64).ceil() as i64;
-
         let items: Vec<FeedbackInfo> = items
             .into_iter()
             .map(|f| FeedbackInfo {
@@ -272,13 +263,7 @@ impl FeedbackService {
             })
             .collect();
 
-        Ok(PaginatedFeedback {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get feedback statistics.

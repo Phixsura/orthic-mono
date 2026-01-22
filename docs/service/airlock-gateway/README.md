@@ -1,10 +1,10 @@
-# airlock-gateway
+# orthic-gateway
 
 Enterprise LLM API Gateway - 企业级 LLM 代理网关
 
 ## 简介
 
-airlock-gateway 是 Orthic 平台的核心服务，提供企业级 LLM API 代理功能。它扩展了 `airlock-core` 的基础能力，增加了认证、配额、计费、审计等企业特性。
+orthic-gateway 是 Orthic 平台的核心服务，提供企业级 LLM API 代理功能。它扩展了 `orthic-core` 的基础能力，增加了认证、配额、计费、审计等企业特性。
 
 ## 核心功能
 
@@ -29,7 +29,7 @@ airlock-gateway 是 Orthic 平台的核心服务，提供企业级 LLM API 代�
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                     airlock-gateway                              │
+│                     orthic-gateway                              │
 │  ┌─────────────────────────────────────────────────────────┐   │
 │  │                    Pipeline (DAG)                        │   │
 │  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌─────────┐ │   │
@@ -39,12 +39,12 @@ airlock-gateway 是 Orthic 平台的核心服务，提供企业级 LLM API 代�
 │                              │                                   │
 │                              ▼                                   │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │              airlock-core (Proxy)                        │   │
+│  │              orthic-core (Proxy)                        │   │
 │  └─────────────────────────────────────────────────────────┘   │
 │                              │                                   │
 │                              ▼                                   │
 │  ┌─────────────────────────────────────────────────────────┐   │
-│  │           airlock-providers (Adapters)                   │   │
+│  │           orthic-providers (Adapters)                   │   │
 │  │  ┌────────┐  ┌──────────┐  ┌─────────┐  ┌────────────┐ │   │
 │  │  │ OpenAI │  │ Anthropic│  │DeepSeek │  │   更多...   │ │   │
 │  │  └────────┘  └──────────┘  └─────────┘  └────────────┘ │   │
@@ -69,23 +69,23 @@ airlock-gateway 是 Orthic 平台的核心服务，提供企业级 LLM API 代�
 
 ```bash
 # 开发模式
-cargo build -p airlock-gateway
+cargo build -p orthic-gateway
 
 # 生产模式
-cargo build -p airlock-gateway --release
+cargo build -p orthic-gateway --release
 ```
 
 ### 运行
 
 ```bash
 # 简单模式 (环境变量配置)
-AIRLOCK_MODE=simple \
+ORTHIC_MODE=simple \
 OPENAI_API_KEY=sk-xxx \
-./target/release/airlock-gateway
+./target/release/orthic-gateway
 
 # 企业模式 (数据库配置)
-DATABASE_URL=postgres://localhost:5432/airlock \
-./target/release/airlock-gateway
+DATABASE_URL=postgres://localhost:5432/orthic \
+./target/release/orthic-gateway
 ```
 
 ### 健康检查
@@ -122,17 +122,17 @@ curl http://localhost:8080/health
 
 ```bash
 # 运行模式
-AIRLOCK_MODE=enterprise          # simple 或 enterprise
+ORTHIC_MODE=enterprise          # simple 或 enterprise
 
 # 数据库 (企业模式)
-DATABASE_URL=postgres://user:pass@localhost:5432/airlock
+DATABASE_URL=postgres://user:pass@localhost:5432/orthic
 
 # Redis (可选)
 REDIS_URL=redis://localhost:6379
 
 # 服务器
-AIRLOCK_SERVER__HOST=0.0.0.0
-AIRLOCK_SERVER__PORT=8080
+ORTHIC_SERVER__HOST=0.0.0.0
+ORTHIC_SERVER__PORT=8080
 
 # 日志
 RUST_LOG=info
@@ -148,7 +148,7 @@ server:
   port: 8080
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
   max_connections: 50
 
 redis:
@@ -167,7 +167,7 @@ billing:
 ## 模块结构
 
 ```
-airlock-gateway/
+orthic-gateway/
 ├── src/
 │   ├── main.rs              # 入口
 │   ├── config.rs            # 配置加载
@@ -211,7 +211,7 @@ airlock-gateway/
 │   └── forwarder.rs         # 动态转发
 │
 ├── config/
-│   ├── airlock.example.yaml # 配置示例
+│   ├── orthic.example.yaml # 配置示例
 │   └── providers.toml       # 提供商配置
 │
 └── Cargo.toml
@@ -220,9 +220,9 @@ airlock-gateway/
 ## 依赖关系
 
 ```
-airlock-gateway
-├── airlock-core        # 核心代理
-├── airlock-providers   # 提供商适配
+orthic-gateway
+├── orthic-core        # 核心代理
+├── orthic-providers   # 提供商适配
 ├── orthic-common       # 公共类型
 ├── orthic-storage      # 数据存储
 ├── orthic-pipeline     # DAG 管道

@@ -466,10 +466,10 @@ impl From<RouteWithDefaultConfig> for RouteSummaryResponse {
 #[serde(rename_all = "snake_case")]
 pub struct RouteListResponse {
     pub routes: Vec<RouteSummaryResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedRoutes> for RouteListResponse {

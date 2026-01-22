@@ -1,6 +1,6 @@
 # 审计日志配置
 
-本指南介绍如何配置 Airlock Gateway 的审计日志功能。
+本指南介绍如何配置 Orthic Gateway 的审计日志功能。
 
 ## 概述
 
@@ -25,7 +25,7 @@ audit:
   output: database  # stdout | file | database
 
   # 文件输出配置（仅 output = "file" 时生效）
-  file_path: "/var/log/airlock/audit.log"
+  file_path: "/var/log/orthic/audit.log"
 
   # 异步写入缓冲区大小
   buffer_size: 1000
@@ -100,21 +100,21 @@ audit:
 ```yaml
 audit:
   output: file
-  file_path: "/var/log/airlock/audit.log"
+  file_path: "/var/log/orthic/audit.log"
 ```
 
 **日志轮转**（使用 logrotate）：
 
 ```
-/var/log/airlock/audit.log {
+/var/log/orthic/audit.log {
     daily
     rotate 30
     compress
     delaycompress
     notifempty
-    create 0640 airlock airlock
+    create 0640 orthic orthic
     postrotate
-        systemctl reload airlock
+        systemctl reload orthic-gateway
     endscript
 }
 ```
@@ -235,7 +235,7 @@ audit:
 ### 推荐架构（生产环境）
 
 ```
-Airlock Gateway
+Orthic Gateway
     │ stdout (JSON)
     ▼
 Fluentd/Vector/Filebeat
@@ -253,15 +253,15 @@ Kibana / Grafana
 
 ```yaml
 services:
-  airlock:
-    image: airlock:latest
+  orthic-gateway:
+    image: orthic-gateway:latest
     environment:
-      - AIRLOCK__AUDIT__OUTPUT=stdout
+      - ORTHIC__AUDIT__OUTPUT=stdout
     logging:
       driver: fluentd
       options:
         fluentd-address: localhost:24224
-        tag: airlock.audit
+        tag: orthic.audit
 
   fluentd:
     image: fluent/fluentd:v1.16
@@ -293,13 +293,13 @@ audit:
 
 ```
 # 审计日志写入总数
-airlock_audit_events_total{event_type="request"}
+orthic_audit_events_total{event_type="request"}
 
 # 审计日志丢弃数（best_effort 模式）
-airlock_audit_dropped_total
+orthic_audit_dropped_total
 
 # 写入延迟
-airlock_audit_write_duration_seconds
+orthic_audit_write_duration_seconds
 ```
 
 ## 配置参考
@@ -316,7 +316,7 @@ audit:
   flush_interval_ms: 1000
 
   # 文件输出配置
-  # file_path: "/var/log/airlock/audit.log"
+  # file_path: "/var/log/orthic/audit.log"
 
   # 内容配置（默认不记录内容）
   # include_content: false

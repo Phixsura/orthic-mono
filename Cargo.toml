@@ -16,7 +16,7 @@ tokio = { version = "1", features = ["full"] }
 async-trait = "0.1"
 futures = "0.3"
 
-# HTTP - Airlock uses hyper directly
+# HTTP - Orthic Gateway uses hyper directly
 hyper = { version = "1", features = ["server", "client", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "http2"] }
 hyper-rustls = { version = "0.27", features = ["http1", "http2", "tls12", "ring", "native-tokio"] }
@@ -90,10 +90,10 @@ orthic-settings = { path = "crates/orthic-settings" }
 orthic-user = { path = "crates/orthic-user" }
 orthic-route-protocol = { path = "crates/orthic-route-protocol" }
 
-# Internal - Airlock
-airlock-core = { path = "crates/airlock-core" }
-airlock-providers = { path = "crates/airlock-providers" }
-airlock-gateway = { path = "crates/airlock-gateway" }
+# Internal - Gateway
+orthic-core = { path = "crates/orthic-core" }
+orthic-providers = { path = "crates/orthic-providers" }
+orthic-gateway = { path = "crates/orthic-gateway" }
 
 [profile.release]
 opt-level = 3

@@ -203,16 +203,16 @@ impl From<Provider> for ProviderResponse {
     }
 }
 
-/// Paginated providers response (matches airlock-gateway format).
+/// Paginated providers response.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct ProviderListResponse {
     pub providers: Vec<ProviderResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedProviders> for ProviderListResponse {

@@ -1,0 +1,58 @@
+# Orthic Gateway China Region Configuration
+# Use this for China mainland deployments
+#
+# Key differences from US region:
+# - Currency: CNY (Chinese Yuan)
+# - Unit: 微分 (1/1,000,000 of Yuan) - same precision as microcents
+# - Timezone: Asia/Shanghai (UTC+8)
+# - Pricing: Chinese LLM providers (DeepSeek, Zhipu, Qwen, etc.)
+#
+# Note: We use 1/1,000,000 precision (微分) instead of 1/100 (分) because
+# LLM pricing is ¥X/1M tokens, so ¥1/1M = 1 微分/token for easy calculation.
+
+env: production
+
+# Region configuration
+region:
+  code: cn
+  currency: CNY
+  currency_symbol: "¥"
+  currency_unit: 微分
+  currency_precision: 1000000
+  timezone: Asia/Shanghai
+  pricing_path: config/pricing/cn
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+
+database:
+  url: "${DATABASE_URL}"
+  max_connections: 50
+  min_connections: 5
+
+redis:
+  url: "${REDIS_URL}"
+
+quota:
+  algorithm: fixed_window
+  token_bucket:
+    burst_divisor: 6.0
+
+logging:
+  level: info
+
+metrics:
+  enabled: true
+  port: 9090
+
+tracing:
+  enabled: true
+  otlp_endpoint: "${OTLP_ENDPOINT:-http://localhost:4317}"
+  service_name: "orthic-gateway-cn"
+  sample_rate: 0.1
+
+encryption:
+  enabled: true
+  dek_strategy: single
+  master_key_source: env

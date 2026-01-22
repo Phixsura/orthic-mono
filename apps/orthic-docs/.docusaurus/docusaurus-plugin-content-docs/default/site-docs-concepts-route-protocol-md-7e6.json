@@ -1,0 +1,24 @@
+{
+  "id": "concepts/route-protocol",
+  "title": "Route Protocol 配置规范",
+  "description": "本文档是 Orthic Route Protocol 的完整参考。Route Protocol 定义了 RouteConfig 的 YAML 配置结构，是 Gateway 和 Console 共享的统一协议。",
+  "source": "@site/docs/concepts/route-protocol.md",
+  "sourceDirName": "concepts",
+  "slug": "/concepts/route-protocol",
+  "permalink": "/concepts/route-protocol",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "Route 与 RouteConfig",
+    "permalink": "/concepts/route-config"
+  },
+  "next": {
+    "title": "Sidecar 架构",
+    "permalink": "/concepts/sidecar"
+  }
+}

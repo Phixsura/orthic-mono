@@ -9,6 +9,7 @@ use chrono::{DateTime, Datelike, Utc};
 use orthic_storage::{BillingStore, Store};
 
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 
 /// Credit account information.
 #[derive(Debug, Clone)]
@@ -55,19 +56,7 @@ pub struct TransactionInfo {
 }
 
 /// Paginated transactions.
-#[derive(Debug, Clone)]
-pub struct PaginatedTransactions {
-    /// List of transactions.
-    pub items: Vec<TransactionInfo>,
-    /// Total number of items.
-    pub total: usize,
-    /// Current page (1-based).
-    pub page: u32,
-    /// Items per page.
-    pub per_page: u32,
-    /// Total number of pages.
-    pub total_pages: u32,
-}
+pub type PaginatedTransactions = Paginated<TransactionInfo>;
 
 /// Query parameters for transactions.
 #[derive(Debug, Clone, Default)]
@@ -123,19 +112,7 @@ pub struct InvoiceSummary {
 }
 
 /// Paginated invoices.
-#[derive(Debug, Clone)]
-pub struct PaginatedInvoices {
-    /// List of invoices.
-    pub items: Vec<InvoiceSummary>,
-    /// Total number of items.
-    pub total: usize,
-    /// Current page (1-based).
-    pub page: u32,
-    /// Items per page.
-    pub per_page: u32,
-    /// Total number of pages.
-    pub total_pages: u32,
-}
+pub type PaginatedInvoices = Paginated<InvoiceSummary>;
 
 /// Query parameters for invoices.
 #[derive(Debug, Clone, Default)]
@@ -282,8 +259,7 @@ impl BillingService {
             })
             .collect();
 
-        let total = filtered.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<TransactionInfo> = filtered
@@ -292,13 +268,7 @@ impl BillingService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedTransactions {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page as i64, per_page as i64))
     }
 
     /// Get invoices (monthly billing statements).
@@ -381,8 +351,7 @@ impl BillingService {
         // Sort by period_start descending (newest first)
         invoices.sort_by(|a, b| b.period_start.cmp(&a.period_start));
 
-        let total = invoices.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = invoices.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<InvoiceSummary> = invoices
@@ -391,13 +360,7 @@ impl BillingService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedInvoices {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page as i64, per_page as i64))
     }
 
     /// Get a specific invoice by ID.

@@ -48,7 +48,7 @@ export function Sidebar() {
           <Activity className="text-white w-5 h-5" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Airlock Gateway</h1>
+          <h1 className="text-xl font-bold text-slate-900">Orthic Gateway</h1>
           <div className="text-xs text-slate-500 flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
             {t('nav.systemOperational')}

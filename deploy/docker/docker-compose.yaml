@@ -150,6 +150,42 @@ services:
   # Application Services
   # ===========================================
 
+  # Decryption Sidecar - Secure key handling
+  # The sidecar runs in a separate container with security hardening
+  # to prevent memory dumps and key extraction.
+  decryption-sidecar:
+    image: orthic/decryption-sidecar:${VERSION:-latest}
+    container_name: orthic-decryption-sidecar
+    restart: unless-stopped
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      # Encryption key source - sidecar clears this from memory after reading
+      SIDECAR_ENCRYPTION__KEY_SOURCE: env
+      SIDECAR_ENCRYPTION__KEY_ENV_VAR: ENCRYPTION_KEY
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
+      # Server configuration
+      SIDECAR_SERVER__LISTEN_ADDR: "0.0.0.0:50052"
+    volumes:
+      # Shared socket volume for gateway-sidecar communication
+      - sidecar_socket:/var/run/sidecar
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+      # Use Docker's default seccomp profile (recommended)
+      # - seccomp:unconfined  # Only if PR_SET_DUMPABLE fails
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=10M,mode=1777
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "test -S /var/run/sidecar/decryption.sock || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - orthic-network
+
   orthic-gateway:
     image: orthic/gateway:${VERSION:-latest}
     container_name: orthic-gateway
@@ -158,14 +194,19 @@ services:
       RUST_LOG: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-orthic}
       REDIS_URL: redis://:${REDIS_PASSWORD:-orthic123}@redis:6379
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      # Sidecar configuration (no ENCRYPTION_KEY here - gateway doesn't need it)
+      SIDECAR_ENABLED: "true"
+      SIDECAR_SOCKET_PATH: /var/run/sidecar/decryption.sock
       # OTLP Configuration
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_SERVICE_NAME: airlock-gateway
+      OTEL_SERVICE_NAME: orthic-gateway
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment=${ENVIRONMENT:-development}
       # Prometheus metrics endpoint
       METRICS_PORT: "9090"
+    volumes:
+      # Shared socket volume for sidecar communication
+      - sidecar_socket:/var/run/sidecar:ro
     ports:
       - "9090:9090"  # Prometheus metrics
     depends_on:
@@ -175,6 +216,16 @@ services:
         condition: service_healthy
       otel-collector:
         condition: service_healthy
+      decryption-sidecar:
+        condition: service_healthy
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=50M,mode=1777
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
@@ -205,6 +256,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=50M,mode=1777
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
       interval: 30s
@@ -229,6 +288,14 @@ services:
         condition: service_healthy
       victoriametrics:
         condition: service_healthy
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=50M,mode=1777
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
       interval: 30s
@@ -294,6 +361,7 @@ volumes:
   redis_data:
   victoriametrics_data:
   grafana_data:
+  sidecar_socket:
 
 networks:
   orthic-network:

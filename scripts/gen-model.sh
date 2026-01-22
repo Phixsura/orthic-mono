@@ -8,7 +8,7 @@
 # Options:
 #   --sql FILE       Read schema from SQL file(s), can be glob pattern
 #   --schema DIR     Read schema from modular SQL files (schema/{module}/*.sql)
-#   --db URL         Read schema from database (default: postgres://localhost:5432/airlock)
+#   --db URL         Read schema from database (default: postgres://localhost:5432/orthic)
 #   --output FILE    Output file (default: crates/orthic-storage/src/models.rs)
 #   --modular DIR    Output to separate files in DIR (one per table)
 #   --help           Show this help
@@ -593,7 +593,7 @@ if [ -n "$SQL_FILES" ]; then
     echo "Parsing SQL files: $SQL_FILES"
     parse_sql_files "$SQL_FILES" > "$SCHEMA_TMP"
 else
-    DB_URL="${DB_URL:-postgres://localhost:5432/airlock}"
+    DB_URL="${DB_URL:-postgres://localhost:5432/orthic}"
     echo "Reading from database: $DB_URL"
     parse_database "$DB_URL" > "$SCHEMA_TMP"
 fi

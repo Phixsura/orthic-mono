@@ -1,0 +1,24 @@
+{
+  "id": "features/gateway/caching",
+  "title": "响应缓存",
+  "description": "缓存 LLM 响应，降低成本和延迟。相同或相似的请求直接返回缓存结果，无需调用 Provider。",
+  "source": "@site/docs/features/gateway/caching.md",
+  "sourceDirName": "features/gateway",
+  "slug": "/features/gateway/caching",
+  "permalink": "/features/gateway/caching",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "重试与降级",
+    "permalink": "/features/gateway/retry-fallback"
+  },
+  "next": {
+    "title": "Webhooks",
+    "permalink": "/features/gateway/webhooks"
+  }
+}

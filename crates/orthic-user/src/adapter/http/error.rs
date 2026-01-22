@@ -59,6 +59,11 @@ impl ApiError {
     pub fn forbidden(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::FORBIDDEN, message)
     }
+
+    /// Create an internal server error.
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INTERNAL, message)
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -143,8 +148,9 @@ impl From<AuthError> for ApiError {
             AuthError::SocialLoginFailed(msg) => {
                 ApiError::new(error_code, format!("Social login failed: {}", msg))
             }
-            AuthError::UserNotFound(id) => {
-                ApiError::new(error_code, format!("User not found: {}", id))
+            AuthError::UserNotFound(_id) => {
+                // SECURITY: Don't expose user ID to prevent user enumeration
+                ApiError::new(error_code, "User not found")
             }
             AuthError::EmailAlreadyVerified => {
                 ApiError::new(error_code, "Email is already verified")
@@ -174,8 +180,9 @@ impl From<UserError> for ApiError {
     fn from(err: UserError) -> Self {
         let error_code = err.error_code();
         match err {
-            UserError::NotFound(id) => {
-                ApiError::new(error_code, format!("Resource not found: {}", id))
+            UserError::NotFound(_id) => {
+                // SECURITY: Don't expose resource ID to prevent enumeration
+                ApiError::new(error_code, "Resource not found")
             }
             UserError::AlreadyExists(msg) => ApiError::new(error_code, msg),
             UserError::NotAuthorized(msg) => ApiError::new(error_code, msg),
@@ -188,8 +195,9 @@ impl From<UserError> for ApiError {
             UserError::InvitationEmailMismatch { .. } => {
                 ApiError::new(error_code, "Email does not match invitation")
             }
-            UserError::OrganizationNotFound(id) => {
-                ApiError::new(error_code, format!("Organization not found: {}", id))
+            UserError::OrganizationNotFound(_id) => {
+                // SECURITY: Don't expose org ID to prevent enumeration
+                ApiError::new(error_code, "Organization not found")
             }
             UserError::OrganizationAlreadyExists(name) => {
                 ApiError::new(error_code, format!("Organization already exists: {}", name))
@@ -197,10 +205,10 @@ impl From<UserError> for ApiError {
             UserError::CannotDeletePersonalWorkspace => {
                 ApiError::new(error_code, "Cannot delete personal workspace")
             }
-            UserError::MemberNotFound { org_id, user_id } => ApiError::new(
-                error_code,
-                format!("Member {} not found in organization {}", user_id, org_id),
-            ),
+            UserError::MemberNotFound { .. } => {
+                // SECURITY: Don't expose IDs to prevent enumeration
+                ApiError::new(error_code, "Member not found in organization")
+            }
             UserError::AlreadyMember { org_id, user_id } => ApiError::new(
                 error_code,
                 format!(

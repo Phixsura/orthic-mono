@@ -108,10 +108,10 @@ impl From<WebhookInfo> for WebhookWithSecretResponse {
 #[serde(rename_all = "snake_case")]
 pub struct WebhookListResponse {
     pub items: Vec<WebhookResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedWebhooks> for WebhookListResponse {
@@ -224,10 +224,10 @@ impl From<DeliveryInfo> for DeliveryResponse {
 #[serde(rename_all = "snake_case")]
 pub struct DeliveryListResponse {
     pub items: Vec<DeliveryResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedDeliveries> for DeliveryListResponse {

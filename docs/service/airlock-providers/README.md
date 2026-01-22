@@ -1,10 +1,10 @@
-# airlock-providers
+# orthic-providers
 
 LLM Provider Abstraction Layer - LLM 提供商抽象层
 
 ## 简介
 
-airlock-providers 为多种 LLM 提供商提供统一的接口抽象。支持三种运行模式：OpenAI 兼容模式、原生协议模式和代理模式，能够适配主流的 LLM 服务。
+orthic-providers 为多种 LLM 提供商提供统一的接口抽象。支持三种运行模式：OpenAI 兼容模式、原生协议模式和代理模式，能够适配主流的 LLM 服务。
 
 ## 支持的提供商
 
@@ -68,7 +68,7 @@ airlock-providers 为多种 LLM 提供商提供统一的接口抽象。支持三
 ### 创建提供商
 
 ```rust
-use airlock_providers::{
+use orthic_providers::{
     CompatibleAdapter, DeepSeek, Anthropic, Passthrough,
     ProviderConfig, ChatRequest, Message, Role,
 };
@@ -96,7 +96,7 @@ let passthrough = Passthrough::new("https://my-llm.example.com");
 ### 发送请求
 
 ```rust
-use airlock_providers::{ChatRequest, Message, Role, Provider};
+use orthic_providers::{ChatRequest, Message, Role, Provider};
 
 let request = ChatRequest {
     model: "deepseek-chat".into(),
@@ -129,7 +129,7 @@ while let Some(item) = stream.next().await {
 ### 使用 Registry
 
 ```rust
-use airlock_providers::{ProviderRegistry, ProviderConfig};
+use orthic_providers::{ProviderRegistry, ProviderConfig};
 
 let mut registry = ProviderRegistry::new();
 
@@ -232,7 +232,7 @@ pub trait Provider: Send + Sync {
 ## 模块结构
 
 ```
-airlock-providers/
+orthic-providers/
 ├── src/
 │   ├── lib.rs              # 库入口
 │   ├── traits.rs           # Provider trait
@@ -344,7 +344,7 @@ impl Provider for CustomProvider {
 ## 依赖关系
 
 ```
-airlock-providers
+orthic-providers
 ├── orthic-common       # 公共类型
 └── orthic-telemetry    # 可观测性
 ```
@@ -353,5 +353,5 @@ airlock-providers
 
 | Crate | 说明 |
 |-------|------|
-| airlock-core | 使用 providers 的代理核心 |
-| airlock-gateway | 企业级网关 |
+| orthic-core | 使用 providers 的代理核心 |
+| orthic-gateway | 企业级网关 |

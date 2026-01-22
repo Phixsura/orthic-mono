@@ -26,7 +26,7 @@ ingress:
   #       - api.orthic.local
 
 # -----------------------------------------------------------------------------
-# Gateway Service (airlock-gateway)
+# Gateway Service (orthic-gateway)
 # -----------------------------------------------------------------------------
 gateway:
   enabled: true
@@ -79,6 +79,23 @@ gateway:
       port: 8080
     initialDelaySeconds: 5
     periodSeconds: 10
+
+  # Decryption Sidecar (secure key handling)
+  sidecar:
+    enabled: true
+    image:
+      repository: orthic/decryption-sidecar
+      tag: latest
+      pullPolicy: IfNotPresent
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+    # Socket path for gateway-sidecar communication
+    socketPath: /var/run/sidecar/decryption-sidecar.sock
 
 # -----------------------------------------------------------------------------
 # User Service (orthic-user)
@@ -356,6 +373,10 @@ securityContext:
     drop:
       - ALL
   readOnlyRootFilesystem: true
+  # Use Kubernetes RuntimeDefault seccomp profile (recommended)
+  # This is battle-tested and maintained by the community
+  seccompProfile:
+    type: RuntimeDefault
 
 # -----------------------------------------------------------------------------
 # Observability (OTLP, Prometheus, Jaeger)
@@ -369,7 +390,7 @@ observability:
     # OTLP endpoint for traces and metrics export
     endpoint: "http://otel-collector:4317"
     # Service name for OTLP
-    serviceName: "airlock-gateway"
+    serviceName: "orthic-gateway"
     # Additional resource attributes
     resourceAttributes: {}
 

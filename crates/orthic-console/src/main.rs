@@ -10,7 +10,7 @@
 //! CONSOLE_CONFIG=/path/to/config.yaml cargo run -p orthic-console
 //!
 //! # Run with environment variable overrides
-//! DATABASE_URL="postgres://localhost:5432/airlock" \
+//! DATABASE_URL="postgres://localhost:5432/orthic" \
 //! CONSOLE_JWT__SECRET="your-secret-here" \
 //! cargo run -p orthic-console
 //! ```

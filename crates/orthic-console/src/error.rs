@@ -1,6 +1,21 @@
 //! Error types for orthic-console.
 //!
 //! Uses OrthicError as the underlying error type with axum IntoResponse support.
+//!
+//! # Usage
+//!
+//! Common errors have convenience constructors:
+//! ```ignore
+//! ConsoleError::internal("something failed")
+//! ConsoleError::not_found("user")
+//! ConsoleError::validation_error("invalid input")
+//! ```
+//!
+//! For other OrthicError variants, use `.into()`:
+//! ```ignore
+//! OrthicError::api_key_expired(key_id).into()
+//! OrthicError::route_has_associations(route_id).into()
+//! ```
 
 use axum::{
     http::StatusCode,
@@ -25,23 +40,16 @@ pub struct ConsoleError {
 }
 
 impl ConsoleError {
-    /// Create a new console error.
+    /// Create from an OrthicError.
     pub fn new(inner: OrthicError) -> Self {
-        Self {
-            inner,
-            details: None,
-        }
+        Self { inner, details: None }
     }
 
-    /// Create a new console error with validation details.
+    /// Create with validation field details.
     pub fn with_details(inner: OrthicError, details: Vec<ValidationError>) -> Self {
         Self {
             inner,
-            details: if details.is_empty() {
-                None
-            } else {
-                Some(details)
-            },
+            details: if details.is_empty() { None } else { Some(details) },
         }
     }
 
@@ -56,112 +64,62 @@ impl ConsoleError {
     }
 
     // ========================================================================
-    // Convenience constructors (delegate to OrthicError)
+    // High-frequency constructors (keep for ergonomics)
     // ========================================================================
 
-    /// Create an internal error.
+    /// Internal server error (500).
     pub fn internal(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::internal(message))
+        OrthicError::internal(message).into()
     }
 
-    /// Create an unauthorized error.
-    pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::unauthorized(message))
-    }
-
-    /// Create a not found error.
+    /// Resource not found (404).
     pub fn not_found(resource: &str) -> Self {
-        Self::new(OrthicError::not_found(format!("{} not found", resource)))
+        OrthicError::not_found(format!("{} not found", resource)).into()
     }
 
-    /// Create a forbidden error.
+    /// Forbidden (403).
     pub fn forbidden(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::forbidden(message))
+        OrthicError::forbidden(message).into()
     }
 
-    /// Create a validation error with field-level details.
+    /// Validation error (400).
+    pub fn validation_error(message: impl Into<String>) -> Self {
+        OrthicError::validation(message).into()
+    }
+
+    /// Validation error with field details (400).
     pub fn validation(message: impl Into<String>, details: Vec<ValidationError>) -> Self {
         Self::with_details(OrthicError::validation(message), details)
     }
 
-    /// Create a simple validation error.
-    pub fn validation_error(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::validation(message))
-    }
-
-    /// Create a database error.
+    /// Database error (500).
     pub fn database_error(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::database(message))
+        OrthicError::database(message).into()
     }
 
-    /// Create a token missing error.
-    pub fn token_missing() -> Self {
-        Self::new(OrthicError::token_missing())
-    }
-
-    /// Create a token invalid error.
-    pub fn token_invalid(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::token_invalid(message))
-    }
-
-    /// Create a token expired error.
-    pub fn token_expired() -> Self {
-        Self::new(OrthicError::token_expired())
-    }
-
-    /// Create an organization context missing error.
-    pub fn org_context_missing() -> Self {
-        Self::new(OrthicError::org_context_missing())
-    }
-
-    /// Create a workspace context missing error.
-    pub fn workspace_context_missing() -> Self {
-        Self::new(OrthicError::workspace_context_missing())
-    }
-
-    /// Create an API key not found error.
-    pub fn api_key_not_found(key_id: &str) -> Self {
-        Self::new(OrthicError::api_key_not_found(key_id))
-    }
-
-    /// Create an API key revoked error.
-    pub fn api_key_revoked(key_id: &str) -> Self {
-        Self::new(OrthicError::api_key_revoked(key_id))
-    }
-
-    /// Create an API key expired error.
-    pub fn api_key_expired(key_id: &str) -> Self {
-        Self::new(OrthicError::api_key_expired(key_id))
-    }
-
-    /// Create a route not found error.
-    pub fn route_not_found(route_id: &str) -> Self {
-        Self::new(OrthicError::route_not_found(route_id))
-    }
-
-    /// Create a provider not found error.
+    /// Provider not found (404).
     pub fn provider_not_found(provider_id: &str) -> Self {
-        Self::new(OrthicError::console_provider_not_found(provider_id))
+        OrthicError::console_provider_not_found(provider_id).into()
     }
 
-    /// Create a route has associations error.
-    pub fn route_has_associations(route_id: &str) -> Self {
-        Self::new(OrthicError::route_has_associations(route_id))
+    /// Workspace context missing (401).
+    pub fn workspace_context_missing() -> Self {
+        OrthicError::workspace_context_missing().into()
     }
 
-    /// Create a provider has routes error.
-    pub fn provider_has_routes(provider_id: &str) -> Self {
-        Self::new(OrthicError::provider_has_routes(provider_id))
+    /// Organization context missing (401).
+    pub fn org_context_missing() -> Self {
+        OrthicError::org_context_missing().into()
     }
 
-    /// Create a provider name exists error.
-    pub fn provider_name_exists(name: &str) -> Self {
-        Self::new(OrthicError::provider_name_exists(name))
+    /// Token missing (401).
+    pub fn token_missing() -> Self {
+        OrthicError::token_missing().into()
     }
 
-    /// Create a provider connection failed error.
-    pub fn provider_connection_failed(message: impl Into<String>) -> Self {
-        Self::new(OrthicError::provider_connection_failed(message))
+    /// Token invalid (401).
+    pub fn token_invalid(message: impl Into<String>) -> Self {
+        OrthicError::token_invalid(message).into()
     }
 }
 
@@ -206,7 +164,10 @@ impl From<OrthicError> for ConsoleError {
 
 impl From<sqlx::Error> for ConsoleError {
     fn from(err: sqlx::Error) -> Self {
-        Self::new(OrthicError::database(err.to_string()))
+        // SECURITY: Don't expose database error details to clients
+        // Log the actual error internally but return generic message
+        tracing::error!(error = %err, "Database error occurred");
+        Self::new(OrthicError::database("database operation failed"))
     }
 }
 

@@ -40,7 +40,7 @@
 
 **Types:** `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`
 
-**Scopes:** `airlock`, `nexus`, `helix`, `common`, `config`, `telemetry`
+**Scopes:** `gateway`, `console`, `user`, `storage`, `common`, `telemetry`
 
 **Rules:**
 
@@ -51,11 +51,11 @@
 **Examples:**
 
 ```
-feat(airlock): add streaming SSE support
+feat(gateway): add streaming SSE support
 
-perf(airlock): use SIMD for sensitive word matching
+perf(gateway): use SIMD for sensitive word matching
 
-fix(nexus): handle workflow timeout correctly
+fix(user): handle session timeout correctly
 
 refactor(common): eliminate special case for empty context
 ```
@@ -69,10 +69,10 @@ See [Testing Guide](./docs/guides/testing.md) for complete documentation.
 cargo test
 
 # Run specific crate tests
-cargo test -p airlock-core
+cargo test -p orthic-core
 
 # Run benchmarks
-cargo bench -p airlock-core
+cargo bench -p orthic-core
 
 # Run load tests (requires k6)
 k6 run tests/load/health.js

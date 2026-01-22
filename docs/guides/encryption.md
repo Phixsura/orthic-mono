@@ -4,7 +4,7 @@
 
 ## 概述
 
-Airlock Gateway 使用**信封加密（Envelope Encryption）**架构：
+Orthic Gateway 使用**信封加密（Envelope Encryption）**架构：
 
 ```
 Master Key (来自环境变量/AWS KMS/GCP KMS)
@@ -65,13 +65,13 @@ cargo build --release --features aws-kms
 ```bash
 # 创建对称加密密钥
 aws kms create-key \
-  --description "Airlock Gateway Master Key" \
+  --description "Orthic Gateway Master Key" \
   --key-usage ENCRYPT_DECRYPT \
   --key-spec SYMMETRIC_DEFAULT
 
 # 创建别名（可选，便于配置）
 aws kms create-alias \
-  --alias-name alias/airlock-master-key \
+  --alias-name alias/orthic-master-key \
   --target-key-id <key-id>
 ```
 
@@ -92,9 +92,9 @@ AWS SDK 使用标准凭证链：
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: airlock
+  name: orthic
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123456789:role/airlock-kms-role
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789:role/orthic-kms-role
 ```
 
 #### 配置文件
@@ -103,7 +103,7 @@ metadata:
 encryption:
   enabled: true
   master_key_source: aws_kms
-  aws_kms_key_id: "alias/airlock-master-key"  # 或完整 ARN
+  aws_kms_key_id: "alias/orthic-master-key"  # 或完整 ARN
   aws_region: "us-east-1"  # 可选，默认使用 SDK 凭证链
   dek_strategy: organization  # SaaS 多租户推荐
 ```
@@ -114,7 +114,7 @@ encryption:
 encryption:
   enabled: true
   master_key_source: aws_kms
-  aws_kms_key_id: "alias/airlock-master-key"
+  aws_kms_key_id: "alias/orthic-master-key"
   aws_endpoint_url: "http://localhost:4566"  # LocalStack endpoint
 ```
 
@@ -132,13 +132,13 @@ cargo build --release --features gcp-kms
 
 ```bash
 # 创建 KeyRing
-gcloud kms keyrings create airlock-ring \
+gcloud kms keyrings create orthic-ring \
   --location global
 
 # 创建 CryptoKey
 gcloud kms keys create master-key \
   --location global \
-  --keyring airlock-ring \
+  --keyring orthic-ring \
   --purpose encryption
 ```
 
@@ -168,9 +168,9 @@ GKE Workload Identity：
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: airlock
+  name: orthic
   annotations:
-    iam.gke.io/gcp-service-account: airlock@my-project.iam.gserviceaccount.com
+    iam.gke.io/gcp-service-account: orthic@my-project.iam.gserviceaccount.com
 ```
 
 #### 配置文件
@@ -179,7 +179,7 @@ metadata:
 encryption:
   enabled: true
   master_key_source: gcp_kms
-  gcp_kms_key_name: "projects/my-project/locations/global/keyRings/airlock-ring/cryptoKeys/master-key"
+  gcp_kms_key_name: "projects/my-project/locations/global/keyRings/orthic-ring/cryptoKeys/master-key"
   dek_strategy: organization
 ```
 
@@ -253,8 +253,8 @@ GCP Cloud KMS：
 # 授予 Cloud KMS CryptoKey Encrypter/Decrypter 角色
 gcloud kms keys add-iam-policy-binding master-key \
   --location global \
-  --keyring airlock-ring \
-  --member serviceAccount:airlock@my-project.iam.gserviceaccount.com \
+  --keyring orthic-ring \
+  --member serviceAccount:orthic@my-project.iam.gserviceaccount.com \
   --role roles/cloudkms.cryptoKeyEncrypterDecrypter
 ```
 
@@ -273,7 +273,7 @@ gcloud kms keys add-iam-policy-binding master-key \
 ### 调试日志
 
 ```bash
-RUST_LOG=orthic_storage::encryption=debug ./airlock
+RUST_LOG=orthic_storage::encryption=debug ./orthic-gateway
 ```
 
 ## 配置参考
@@ -295,7 +295,7 @@ encryption:
   master_key_env: ENCRYPTION_MASTER_KEY
 
   # AWS KMS 配置
-  aws_kms_key_id: "alias/airlock-master-key"
+  aws_kms_key_id: "alias/orthic-master-key"
   aws_region: "us-east-1"
   # aws_endpoint_url: "http://localhost:4566"  # LocalStack
 

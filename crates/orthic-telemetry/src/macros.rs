@@ -24,7 +24,7 @@
 ///
 /// Format: `file:line`
 /// In a workspace, `file!()` returns the full path from workspace root,
-/// e.g., `crates/airlock-core/src/server/service.rs:42`
+/// e.g., `crates/orthic-core/src/server/service.rs:42`
 #[macro_export]
 macro_rules! where_ {
     () => {

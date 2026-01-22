@@ -11,6 +11,7 @@
 //! - WebhookService
 //! - ChatLogService, PiiRuleService, SettingsService
 //! - FeedbackService (Helicone-style user feedback)
+//! - PricingService (LLM model pricing management)
 
 mod api_key;
 mod billing;
@@ -19,6 +20,7 @@ mod currency;
 mod feedback;
 mod metrics;
 mod pii_rule;
+mod pricing;
 mod provider;
 mod provider_key;
 mod route;
@@ -71,6 +73,9 @@ pub use settings::{
     ListDefinitionsQuery, SetValueParams, SettingDefinitionInfo, SettingValueWithSource,
     SettingsService,
 };
+
+// Pricing management
+pub use pricing::{PricingInfo, PricingService, SyncError, SyncResult, UpsertPricingParams};
 
 #[cfg(test)]
 mod tests {

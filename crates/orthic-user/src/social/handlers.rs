@@ -639,10 +639,15 @@ where
 // ============================================================
 
 /// Generate a random alphanumeric string.
+///
+/// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for security-sensitive random values.
+/// Used for OAuth state generation.
+/// Required for SOC2, GDPR, and 等保 compliance.
 fn generate_random_string(len: usize) -> String {
+    use rand::rngs::OsRng;
     use rand::Rng;
 
-    let mut rng = rand::thread_rng();
+    let mut rng = OsRng;
     (0..len)
         .map(|_| {
             let idx = rng.gen_range(0..36);

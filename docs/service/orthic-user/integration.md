@@ -15,7 +15,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
         │ HTTP                  │ HTTP                  │ HTTP
         ▼                       ▼                       ▼
 ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────────┐
-│   orthic-user     │   │  orthic-console   │   │   airlock-gateway     │
+│   orthic-user     │   │  orthic-console   │   │   orthic-gateway     │
 │   (HTTP:3001)     │   │   (HTTP:3002)     │   │     (HTTP:8080)       │
 │                   │   │                   │   │                       │
 │  /auth/*          │   │  /api-keys/*      │   │  /v1/chat/completions │
@@ -38,7 +38,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 |------|------|------|
 | **orthic-user** | 用户认证、RBAC、SSO、组织管理 | `/auth/*`, `/users/*`, `/orgs/*`, `/rbac/*` |
 | **orthic-console** | API Key 管理、用量统计、计费账单 | `/api-keys/*`, `/endpoints/*`, `/usage/*`, `/billing/*` |
-| **airlock-gateway** | LLM 请求代理 | `/v1/*` |
+| **orthic-gateway** | LLM 请求代理 | `/v1/*` |
 
 **服务间通信**:
 - 前端直接访问三个服务 (HTTP)
@@ -119,7 +119,7 @@ await consoleApi.get('/api-keys');
 // 获取用量统计 (orthic-console)
 await consoleApi.get('/usage/summary');
 
-// 调用 LLM (airlock-gateway) - 通常使用 API Key 而非 JWT
+// 调用 LLM (orthic-gateway) - 通常使用 API Key 而非 JWT
 await fetch('https://api.orthic.io/v1/chat/completions', {
   method: 'POST',
   headers: {
@@ -849,7 +849,7 @@ impl UserClient {
 
 ---
 
-## 与 airlock-gateway 集成
+## 与 orthic-gateway 集成
 
 ### 架构说明
 
@@ -858,7 +858,7 @@ impl UserClient {
      │                        │
      ▼                        ▼
 ┌─────────┐            ┌─────────────────┐
-│orthic-  │            │ airlock-gateway │
+│orthic-  │            │ orthic-gateway │
 │ user    │            │                 │
 └────┬────┘            └────────┬────────┘
      │                          │
@@ -875,19 +875,19 @@ impl UserClient {
 
 **关键区别**:
 - **Dashboard 用户**: 使用 JWT Token 认证，由 orthic-user 签发
-- **API 用户**: 使用 API Key 认证，由 airlock-gateway 验证
+- **API 用户**: 使用 API Key 认证，由 orthic-gateway 验证
 
 ### 共享数据模型
 
-orthic-user 和 airlock-gateway 共享以下数据：
+orthic-user 和 orthic-gateway 共享以下数据：
 
 | 表 | 用途 |
 |----|------|
 | `organizations` | 组织信息 |
 | `organization_members` | 组织成员 |
 | `users` | 用户基本信息 |
-| `api_keys` | API 密钥 (airlock-gateway 使用) |
-| `endpoints` | 端点配置 (airlock-gateway 使用) |
+| `api_keys` | API 密钥 (orthic-gateway 使用) |
+| `endpoints` | 端点配置 (orthic-gateway 使用) |
 
 ### API Key 管理
 
@@ -909,7 +909,7 @@ GET /api-keys
 DELETE /api-keys/{key_id}
 ```
 
-airlock-gateway 直接从数据库读取 API Key 进行验证，不经过 orthic-user。
+orthic-gateway 直接从数据库读取 API Key 进行验证，不经过 orthic-user。
 
 ---
 

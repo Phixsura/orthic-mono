@@ -26,7 +26,6 @@ use orthic_telemetry::{debug_, info_, warn_};
 use crate::auth::{JwtService, TokenPair};
 use crate::error::AuthError;
 use crate::store::{CreateSession, SessionStore};
-use crate::types::UserSessionExt;
 use crate::types::{AuthMethod, Session};
 
 /// Session service configuration.
@@ -95,6 +94,10 @@ impl SessionService {
     /// Create a new session for a user after successful authentication.
     ///
     /// Returns a token pair (access + refresh tokens).
+    ///
+    /// SECURITY (MED-005 fix): Uses atomic check-and-create to prevent session
+    /// limit bypass via race condition. If `revoke_oldest_on_limit` is false,
+    /// the session creation is atomic with the limit check.
     #[allow(clippy::too_many_arguments)]
     pub async fn create_session(
         &self,
@@ -106,21 +109,7 @@ impl SessionService {
         ip_address: Option<IpAddr>,
         user_agent: Option<String>,
     ) -> Result<(Session, TokenPair), AuthError> {
-        // Check session limit
-        if self.config.max_sessions_per_user > 0 {
-            let active_count = self.store.count_active_for_user(user_id).await?;
-
-            if active_count >= self.config.max_sessions_per_user as u64 {
-                if self.config.revoke_oldest_on_limit {
-                    // Revoke oldest session to make room
-                    self.revoke_oldest_session(user_id).await?;
-                } else {
-                    return Err(AuthError::SessionLimitExceeded(
-                        self.config.max_sessions_per_user,
-                    ));
-                }
-            }
-        }
+        use crate::store::AtomicCreateResult;
 
         // Generate session ID
         let session_id = format!("sess_{}", uuid::Uuid::new_v4().simple());
@@ -128,7 +117,7 @@ impl SessionService {
         // Get the default workspace for the organization
         let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
             ws_store
-                .get_default_workspace(org,user_id)
+                .get_default_workspace(org, user_id)
                 .await
                 .ok()
                 .flatten()
@@ -165,6 +154,51 @@ impl SessionService {
             expires_at,
         };
 
+        // Handle session limit
+        if self.config.max_sessions_per_user > 0 {
+            // SECURITY (MED-005 fix): Use atomic create to prevent race condition
+            let result = self
+                .store
+                .atomic_create_if_under_limit(create_session.clone(), self.config.max_sessions_per_user)
+                .await?;
+
+            match result {
+                AtomicCreateResult::Success(session) => {
+                    info_!(
+                        session_id = %session.id,
+                        user_id = %user_id,
+                        auth_method = ?auth_method,
+                        "Session created"
+                    );
+                    return Ok((session, token_pair));
+                }
+                AtomicCreateResult::LimitExceeded { active_count, limit } => {
+                    if self.config.revoke_oldest_on_limit {
+                        // Revoke oldest session and retry
+                        self.revoke_oldest_session(user_id).await?;
+                        // Now create normally (limit should be satisfied)
+                        let session = self.store.create(create_session).await?;
+                        info_!(
+                            session_id = %session.id,
+                            user_id = %user_id,
+                            auth_method = ?auth_method,
+                            "Session created after revoking oldest"
+                        );
+                        return Ok((session, token_pair));
+                    } else {
+                        warn_!(
+                            user_id = %user_id,
+                            active_count = %active_count,
+                            limit = %limit,
+                            "Session limit exceeded"
+                        );
+                        return Err(AuthError::SessionLimitExceeded(limit));
+                    }
+                }
+            }
+        }
+
+        // No session limit configured, create directly
         let session = self.store.create(create_session).await?;
 
         info_!(
@@ -180,6 +214,9 @@ impl SessionService {
     /// Refresh a session using a refresh token.
     ///
     /// This performs token rotation: the old token is invalidated and new tokens are issued.
+    ///
+    /// SECURITY: Uses atomic refresh with row locking to prevent double-spend attacks
+    /// where a stolen refresh token could be used concurrently (CRIT-004 fix).
     pub async fn refresh_session(
         &self,
         refresh_token: &str,
@@ -188,6 +225,8 @@ impl SessionService {
         org_id: Option<&str>,
         roles: Vec<String>,
     ) -> Result<TokenPair, AuthError> {
+        use crate::store::AtomicRefreshResult;
+
         // Verify the refresh token
         let token_info = self.jwt_service.verify_refresh_token(refresh_token)?;
 
@@ -196,39 +235,10 @@ impl SessionService {
             return Err(AuthError::TokenInvalid("user mismatch".into()));
         }
 
-        // Find session by token hash
-        let token_hash = hash_token(refresh_token);
-        let session = self
-            .store
-            .get_by_token_hash(&token_hash)
-            .await?
-            .ok_or_else(|| AuthError::SessionNotFound(token_info.session_id.clone()))?;
-
-        // Check if session is valid
-        if !session.is_valid() {
-            return Err(AuthError::SessionExpired);
-        }
-
-        // Check for token family reuse (stolen token detection)
-        if self
-            .store
-            .check_family_reuse(&token_info.family, &session.id)
-            .await?
-        {
-            // Token family reuse detected - revoke all sessions for this user
-            warn_!(
-                user_id = %user_id,
-                family = %token_info.family,
-                "Token family reuse detected, revoking all sessions"
-            );
-            self.store.revoke_all_for_user(user_id).await?;
-            return Err(AuthError::RefreshTokenReused);
-        }
-
         // Get the default workspace for the organization
         let workspace_id = if let (Some(org), Some(ws_store)) = (org_id, &self.workspace_store) {
             ws_store
-                .get_default_workspace(org,user_id)
+                .get_default_workspace(org, user_id)
                 .await
                 .ok()
                 .flatten()
@@ -237,39 +247,58 @@ impl SessionService {
             None
         };
 
-        // Generate new token pair
+        // Generate new token pair (we need this before atomic_refresh to get the new family)
+        // Note: session_id comes from the token, will be validated in atomic_refresh
         let new_token_pair = self.jwt_service.generate_token_pair(
             user_id,
             email,
             org_id,
             workspace_id.as_deref(),
-            roles,
-            &session.id,
+            roles.clone(),
+            &token_info.session_id,
         )?;
 
-        // Update session with new token hash (rotation)
+        // Calculate new values
+        let token_hash = hash_token(refresh_token);
         let new_hash = hash_token(&new_token_pair.refresh_token.token);
         let new_expires_at = Utc::now() + self.config.refresh_token_ttl;
 
-        self.store
-            .update_token(
-                &session.id,
+        // SECURITY: Use atomic refresh with row locking to prevent TOCTOU race condition
+        let result = self
+            .store
+            .atomic_refresh(
+                &token_hash,
+                &token_info.family,
                 &new_hash,
                 &new_token_pair.refresh_token.family,
                 new_expires_at,
             )
             .await?;
 
-        // Touch session to update last_active_at
-        self.store.touch(&session.id).await?;
-
-        debug_!(
-            session_id = %session.id,
-            user_id = %user_id,
-            "Session refreshed"
-        );
-
-        Ok(new_token_pair)
+        match result {
+            AtomicRefreshResult::Success(session) => {
+                debug_!(
+                    session_id = %session.id,
+                    user_id = %user_id,
+                    "Session refreshed atomically"
+                );
+                Ok(new_token_pair)
+            }
+            AtomicRefreshResult::TokenReused(reused_user_id) => {
+                // Token family reuse detected - revoke all sessions for this user
+                warn_!(
+                    user_id = %reused_user_id,
+                    family = %token_info.family,
+                    "Token family reuse detected, revoking all sessions"
+                );
+                self.store.revoke_all_for_user(&reused_user_id).await?;
+                Err(AuthError::RefreshTokenReused)
+            }
+            AtomicRefreshResult::NotFound => {
+                Err(AuthError::SessionNotFound(token_info.session_id.clone()))
+            }
+            AtomicRefreshResult::Expired => Err(AuthError::SessionExpired),
+        }
     }
 
     /// Revoke a specific session.
@@ -509,6 +538,7 @@ mod tests {
     #[cfg(test)]
     mod mock_store {
         use super::*;
+        use crate::types::UserSessionExt;
         use std::collections::HashMap;
         use std::sync::Mutex;
 
@@ -746,6 +776,110 @@ mod tests {
                     .iter()
                     .any(|(id, s)| s.token_family == family && id != current_session_id);
                 Ok(has_reuse)
+            }
+
+            async fn atomic_refresh(
+                &self,
+                token_hash: &str,
+                expected_family: &str,
+                new_hash: &str,
+                new_family: &str,
+                new_expires_at: chrono::DateTime<chrono::Utc>,
+            ) -> Result<crate::store::AtomicRefreshResult, AuthError> {
+                use crate::store::AtomicRefreshResult;
+
+                // Lock both maps to simulate transaction
+                let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let mut sessions_by_hash = self
+                    .sessions_by_hash
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+
+                // Find session by token hash
+                let session_id = match sessions_by_hash.get(token_hash) {
+                    Some(id) => id.clone(),
+                    None => return Ok(AtomicRefreshResult::NotFound),
+                };
+
+                let session = match sessions.get(&session_id) {
+                    Some(s) => s.clone(),
+                    None => return Ok(AtomicRefreshResult::NotFound),
+                };
+
+                // Check if session is revoked or expired
+                if session.revoked_at.is_some() || session.expires_at < Utc::now() {
+                    return Ok(AtomicRefreshResult::Expired);
+                }
+
+                // Check for family reuse
+                let has_reuse = sessions
+                    .iter()
+                    .any(|(id, s)| s.token_family == expected_family && id != &session_id);
+
+                if has_reuse {
+                    return Ok(AtomicRefreshResult::TokenReused(session.user_id.clone()));
+                }
+
+                // Update session
+                if let Some(s) = sessions.get_mut(&session_id) {
+                    sessions_by_hash.remove(&s.token_hash);
+                    s.token_hash = new_hash.to_string();
+                    s.token_family = new_family.to_string();
+                    s.expires_at = new_expires_at;
+                    s.last_active_at = Utc::now();
+                    sessions_by_hash.insert(new_hash.to_string(), session_id.clone());
+                    Ok(AtomicRefreshResult::Success(s.clone()))
+                } else {
+                    Ok(AtomicRefreshResult::NotFound)
+                }
+            }
+
+            async fn atomic_create_if_under_limit(
+                &self,
+                session: CreateSession,
+                max_sessions: u32,
+            ) -> Result<crate::store::AtomicCreateResult, AuthError> {
+                use crate::store::AtomicCreateResult;
+
+                // Lock both maps to simulate transaction
+                let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                let mut sessions_by_hash = self
+                    .sessions_by_hash
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+
+                // Count active sessions for user
+                let active_count = sessions
+                    .values()
+                    .filter(|s| s.user_id == session.user_id && s.is_valid())
+                    .count() as u64;
+
+                if active_count >= max_sessions as u64 {
+                    return Ok(AtomicCreateResult::LimitExceeded {
+                        active_count,
+                        limit: max_sessions,
+                    });
+                }
+
+                // Create session
+                let created = Session {
+                    id: session.id.clone(),
+                    user_id: session.user_id,
+                    token_hash: session.token_hash.clone(),
+                    token_family: session.token_family,
+                    auth_method: session.auth_method.to_string(),
+                    organization_id: session.organization_id,
+                    ip_address: session.ip_address.map(|ip| ip.to_string()),
+                    user_agent: session.user_agent,
+                    expires_at: session.expires_at,
+                    last_active_at: Utc::now(),
+                    revoked_at: None,
+                    created_at: Utc::now(),
+                };
+
+                sessions.insert(session.id.clone(), created.clone());
+                sessions_by_hash.insert(session.token_hash, session.id);
+                Ok(AtomicCreateResult::Success(created))
             }
         }
     }

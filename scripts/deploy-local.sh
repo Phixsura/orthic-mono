@@ -348,6 +348,13 @@ EOF
         exit 1
     }
 
+    # Build decryption sidecar
+    log_info "Building decryption-sidecar image..."
+    docker build -f deploy/docker/Dockerfile.sidecar -t orthic/decryption-sidecar:latest . || {
+        log_error "Failed to build decryption-sidecar image"
+        exit 1
+    }
+
     # Build dashboard if requested
     if [[ "$WITH_DASHBOARD" == true ]]; then
         log_info "Building dashboard image..."
@@ -385,6 +392,7 @@ load_images() {
         minikube image load orthic/user:latest
         minikube image load orthic/console:latest
         minikube image load orthic/migrate:latest
+        minikube image load orthic/decryption-sidecar:latest
         minikube image load bitnami/postgresql:latest
         minikube image load bitnami/redis:latest
         minikube image load busybox:1.36
@@ -424,6 +432,8 @@ deploy_helm() {
         --set gateway.enabled=true
         --set gateway.replicaCount=1
         --set gateway.image.pullPolicy="$IMAGE_PULL_POLICY"
+        --set gateway.sidecar.enabled=true
+        --set gateway.sidecar.image.pullPolicy="$IMAGE_PULL_POLICY"
         --set user.enabled=true
         --set user.http.enabled=true
         --set user.http.replicaCount=1
@@ -443,6 +453,7 @@ deploy_helm() {
         --set redis.enabled=true
         --set redis.image.tag=latest
         --set secrets.jwt.value="orthic-jwt-secret-change-in-production-32!"
+        --set secrets.encryption.masterKey="dGVzdC1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcy0xMjM="
     )
 
     # Add ingress configuration if requested

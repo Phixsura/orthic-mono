@@ -2,11 +2,11 @@
 # https://github.com/actions/labeler
 
 # Products
-airlock:
+gateway:
   - changed-files:
       - any-glob-to-any-file:
-          - crates/airlock-*/**
-          - crates/airlock-*
+          - crates/orthic-*/**
+          - crates/orthic-*
 
 nexus:
   - changed-files:

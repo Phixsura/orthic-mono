@@ -62,6 +62,9 @@ pub struct ChatLog {
     pub risk_level: Option<String>,
     pub risk_types: Option<Vec<String>>,
 
+    // Custom metadata (X-Orthic-Meta-* headers)
+    pub metadata: Option<serde_json::Value>,
+
     // Timestamps
     pub created_at: DateTime<Utc>,
 }
@@ -113,6 +116,9 @@ pub struct ChatLogChangeset {
     // Risk information
     pub risk_level: Option<Option<String>>,
     pub risk_types: Option<Option<Vec<String>>>,
+
+    // Custom metadata
+    pub metadata: Option<Option<serde_json::Value>>,
 }
 
 impl ChatLogChangeset {
@@ -245,6 +251,11 @@ impl ChatLogChangeset {
         self.risk_types = Some(v);
         self
     }
+
+    pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
+        self.metadata = Some(v);
+        self
+    }
 }
 
 impl ChatLog {
@@ -253,5 +264,19 @@ impl ChatLog {
         self.tools_used
             .as_ref()
             .and_then(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// Get the _user field from metadata for user attribution.
+    pub fn get_metadata_user(&self) -> Option<String> {
+        self.metadata
+            .as_ref()
+            .and_then(|m| m.get("_user"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+    }
+
+    /// Get a specific metadata field by key.
+    pub fn get_metadata_field(&self, key: &str) -> Option<&serde_json::Value> {
+        self.metadata.as_ref().and_then(|m| m.get(key))
     }
 }

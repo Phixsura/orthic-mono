@@ -152,6 +152,31 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound(format!("provider: {id}")))
     }
 
+    /// Get multiple providers by their IDs in a single query.
+    ///
+    /// PERF (PERF-H002 fix): Batch fetch providers to avoid N+1 queries.
+    /// Returns all found providers; missing IDs are silently ignored.
+    pub async fn get_providers_by_ids(&self, ids: &[String]) -> Result<Vec<Provider>, StorageError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        sqlx::query_as::<_, Provider>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, provider_type, mode,
+                   base_url, api_key_encrypted, api_key_nonce,
+                   custom_headers_encrypted, custom_headers_nonce, source,
+                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
+            FROM model_providers
+            WHERE id = ANY($1)
+            "#,
+        )
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(StorageError::from)
+    }
+
     /// Check if a provider with the given name exists in the workspace.
     pub async fn provider_exists_by_name(
         &self,

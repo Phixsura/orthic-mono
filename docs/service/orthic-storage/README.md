@@ -4,7 +4,7 @@ Orthic Storage Layer - 数据存储层
 
 ## 简介
 
-orthic-storage 提供 PostgreSQL 数据库的存储抽象层，用于 Airlock API Gateway 的配置存储、用量记录、计费等数据管理。支持缓存、加密等企业级特性。
+orthic-storage 提供 PostgreSQL 数据库的存储抽象层，用于 Orthic Gateway API Gateway 的配置存储、用量记录、计费等数据管理。支持缓存、加密等企业级特性。
 
 ## 核心功能
 
@@ -38,7 +38,7 @@ API Key (访问凭证)
 ```rust
 use orthic_storage::{Store, DbPool};
 
-let pool = create_pool("postgres://localhost/airlock").await?;
+let pool = create_pool("postgres://localhost/orthic").await?;
 let store = Store::new(pool);
 
 // Provider 操作
@@ -280,7 +280,7 @@ let stats = chat_log.get_stats("usr_xxx", StatsGroupBy::Day).await?;
 use orthic_storage::{create_pool, health_check, DbPool};
 
 // 创建连接池
-let pool = create_pool("postgres://localhost/airlock").await?;
+let pool = create_pool("postgres://localhost/orthic").await?;
 
 // 健康检查
 health_check(&pool).await?;
@@ -363,6 +363,6 @@ orthic-storage
 
 | Crate | 说明 |
 |-------|------|
-| airlock-gateway | 主要使用者 |
+| orthic-gateway | 主要使用者 |
 | orthic-console | API 管理使用 |
 | orthic-settings | 配置存储 |

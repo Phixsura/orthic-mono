@@ -1,0 +1,24 @@
+{
+  "id": "getting-started/installation",
+  "title": "安装部署",
+  "description": "本指南介绍 Orthic 的各种部署方式。",
+  "source": "@site/docs/getting-started/installation.md",
+  "sourceDirName": "getting-started",
+  "slug": "/getting-started/installation",
+  "permalink": "/getting-started/installation",
+  "draft": false,
+  "unlisted": false,
+  "tags": [],
+  "version": "current",
+  "lastUpdatedAt": null,
+  "frontMatter": {},
+  "sidebar": "docs",
+  "previous": {
+    "title": "快速开始",
+    "permalink": "/getting-started/quickstart"
+  },
+  "next": {
+    "title": "第一个请求",
+    "permalink": "/getting-started/first-request"
+  }
+}

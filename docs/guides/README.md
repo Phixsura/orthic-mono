@@ -1,12 +1,12 @@
 # Feature Guides
 
-本目录包含 Airlock Gateway 各功能特性的使用指南。
+本目录包含 Orthic Gateway 各功能特性的使用指南。
 
 ## 入门
 
 | 文档 | 描述 |
 |------|------|
-| [快速开始](./quickstart.md) | 快速启动 Airlock Gateway |
+| [快速开始](./quickstart.md) | 快速启动 Orthic Gateway |
 
 ## 核心功能
 
@@ -45,7 +45,7 @@ server:
   port: 8080
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
 
 redis:
   url: "redis://localhost:6379"
@@ -80,14 +80,14 @@ audit:
 所有配置项都可通过环境变量覆盖：
 
 ```bash
-# 格式: AIRLOCK__<SECTION>__<KEY>
-AIRLOCK__SERVER__PORT=9090
-AIRLOCK__DATABASE__URL="postgres://..."
-AIRLOCK__QUOTA__ALGORITHM="token_bucket"
+# 格式: ORTHIC__<SECTION>__<KEY>
+ORTHIC__SERVER__PORT=9090
+ORTHIC__DATABASE__URL="postgres://..."
+ORTHIC__QUOTA__ALGORITHM="token_bucket"
 ```
 
 ## 相关链接
 
-- [配置文件示例](../../config/airlock.example.yaml)
+- [配置文件示例](../../config/orthic.example.yaml)
 - [架构文档](../architecture/README.md)
 - [设计文档](../design/README.md)

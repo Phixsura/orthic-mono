@@ -1,0 +1,314 @@
+/**
+ * Orthic 文档样式
+ * 主色: 深青色 #0F766E
+ * 背景: 奶油白 #FAF9F7
+ */
+
+:root {
+  /* 深青色色阶 */
+  --ifm-color-primary: #0F766E;
+  --ifm-color-primary-dark: #115E59;
+  --ifm-color-primary-darker: #134E4A;
+  --ifm-color-primary-darkest: #0D3D3A;
+  --ifm-color-primary-light: #0D9488;
+  --ifm-color-primary-lighter: #14B8A6;
+  --ifm-color-primary-lightest: #2DD4BF;
+
+  /* 背景色 - 奶油白 */
+  --ifm-background-color: #FAF9F7;
+  --ifm-background-surface-color: #FFFFFF;
+
+  /* 文字色 - 暖色调 */
+  --ifm-font-color-base: #1C1917;
+  --ifm-font-color-secondary: #78716C;
+
+  /* 其他 */
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(20, 184, 166, 0.1);
+
+  /* 侧边栏宽度 */
+  --doc-sidebar-width: 260px;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #2DD4BF;
+  --ifm-color-primary-dark: #14B8A6;
+  --ifm-color-primary-darker: #0D9488;
+  --ifm-color-primary-darkest: #0F766E;
+  --ifm-color-primary-light: #5EEAD4;
+  --ifm-color-primary-lighter: #99F6E4;
+  --ifm-color-primary-lightest: #CCFBF1;
+
+  /* 深色模式背景 */
+  --ifm-background-color: #1C1917;
+  --ifm-background-surface-color: #292524;
+
+  --docusaurus-highlighted-code-line-bg: rgba(45, 212, 191, 0.2);
+}
+
+/* ============================================
+   Arc 风格磨砂背景
+   ============================================ */
+html {
+  background: linear-gradient(135deg, #FAF9F7 0%, #F5F3F0 50%, #FAF9F7 100%);
+  background-attachment: fixed;
+}
+
+[data-theme='dark'] html {
+  background: linear-gradient(135deg, #1C1917 0%, #252220 50%, #1C1917 100%);
+}
+
+/* 淡淡的噪点纹理 - 非常细腻 */
+.main-wrapper::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='5' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-size: 512px 512px;
+}
+
+[data-theme='dark'] .main-wrapper::before {
+  opacity: 0.02;
+}
+
+/* ============================================
+   导航栏 - 磨砂玻璃效果
+   ============================================ */
+.navbar {
+  background: rgba(250, 249, 247, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+  box-shadow: none;
+}
+
+[data-theme='dark'] .navbar {
+  background: rgba(28, 25, 23, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.navbar__title {
+  font-weight: 700;
+}
+
+/* ============================================
+   侧边栏 - 可折叠 + 微妙色差
+   ============================================ */
+.theme-doc-sidebar-container {
+  background: rgba(248, 247, 245, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-right: 1px solid rgba(0, 0, 0, 0.03);
+  transition: width 0.3s ease, transform 0.3s ease;
+}
+
+.menu {
+  background: transparent;
+}
+
+[data-theme='dark'] .theme-doc-sidebar-container {
+  background: rgba(23, 20, 18, 0.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+[data-theme='dark'] .menu {
+  background: transparent;
+}
+
+.menu__link {
+  font-size: 0.9rem;
+  border-radius: 6px;
+  transition: background-color 0.15s ease;
+}
+
+.menu__link:hover {
+  background-color: rgba(0, 0, 0, 0.03);
+}
+
+[data-theme='dark'] .menu__link:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* 折叠按钮样式由 src/theme/DocSidebar/Desktop/CollapseButton 控制 */
+
+/* ============================================
+   主内容区域
+   ============================================ */
+main {
+  position: relative;
+  z-index: 1;
+}
+
+.markdown {
+  position: relative;
+}
+
+/* 代码块 */
+.prism-code {
+  font-size: 0.875rem;
+}
+
+/* 表格 */
+table {
+  display: table;
+  width: 100%;
+}
+
+table th {
+  background-color: rgba(250, 249, 247, 0.8);
+}
+
+[data-theme='dark'] table th {
+  background-color: rgba(41, 37, 36, 0.8);
+}
+
+/* ============================================
+   HTTP 方法标签
+   ============================================ */
+.http-method {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 0.75rem;
+  margin-right: 0.5rem;
+}
+
+.http-method.get {
+  background-color: #61affe;
+  color: white;
+}
+
+.http-method.post {
+  background-color: #49cc90;
+  color: white;
+}
+
+.http-method.put {
+  background-color: #fca130;
+  color: white;
+}
+
+.http-method.delete {
+  background-color: #f93e3e;
+  color: white;
+}
+
+/* ============================================
+   版本徽章
+   ============================================ */
+.version-badge {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  margin-left: 0.5rem;
+}
+
+.version-badge.new {
+  background-color: #49cc90;
+  color: white;
+}
+
+.version-badge.deprecated {
+  background-color: #f93e3e;
+  color: white;
+}
+
+/* ============================================
+   页脚
+   ============================================ */
+.footer {
+  background-color: #1C1917;
+}
+
+.footer__title {
+  color: #FAF9F7;
+}
+
+.footer__link-item {
+  color: #A8A29E;
+}
+
+.footer__link-item:hover {
+  color: #14B8A6;
+}
+
+/* ============================================
+   锚点链接
+   ============================================ */
+.hash-link {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+h2:hover .hash-link,
+h3:hover .hash-link,
+h4:hover .hash-link {
+  opacity: 1;
+}
+
+/* ============================================
+   TOC 目录 - 磨砂效果
+   ============================================ */
+.table-of-contents {
+  background: transparent;
+}
+
+/* ============================================
+   卡片和容器 - 微妙的玻璃感
+   ============================================ */
+.card {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  border-radius: 12px;
+}
+
+[data-theme='dark'] .card {
+  background: rgba(41, 37, 36, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Admonition 提示框 */
+.alert {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* ============================================
+   滚动条美化
+   ============================================ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Smoke Test for Airlock Metrics System
+# Smoke Test for Orthic Gateway Metrics System
 #
 # This script validates that the metrics system is working correctly by:
 # 1. Capturing baseline metrics
@@ -73,7 +73,7 @@ extract_metric() {
 }
 
 # Main script
-echo "=== Airlock Metrics Smoke Test ==="
+echo "=== Orthic Gateway Metrics Smoke Test ==="
 echo ""
 
 check_requirements
@@ -87,9 +87,9 @@ echo ""
 # Step 1: Capture baseline metrics
 log_info "Step 1: Capturing baseline metrics..."
 BEFORE_METRICS=$(get_metrics)
-BEFORE_REQUESTS=$(extract_metric "$BEFORE_METRICS" "airlock_requests_total")
-BEFORE_TOKENS_IN=$(extract_metric "$BEFORE_METRICS" "airlock_request_tokens_input")
-BEFORE_TOKENS_OUT=$(extract_metric "$BEFORE_METRICS" "airlock_request_tokens_output")
+BEFORE_REQUESTS=$(extract_metric "$BEFORE_METRICS" "orthic_gateway_requests_total")
+BEFORE_TOKENS_IN=$(extract_metric "$BEFORE_METRICS" "orthic_request_tokens_input")
+BEFORE_TOKENS_OUT=$(extract_metric "$BEFORE_METRICS" "orthic_request_tokens_output")
 
 echo "  Baseline requests: ${BEFORE_REQUESTS}"
 echo "  Baseline tokens (in): ${BEFORE_TOKENS_IN}"
@@ -135,7 +135,7 @@ echo ""
 for i in $(seq 1 $DURATION); do
     if [ $((i % 10)) -eq 0 ]; then
         CURRENT_METRICS=$(get_metrics)
-        CURRENT_REQUESTS=$(extract_metric "$CURRENT_METRICS" "airlock_requests_total")
+        CURRENT_REQUESTS=$(extract_metric "$CURRENT_METRICS" "orthic_gateway_requests_total")
         DELTA=$((CURRENT_REQUESTS - BEFORE_REQUESTS))
         echo "  Progress: ${i}/${DURATION}s - ${DELTA} new requests"
     fi
@@ -164,9 +164,9 @@ echo ""
 # Step 5: Capture final metrics and validate
 log_info "Step 5: Validating metrics..."
 AFTER_METRICS=$(get_metrics)
-AFTER_REQUESTS=$(extract_metric "$AFTER_METRICS" "airlock_requests_total")
-AFTER_TOKENS_IN=$(extract_metric "$AFTER_METRICS" "airlock_request_tokens_input")
-AFTER_TOKENS_OUT=$(extract_metric "$AFTER_METRICS" "airlock_request_tokens_output")
+AFTER_REQUESTS=$(extract_metric "$AFTER_METRICS" "orthic_gateway_requests_total")
+AFTER_TOKENS_IN=$(extract_metric "$AFTER_METRICS" "orthic_request_tokens_input")
+AFTER_TOKENS_OUT=$(extract_metric "$AFTER_METRICS" "orthic_request_tokens_output")
 
 DELTA_REQUESTS=$((AFTER_REQUESTS - BEFORE_REQUESTS))
 DELTA_TOKENS_IN=$((AFTER_TOKENS_IN - BEFORE_TOKENS_IN))
