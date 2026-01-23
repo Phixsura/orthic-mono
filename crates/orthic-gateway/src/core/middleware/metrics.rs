@@ -1,6 +1,6 @@
 //! Metrics collection middleware.
 
-use crate::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
+use super::super::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
 
 pub struct MetricsMiddleware;
 

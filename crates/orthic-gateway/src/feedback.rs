@@ -7,7 +7,7 @@
 //! - Enterprise (B) uses their API Key to submit feedback
 //! - End user (C) provides `end_user_id` for tracking
 
-use orthic_core::server::BoxBody;
+use crate::core::server::BoxBody;
 use http::{Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use orthic_common::LogId;

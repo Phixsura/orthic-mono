@@ -1,7 +1,7 @@
 //! Proxy service with hook support.
 
 use super::handler::{self, BoxBody};
-use crate::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
+use super::super::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
 use orthic_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use bytes::Bytes;
 use futures::StreamExt;

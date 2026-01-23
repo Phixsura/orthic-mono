@@ -1,10 +1,8 @@
-//! Orthic Gateway enterprise gateway features.
+//! Orthic Gateway - enterprise LLM gateway.
 //!
-//! This crate extends `orthic-core` with enterprise features via the Hook system:
-//! - API key authentication
-//! - Quota management (RPM, TPM, TPD)
-//! - Credit/billing tracking
-//! - Dynamic provider forwarding
+//! This crate provides:
+//! - Core proxy functionality with extensible hook system
+//! - Enterprise features: API key auth, quota, billing, dynamic forwarding
 //!
 //! ## Architecture
 //!
@@ -18,14 +16,12 @@
 //! server.run().await?;
 //! ```
 //!
-//! This composes:
-//! - `orthic_core::ProxyService<EnterpriseHooks>` for chat completions
-//!
 //! Note: Management API has been moved to orthic-console crate.
 
 pub mod audit;
 pub mod auth;
 pub mod config;
+pub mod core;
 pub mod context_store;
 pub mod error;
 pub mod feedback;

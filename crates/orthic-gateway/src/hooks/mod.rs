@@ -1,14 +1,12 @@
 //! Enterprise hooks implementation.
 //!
-//! Implements the `orthic_core::Hooks` trait with full enterprise features:
+//! Implements the `Hooks` trait with full enterprise features:
 //! - API key authentication
 //! - Request signature verification (optional)
 //! - Quota checking (RPM, TPM, TPD)
 //! - Credit checking (Platform mode)
 //! - Billing and usage recording
 //! - Provider API key encryption/decryption
-//!
-//! This bridges `orthic_core::ProxyService` with enterprise functionality.
 //!
 //! ## Construction
 //!
@@ -30,11 +28,11 @@ mod forward;
 use crate::audit::AuditLogger;
 use crate::config::HttpClientConfig;
 use crate::context_store::ContextStore;
+use crate::core::{HookContext, Hooks, ProxyError, Usage};
 use crate::forwarder::DynamicForwarder;
 use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
-use orthic_core::{HookContext, Hooks, ProxyError, Usage};
 use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;

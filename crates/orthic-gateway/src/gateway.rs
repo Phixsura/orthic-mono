@@ -11,8 +11,8 @@ use crate::feedback::FeedbackHandler;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
-use orthic_core::server::BoxBody;
-use orthic_core::ProxyService;
+use crate::core::server::BoxBody;
+use crate::core::ProxyService;
 use orthic_providers::ProviderRegistry;
 use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use orthic_common::LogId;
@@ -297,7 +297,7 @@ impl GatewayService {
             .status(StatusCode::OK)
             .header("Content-Type", "application/json")
             .header("Access-Control-Allow-Origin", "*")
-            .body(orthic_core::server::full(json))
+            .body(crate::core::server::full(json))
             .unwrap()
     }
 
@@ -327,7 +327,7 @@ impl GatewayService {
             // This should never happen as ProxyService returns Infallible
             Response::builder()
                 .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .body(orthic_core::server::full("internal error"))
+                .body(crate::core::server::full("internal error"))
                 .unwrap()
         })
     }
@@ -432,7 +432,7 @@ impl GatewayService {
         Response::builder()
             .status(StatusCode::OK)
             .header("Content-Type", "application/json")
-            .body(orthic_core::server::full(json))
+            .body(crate::core::server::full(json))
             .unwrap()
     }
 }
@@ -446,7 +446,7 @@ fn error_response(status: StatusCode, message: &str, error_type: &str, code: &st
     Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
-        .body(orthic_core::server::full(body))
+        .body(crate::core::server::full(body))
         .unwrap()
 }
 
