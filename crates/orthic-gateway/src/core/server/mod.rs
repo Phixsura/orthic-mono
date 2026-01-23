@@ -1,6 +1,6 @@
 //! HTTP server using hyper.
 
-use crate::hooks::{Hooks, NoopHooks};
+use super::hooks::{Hooks, NoopHooks};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;

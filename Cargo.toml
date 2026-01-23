@@ -91,7 +91,6 @@ orthic-user = { path = "crates/orthic-user" }
 orthic-route-protocol = { path = "crates/orthic-route-protocol" }
 
 # Internal - Gateway
-orthic-core = { path = "crates/orthic-core" }
 orthic-providers = { path = "crates/orthic-providers" }
 orthic-gateway = { path = "crates/orthic-gateway" }
 

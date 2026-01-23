@@ -19,7 +19,6 @@ orthic-storage.workspace = true
 orthic-pipeline.workspace = true
 orthic-settings.workspace = true
 orthic-route-protocol.workspace = true
-orthic-core.workspace = true
 orthic-providers.workspace = true
 
 tokio.workspace = true

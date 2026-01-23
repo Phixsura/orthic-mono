@@ -2,7 +2,7 @@
 //!
 //! Parses Server-Sent Events (SSE) to extract token usage from streaming responses.
 
-use crate::hooks::Usage;
+use super::super::hooks::Usage;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::Arc;

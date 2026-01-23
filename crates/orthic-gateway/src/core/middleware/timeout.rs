@@ -1,6 +1,6 @@
 //! Request timeout middleware.
 
-use crate::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
+use super::super::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
 use std::time::Duration;
 
 pub struct TimeoutMiddleware {

@@ -1,6 +1,6 @@
 //! Request logging middleware.
 
-use crate::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
+use super::super::proxy::{BoxFuture, ProxyRequest, ProxyResponse, Stage};
 use orthic_telemetry::info_;
 
 pub struct LoggingMiddleware;
