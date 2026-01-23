@@ -1,7 +1,7 @@
 //! The main Pipeline structure.
 
-use crate::error::PipelineError;
-use crate::Phase;
+use super::error::PipelineError;
+use super::Phase;
 use orthic_common::OrthicError;
 use tracing::{debug, warn};
 

@@ -1,7 +1,7 @@
 //! Pipeline DAG execution framework.
 //!
 //! This module provides gateway-specific types built on top of the generic
-//! orthic_pipeline framework.
+//! pipeline framework.
 //!
 //! ## Architecture
 //!
@@ -13,12 +13,13 @@
 //! ```
 
 mod context;
+pub mod framework;
 
 // Re-export gateway-specific context
 pub use context::PipelineContext;
 
-// Re-export generic framework types from orthic_pipeline
-pub use orthic_pipeline::{BoxHandler, Execution, Handler, Phase, Pipeline, PipelineBuilder, Step};
+// Re-export generic framework types
+pub use framework::{BoxHandler, Execution, Handler, Phase, Pipeline, PipelineBuilder, Step};
 
 // Type aliases for gateway-specific pipeline
 pub type GatewayPipeline = Pipeline<PipelineContext>;
