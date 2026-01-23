@@ -1,6 +1,6 @@
 //! Step containing one or more handlers.
 
-use crate::{BoxHandler, Execution};
+use super::{BoxHandler, Execution};
 use futures::future::join_all;
 use orthic_common::OrthicError;
 use tracing::debug;

@@ -2726,7 +2726,6 @@ dependencies = [
  "moka",
  "once_cell",
  "orthic-common",
- "orthic-pipeline",
  "orthic-providers",
  "orthic-route-protocol",
  "orthic-settings",
@@ -2756,16 +2755,6 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
-]
-
-[[package]]
-name = "orthic-pipeline"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures",
- "orthic-common",
- "tracing",
 ]
 
 [[package]]
