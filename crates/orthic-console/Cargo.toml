@@ -52,7 +52,7 @@ figment.workspace = true
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "uuid"] }
 
 # JWT
-jsonwebtoken = "9"
+jsonwebtoken = "10"
 
 # Time
 chrono.workspace = true
