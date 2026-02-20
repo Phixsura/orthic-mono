@@ -20,7 +20,7 @@ impl LogId {
     pub fn new() -> Self {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("time went backwards");
+            .unwrap_or(std::time::Duration::from_secs(0));
 
         let secs = now.as_secs();
         let millis = now.subsec_millis();

@@ -8,6 +8,8 @@ use sqlx::FromRow;
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct PiiRule {
     pub id: i32,
+    pub workspace_id: Option<String>,
+    pub organization_id: Option<String>,
     pub name: String,
     pub display_name: String,
     pub description: Option<String>,
@@ -21,6 +23,7 @@ pub struct PiiRule {
     pub is_builtin: bool,
     pub is_enabled: bool,
     pub priority: i32,
+    pub creator_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -28,6 +31,8 @@ pub struct PiiRule {
 /// PiiRule changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PiiRuleChangeset {
+    pub workspace_id: Option<Option<String>>,
+    pub organization_id: Option<Option<String>>,
     pub name: Option<String>,
     pub display_name: Option<String>,
     pub description: Option<Option<String>>,
@@ -41,11 +46,22 @@ pub struct PiiRuleChangeset {
     pub is_builtin: Option<bool>,
     pub is_enabled: Option<bool>,
     pub priority: Option<i32>,
+    pub creator_id: Option<Option<String>>,
 }
 
 impl PiiRuleChangeset {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn workspace_id(mut self, v: Option<String>) -> Self {
+        self.workspace_id = Some(v);
+        self
+    }
+
+    pub fn organization_id(mut self, v: Option<String>) -> Self {
+        self.organization_id = Some(v);
+        self
     }
 
     pub fn name(mut self, v: impl Into<String>) -> Self {
@@ -110,6 +126,11 @@ impl PiiRuleChangeset {
 
     pub fn priority(mut self, v: i32) -> Self {
         self.priority = Some(v);
+        self
+    }
+
+    pub fn creator_id(mut self, v: Option<String>) -> Self {
+        self.creator_id = Some(v);
         self
     }
 }

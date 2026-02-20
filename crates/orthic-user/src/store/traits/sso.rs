@@ -51,7 +51,7 @@ pub trait SsoStateStore: Send + Sync {
     async fn get_and_remove(&self, state: &str) -> Result<Option<SsoStateData>, AuthError>;
 
     /// Clean up expired states.
-    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+    async fn cleanup_expired(&self) -> Result<i64, AuthError>;
 }
 
 /// In-memory SSO state store.
@@ -90,10 +90,10 @@ impl SsoStateStore for InMemorySsoStateStore {
         }
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let mut states = self.states.write().await;
         let before = states.len();
         states.retain(|_, data| !data.is_expired());
-        Ok((before - states.len()) as u64)
+        Ok((before - states.len()) as i64)
     }
 }

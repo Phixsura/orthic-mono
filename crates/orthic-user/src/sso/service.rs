@@ -10,6 +10,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use orthic_telemetry::{debug_, info_, warn_};
+
 use crate::error::AuthError;
 use crate::store::{
     CreateUserIdentity, IdentityProviderStore, SsoStateData, SsoStateStore, UserIdentityStore,
@@ -115,13 +117,17 @@ where
         &self,
         organization_id: &str,
     ) -> Result<Vec<IdentityProvider>, AuthError> {
-        self.idp_store
+        debug_!(org_id = %organization_id, "Fetching active identity providers");
+        let providers = self.idp_store
             .get_active_by_organization(organization_id)
-            .await
+            .await?;
+        debug_!(org_id = %organization_id, count = providers.len(), "Found identity providers");
+        Ok(providers)
     }
 
     /// Get an identity provider by ID.
     pub async fn get_provider(&self, idp_id: &str) -> Result<Option<IdentityProvider>, AuthError> {
+        debug_!(idp_id = %idp_id, "Fetching identity provider");
         self.idp_store.get_by_id(idp_id).await
     }
 
@@ -133,15 +139,21 @@ where
         idp_id: &str,
         redirect_url: Option<String>,
     ) -> Result<InitiateLoginResult, AuthError> {
+        debug_!(idp_id = %idp_id, redirect_url = ?redirect_url, "Initiating SSO login");
+
         // Get IdP configuration
         let idp = self
             .idp_store
             .get_by_id(idp_id)
             .await?
-            .ok_or_else(|| AuthError::SsoFailed("Identity provider not found".to_string()))?;
+            .ok_or_else(|| {
+                warn_!(idp_id = %idp_id, "SSO login failed: identity provider not found");
+                AuthError::SsoFailed("Identity provider not found".to_string())
+            })?;
 
         // Verify IdP is active
         if idp.status != IdpStatus::Active.as_str() {
+            warn_!(idp_id = %idp_id, status = %idp.status, "SSO login failed: identity provider not active");
             return Err(AuthError::SsoFailed(
                 "Identity provider is not active".to_string(),
             ));
@@ -175,6 +187,7 @@ where
         // Build authorization URL
         let auth_url = self.build_auth_url(&idp, &state, nonce.as_deref()).await?;
 
+        info_!(idp_id = %idp_id, protocol = %idp.protocol, "SSO login initiated");
         Ok(InitiateLoginResult {
             authorization_url: auth_url,
             state,
@@ -188,25 +201,38 @@ where
         &self,
         params: &CallbackParams,
     ) -> Result<SsoLoginResult, AuthError> {
+        debug_!("Processing SSO callback");
+
         // Get and validate state
         let state_token = params
             .state
             .as_ref()
             .or(params.relay_state.as_ref())
-            .ok_or_else(|| AuthError::SsoFailed("Missing state parameter".to_string()))?;
+            .ok_or_else(|| {
+                warn_!("SSO callback failed: missing state parameter");
+                AuthError::SsoFailed("Missing state parameter".to_string())
+            })?;
 
         let state_data = self
             .state_store
             .get_and_remove(state_token)
             .await?
-            .ok_or_else(|| AuthError::SsoFailed("Invalid or expired state".to_string()))?;
+            .ok_or_else(|| {
+                warn_!("SSO callback failed: invalid or expired state");
+                AuthError::SsoFailed("Invalid or expired state".to_string())
+            })?;
+
+        debug_!(idp_id = %state_data.idp_id, "SSO state validated");
 
         // Get IdP
         let idp = self
             .idp_store
             .get_by_id(&state_data.idp_id)
             .await?
-            .ok_or_else(|| AuthError::SsoFailed("Identity provider not found".to_string()))?;
+            .ok_or_else(|| {
+                warn_!(idp_id = %state_data.idp_id, "SSO callback failed: identity provider not found");
+                AuthError::SsoFailed("Identity provider not found".to_string())
+            })?;
 
         // Populate PKCE verifier and nonce from state
         let mut params_with_state = params.clone();
@@ -226,6 +252,7 @@ where
         self.upsert_user_identity(&idp, &user, &auth_result.user_info)
             .await?;
 
+        info_!(user_id = %user.id, idp_id = %idp.id, is_new_user = is_new_user, "SSO login completed");
         Ok(SsoLoginResult {
             user,
             is_new_user,
@@ -344,6 +371,7 @@ where
         idp_id: &str,
         plaintext_secret: &str,
     ) -> Result<(), AuthError> {
+        debug_!(idp_id = %idp_id, "Encrypting and storing client secret");
         use aes_gcm::{
             aead::{Aead, KeyInit, OsRng},
             AeadCore, Aes256Gcm,
@@ -365,6 +393,7 @@ where
             .set_client_secret(idp_id, ciphertext, nonce.to_vec())
             .await?;
 
+        info_!(idp_id = %idp_id, "Client secret encrypted and stored");
         Ok(())
     }
 
@@ -406,6 +435,8 @@ where
         idp: &IdentityProvider,
         user_info: &SsoUserInfo,
     ) -> Result<(User, bool), AuthError> {
+        debug_!(idp_id = %idp.id, subject = %user_info.subject, "Finding or creating user for SSO");
+
         // First, try to find existing identity
         if let Some(identity) = self
             .identity_store
@@ -413,12 +444,16 @@ where
             .await?
         {
             // User already linked to this IdP
+            debug_!(user_id = %identity.user_id, "Found existing identity link");
             let user = self
                 .user_store
                 .get_by_id(&identity.user_id)
                 .await
                 .map_err(|e| AuthError::Internal(e.to_string()))?
-                .ok_or_else(|| AuthError::SsoFailed("Linked user not found".to_string()))?;
+                .ok_or_else(|| {
+                    warn_!(user_id = %identity.user_id, "Linked user not found");
+                    AuthError::SsoFailed("Linked user not found".to_string())
+                })?;
 
             return Ok((user, false));
         }
@@ -433,6 +468,7 @@ where
                     .unwrap_or_default();
 
                 if !domains.iter().any(|d| d.to_lowercase() == email_domain) {
+                    warn_!(email_domain = %email_domain, idp_id = %idp.id, "SSO failed: email domain not allowed");
                     return Err(AuthError::SsoFailed(format!(
                         "Email domain {} is not allowed",
                         email_domain
@@ -446,18 +482,21 @@ where
                 .await
                 .map_err(|e| AuthError::Internal(e.to_string()))?
             {
+                debug_!(user_id = %user.id, email = %email, "Found existing user by email");
                 return Ok((user, false));
             }
         }
 
         // JIT Provisioning: Create new user
         if !self.config.jit_options.create_user || !self.config.allow_new_users {
+            warn_!(idp_id = %idp.id, "SSO failed: user not found and auto-provisioning is disabled");
             return Err(AuthError::SsoFailed(
                 "User not found and auto-provisioning is disabled".to_string(),
             ));
         }
 
         if !idp.auto_provision_users.unwrap_or(true) {
+            warn_!(idp_id = %idp.id, "SSO failed: auto-provisioning is disabled for this IdP");
             return Err(AuthError::SsoFailed(
                 "Auto-provisioning is disabled for this IdP".to_string(),
             ));
@@ -465,6 +504,7 @@ where
 
         // Create new user
         let email = user_info.email.clone().ok_or_else(|| {
+            warn_!(idp_id = %idp.id, "SSO failed: email is required for user provisioning");
             AuthError::SsoFailed("Email is required for user provisioning".to_string())
         })?;
 
@@ -480,6 +520,7 @@ where
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?;
 
+        info_!(user_id = %user.id, email = %email, idp_id = %idp.id, "JIT provisioned new user via SSO");
         Ok((user, true))
     }
 
@@ -497,6 +538,7 @@ where
             .await?
         {
             // Update last login
+            debug_!(identity_id = %existing.id, user_id = %user.id, "Updating existing user identity");
             self.identity_store.update_last_login(&existing.id).await?;
 
             // Optionally update profile
@@ -507,6 +549,7 @@ where
             }
         } else {
             // Create new identity
+            debug_!(user_id = %user.id, idp_id = %idp.id, subject = %user_info.subject, "Creating new user identity");
             self.identity_store
                 .create(CreateUserIdentity {
                     user_id: user.id.clone(),
@@ -516,6 +559,7 @@ where
                     raw_profile: user_info.raw_claims.clone(),
                 })
                 .await?;
+            info_!(user_id = %user.id, idp_id = %idp.id, "User identity created");
         }
 
         Ok(())
@@ -560,9 +604,14 @@ pub struct SsoLoginResult {
 // ============================================================
 
 /// Generate a random alphanumeric string.
+///
+/// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for security-sensitive random values.
+/// Used for OAuth state, PKCE verifier, and OIDC nonce generation.
+/// Required for SOC2, GDPR, and 等保 compliance.
 fn generate_random_string(len: usize) -> String {
+    use rand::rngs::OsRng;
     use rand::Rng;
-    let mut rng = rand::thread_rng();
+    let mut rng = OsRng;
     (0..len)
         .map(|_| {
             let idx = rng.gen_range(0..62);

@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use super::{CreateRoleInput, RbacService, RoleStore, UpdateRoleInput};
@@ -384,11 +385,14 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
 
     /// List roles.
     pub async fn list_roles(&self, req: ListRolesRequest) -> Result<ListRolesResponse, RbacError> {
+        debug_!(org_id = ?req.organization_id, "Listing roles");
+
         let roles = self
             .service
             .list_roles(req.organization_id.as_deref())
             .await?;
 
+        debug_!(count = roles.len(), "Roles listed");
         Ok(ListRolesResponse {
             roles: roles.into_iter().map(RoleInfo::from).collect(),
         })
@@ -396,11 +400,16 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
 
     /// Get role details with permissions.
     pub async fn get_role(&self, req: GetRoleRequest) -> Result<GetRoleResponse, RbacError> {
+        debug_!(role_id = %req.role_id, "Getting role details");
+
         let role = self
             .service
             .get_role(&req.role_id)
             .await?
-            .ok_or_else(|| RbacError::RoleNotFound(req.role_id.clone()))?;
+            .ok_or_else(|| {
+                warn_!(role_id = %req.role_id, "Role not found");
+                RbacError::RoleNotFound(req.role_id.clone())
+            })?;
 
         let permissions = self.service.get_role_permissions(&req.role_id).await?;
 
@@ -416,6 +425,8 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         req: AssignRoleRequest,
         assigned_by: Option<&str>,
     ) -> Result<AssignRoleResponse, RbacError> {
+        debug_!(user_id = %req.user_id, role_id = %req.role_id, scope_type = %req.scope_type, "Assigning role via handler");
+
         let assignment = self
             .service
             .assign_role(
@@ -427,6 +438,7 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
             )
             .await?;
 
+        info_!(user_id = %req.user_id, role_id = %req.role_id, "Role assigned via handler");
         Ok(AssignRoleResponse {
             assignment: RoleAssignmentInfo::from(assignment),
         })
@@ -437,8 +449,11 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: RevokeRoleRequest,
     ) -> Result<RevokeRoleResponse, RbacError> {
+        debug_!(assignment_id = %req.assignment_id, "Revoking role via handler");
+
         self.service.revoke_role(&req.assignment_id).await?;
 
+        info_!(assignment_id = %req.assignment_id, "Role revoked via handler");
         Ok(RevokeRoleResponse {
             message: format!("Role assignment {} revoked", req.assignment_id),
         })
@@ -449,11 +464,14 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: GetUserRolesRequest,
     ) -> Result<GetUserRolesResponse, RbacError> {
+        debug_!(user_id = %req.user_id, org_id = ?req.organization_id, "Getting user roles");
+
         let assignments = self
             .service
             .get_user_roles(&req.user_id, req.organization_id.as_deref())
             .await?;
 
+        debug_!(user_id = %req.user_id, count = assignments.len(), "User roles retrieved");
         Ok(GetUserRolesResponse {
             assignments: assignments
                 .into_iter()
@@ -467,6 +485,8 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: CheckPermissionRequest,
     ) -> Result<CheckPermissionResponse, RbacError> {
+        debug_!(user_id = %req.user_id, permission = %req.permission, org_id = ?req.organization_id, "Checking permission");
+
         let allowed = self
             .service
             .has_permission(
@@ -476,6 +496,7 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
             )
             .await?;
 
+        debug_!(user_id = %req.user_id, permission = %req.permission, allowed = allowed, "Permission check complete");
         Ok(CheckPermissionResponse {
             allowed,
             granted_by: None, // Could be enhanced to track which role granted
@@ -496,15 +517,18 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: CreateRoleRequest,
     ) -> Result<CreateRoleResponse, RbacError> {
+        debug_!(name = %req.name, org_id = ?req.organization_id, "Creating custom role via handler");
+
         let input = CreateRoleInput {
             organization_id: req.organization_id,
-            name: req.name,
+            name: req.name.clone(),
             display_name: req.display_name,
             description: req.description,
         };
 
         let role = self.service.create_role(input).await?;
 
+        info_!(role_id = %role.id, name = %req.name, "Custom role created via handler");
         Ok(CreateRoleResponse {
             role: RoleInfo::from(role),
         })
@@ -515,6 +539,8 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: UpdateRoleRequest,
     ) -> Result<UpdateRoleResponse, RbacError> {
+        debug_!(role_id = %req.role_id, "Updating custom role via handler");
+
         let input = UpdateRoleInput {
             display_name: req.display_name,
             description: req.description,
@@ -523,6 +549,7 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
 
         let role = self.service.update_role(&req.role_id, input).await?;
 
+        info_!(role_id = %req.role_id, "Custom role updated via handler");
         Ok(UpdateRoleResponse {
             role: RoleInfo::from(role),
         })
@@ -533,8 +560,11 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: DeleteRoleRequest,
     ) -> Result<DeleteRoleResponse, RbacError> {
+        debug_!(role_id = %req.role_id, "Deleting custom role via handler");
+
         self.service.delete_role(&req.role_id).await?;
 
+        info_!(role_id = %req.role_id, "Custom role deleted via handler");
         Ok(DeleteRoleResponse {
             message: format!("Role {} deleted", req.role_id),
         })
@@ -545,10 +575,13 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: AddPermissionRequest,
     ) -> Result<AddPermissionResponse, RbacError> {
+        debug_!(role_id = %req.role_id, permission = %req.permission_name, "Adding permission via handler");
+
         self.service
             .add_permission_to_role(&req.role_id, &req.permission_name)
             .await?;
 
+        info_!(role_id = %req.role_id, permission = %req.permission_name, "Permission added via handler");
         Ok(AddPermissionResponse {
             message: format!(
                 "Permission '{}' added to role {}",
@@ -562,10 +595,13 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
         &self,
         req: RemovePermissionRequest,
     ) -> Result<RemovePermissionResponse, RbacError> {
+        debug_!(role_id = %req.role_id, permission = %req.permission_name, "Removing permission via handler");
+
         self.service
             .remove_permission_from_role(&req.role_id, &req.permission_name)
             .await?;
 
+        info_!(role_id = %req.role_id, permission = %req.permission_name, "Permission removed via handler");
         Ok(RemovePermissionResponse {
             message: format!(
                 "Permission '{}' removed from role {}",

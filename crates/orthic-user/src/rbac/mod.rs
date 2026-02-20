@@ -2,7 +2,7 @@
 //!
 //! This module provides permission checking for Dashboard operations.
 //! It does NOT control API Key runtime permissions - those are stored
-//! directly on the API Key and checked by airlock-gateway.
+//! directly on the API Key and checked by orthic-gateway.
 //!
 //! # Built-in Roles
 //!

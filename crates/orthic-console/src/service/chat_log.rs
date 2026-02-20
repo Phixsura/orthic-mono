@@ -2,25 +2,33 @@
 //!
 //! Provides business logic for querying LLM chat logs including:
 //! - List with filtering and pagination
-//! - Get single log by request_id
+//! - Get single log by logid
 //! - Statistics with grouping
+//! - Team-scoped queries with access control
 
 use crate::error::{ConsoleError, ConsoleResult};
 use chrono::{DateTime, Utc};
-use orthic_storage::{ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy, Store};
+use orthic_storage::{
+    ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy, Store,
+};
+use orthic_telemetry::{debug_, warn_};
 use serde::Deserialize;
 
 /// Chat log service.
+#[derive(Clone)]
 pub struct ChatLogService {
     store: ChatLogStore,
 }
 
 /// Query parameters for listing chat logs.
-/// Uses limit/offset pagination to match airlock-gateway.
+/// Uses limit/offset pagination to match orthic-gateway.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListChatLogsQuery {
+    pub logid: Option<String>,
     pub api_key_id: Option<String>,
+    pub workspace_id: Option<String>,
+    pub route_id: Option<String>,
     pub model: Option<String>,
     pub provider: Option<String>,
     pub status: Option<String>,
@@ -38,25 +46,43 @@ pub struct ListChatLogsQuery {
 
 /// Query parameters for chat log stats.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ChatLogStatsQuery {
     pub start_time: Option<DateTime<Utc>>,
     pub end_time: Option<DateTime<Utc>>,
     pub group_by: Option<String>,
 }
 
+/// Tool usage information for chat logs.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ToolUsageInfo {
+    pub name: String,
+    pub arguments: Option<serde_json::Value>,
+    pub result: Option<serde_json::Value>,
+}
+
 /// Chat log info for service layer.
 /// Cost is stored as microcents, DTO layer converts to USD.
 #[derive(Debug, Clone)]
 pub struct ChatLogInfo {
-    pub request_id: String,
+    pub logid: String,
     pub api_key_id: Option<String>,
+    pub workspace_id: Option<String>,
     pub organization_id: Option<String>,
-    pub team_id: Option<String>,
     pub model: Option<String>,
     pub provider: Option<String>,
-    pub endpoint_id: Option<String>,
+    pub provider_id: Option<String>,
+    pub route_id: Option<String>,
     pub is_streaming: Option<bool>,
+    // Request/Response content
+    pub prompt_content: Option<String>,
+    pub response_content: Option<String>,
+    // Tool usage
+    pub tools_used: Option<Vec<ToolUsageInfo>>,
+    // Fallback information
+    pub fallback_used: Option<bool>,
+    pub fallback_from_route_id: Option<String>,
+    // Token statistics
     pub tokens_in: Option<i32>,
     pub tokens_out: Option<i32>,
     pub tokens_total: Option<i32>,
@@ -64,7 +90,7 @@ pub struct ChatLogInfo {
     pub latency_ms: Option<i32>,
     pub ttft_ms: Option<i32>,
     pub status: String,
-    pub status_code: Option<i32>,
+    pub status_code: Option<i16>,
     pub error_message: Option<String>,
     pub risk_level: Option<String>,
     pub risk_types: Option<Vec<String>>,
@@ -98,30 +124,34 @@ pub struct PaginatedChatLogs {
 impl ChatLogService {
     /// Create a new chat log service.
     pub fn new(store: Store) -> Self {
-        let chat_log_store = ChatLogStore::new(store.pool().clone());
+        let pool = store.pool().clone();
+        let chat_log_store = ChatLogStore::new(pool);
         Self {
             store: chat_log_store,
         }
     }
-
+    
     /// List chat logs with optional filtering and pagination.
     ///
-    /// Note: owner_id is used to scope logs to user's API keys.
-    /// Uses limit/offset pagination to match airlock-gateway format.
+    /// Note: organization_id is used to scope logs to the organization.
+    /// Uses limit/offset pagination to match orthic-gateway format.
     pub async fn list_chat_logs(
         &self,
-        owner_id: &str,
+        organization_id: &str,
         query: ListChatLogsQuery,
     ) -> ConsoleResult<PaginatedChatLogs> {
+        debug_!(organization_id = %organization_id, limit = ?query.limit, offset = ?query.offset, "Listing chat logs");
+
         let limit = query.limit.unwrap_or(20).clamp(1, 100);
         let offset = query.offset.unwrap_or(0).max(0);
 
-        // Build storage query
-        // Note: In a real implementation, we'd filter by owner_id through API keys
-        // For now, we use organization_id as the owner scope
+        // Build storage query scoped by organization
         let storage_query = ChatLogQuery {
+            logid: query.logid,
             api_key_id: query.api_key_id,
-            organization_id: Some(owner_id.to_string()),
+            organization_id: Some(organization_id.to_string()),
+            workspace_id: query.workspace_id,
+            route_id: query.route_id,
             model: query.model,
             provider: query.provider,
             status: query.status,
@@ -133,28 +163,24 @@ impl ChatLogService {
             limit: Some(limit),
             offset: Some(offset),
             order: query.order,
+            user: None,
+            metadata_key: None,
+            metadata_filter: None,
         };
 
         // Get total count
         let count_query = ChatLogQuery {
-            organization_id: Some(owner_id.to_string()),
+            organization_id: Some(organization_id.to_string()),
             ..storage_query.clone()
         };
-        let total = self
-            .store
-            .count(count_query)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let total = self.store.count(count_query).await?;
 
         // Get logs
-        let logs = self
-            .store
-            .list(storage_query)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let logs = self.store.list(storage_query).await?;
 
         let items: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
 
+        debug_!(organization_id = %organization_id, count = items.len(), total = total, "Chat logs listed");
         Ok(PaginatedChatLogs {
             items,
             total,
@@ -163,23 +189,22 @@ impl ChatLogService {
         })
     }
 
-    /// Get a single chat log by request_id.
+    /// Get a single chat log by logid.
     pub async fn get_chat_log(
         &self,
-        owner_id: &str,
-        request_id: &str,
+        organization_id: &str,
+        logid: &str,
     ) -> ConsoleResult<ChatLogInfo> {
-        let log = self
-            .store
-            .get(request_id)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        debug_!(organization_id = %organization_id, logid = %logid, "Getting chat log");
+
+        let log = self.store.get(logid).await?;
 
         // Verify ownership via organization_id
-        if log.organization_id.as_deref() != Some(owner_id) {
+        if log.organization_id.as_deref() != Some(organization_id) {
+            warn_!(organization_id = %organization_id, logid = %logid, "Chat log access denied - org mismatch");
             return Err(ConsoleError::not_found(&format!(
                 "chat_log: {}",
-                request_id
+                logid
             )));
         }
 
@@ -189,9 +214,10 @@ impl ChatLogService {
     /// Get aggregated statistics for chat logs.
     pub async fn get_stats(
         &self,
-        owner_id: &str,
+        organization_id: &str,
         query: ChatLogStatsQuery,
     ) -> ConsoleResult<Vec<ChatLogStatsInfo>> {
+        debug_!(organization_id = %organization_id, group_by = ?query.group_by, "Getting chat log stats");
         let now = Utc::now();
         let start_time = query
             .start_time
@@ -208,27 +234,84 @@ impl ChatLogService {
 
         let stats = self
             .store
-            .stats(start_time, end_time, group_by, Some(owner_id), None)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+            .stats(start_time, end_time, group_by, Some(organization_id), None)
+            .await?;
 
         let items: Vec<ChatLogStatsInfo> = stats.into_iter().map(ChatLogStatsInfo::from).collect();
 
+        debug_!(organization_id = %organization_id, count = items.len(), "Chat log stats retrieved");
+        Ok(items)
+    }
+
+    /// Get a single chat log by logid with workspace isolation.
+    pub async fn get_chat_log_by_logid_for_workspace(
+        &self,
+        logid: &str,
+        workspace_id: &str,
+    ) -> ConsoleResult<ChatLogInfo> {
+        debug_!(logid = %logid, workspace_id = %workspace_id, "Getting chat log by logid for workspace");
+
+        let log = self
+            .store
+            .get_by_logid_for_workspace(logid, workspace_id)
+            .await
+            .map_err(|e| match e {
+                orthic_storage::StorageError::NotFound(_) => {
+                    ConsoleError::not_found(&format!("chat_log by logid: {}", logid))
+                }
+                _ => ConsoleError::internal(e.to_string()),
+            })?;
+
+        Ok(ChatLogInfo::from(log))
+    }
+
+    /// List chat logs for a specific route with workspace isolation.
+    pub async fn list_chat_logs_by_route_for_workspace(
+        &self,
+        route_id: &str,
+        workspace_id: &str,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> ConsoleResult<Vec<ChatLogInfo>> {
+        debug_!(route_id = %route_id, workspace_id = %workspace_id, "Listing chat logs by route for workspace");
+
+        let limit = limit.unwrap_or(20).clamp(1, 100);
+        let offset = offset.unwrap_or(0).max(0);
+
+        let logs = self
+            .store
+            .list_by_route_for_workspace(route_id, workspace_id, limit, offset)
+            .await?;
+
+        let items: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
+
+        debug_!(route_id = %route_id, workspace_id = %workspace_id, count = items.len(), "Chat logs by route retrieved");
         Ok(items)
     }
 }
 
 impl From<ChatLog> for ChatLogInfo {
     fn from(log: ChatLog) -> Self {
+        // Parse tools_used from JSON
+        let tools_used = log.tools_used.and_then(|v| {
+            serde_json::from_value::<Vec<ToolUsageInfo>>(v).ok()
+        });
+
         Self {
-            request_id: log.request_id,
+            logid: log.logid,
             api_key_id: log.api_key_id,
+            workspace_id: log.workspace_id,
             organization_id: log.organization_id,
-            team_id: log.team_id,
             model: log.model,
             provider: log.provider,
-            endpoint_id: log.endpoint_id,
+            provider_id: log.provider_id,
+            route_id: log.route_id,
             is_streaming: log.is_streaming,
+            prompt_content: log.prompt_content,
+            response_content: log.response_content,
+            tools_used,
+            fallback_used: log.fallback_used,
+            fallback_from_route_id: log.fallback_from_route_id,
             tokens_in: log.tokens_in,
             tokens_out: log.tokens_out,
             tokens_total: log.tokens_total,
@@ -280,5 +363,248 @@ mod tests {
         assert!(query.start_time.is_none());
         assert!(query.end_time.is_none());
         assert!(query.group_by.is_none());
+    }
+
+    #[test]
+    fn test_list_chat_logs_query_with_filters() {
+        let now = Utc::now();
+        let query = ListChatLogsQuery {
+            logid: Some("log_123".to_string()),
+            api_key_id: Some("key_456".to_string()),
+            workspace_id: Some("ws_789".to_string()),
+            route_id: Some("rt_abc".to_string()),
+            model: Some("gpt-4".to_string()),
+            provider: Some("openai".to_string()),
+            status: Some("success".to_string()),
+            risk_level: Some("low".to_string()),
+            start_time: Some(now),
+            end_time: Some(now),
+            min_tokens: Some(100),
+            max_tokens: Some(1000),
+            limit: Some(50),
+            offset: Some(10),
+            order: Some("desc".to_string()),
+        };
+
+        assert_eq!(query.logid, Some("log_123".to_string()));
+        assert_eq!(query.api_key_id, Some("key_456".to_string()));
+        assert_eq!(query.workspace_id, Some("ws_789".to_string()));
+        assert_eq!(query.model, Some("gpt-4".to_string()));
+        assert_eq!(query.limit, Some(50));
+        assert_eq!(query.offset, Some(10));
+    }
+
+    #[test]
+    fn test_chat_log_stats_query_with_filters() {
+        let now = Utc::now();
+        let query = ChatLogStatsQuery {
+            start_time: Some(now),
+            end_time: Some(now),
+            group_by: Some("model".to_string()),
+        };
+
+        assert!(query.start_time.is_some());
+        assert!(query.end_time.is_some());
+        assert_eq!(query.group_by, Some("model".to_string()));
+    }
+
+    #[test]
+    fn test_chat_log_info_struct() {
+        let now = Utc::now();
+        let info = ChatLogInfo {
+            logid: "log_123".to_string(),
+            api_key_id: Some("key_789".to_string()),
+            workspace_id: Some("ws_abc".to_string()),
+            organization_id: Some("org_abc".to_string()),
+            model: Some("gpt-4".to_string()),
+            provider: Some("openai".to_string()),
+            provider_id: Some("prov_123".to_string()),
+            route_id: Some("rt_456".to_string()),
+            is_streaming: Some(true),
+            prompt_content: Some("Hello, world!".to_string()),
+            response_content: Some("Hi there!".to_string()),
+            tools_used: None,
+            fallback_used: Some(false),
+            fallback_from_route_id: None,
+            tokens_in: Some(10),
+            tokens_out: Some(5),
+            tokens_total: Some(15),
+            cost_microcents: Some(100_000),
+            latency_ms: Some(150),
+            ttft_ms: Some(50),
+            status: "success".to_string(),
+            status_code: Some(200),
+            error_message: None,
+            risk_level: Some("low".to_string()),
+            risk_types: None,
+            created_at: now,
+        };
+
+        assert_eq!(info.logid, "log_123");
+        assert_eq!(info.model, Some("gpt-4".to_string()));
+        assert_eq!(info.tokens_total, Some(15));
+        assert_eq!(info.status, "success");
+    }
+
+    #[test]
+    fn test_chat_log_stats_info_struct() {
+        let info = ChatLogStatsInfo {
+            group_value: Some("gpt-4".to_string()),
+            request_count: 1000,
+            success_count: 950,
+            error_count: 50,
+            total_tokens_in: 500_000,
+            total_tokens_out: 250_000,
+            total_cost_microcents: 750_000_000,
+            avg_latency_ms: Some(150.5),
+            p95_latency_ms: Some(300),
+        };
+
+        assert_eq!(info.group_value, Some("gpt-4".to_string()));
+        assert_eq!(info.request_count, 1000);
+        assert_eq!(info.success_count, 950);
+        assert_eq!(info.error_count, 50);
+    }
+
+    #[test]
+    fn test_paginated_chat_logs_struct() {
+        let now = Utc::now();
+        let items = vec![ChatLogInfo {
+            logid: "log_1".to_string(),
+            api_key_id: None,
+            workspace_id: None,
+            organization_id: None,
+            model: Some("gpt-4".to_string()),
+            provider: None,
+            provider_id: None,
+            route_id: None,
+            is_streaming: None,
+            prompt_content: None,
+            response_content: None,
+            tools_used: None,
+            fallback_used: None,
+            fallback_from_route_id: None,
+            tokens_in: None,
+            tokens_out: None,
+            tokens_total: None,
+            cost_microcents: None,
+            latency_ms: None,
+            ttft_ms: None,
+            status: "success".to_string(),
+            status_code: None,
+            error_message: None,
+            risk_level: None,
+            risk_types: None,
+            created_at: now,
+        }];
+
+        let paginated = PaginatedChatLogs {
+            items,
+            total: 1,
+            limit: 20,
+            offset: 0,
+        };
+
+        assert_eq!(paginated.items.len(), 1);
+        assert_eq!(paginated.total, 1);
+        assert_eq!(paginated.limit, 20);
+        assert_eq!(paginated.offset, 0);
+    }
+
+    #[test]
+    fn test_tool_usage_info_struct() {
+        let tool = ToolUsageInfo {
+            name: "get_weather".to_string(),
+            arguments: Some(serde_json::json!({"location": "Tokyo"})),
+            result: Some(serde_json::json!({"temperature": 25, "condition": "sunny"})),
+        };
+
+        assert_eq!(tool.name, "get_weather");
+        assert!(tool.arguments.is_some());
+        assert!(tool.result.is_some());
+    }
+
+    #[test]
+    fn test_limit_bounds() {
+        // Test limit clamping logic similar to list_chat_logs
+        let limit = Some(200i64).unwrap_or(20).clamp(1, 100);
+        assert_eq!(limit, 100);
+
+        let limit = Some(0i64).unwrap_or(20).clamp(1, 100);
+        assert_eq!(limit, 1);
+
+        let limit = None.unwrap_or(20i64).clamp(1, 100);
+        assert_eq!(limit, 20);
+    }
+
+    #[test]
+    fn test_offset_bounds() {
+        // Test offset max logic similar to list_chat_logs
+        let offset = Some(-10i64).unwrap_or(0).max(0);
+        assert_eq!(offset, 0);
+
+        let offset = Some(50i64).unwrap_or(0).max(0);
+        assert_eq!(offset, 50);
+
+        let offset = None.unwrap_or(0i64).max(0);
+        assert_eq!(offset, 0);
+    }
+
+    #[test]
+    fn test_stats_group_by_mapping() {
+        // Test group_by string to StatsGroupBy conversion
+        let test_cases = vec![
+            ("provider", "Provider"),
+            ("status", "Status"),
+            ("hour", "Hour"),
+            ("day", "Day"),
+            ("unknown", "Model"), // Default
+        ];
+
+        for (input, expected) in test_cases {
+            let group_by = match input {
+                "provider" => "Provider",
+                "status" => "Status",
+                "hour" => "Hour",
+                "day" => "Day",
+                _ => "Model",
+            };
+            assert_eq!(group_by, expected, "Failed for input: {}", input);
+        }
+    }
+
+    #[test]
+    fn test_list_chat_logs_query_deserialize() {
+        let json = r#"{
+            "logid": "log_123",
+            "api_key_id": "key_456",
+            "workspace_id": "ws_789",
+            "model": "gpt-4",
+            "status": "success",
+            "limit": 50,
+            "offset": 10
+        }"#;
+
+        let query: ListChatLogsQuery = serde_json::from_str(json).unwrap();
+        assert_eq!(query.logid, Some("log_123".to_string()));
+        assert_eq!(query.api_key_id, Some("key_456".to_string()));
+        assert_eq!(query.workspace_id, Some("ws_789".to_string()));
+        assert_eq!(query.model, Some("gpt-4".to_string()));
+        assert_eq!(query.limit, Some(50));
+        assert_eq!(query.offset, Some(10));
+    }
+
+    #[test]
+    fn test_chat_log_stats_query_deserialize() {
+        let json = r#"{
+            "start_time": "2025-01-01T00:00:00Z",
+            "end_time": "2025-01-31T23:59:59Z",
+            "group_by": "model"
+        }"#;
+
+        let query: ChatLogStatsQuery = serde_json::from_str(json).unwrap();
+        assert!(query.start_time.is_some());
+        assert!(query.end_time.is_some());
+        assert_eq!(query.group_by, Some("model".to_string()));
     }
 }

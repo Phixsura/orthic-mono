@@ -64,12 +64,26 @@ impl EnvMasterKeyProvider {
         Self::from_base64(&encoded)
     }
 
+    /// Create a new provider from a file path.
+    ///
+    /// # Arguments
+    /// * `path` - Path to file containing base64-encoded key
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or contains an invalid key.
+    pub fn from_file(path: &str) -> Result<Self, EncryptionError> {
+        let encoded = std::fs::read_to_string(path)
+            .map_err(|e| EncryptionError::MasterKey(format!("failed to read key file {}: {}", path, e)))?;
+
+        Self::from_base64(encoded.trim())
+    }
+
     /// Create a new provider from a base64-encoded key.
     pub fn from_base64(encoded: &str) -> Result<Self, EncryptionError> {
         use base64::{engine::general_purpose::STANDARD, Engine};
 
         let key_bytes = STANDARD
-            .decode(encoded)
+            .decode(encoded.trim())
             .map_err(|e| EncryptionError::MasterKey(format!("invalid base64: {}", e)))?;
 
         if key_bytes.len() != KEY_LENGTH {
@@ -93,10 +107,14 @@ impl EnvMasterKeyProvider {
     }
 
     /// Generate a random master key (for testing/setup).
+    ///
+    /// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for key generation.
+    /// Required for SOC2, GDPR, and 等保 compliance.
     pub fn generate() -> Self {
+        use rand::rngs::OsRng;
         use rand::RngCore;
         let mut key = [0u8; KEY_LENGTH];
-        rand::thread_rng().fill_bytes(&mut key);
+        OsRng.fill_bytes(&mut key);
         Self {
             key: SecretBox::new(Box::new(key.to_vec())),
         }
@@ -115,11 +133,13 @@ impl MasterKeyProvider for EnvMasterKeyProvider {
         &self,
         plaintext: &[u8],
     ) -> Result<(Vec<u8>, [u8; NONCE_LENGTH]), EncryptionError> {
+        use rand::rngs::OsRng;
         use rand::RngCore;
 
-        // Generate random nonce
+        // SECURITY (LOW-001 fix): Generate random nonce using CSPRNG
+        // Required for SOC2, GDPR, and 等保 compliance
         let mut nonce_bytes = [0u8; NONCE_LENGTH];
-        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        OsRng.fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from_slice(&nonce_bytes);
 
         // Create cipher

@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solutions - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="Orthic solutions for Enterprise AI, FinTech, Healthcare, and more. Industry-specific AI infrastructure.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+
+  <style>
+    .solution-section {
+      padding: 100px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .solution-section:last-of-type {
+      border-bottom: none;
+    }
+    .solution-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: center;
+    }
+    .solution-grid.reverse {
+      direction: rtl;
+    }
+    .solution-grid.reverse > * {
+      direction: ltr;
+    }
+    .solution-content h2 {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+      color: var(--fg);
+    }
+    .solution-content p {
+      font-size: 17px;
+      color: var(--fg-secondary);
+      line-height: 1.8;
+      margin-bottom: 32px;
+    }
+    .solution-features {
+      list-style: none;
+    }
+    .solution-features li {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .solution-features li:last-child {
+      border-bottom: none;
+    }
+    .solution-features li svg {
+      width: 24px;
+      height: 24px;
+      color: var(--primary);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .solution-features li strong {
+      display: block;
+      font-weight: 600;
+      color: var(--fg);
+      margin-bottom: 4px;
+    }
+    .solution-features li span {
+      font-size: 14px;
+      color: var(--fg-secondary);
+    }
+    .solution-visual {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px;
+      position: relative;
+      overflow: hidden;
+    }
+    .solution-visual::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
+    }
+    .use-case-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .use-case-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      transition: all 0.4s;
+    }
+    .use-case-card:hover {
+      transform: translateY(-8px);
+      box-shadow: var(--shadow-md);
+      border-color: rgba(15, 118, 110, 0.2);
+    }
+    .use-case-card .icon {
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%);
+      border-radius: 14px;
+      margin-bottom: 20px;
+      color: var(--primary);
+    }
+    .use-case-card h3 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--fg);
+    }
+    .use-case-card p {
+      font-size: 14px;
+      color: var(--fg-secondary);
+      line-height: 1.6;
+    }
+    @media (max-width: 1024px) {
+      .solution-grid {
+        grid-template-columns: 1fr;
+        gap: 48px;
+      }
+      .solution-grid.reverse {
+        direction: ltr;
+      }
+      .use-case-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link active">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Page Header -->
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 700px; margin: 0 auto;">
+          <span class="section-tag">Solutions</span>
+          <h1 class="page-title">AI Infrastructure for <span class="gradient-text">Every Industry</span></h1>
+          <p class="page-subtitle" style="margin: 0 auto;">Purpose-built solutions that meet the unique requirements of your industry.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Enterprise AI -->
+    <section class="solution-section" id="enterprise">
+      <div class="container">
+        <div class="solution-grid">
+          <div class="solution-content reveal">
+            <span class="section-tag">Enterprise AI</span>
+            <h2>Scale AI Across Your Organization</h2>
+            <p>Enable teams to build AI-powered applications while maintaining centralized control, visibility, and governance.</p>
+
+            <ul class="solution-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Centralized Governance</strong>
+                  <span>Single pane of glass for all AI usage across the organization</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Team-Based Access Control</strong>
+                  <span>RBAC with fine-grained permissions per team and project</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Cost Allocation</strong>
+                  <span>Track and allocate AI spending by department</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>SSO Integration</strong>
+                  <span>Connect with Okta, Azure AD, or any SAML provider</span>
+                </div>
+              </li>
+            </ul>
+
+            <a href="mailto:sales@orthic.dev" class="btn btn-md btn-primary" style="margin-top: 24px;">
+              Talk to Sales
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+          </div>
+
+          <div class="solution-visual reveal">
+            <div style="text-align: center; padding: 40px 0;">
+              <div style="font-size: 64px; margin-bottom: 24px;">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.5">
+                  <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 010 7.75"/>
+                </svg>
+              </div>
+              <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">500+ Users</h3>
+              <p style="color: var(--fg-secondary);">Typical enterprise deployment</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FinTech -->
+    <section class="solution-section" id="fintech">
+      <div class="container">
+        <div class="solution-grid reverse">
+          <div class="solution-content reveal">
+            <span class="section-tag">FinTech</span>
+            <h2>Compliance-First AI for Financial Services</h2>
+            <p>Meet regulatory requirements while enabling AI innovation. Built for the stringent demands of financial services.</p>
+
+            <ul class="solution-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>SOC 2 Type II Certified</strong>
+                  <span>Annual audits ensure continuous compliance</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>PII Detection & Masking</strong>
+                  <span>Automatically detect and mask sensitive financial data</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Comprehensive Audit Trail</strong>
+                  <span>Every request logged for regulatory review</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Data Residency</strong>
+                  <span>Keep data in specific regions to meet requirements</span>
+                </div>
+              </li>
+            </ul>
+
+            <a href="mailto:sales@orthic.dev" class="btn btn-md btn-primary" style="margin-top: 24px;">
+              Learn More
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+          </div>
+
+          <div class="solution-visual reveal">
+            <div style="text-align: center; padding: 40px 0;">
+              <div style="font-size: 64px; margin-bottom: 24px;">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.5">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+              <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">SOC 2 Compliant</h3>
+              <p style="color: var(--fg-secondary);">Enterprise-grade security</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Healthcare -->
+    <section class="solution-section" id="healthcare">
+      <div class="container">
+        <div class="solution-grid">
+          <div class="solution-content reveal">
+            <span class="section-tag">Healthcare</span>
+            <h2>HIPAA-Ready AI Infrastructure</h2>
+            <p>Deploy AI applications that handle PHI with confidence. Built to meet healthcare's unique regulatory and security requirements.</p>
+
+            <ul class="solution-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>BAA Available</strong>
+                  <span>Sign a Business Associate Agreement for HIPAA compliance</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>PHI Detection</strong>
+                  <span>Automatically detect and protect patient health information</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Encryption at Rest & Transit</strong>
+                  <span>AES-256-GCM encryption for all patient data</span>
+                </div>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <div>
+                  <strong>Audit Logging</strong>
+                  <span>Maintain complete access logs for compliance audits</span>
+                </div>
+              </li>
+            </ul>
+
+            <a href="mailto:sales@orthic.dev" class="btn btn-md btn-primary" style="margin-top: 24px;">
+              Request BAA
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+          </div>
+
+          <div class="solution-visual reveal">
+            <div style="text-align: center; padding: 40px 0;">
+              <div style="font-size: 64px; margin-bottom: 24px;">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.5">
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+              </div>
+              <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">HIPAA Ready</h3>
+              <p style="color: var(--fg-secondary);">BAA available for covered entities</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Use Cases -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag">Use Cases</span>
+          <h2 class="section-title">What Teams Build with Orthic</h2>
+          <p class="section-desc">Common applications powered by Orthic gateway.</p>
+        </div>
+
+        <div class="use-case-grid">
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>
+              </svg>
+            </div>
+            <h3>Customer Support Bots</h3>
+            <p>AI-powered customer service with guardrails to ensure appropriate responses.</p>
+          </div>
+
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                <path d="M14 2v6h6"/>
+                <path d="M16 13H8"/>
+                <path d="M16 17H8"/>
+                <path d="M10 9H8"/>
+              </svg>
+            </div>
+            <h3>Document Processing</h3>
+            <p>Extract and analyze information from documents at scale.</p>
+          </div>
+
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="16 18 22 12 16 6"/>
+                <polyline points="8 6 2 12 8 18"/>
+              </svg>
+            </div>
+            <h3>Code Assistants</h3>
+            <p>Internal coding assistants with access controls and usage tracking.</p>
+          </div>
+
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="M21 21l-4.35-4.35"/>
+              </svg>
+            </div>
+            <h3>Semantic Search</h3>
+            <p>AI-powered search across enterprise knowledge bases.</p>
+          </div>
+
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 20V10"/>
+                <path d="M12 20V4"/>
+                <path d="M6 20v-6"/>
+              </svg>
+            </div>
+            <h3>Data Analysis</h3>
+            <p>Natural language queries over business data and reports.</p>
+          </div>
+
+          <div class="use-case-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <path d="M3 9h18"/>
+                <path d="M9 21V9"/>
+              </svg>
+            </div>
+            <h3>Content Generation</h3>
+            <p>Marketing content, product descriptions, and more at scale.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section section-dark" style="padding: 120px 0;">
+      <div class="container">
+        <div class="reveal text-center">
+          <h2 style="font-size: clamp(32px, 4vw, 44px); font-weight: 800; margin-bottom: 20px; color: white;">
+            Ready to Build Your Solution?
+          </h2>
+          <p style="font-size: 18px; color: rgba(255,255,255,0.6); margin-bottom: 32px; max-width: 480px; margin-left: auto; margin-right: auto;">
+            Our team can help you design the right architecture for your needs.
+          </p>
+          <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+            <a href="mailto:sales@orthic.dev" class="btn btn-lg btn-primary">
+              Contact Sales
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+            <a href="docs.html" class="btn btn-lg btn-secondary" style="background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1); color: white;">
+              Read the Docs
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="docs.html#api">API Reference</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="about.html#careers">Careers</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pricing - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="Simple, transparent pricing for Orthic LLM Gateway. Start free, scale as you grow.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+
+  <style>
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .pricing-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px;
+      transition: all 0.4s;
+      position: relative;
+    }
+    .pricing-card:hover {
+      transform: translateY(-8px);
+      box-shadow: var(--shadow-lg);
+    }
+    .pricing-card.featured {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary), 0 20px 50px rgba(15, 118, 110, 0.15);
+    }
+    .pricing-badge {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+      color: white;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 16px;
+      border-radius: 100px;
+    }
+    .pricing-name {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--fg);
+    }
+    .pricing-price {
+      font-size: 48px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      margin-bottom: 8px;
+      color: var(--fg);
+    }
+    .pricing-price span {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--fg-muted);
+    }
+    .pricing-desc {
+      font-size: 14px;
+      color: var(--fg-secondary);
+      margin-bottom: 32px;
+      line-height: 1.6;
+    }
+    .pricing-features {
+      list-style: none;
+      margin-bottom: 32px;
+    }
+    .pricing-features li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      font-size: 14px;
+      color: var(--fg-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+    .pricing-features li:last-child {
+      border-bottom: none;
+    }
+    .pricing-features li svg {
+      width: 20px;
+      height: 20px;
+      color: var(--primary);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .pricing-cta {
+      width: 100%;
+    }
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+    }
+    .faq-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+    }
+    .faq-item h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--fg);
+    }
+    .faq-item p {
+      font-size: 14px;
+      color: var(--fg-secondary);
+      line-height: 1.7;
+    }
+    @media (max-width: 1024px) {
+      .pricing-grid {
+        grid-template-columns: 1fr;
+        max-width: 420px;
+        margin: 0 auto;
+      }
+      .faq-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link active">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Page Header -->
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 600px; margin: 0 auto;">
+          <span class="section-tag">Pricing</span>
+          <h1 class="page-title">Simple, <span class="gradient-text">Transparent</span> Pricing</h1>
+          <p class="page-subtitle" style="margin: 0 auto;">Start free, scale as you grow. No hidden fees, no surprises.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing Cards -->
+    <section class="section" style="padding-top: 40px;">
+      <div class="container">
+        <div class="pricing-grid">
+          <!-- Free Tier -->
+          <div class="pricing-card reveal">
+            <div class="pricing-name">Free</div>
+            <div class="pricing-price">$0<span>/month</span></div>
+            <p class="pricing-desc">Perfect for side projects and experimentation. Get started in minutes.</p>
+            <ul class="pricing-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>10,000 requests/month</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>3 LLM providers</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Basic rate limiting</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>7-day log retention</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Community support</span>
+              </li>
+            </ul>
+            <a href="https://console.orthic.dev" class="btn btn-md btn-secondary pricing-cta">Get Started Free</a>
+          </div>
+
+          <!-- Pro Tier -->
+          <div class="pricing-card featured reveal">
+            <div class="pricing-badge">Most Popular</div>
+            <div class="pricing-name">Pro</div>
+            <div class="pricing-price">$99<span>/month</span></div>
+            <p class="pricing-desc">For growing teams that need more control and visibility.</p>
+            <ul class="pricing-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>100,000 requests/month</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>All LLM providers</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Advanced rate limiting</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>30-day log retention</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Input/output guardrails</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Custom dashboards</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Email support</span>
+              </li>
+            </ul>
+            <a href="https://console.orthic.dev" class="btn btn-md btn-primary pricing-cta">Start 14-Day Trial</a>
+          </div>
+
+          <!-- Enterprise Tier -->
+          <div class="pricing-card reveal">
+            <div class="pricing-name">Enterprise</div>
+            <div class="pricing-price">Custom</div>
+            <p class="pricing-desc">For organizations with advanced security, compliance, and scale requirements.</p>
+            <ul class="pricing-features">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Unlimited requests</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>All Pro features</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>SOC 2 Type II compliance</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>SSO/SAML integration</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Unlimited log retention</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Dedicated infrastructure</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>24/7 priority support</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                <span>Custom SLA</span>
+              </li>
+            </ul>
+            <a href="mailto:sales@orthic.dev" class="btn btn-md btn-secondary pricing-cta">Contact Sales</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add-ons -->
+    <section class="section" style="padding-top: 40px;">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title" style="font-size: 32px;">Usage-Based Add-ons</h2>
+          <p class="section-desc">Pay only for what you use beyond your plan limits.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card card-gradient reveal">
+            <h3>Additional Requests</h3>
+            <p class="pricing-price" style="font-size: 32px; margin: 16px 0 8px;">$0.001<span style="font-size: 14px;">/request</span></p>
+            <p style="color: var(--fg-secondary); font-size: 14px;">After plan limit exceeded</p>
+          </div>
+          <div class="card card-gradient reveal">
+            <h3>Extended Retention</h3>
+            <p class="pricing-price" style="font-size: 32px; margin: 16px 0 8px;">$10<span style="font-size: 14px;">/month</span></p>
+            <p style="color: var(--fg-secondary); font-size: 14px;">Per additional 30 days</p>
+          </div>
+          <div class="card card-gradient reveal">
+            <h3>Priority Support</h3>
+            <p class="pricing-price" style="font-size: 32px; margin: 16px 0 8px;">$199<span style="font-size: 14px;">/month</span></p>
+            <p style="color: var(--fg-secondary); font-size: 14px;">4-hour response SLA</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title" style="font-size: 32px;">Frequently Asked Questions</h2>
+        </div>
+
+        <div class="faq-grid">
+          <div class="faq-item reveal">
+            <h3>What counts as a request?</h3>
+            <p>A request is any API call to the Orthic gateway, including chat completions, embeddings, and other model operations. Streaming requests count as one request regardless of duration.</p>
+          </div>
+          <div class="faq-item reveal">
+            <h3>Can I switch plans anytime?</h3>
+            <p>Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately, and we'll prorate any charges.</p>
+          </div>
+          <div class="faq-item reveal">
+            <h3>Do you charge for LLM tokens?</h3>
+            <p>No, Orthic does not add any markup to your LLM costs. You pay your providers directly. We only charge for gateway usage.</p>
+          </div>
+          <div class="faq-item reveal">
+            <h3>Is there a free trial for Pro?</h3>
+            <p>Yes, Pro comes with a 14-day free trial with full access to all features. No credit card required to start.</p>
+          </div>
+          <div class="faq-item reveal">
+            <h3>What's included in Enterprise?</h3>
+            <p>Enterprise includes dedicated infrastructure, custom SLAs, advanced compliance certifications, SSO integration, and a dedicated customer success manager.</p>
+          </div>
+          <div class="faq-item reveal">
+            <h3>Do you offer discounts?</h3>
+            <p>We offer volume discounts for high-usage customers and special pricing for startups and educational institutions. Contact sales to learn more.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section" style="padding: 100px 0; text-align: center;">
+      <div class="container">
+        <div class="reveal">
+          <h2 style="font-size: clamp(32px, 4vw, 44px); font-weight: 800; margin-bottom: 20px;">
+            Still have questions?
+          </h2>
+          <p style="font-size: 18px; color: var(--fg-secondary); margin-bottom: 32px;">
+            Our team is happy to help you find the right plan.
+          </p>
+          <a href="mailto:sales@orthic.dev" class="btn btn-lg btn-primary">
+            Contact Sales
+            <span class="btn-arrow">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="docs.html#api">API Reference</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="about.html#careers">Careers</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

@@ -1,0 +1,282 @@
+/**
+ * Orthic 文档自定义样式
+ *
+ * 基于 Infima CSS 框架变量
+ * 文档：https://docusaurus.io/docs/styling-layout
+ */
+
+/* 主题颜色 */
+:root {
+  --ifm-color-primary: #3578e5;
+  --ifm-color-primary-dark: #1d68e1;
+  --ifm-color-primary-darker: #1b62d4;
+  --ifm-color-primary-darkest: #1651af;
+  --ifm-color-primary-light: #4e89e8;
+  --ifm-color-primary-lighter: #5a91ea;
+  --ifm-color-primary-lightest: #80aaef;
+
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+
+  /* 自定义变量 */
+  --orthic-code-bg: #f6f8fa;
+  --orthic-border-color: #e1e4e8;
+}
+
+/* 深色模式 */
+[data-theme='dark'] {
+  --ifm-color-primary: #5a91ea;
+  --ifm-color-primary-dark: #3578e5;
+  --ifm-color-primary-darker: #1d68e1;
+  --ifm-color-primary-darkest: #1b62d4;
+  --ifm-color-primary-light: #80aaef;
+  --ifm-color-primary-lighter: #9dbef3;
+  --ifm-color-primary-lightest: #bdd3f7;
+
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+
+  --orthic-code-bg: #161b22;
+  --orthic-border-color: #30363d;
+}
+
+/* 导航栏 */
+.navbar {
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.navbar__title {
+  font-weight: 700;
+}
+
+/* 侧边栏 */
+.menu__link {
+  font-size: 0.9rem;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+  background-color: var(--ifm-color-primary-lightest);
+}
+
+[data-theme='dark'] .menu__link--active:not(.menu__link--sublist) {
+  background-color: var(--ifm-color-primary-darkest);
+}
+
+/* 代码块 */
+.prism-code {
+  font-size: 0.875rem;
+}
+
+/* 代码块标题 */
+.codeBlockTitle_node_modules-\@docusaurus-theme-classic-lib-theme-CodeBlock-Content-styles-module {
+  background-color: var(--orthic-code-bg);
+  border-bottom: 1px solid var(--orthic-border-color);
+}
+
+/* 复制按钮 */
+.copyButtonCopied_node_modules-\@docusaurus-theme-classic-lib-theme-CodeBlock-CopyButton-styles-module {
+  --ifm-color-success: var(--ifm-color-primary);
+}
+
+/* 表格 */
+table {
+  display: table;
+  width: 100%;
+}
+
+table th {
+  background-color: var(--orthic-code-bg);
+}
+
+[data-theme='dark'] table th {
+  background-color: var(--orthic-code-bg);
+}
+
+/* 告警/提示框 */
+.alert {
+  border-radius: 8px;
+}
+
+/* API 请求/响应块 */
+.api-request,
+.api-response {
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.api-request {
+  background-color: #e8f4fd;
+  border-left: 4px solid var(--ifm-color-primary);
+}
+
+.api-response {
+  background-color: #e6f7e6;
+  border-left: 4px solid #28a745;
+}
+
+[data-theme='dark'] .api-request {
+  background-color: #1a3a5c;
+}
+
+[data-theme='dark'] .api-response {
+  background-color: #1a3a2a;
+}
+
+/* HTTP 方法标签 */
+.http-method {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 0.75rem;
+  margin-right: 0.5rem;
+}
+
+.http-method.get {
+  background-color: #61affe;
+  color: white;
+}
+
+.http-method.post {
+  background-color: #49cc90;
+  color: white;
+}
+
+.http-method.put {
+  background-color: #fca130;
+  color: white;
+}
+
+.http-method.delete {
+  background-color: #f93e3e;
+  color: white;
+}
+
+/* 版本徽章 */
+.version-badge {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
+.version-badge.new {
+  background-color: #49cc90;
+  color: white;
+}
+
+.version-badge.deprecated {
+  background-color: #f93e3e;
+  color: white;
+}
+
+.version-badge.beta {
+  background-color: #fca130;
+  color: white;
+}
+
+/* 语言选择标签 */
+.language-tabs {
+  margin-bottom: 1rem;
+}
+
+.language-tabs .tabs__item {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}
+
+/* 搜索框 */
+.navbar__search-input {
+  background-color: var(--ifm-background-surface-color);
+}
+
+/* 页脚 */
+.footer {
+  background-color: #1c1e21;
+}
+
+.footer__title {
+  color: #fff;
+}
+
+.footer__link-item {
+  color: #b0b0b0;
+}
+
+.footer__link-item:hover {
+  color: #fff;
+}
+
+/* 响应式 */
+@media (max-width: 996px) {
+  .navbar__item {
+    display: none;
+  }
+
+  .navbar__toggle {
+    display: flex;
+  }
+}
+
+/* 锚点链接 */
+.hash-link {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+h2:hover .hash-link,
+h3:hover .hash-link,
+h4:hover .hash-link {
+  opacity: 1;
+}
+
+/* 目录 */
+.table-of-contents__link--active {
+  font-weight: 600;
+  color: var(--ifm-color-primary);
+}
+
+/* 反馈按钮 */
+.feedback-widget {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 100;
+}
+
+.feedback-button {
+  background-color: var(--ifm-color-primary);
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 50px;
+  height: 50px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+}
+
+.feedback-button:hover {
+  background-color: var(--ifm-color-primary-dark);
+}
+
+/* 打印样式 */
+@media print {
+  .navbar,
+  .footer,
+  .pagination-nav,
+  .table-of-contents,
+  .feedback-widget {
+    display: none;
+  }
+
+  .main-wrapper {
+    padding: 0;
+  }
+}

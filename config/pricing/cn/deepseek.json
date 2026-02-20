@@ -1,0 +1,41 @@
+{
+  "provider": "deepseek",
+  "currency": "CNY",
+  "description": "DeepSeek AI - Chinese LLM provider",
+  "models": {
+    "deepseek-chat": {
+      "display_name": "DeepSeek Chat",
+      "input_price_per_million": 1000000,
+      "output_price_per_million": 2000000,
+      "cache_read_price_per_million": 100000,
+      "cache_write_price_per_million": 1000000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "deepseek-reasoner": {
+      "display_name": "DeepSeek Reasoner (R1)",
+      "input_price_per_million": 4000000,
+      "output_price_per_million": 16000000,
+      "cache_read_price_per_million": 400000,
+      "cache_write_price_per_million": 4000000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "deepseek-coder": {
+      "display_name": "DeepSeek Coder",
+      "input_price_per_million": 1000000,
+      "output_price_per_million": 2000000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

@@ -70,7 +70,7 @@ impl OrganizationStore for MockOrganizationStore {
             website: None,
             settings: None,
             max_members: Some(100),
-            max_endpoints: Some(50),
+            max_routes: Some(50),
             max_api_keys: Some(100),
             allowed_email_domains: None,
             security_policy: Some(serde_json::json!({})),
@@ -90,7 +90,7 @@ impl OrganizationStore for MockOrganizationStore {
             id: self.generate_id("om"),
             organization_id: id.clone(),
             user_id: data.owner_user_id.clone(),
-            role: "owner".to_string(),
+            role_id: "owner".to_string(), // Using role name as role_id for test simplicity
             invited_by: None,
             joined_at: now,
             created_at: now,
@@ -162,7 +162,7 @@ impl OrganizationStore for MockOrganizationStore {
         let members = self.members.lock().unwrap();
 
         for member in members.iter() {
-            if member.user_id == user_id && member.role == "owner" {
+            if member.user_id == user_id && member.role_id == "owner" {
                 if let Some(org) = orgs.get(&member.organization_id) {
                     if org.org_type == OrganizationType::Personal.as_str() {
                         return Ok(Some(org.clone()));
@@ -171,6 +171,14 @@ impl OrganizationStore for MockOrganizationStore {
             }
         }
         Ok(None)
+    }
+
+    async fn get_platform_organization(&self) -> Result<Option<Organization>, UserError> {
+        let orgs = self.organizations.lock().unwrap();
+        Ok(orgs
+            .values()
+            .find(|o| o.org_type == "platform")
+            .cloned())
     }
 
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
@@ -196,7 +204,7 @@ impl OrganizationStore for MockOrganizationStore {
             id: self.generate_id("om"),
             organization_id: org_id.to_string(),
             user_id: user_id.to_string(),
-            role: role.to_string(),
+            role_id: role.to_string(), // Using role name as role_id for test simplicity
             invited_by: invited_by.map(|s| s.to_string()),
             joined_at: now,
             created_at: now,
@@ -223,7 +231,7 @@ impl OrganizationStore for MockOrganizationStore {
         let mut members = self.members.lock().unwrap();
         for m in members.iter_mut() {
             if m.organization_id == org_id && m.user_id == user_id {
-                m.role = role.to_string();
+                m.role_id = role.to_string();
                 break;
             }
         }
@@ -250,7 +258,7 @@ impl OrganizationStore for MockOrganizationStore {
             .unwrap()
             .iter()
             .find(|m| m.organization_id == org_id && m.user_id == user_id)
-            .map(|m| m.role.clone()))
+            .map(|m| m.role_id.clone()))
     }
 
     async fn create_invitation(
@@ -382,7 +390,7 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, _options: ListUsersOptions) -> Result<i64, UserError> {
         unimplemented!()
     }
 
@@ -721,7 +729,7 @@ async fn test_add_member() {
         .unwrap();
 
     assert_eq!(added.user_id, "usr_002");
-    assert_eq!(added.role, "member");
+    assert_eq!(added.role_id, "member");
 }
 
 #[tokio::test]
@@ -898,7 +906,7 @@ async fn test_accept_invitation() {
         .unwrap();
 
     assert_eq!(member.user_id, "usr_002");
-    assert_eq!(member.role, "member");
+    assert_eq!(member.role_id, "member");
 }
 
 #[tokio::test]

@@ -1,0 +1,39 @@
+{
+  "provider": "deepseek",
+  "currency": "USD",
+  "description": "DeepSeek AI - International pricing",
+  "models": {
+    "deepseek-chat": {
+      "display_name": "DeepSeek Chat",
+      "input_price_per_million": 140000,
+      "output_price_per_million": 280000,
+      "cache_read_price_per_million": 14000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "deepseek-reasoner": {
+      "display_name": "DeepSeek Reasoner (R1)",
+      "input_price_per_million": 550000,
+      "output_price_per_million": 2190000,
+      "cache_read_price_per_million": 140000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "deepseek-coder": {
+      "display_name": "DeepSeek Coder",
+      "input_price_per_million": 140000,
+      "output_price_per_million": 280000,
+      "context_window": 64000,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

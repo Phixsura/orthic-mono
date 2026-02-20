@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-/// Role entity.
+/// Role entity with RBAC permissions.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Role {
     pub id: String,
@@ -13,6 +13,8 @@ pub struct Role {
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub role_type: String,
+    pub scope_type: String,
+    pub permissions: Vec<String>,
     pub is_enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -26,6 +28,8 @@ pub struct RoleChangeset {
     pub display_name: Option<Option<String>>,
     pub description: Option<Option<String>>,
     pub role_type: Option<String>,
+    pub scope_type: Option<String>,
+    pub permissions: Option<Vec<String>>,
     pub is_enabled: Option<bool>,
 }
 
@@ -56,6 +60,16 @@ impl RoleChangeset {
 
     pub fn role_type(mut self, v: impl Into<String>) -> Self {
         self.role_type = Some(v.into());
+        self
+    }
+
+    pub fn scope_type(mut self, v: impl Into<String>) -> Self {
+        self.scope_type = Some(v.into());
+        self
+    }
+
+    pub fn permissions(mut self, v: Vec<String>) -> Self {
+        self.permissions = Some(v);
         self
     }
 

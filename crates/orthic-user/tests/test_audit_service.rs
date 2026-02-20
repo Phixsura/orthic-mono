@@ -112,16 +112,16 @@ impl AuthAuditStore for MockAuthAuditStore {
         Ok(result.into_iter().skip(offset).take(limit).collect())
     }
 
-    async fn count(&self, options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+    async fn count(&self, options: ListAuditLogsOptions) -> Result<i64, AuthError> {
         let logs = self.list(options).await?;
-        Ok(logs.len() as u64)
+        Ok(logs.len() as i64)
     }
 
     async fn count_recent_failed_logins(
         &self,
         user_id: &str,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let logs = self.logs.lock().unwrap();
         let count = logs
             .iter()
@@ -131,14 +131,14 @@ impl AuthAuditStore for MockAuthAuditStore {
                     && l.created_at >= since
             })
             .count();
-        Ok(count as u64)
+        Ok(count as i64)
     }
 
     async fn count_recent_failed_logins_by_ip(
         &self,
         ip_address: IpAddr,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let logs = self.logs.lock().unwrap();
         let count = logs
             .iter()
@@ -148,14 +148,14 @@ impl AuthAuditStore for MockAuthAuditStore {
                     && l.created_at >= since
             })
             .count();
-        Ok(count as u64)
+        Ok(count as i64)
     }
 
-    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<u64, AuthError> {
+    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<i64, AuthError> {
         let mut logs = self.logs.lock().unwrap();
         let before_len = logs.len();
         logs.retain(|l| l.created_at >= before);
-        Ok((before_len - logs.len()) as u64)
+        Ok((before_len - logs.len()) as i64)
     }
 }
 
@@ -233,7 +233,7 @@ impl UserStore for MockUserStore {
     async fn count(
         &self,
         _options: orthic_user::store::ListUsersOptions,
-    ) -> Result<u64, orthic_user::error::UserError> {
+    ) -> Result<i64, orthic_user::error::UserError> {
         unimplemented!()
     }
 
@@ -422,9 +422,9 @@ impl SessionStore for MockSessionStore {
         Ok(())
     }
 
-    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         let mut sessions = self.sessions.lock().unwrap();
-        let mut count = 0u64;
+        let mut count = 0i64;
         for session in sessions.values_mut() {
             if session.user_id == user_id && session.revoked_at.is_none() {
                 session.revoked_at = Some(Utc::now());
@@ -438,9 +438,9 @@ impl SessionStore for MockSessionStore {
         &self,
         user_id: &str,
         keep_session_id: &str,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let mut sessions = self.sessions.lock().unwrap();
-        let mut count = 0u64;
+        let mut count = 0i64;
         for session in sessions.values_mut() {
             if session.user_id == user_id
                 && session.id != keep_session_id
@@ -460,16 +460,16 @@ impl SessionStore for MockSessionStore {
         Ok(self.sessions.lock().unwrap().values().cloned().collect())
     }
 
-    async fn count_active_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn count_active_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         let sessions = self.sessions.lock().unwrap();
         let count = sessions
             .values()
             .filter(|s| s.user_id == user_id && s.revoked_at.is_none())
             .count();
-        Ok(count as u64)
+        Ok(count as i64)
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         Ok(0)
     }
 
@@ -479,6 +479,25 @@ impl SessionStore for MockSessionStore {
         _current_session_id: &str,
     ) -> Result<bool, AuthError> {
         Ok(false)
+    }
+
+    async fn atomic_create_if_under_limit(
+        &self,
+        _session: orthic_user::store::CreateSession,
+        _max_sessions: i64,
+    ) -> Result<orthic_user::store::AtomicCreateResult, AuthError> {
+        unimplemented!()
+    }
+
+    async fn atomic_refresh(
+        &self,
+        _token_hash: &str,
+        _expected_family: &str,
+        _new_hash: &str,
+        _new_family: &str,
+        _new_expires_at: DateTime<Utc>,
+    ) -> Result<orthic_user::store::AtomicRefreshResult, AuthError> {
+        unimplemented!()
     }
 }
 

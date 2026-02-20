@@ -358,7 +358,7 @@ Add CRUD operations in the corresponding store file.
 ./scripts/gen-model.sh --sql migrations/*.sql --output crates/orthic-storage/src/models.rs
 
 # From database
-./scripts/gen-model.sh --db postgres://localhost:5432/airlock --output models.rs
+./scripts/gen-model.sh --db postgres://localhost:5432/orthic --output models.rs
 
 # Default: reads from database, outputs to models.rs
 ./scripts/gen-model.sh

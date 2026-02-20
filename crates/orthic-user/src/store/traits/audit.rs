@@ -55,10 +55,10 @@ pub struct ListAuditLogsOptions {
     pub end_time: Option<DateTime<Utc>>,
 
     /// Pagination offset.
-    pub offset: u32,
+    pub offset: i64,
 
     /// Pagination limit.
-    pub limit: u32,
+    pub limit: i64,
 }
 
 /// Store trait for authentication audit logs.
@@ -74,22 +74,22 @@ pub trait AuthAuditStore: Send + Sync {
     async fn list(&self, options: ListAuditLogsOptions) -> Result<Vec<AuthAuditLog>, AuthError>;
 
     /// Count audit logs matching the filter.
-    async fn count(&self, options: ListAuditLogsOptions) -> Result<u64, AuthError>;
+    async fn count(&self, options: ListAuditLogsOptions) -> Result<i64, AuthError>;
 
     /// Count recent failed login attempts for a user (for brute force detection).
     async fn count_recent_failed_logins(
         &self,
         user_id: &str,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError>;
+    ) -> Result<i64, AuthError>;
 
     /// Count recent failed login attempts from an IP address.
     async fn count_recent_failed_logins_by_ip(
         &self,
         ip_address: IpAddr,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError>;
+    ) -> Result<i64, AuthError>;
 
     /// Delete audit logs older than the specified time (for cleanup).
-    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<u64, AuthError>;
+    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<i64, AuthError>;
 }

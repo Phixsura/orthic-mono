@@ -1,12 +1,8 @@
 # Orthic
 
-Enterprise AI Infrastructure Platform.
+Enterprise LLM Gateway.
 
-## Products
-
-### Airlock - LLM Gateway
-
-High-performance LLM proxy with enterprise features.
+## Features
 
 - **Sub-3ms latency** - Hyper-based, zero-copy design
 - **Multi-provider** - OpenAI, Anthropic, DeepSeek, Zhipu, Moonshot, Qwen, Ollama, TGI, vLLM
@@ -14,25 +10,8 @@ High-performance LLM proxy with enterprise features.
 - **Security** - API key auth, RBAC, rate limiting, quota management
 - **Content filtering** - Sensitive words, PII detection, prompt injection detection
 - **Observability** - Structured logging, metrics, audit trail
-
-### Nexus - Agent OS
-
-Workflow orchestration and agent control center.
-
-- **Visual workflow builder** - Drag-and-drop node editor
-- **Import/Export** - Dify, n8n format support
-- **Multi-tenant** - Workspace isolation, RBAC
-- **Human-in-the-loop** - Approval nodes for critical decisions
-- **Versioning** - Canary deployments, traffic splitting
-- **Cost tracking** - Per-tenant, per-model billing analytics
-
-### Helix - Agent Framework (Phase 3)
-
-Python-native agent development framework.
-
-- **Memory systems** - Short-term, long-term, episodic
-- **Tool ecosystem** - MCP protocol, built-in tools
-- **Multi-agent** - Coordination, delegation, consensus
+- **Multi-tenant** - Organization/Workspace isolation
+- **Billing** - Per-tenant, per-model cost tracking
 
 ## Quick Start
 
@@ -40,8 +19,8 @@ Python-native agent development framework.
 # Build
 cargo build --release
 
-# Run Airlock
-./target/release/airlock
+# Run Gateway
+./target/release/orthic-gateway
 
 # Health check
 curl http://localhost:8080/health
@@ -53,42 +32,32 @@ curl http://localhost:8080/health
 orthic/
 ├── crates/
 │   ├── orthic-common/        # Shared types, errors
-│   ├── orthic-config/        # Configuration (figment)
 │   ├── orthic-telemetry/     # Logging, tracing
+│   ├── orthic-storage/       # Database models, caching
+│   ├── orthic-pipeline/      # DAG-based pipeline framework
 │   │
-│   ├── airlock-core/         # Proxy core (Hyper)
-│   ├── airlock-providers/    # LLM providers (3 modes)
-│   ├── airlock-gateway/      # Enterprise features
+│   ├── orthic-core/         # Proxy core (Hyper)
+│   ├── orthic-providers/    # LLM providers (3 modes)
+│   ├── orthic-gateway/      # Enterprise gateway
 │   │
-│   ├── nexus-core/           # Workflow engine (Axum)
-│   ├── nexus-adapters/       # Framework integrations
-│   ├── nexus-platform/       # Platform features
-│   │
-│   ├── helix-core/           # Agent framework
-│   ├── helix-tools/          # Tool system
-│   └── helix-python/         # Python bindings
+│   ├── orthic-console/       # Admin console API
+│   └── orthic-user/          # User management, RBAC
 │
 ├── apps/
-│   ├── dashboard/            # Control panel (React)
-│   ├── docs/                 # Documentation
-│   └── landing/              # Website
-│
-├── python/
-│   └── nexus/                # Python SDK
+│   ├── orthic-dashboard/     # Admin dashboard (React)
+│   └── orthic-docs/          # Documentation site
 │
 ├── deploy/
-│   ├── docker/
-│   ├── helm/
-│   └── terraform/
+│   ├── docker/               # Docker Compose
+│   └── helm/                 # Kubernetes Helm charts
 │
-└── tests/
-    ├── integration/
-    └── e2e/
+└── python/
+    └── orthic/               # Python SDK
 ```
 
 ## Provider Modes
 
-Airlock supports three provider integration modes:
+Orthic Gateway supports three provider integration modes:
 
 | Mode | Description | Examples |
 |------|-------------|----------|
@@ -99,7 +68,7 @@ Airlock supports three provider integration modes:
 ## Configuration
 
 ```toml
-# config/airlock.toml
+# config/orthic.yaml
 [server]
 host = "0.0.0.0"
 port = 8080
@@ -114,7 +83,7 @@ api_key = "${DEEPSEEK_API_KEY}"
 Environment variables override config:
 
 ```bash
-AIRLOCK__SERVER__PORT=9090 ./target/release/airlock
+ORTHIC__SERVER__PORT=9090 ./target/release/orthic-gateway
 ```
 
 ## Development

@@ -1,29 +1,18 @@
 //! Billing models and storage operations.
+//!
+//! Uses the new `model_pricing` table with region support.
+//! Prices are stored in internal units (microcents for USD, 微分 for CNY).
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::id::{gen_id, IdPrefix};
+use crate::models::gateway::ModelPricing;
 use crate::{DbPool, StorageError};
 
-// ============================================================
-// Model Pricing
-// ============================================================
-
-/// Model pricing configuration.
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct ModelPricing {
-    pub id: String,
-    pub provider_type: String,
-    pub model_pattern: String,
-    pub input_price_per_million: i64,  // microcents
-    pub output_price_per_million: i64, // microcents
-    pub effective_from: DateTime<Utc>,
-    pub effective_to: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
+// Re-export ModelPricing for backward compatibility
+pub use crate::models::gateway::ModelPricing as ModelPricingEntity;
 
 // ============================================================
 // Credit Account
@@ -33,7 +22,7 @@ pub struct ModelPricing {
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct CreditAccount {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
     pub balance: i64, // microcents
     pub currency: String,
     pub credit_limit: Option<i64>,
@@ -46,7 +35,7 @@ pub struct CreditAccount {
 /// New credit account for creation.
 #[derive(Debug, Clone)]
 pub struct NewCreditAccount {
-    pub owner_id: String,
+    pub workspace_id: String,
     pub currency: String,
     pub credit_limit: Option<i64>,
 }
@@ -99,8 +88,8 @@ pub struct CreditTransaction {
 pub struct UsageCost {
     pub id: i64,
     pub usage_record_id: i64,
-    pub owner_id: String,
-    pub endpoint_id: String,
+    pub workspace_id: String,
+    pub route_id: String,
     pub provider_type: String,
     pub model: String,
     pub input_tokens: i32,
@@ -117,8 +106,8 @@ pub struct UsageCost {
 #[derive(Debug, Clone)]
 pub struct NewUsageCost {
     pub usage_record_id: i64,
-    pub owner_id: String,
-    pub endpoint_id: String,
+    pub workspace_id: String,
+    pub route_id: String,
     pub provider_type: String,
     pub model: String,
     pub input_tokens: i32,
@@ -186,32 +175,38 @@ impl BillingStore {
     }
 
     // --------------------------------------------------------
-    // Model Pricing
+    // Model Pricing (uses new model_pricing table with region support)
     // --------------------------------------------------------
 
-    /// Get pricing for a model.
-    pub async fn get_pricing(
+    /// Get pricing for a model in a specific region.
+    ///
+    /// Queries the new `model_pricing` table which supports:
+    /// - Region-specific pricing (cn, us, eu)
+    /// - Cache token pricing
+    /// - Model deprecation tracking
+    pub async fn get_pricing_for_region(
         &self,
         provider_type: &str,
         model: &str,
+        region: &str,
     ) -> Result<ModelPricing, StorageError> {
-        // Try exact match first, then pattern match
+        // Try exact match for model_id
         let pricing = sqlx::query_as::<_, ModelPricing>(
             r#"
-            SELECT id, provider_type, model_pattern,
-                   input_price_per_million, output_price_per_million,
-                   effective_from, effective_to, created_at, updated_at
-            FROM model_pricing
+            SELECT * FROM model_pricing
             WHERE provider_type = $1
-              AND $2 LIKE model_pattern
+              AND model_id = $2
+              AND region = $3
+              AND enabled = true
               AND effective_from <= NOW()
-              AND (effective_to IS NULL OR effective_to > NOW())
-            ORDER BY LENGTH(model_pattern) DESC
+              AND (effective_until IS NULL OR effective_until > NOW())
+            ORDER BY effective_from DESC
             LIMIT 1
             "#,
         )
         .bind(provider_type)
         .bind(model)
+        .bind(region)
         .fetch_optional(&self.pool)
         .await?;
 
@@ -219,22 +214,33 @@ impl BillingStore {
             return Ok(p);
         }
 
-        // Fall back to default pricing
+        // Fall back to default pricing for region
         sqlx::query_as::<_, ModelPricing>(
             r#"
-            SELECT id, provider_type, model_pattern,
-                   input_price_per_million, output_price_per_million,
-                   effective_from, effective_to, created_at, updated_at
-            FROM model_pricing
+            SELECT * FROM model_pricing
             WHERE provider_type = 'default'
+              AND region = $1
+              AND enabled = true
               AND effective_from <= NOW()
-              AND (effective_to IS NULL OR effective_to > NOW())
+              AND (effective_until IS NULL OR effective_until > NOW())
             LIMIT 1
             "#,
         )
+        .bind(region)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound("default pricing".to_string()))
+        .ok_or_else(|| StorageError::NotFound(format!("pricing for {}:{} in {}", provider_type, model, region)))
+    }
+
+    /// Get pricing for a model (default region: us).
+    ///
+    /// For backward compatibility. Use `get_pricing_for_region` for multi-region deployments.
+    pub async fn get_pricing(
+        &self,
+        provider_type: &str,
+        model: &str,
+    ) -> Result<ModelPricing, StorageError> {
+        self.get_pricing_for_region(provider_type, model, "us").await
     }
 
     // --------------------------------------------------------
@@ -244,18 +250,18 @@ impl BillingStore {
     /// Get or create credit account for an owner.
     pub async fn get_or_create_account(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
     ) -> Result<CreditAccount, StorageError> {
         // Try to get existing account
         if let Some(account) = sqlx::query_as::<_, CreditAccount>(
             r#"
-            SELECT id, owner_id, balance, currency, credit_limit, status,
+            SELECT id, workspace_id, balance, currency, credit_limit, status,
                    metadata, created_at, updated_at
             FROM credit_accounts
-            WHERE owner_id = $1
+            WHERE workspace_id = $1
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .fetch_optional(&self.pool)
         .await?
         {
@@ -268,42 +274,82 @@ impl BillingStore {
 
         sqlx::query_as::<_, CreditAccount>(
             r#"
-            INSERT INTO credit_accounts (id, owner_id, currency)
+            INSERT INTO credit_accounts (id, workspace_id, currency)
             VALUES ($1, $2, 'USD')
-            ON CONFLICT (owner_id) DO UPDATE SET updated_at = NOW()
-            RETURNING id, owner_id, balance, currency, credit_limit, status,
+            ON CONFLICT (workspace_id) DO UPDATE SET updated_at = NOW()
+            RETURNING id, workspace_id, balance, currency, credit_limit, status,
                       metadata, created_at, updated_at
             "#,
         )
         .bind(&id)
-        .bind(owner_id)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(Into::into)
     }
 
     /// Get account balance.
-    pub async fn get_balance(&self, owner_id: &str) -> Result<i64, StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+    pub async fn get_balance(&self, workspace_id: &str) -> Result<i64, StorageError> {
+        let account = self.get_or_create_account(workspace_id).await?;
         Ok(account.balance)
     }
 
     /// Check if account has sufficient balance.
-    pub async fn check_balance(&self, owner_id: &str, amount: i64) -> Result<bool, StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+    pub async fn check_balance(&self, workspace_id: &str, amount: i64) -> Result<bool, StorageError> {
+        let account = self.get_or_create_account(workspace_id).await?;
         let available = account.balance + account.credit_limit.unwrap_or(0);
         Ok(available >= amount)
+    }
+
+    /// Get total spend for the current day (UTC).
+    pub async fn get_daily_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
+        let row: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            FROM credit_transactions ct
+            JOIN credit_accounts ca ON ct.account_id = ca.id
+            WHERE ca.workspace_id = $1
+              AND ca.status = 'active'
+              AND ct.type = 'usage'
+              AND ct.amount < 0
+              AND ct.created_at >= date_trunc('day', NOW())
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.0)
+    }
+
+    /// Get total spend for the current month (UTC).
+    pub async fn get_monthly_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
+        let row: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            FROM credit_transactions ct
+            JOIN credit_accounts ca ON ct.account_id = ca.id
+            WHERE ca.workspace_id = $1
+              AND ca.status = 'active'
+              AND ct.type = 'usage'
+              AND ct.amount < 0
+              AND ct.created_at >= date_trunc('month', NOW())
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.0)
     }
 
     /// Add credits to account (topup).
     pub async fn topup(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         amount: i64,
         reference_id: Option<&str>,
         description: Option<&str>,
     ) -> Result<CreditTransaction, StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+        let account = self.get_or_create_account(workspace_id).await?;
 
         // Update balance and record transaction atomically
         let mut tx = self.pool.begin().await?;
@@ -338,24 +384,61 @@ impl BillingStore {
     }
 
     /// Deduct credits for usage.
+    ///
+    /// Uses SELECT FOR UPDATE to prevent race conditions in concurrent charges.
     pub async fn charge(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         amount: i64,
         reference_id: &str,
         description: Option<&str>,
     ) -> Result<CreditTransaction, StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+        // SECURITY: Use transaction with row locking to prevent double-spend
+        let mut tx = self.pool.begin().await?;
 
-        // Check balance with credit limit
+        // Lock the account row and get current balance atomically
+        let account: Option<CreditAccount> = sqlx::query_as(
+            r#"
+            SELECT id, workspace_id, balance, currency, credit_limit, status,
+                   metadata, created_at, updated_at
+            FROM credit_accounts
+            WHERE workspace_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let account = match account {
+            Some(a) => a,
+            None => {
+                // Create account within transaction if not exists
+                let id = gen_id(IdPrefix::Provider);
+                let id = format!("acct_{}", &id[5..]);
+                sqlx::query_as::<_, CreditAccount>(
+                    r#"
+                    INSERT INTO credit_accounts (id, workspace_id, currency)
+                    VALUES ($1, $2, 'USD')
+                    RETURNING id, workspace_id, balance, currency, credit_limit, status,
+                              metadata, created_at, updated_at
+                    "#,
+                )
+                .bind(&id)
+                .bind(workspace_id)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+
+        // Check balance with credit limit (row is now locked)
         let available = account.balance + account.credit_limit.unwrap_or(0);
         if available < amount {
+            tx.rollback().await?;
             return Err(StorageError::Invalid("insufficient balance".to_string()));
         }
 
-        // Deduct balance and record transaction
-        let mut tx = self.pool.begin().await?;
-
+        // Safe to deduct - row is locked, no concurrent modification possible
         let new_balance: i64 = sqlx::query_scalar(
             "UPDATE credit_accounts SET balance = balance - $1, updated_at = NOW() WHERE id = $2 RETURNING balance",
         )
@@ -388,11 +471,11 @@ impl BillingStore {
     /// Get transaction history.
     pub async fn get_transactions(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         limit: i32,
         offset: i32,
     ) -> Result<Vec<CreditTransaction>, StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+        let account = self.get_or_create_account(workspace_id).await?;
 
         sqlx::query_as::<_, CreditTransaction>(
             r#"
@@ -421,18 +504,18 @@ impl BillingStore {
         sqlx::query_as::<_, UsageCost>(
             r#"
             INSERT INTO usage_costs
-                (usage_record_id, owner_id, endpoint_id, provider_type, model,
+                (usage_record_id, workspace_id, route_id, provider_type, model,
                  input_tokens, output_tokens, input_cost, output_cost, total_cost,
                  service_fee, billing_mode)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-            RETURNING id, usage_record_id, owner_id, endpoint_id, provider_type, model,
+            RETURNING id, usage_record_id, workspace_id, route_id, provider_type, model,
                       input_tokens, output_tokens, input_cost, output_cost, total_cost,
                       service_fee, billing_mode, created_at
             "#,
         )
         .bind(cost.usage_record_id)
-        .bind(&cost.owner_id)
-        .bind(&cost.endpoint_id)
+        .bind(&cost.workspace_id)
+        .bind(&cost.route_id)
         .bind(&cost.provider_type)
         .bind(&cost.model)
         .bind(cost.input_tokens)
@@ -448,21 +531,92 @@ impl BillingStore {
     }
 
     /// Calculate cost for tokens.
+    ///
+    /// Uses saturating arithmetic to prevent overflow attacks.
     pub fn calculate_cost(
         &self,
         pricing: &ModelPricing,
         input_tokens: i32,
         output_tokens: i32,
     ) -> (i64, i64, i64) {
-        let input_cost = (input_tokens as i64 * pricing.input_price_per_million) / 1_000_000;
-        let output_cost = (output_tokens as i64 * pricing.output_price_per_million) / 1_000_000;
-        let total_cost = input_cost + output_cost;
+        // SECURITY: Clamp negative tokens to 0, use saturating arithmetic for overflow
+        let input = input_tokens.max(0) as i64;
+        let output = output_tokens.max(0) as i64;
+
+        let input_cost = input
+            .saturating_mul(pricing.input_price_per_million)
+            / 1_000_000;
+        let output_cost = output
+            .saturating_mul(pricing.output_price_per_million)
+            / 1_000_000;
+        let total_cost = input_cost.saturating_add(output_cost);
+
         (input_cost, output_cost, total_cost)
+    }
+
+    /// Calculate cost with cache tokens support.
+    ///
+    /// Uses pricing from the new `model_pricing` table which includes:
+    /// - `cache_read_price_per_million` - explicit cache read price
+    /// - `cache_write_price_per_million` - explicit cache write price
+    ///
+    /// Falls back to percentage-based pricing if explicit prices not set:
+    /// - Cache read: 10% of input price (Helicone style)
+    /// - Cache write: 125% of input price (Anthropic style)
+    ///
+    /// # Returns
+    /// Tuple of (input_cost, output_cost, cached_cost, total_cost)
+    ///
+    /// Uses saturating arithmetic to prevent overflow attacks.
+    pub fn calculate_cost_with_cache(
+        &self,
+        pricing: &ModelPricing,
+        input_tokens: i32,
+        output_tokens: i32,
+        cached_input_tokens: i32,
+        cache_write_tokens: i32,
+    ) -> (i64, i64, i64, i64) {
+        // SECURITY: Clamp negative tokens to 0, use saturating arithmetic
+        let input = input_tokens.max(0) as i64;
+        let output = output_tokens.max(0) as i64;
+        let cached_input = cached_input_tokens.max(0) as i64;
+        let cache_write = cache_write_tokens.max(0) as i64;
+
+        // Regular token costs
+        let input_cost = input
+            .saturating_mul(pricing.input_price_per_million)
+            / 1_000_000;
+        let output_cost = output
+            .saturating_mul(pricing.output_price_per_million)
+            / 1_000_000;
+
+        // Cache read cost: use explicit price if available, else 10% of input
+        let cache_read_rate = pricing
+            .cache_read_price_per_million
+            .unwrap_or(pricing.input_price_per_million / 10);
+        let cached_input_cost = cached_input
+            .saturating_mul(cache_read_rate)
+            / 1_000_000;
+
+        // Cache write cost: use explicit price if available, else 125% of input
+        let cache_write_rate = pricing
+            .cache_write_price_per_million
+            .unwrap_or_else(|| pricing.input_price_per_million.saturating_mul(125) / 100);
+        let cache_write_cost = cache_write
+            .saturating_mul(cache_write_rate)
+            / 1_000_000;
+
+        let cached_cost = cached_input_cost.saturating_add(cache_write_cost);
+        let total_cost = input_cost
+            .saturating_add(output_cost)
+            .saturating_add(cached_cost);
+
+        (input_cost, output_cost, cached_cost, total_cost)
     }
 
     /// Calculate BYOK service fee (percentage of model cost).
     pub fn calculate_service_fee(&self, total_cost: i64, fee_percent: i32) -> i64 {
-        (total_cost * fee_percent as i64) / 100
+        total_cost.saturating_mul(fee_percent as i64) / 100
     }
 
     // --------------------------------------------------------
@@ -472,7 +626,7 @@ impl BillingStore {
     /// Get usage summary for a period.
     pub async fn get_usage_summary(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         start: DateTime<Utc>,
         end: DateTime<Utc>,
     ) -> Result<UsageSummary, StorageError> {
@@ -485,17 +639,17 @@ impl BillingStore {
                 COALESCE(SUM(service_fee)::BIGINT, 0) as total_service_fee,
                 COUNT(*) as request_count
             FROM usage_costs
-            WHERE owner_id = $1 AND created_at >= $2 AND created_at < $3
+            WHERE workspace_id = $1 AND created_at >= $2 AND created_at < $3
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .bind(start)
         .bind(end)
         .fetch_one(&self.pool)
         .await?;
 
         Ok(UsageSummary {
-            owner_id: owner_id.to_string(),
+            workspace_id: workspace_id.to_string(),
             start,
             end,
             total_input_tokens: row.total_input_tokens,
@@ -509,26 +663,26 @@ impl BillingStore {
     /// Get usage breakdown by endpoint.
     pub async fn get_usage_by_endpoint(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         start: DateTime<Utc>,
         end: DateTime<Utc>,
     ) -> Result<Vec<EndpointUsage>, StorageError> {
         sqlx::query_as::<_, EndpointUsage>(
             r#"
             SELECT
-                endpoint_id,
+                route_id,
                 model,
                 SUM(input_tokens)::INT as input_tokens,
                 SUM(output_tokens)::INT as output_tokens,
                 SUM(total_cost)::BIGINT as total_cost,
                 COUNT(*)::BIGINT as request_count
             FROM usage_costs
-            WHERE owner_id = $1 AND created_at >= $2 AND created_at < $3
-            GROUP BY endpoint_id, model
+            WHERE workspace_id = $1 AND created_at >= $2 AND created_at < $3
+            GROUP BY route_id, model
             ORDER BY total_cost DESC
             "#,
         )
-        .bind(owner_id)
+        .bind(workspace_id)
         .bind(start)
         .bind(end)
         .fetch_all(&self.pool)
@@ -544,13 +698,13 @@ impl BillingStore {
     /// This ensures atomicity - either both succeed or both fail.
     pub async fn charge_and_record_usage(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         amount: i64,
         reference_id: &str,
         description: Option<&str>,
         usage: crate::models::UsageRecordChangeset,
     ) -> Result<(CreditTransaction, i64), StorageError> {
-        let account = self.get_or_create_account(owner_id).await?;
+        let account = self.get_or_create_account(workspace_id).await?;
 
         // Check balance with credit limit
         let available = account.balance + account.credit_limit.unwrap_or(0);
@@ -594,21 +748,26 @@ impl BillingStore {
         let usage_id: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records
-                (api_key_id, endpoint_id, provider_id, owner_id, model,
-                 input_tokens, output_tokens, total_tokens, latency_ms, status, error_code,
+                (api_key_id, route_id, provider_id, workspace_id, model,
+                 input_tokens, output_tokens, total_tokens,
+                 cached_input_tokens, cache_write_tokens, cache_hit,
+                 latency_ms, status, error_code,
                  provider_cost, service_fee, total_cost, is_byok)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             RETURNING id
             "#,
         )
         .bind(&usage.api_key_id)
-        .bind(&usage.endpoint_id)
+        .bind(&usage.route_id)
         .bind(&usage.provider_id)
-        .bind(&usage.owner_id)
+        .bind(&usage.workspace_id)
         .bind(&usage.model)
         .bind(usage.input_tokens)
         .bind(usage.output_tokens)
         .bind(total)
+        .bind(usage.cached_input_tokens.flatten())
+        .bind(usage.cache_write_tokens.flatten())
+        .bind(usage.cache_hit.flatten())
         .bind(usage.latency_ms)
         .bind(&usage.status)
         .bind(&usage.error_code)
@@ -635,21 +794,26 @@ impl BillingStore {
         let row: (i64,) = sqlx::query_as(
             r#"
             INSERT INTO usage_records
-                (api_key_id, endpoint_id, provider_id, owner_id, model,
-                 input_tokens, output_tokens, total_tokens, latency_ms, status, error_code,
+                (api_key_id, route_id, provider_id, workspace_id, model,
+                 input_tokens, output_tokens, total_tokens,
+                 cached_input_tokens, cache_write_tokens, cache_hit,
+                 latency_ms, status, error_code,
                  provider_cost, service_fee, total_cost, is_byok)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             RETURNING id
             "#,
         )
         .bind(&usage.api_key_id)
-        .bind(&usage.endpoint_id)
+        .bind(&usage.route_id)
         .bind(&usage.provider_id)
-        .bind(&usage.owner_id)
+        .bind(&usage.workspace_id)
         .bind(&usage.model)
         .bind(usage.input_tokens)
         .bind(usage.output_tokens)
         .bind(total)
+        .bind(usage.cached_input_tokens.flatten())
+        .bind(usage.cache_write_tokens.flatten())
+        .bind(usage.cache_hit.flatten())
         .bind(usage.latency_ms)
         .bind(&usage.status)
         .bind(&usage.error_code)
@@ -676,7 +840,7 @@ struct UsageSummaryRow {
 /// Usage summary for a period.
 #[derive(Debug, Clone, Serialize)]
 pub struct UsageSummary {
-    pub owner_id: String,
+    pub workspace_id: String,
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
     pub total_input_tokens: i64,
@@ -689,7 +853,7 @@ pub struct UsageSummary {
 /// Usage breakdown by endpoint.
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct EndpointUsage {
-    pub endpoint_id: String,
+    pub route_id: String,
     pub model: String,
     pub input_tokens: i32,
     pub output_tokens: i32,

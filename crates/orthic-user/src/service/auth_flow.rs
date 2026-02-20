@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use orthic_telemetry::{debug_, info_, warn_};
+
 use crate::auth::{JwtService, MfaService, MfaVerifyRequest, SessionService};
 use crate::dto::{TokenPairDto, UserInfoDto};
 use crate::error::AuthError;
@@ -84,10 +86,13 @@ impl AuthFlowService {
 
     /// Logout user.
     pub async fn logout(&self, req: LogoutRequest) -> Result<(), AuthError> {
+        debug_!(user_id = %req.user_id, all_devices = req.all_devices, "Processing logout");
+
         if req.all_devices {
             self.session_service
                 .revoke_all_sessions(&req.user_id)
                 .await?;
+            info_!(user_id = %req.user_id, "All sessions revoked");
         } else {
             let session_id = req
                 .session_id
@@ -95,12 +100,14 @@ impl AuthFlowService {
                 .ok_or_else(|| AuthError::TokenInvalid("Missing session ID".into()))?;
 
             if session_id.is_empty() {
+                warn_!(user_id = %req.user_id, "Logout failed: missing session ID");
                 return Err(AuthError::TokenInvalid(
                     "Missing session ID in token".into(),
                 ));
             }
 
             self.session_service.revoke_session(session_id).await?;
+            info_!(user_id = %req.user_id, session_id = %session_id, "Session revoked");
         }
 
         Ok(())
@@ -108,8 +115,11 @@ impl AuthFlowService {
 
     /// Refresh token.
     pub async fn refresh_token(&self, req: RefreshRequest) -> Result<TokenPairDto, AuthError> {
+        debug_!("Processing token refresh");
+
         // Verify refresh token
         let token_info = self.jwt_service.verify_refresh_token(&req.refresh_token)?;
+        debug_!(user_id = %token_info.user_id, session_id = %token_info.session_id, "Refresh token verified");
 
         // Get user
         let user = self
@@ -117,14 +127,20 @@ impl AuthFlowService {
             .get_by_id(&token_info.user_id)
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?
-            .ok_or_else(|| AuthError::UserNotFound(token_info.user_id.clone()))?;
+            .ok_or_else(|| {
+                warn_!(user_id = %token_info.user_id, "Token refresh failed: user not found");
+                AuthError::UserNotFound(token_info.user_id.clone())
+            })?;
 
         // Get session
         let session = self
             .session_store
             .get_by_id(&token_info.session_id)
             .await?
-            .ok_or_else(|| AuthError::SessionNotFound(token_info.session_id.clone()))?;
+            .ok_or_else(|| {
+                warn_!(session_id = %token_info.session_id, "Token refresh failed: session not found");
+                AuthError::SessionNotFound(token_info.session_id.clone())
+            })?;
 
         // Refresh session
         let token_pair = self
@@ -138,6 +154,7 @@ impl AuthFlowService {
             )
             .await?;
 
+        info_!(user_id = %user.id, "Token refreshed successfully");
         Ok(TokenPairDto {
             access_token: token_pair.access_token.token,
             access_token_expires_at: token_pair.access_token.expires_at,
@@ -151,12 +168,19 @@ impl AuthFlowService {
         &self,
         req: MfaVerifyFlowRequest,
     ) -> Result<MfaVerifyResult, AuthError> {
+        debug_!("Processing MFA verification");
+
         // Get MFA token data
         let token_data = self
             .mfa_token_store
             .get(&req.mfa_token)
             .await?
-            .ok_or_else(|| AuthError::TokenInvalid("Invalid or expired MFA token".into()))?;
+            .ok_or_else(|| {
+                warn_!("MFA verification failed: invalid or expired token");
+                AuthError::TokenInvalid("Invalid or expired MFA token".into())
+            })?;
+
+        debug_!(user_id = %token_data.user_id, "MFA token validated");
 
         // Verify TOTP code
         let verify_req = MfaVerifyRequest {
@@ -167,8 +191,11 @@ impl AuthFlowService {
         let verified = self.mfa_service.verify(verify_req).await?;
 
         if !verified {
+            warn_!(user_id = %token_data.user_id, "MFA verification failed: invalid code");
             return Err(AuthError::MfaInvalidCode);
         }
+
+        info_!(user_id = %token_data.user_id, "MFA code verified");
 
         // Remove MFA token (one-time use)
         let _ = self.mfa_token_store.remove(&req.mfa_token).await;
@@ -182,7 +209,7 @@ impl AuthFlowService {
             .ok_or_else(|| AuthError::Internal("User not found".into()))?;
 
         // Create session and tokens
-        let (_, token_pair) = self
+        let (session, token_pair) = self
             .session_service
             .create_session(
                 &user.id,
@@ -195,6 +222,7 @@ impl AuthFlowService {
             )
             .await?;
 
+        info_!(user_id = %user.id, session_id = %session.id, "MFA login completed");
         Ok(MfaVerifyResult {
             tokens: TokenPairDto {
                 access_token: token_pair.access_token.token,

@@ -1,33 +1,64 @@
 //! ID generation and hashing utilities.
 
-use sha2::{Digest, Sha256};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// Salt for API key hashing (should be set via environment variable in production)
+/// SECURITY: This prevents rainbow table attacks on API key hashes
+const API_KEY_HASH_SALT: &[u8] = b"orthic-api-key-salt-v1";
 
 /// ID prefix for different entity types.
 #[derive(Debug, Clone, Copy)]
 pub enum IdPrefix {
     Provider,
+    ProviderModel,
+    ProviderKey,
     Endpoint,
+    Route,
+    RouteConfig,
     ApiKey,
     Organization,
     OrganizationMember,
     Team,
     TeamMember,
+    Workspace,
+    WorkspaceMember,
+    WorkspaceInvitation,
+    SsoConfig,
     Webhook,
     EncryptionKey,
+    SyntheticConfig,
+    DashboardProject,
+    Dashboard,
+    DashboardVersion,
 }
 
 impl IdPrefix {
     fn as_str(self) -> &'static str {
         match self {
             Self::Provider => "prov_",
+            Self::ProviderModel => "pm_",
+            Self::ProviderKey => "pk_",
             Self::Endpoint => "ep_",
+            Self::Route => "rt_",
+            Self::RouteConfig => "rtc_",
             Self::ApiKey => "key_",
             Self::Organization => "org_",
             Self::OrganizationMember => "orgm_",
             Self::Team => "team_",
             Self::TeamMember => "tm_",
+            Self::Workspace => "ws_",
+            Self::WorkspaceMember => "wsm_",
+            Self::WorkspaceInvitation => "wsi_",
+            Self::SsoConfig => "sso_",
             Self::Webhook => "wh_",
             Self::EncryptionKey => "dek_",
+            Self::SyntheticConfig => "stc_",
+            Self::DashboardProject => "dp_",
+            Self::Dashboard => "db_",
+            Self::DashboardVersion => "dv_",
         }
     }
 }
@@ -53,10 +84,14 @@ pub fn gen_api_key() -> String {
 }
 
 /// Hash an API key for storage.
+///
+/// Uses HMAC-SHA256 with a static salt to prevent rainbow table attacks.
+/// SECURITY: The salt prevents precomputed hash attacks.
 pub fn hash_key(key: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(key.as_bytes());
-    hex::encode(hasher.finalize())
+    let mut mac = HmacSha256::new_from_slice(API_KEY_HASH_SALT)
+        .expect("HMAC can take key of any size");
+    mac.update(key.as_bytes());
+    hex::encode(mac.finalize().into_bytes())
 }
 
 /// Extract prefix from API key for display.

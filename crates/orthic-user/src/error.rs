@@ -294,7 +294,7 @@ pub enum AuthError {
     RefreshTokenReused,
 
     /// Session limit exceeded for user.
-    SessionLimitExceeded(u32),
+    SessionLimitExceeded(i64),
 
     /// Internal error.
     Internal(String),

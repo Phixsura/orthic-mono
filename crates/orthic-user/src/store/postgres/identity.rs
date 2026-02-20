@@ -435,7 +435,7 @@ impl UserIdentityStore for PgUserIdentityStore {
         Ok(())
     }
 
-    async fn delete_by_user_id(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn delete_by_user_id(&self, user_id: &str) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             DELETE FROM user_identities WHERE user_id = $1
@@ -446,6 +446,6 @@ impl UserIdentityStore for PgUserIdentityStore {
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to delete identities: {}", e)))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 }

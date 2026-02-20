@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use orthic_telemetry::warn_;
 use serde::{Deserialize, Serialize};
 
 use super::OrganizationService;
@@ -39,7 +40,7 @@ impl From<OrganizationMember> for MemberInfo {
     fn from(m: OrganizationMember) -> Self {
         Self {
             user_id: m.user_id,
-            role: m.role,
+            role: m.role_id, // role_id contains the role name (TODO: M6 - resolve via roles table)
             joined_at: m.joined_at.to_rfc3339(),
             invited_by: m.invited_by,
         }
@@ -369,6 +370,7 @@ impl OrganizationHandler {
             .is_member(&request.organization_id, requester_id)
             .await?
         {
+            warn_!(org_id = %request.organization_id, requester_id = %requester_id, "Not a member of this organization");
             return Err(UserError::NotAuthorized(
                 "Not a member of this organization".to_string(),
             ));
@@ -471,6 +473,7 @@ impl OrganizationHandler {
             .is_member(&request.organization_id, requester_id)
             .await?
         {
+            warn_!(org_id = %request.organization_id, requester_id = %requester_id, "Access denied: not a member");
             return Err(UserError::NotAuthorized(
                 "Not a member of this organization".to_string(),
             ));

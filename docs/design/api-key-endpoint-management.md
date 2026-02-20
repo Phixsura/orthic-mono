@@ -1,8 +1,8 @@
-# Airlock API Key & Endpoint 管理设计方案
+# Orthic Gateway API Key & Endpoint 管理设计方案
 
 ## 1. 概述
 
-Airlock 提供统一的 LLM API 网关服务，支持：
+Orthic Gateway 提供统一的 LLM API 网关服务，支持：
 - **SaaS 模式**：用户使用平台提供的模型配额，按量计费
 - **BYOK 模式**：用户使用自己的 Provider API Key，平台收取服务费
 - **私有化部署**：用户完全自主管理
@@ -48,7 +48,7 @@ Model Provider（模型提供商）
 
 ### 2.3 API Key（访问凭证）
 
-代表访问 Airlock 的凭证，包含：
+代表访问 Orthic Gateway 的凭证，包含：
 - 授权的 Endpoint 列表
 - 可选的配额覆盖
 - 所有者信息（用户/组织/服务）
@@ -753,7 +753,7 @@ return {ok = true, key_rpm = key_rpm, ep_rpm = ep_rpm}
 
 ```
 1. 加密：使用 AES-256-GCM 加密存储
-2. Master Key：从环境变量 AIRLOCK_MASTER_KEY 获取
+2. Master Key：从环境变量 ORTHIC_MASTER_KEY 获取
 3. 解密：仅在请求转发时解密，不缓存明文
 4. 审计：记录所有 Provider 访问日志
 ```
@@ -778,8 +778,8 @@ LLM 代理 API (/v1/*):
 环境变量：
   DATABASE_URL: postgres://...
   REDIS_URL: redis://...
-  AIRLOCK_MASTER_KEY: <base64-encoded-key>
-  AIRLOCK_MODE: saas
+  ORTHIC_MASTER_KEY: <base64-encoded-key>
+  ORTHIC_MODE: saas
 
 特点：
   - 平台预置 Provider（platform-openai, platform-anthropic）
@@ -794,8 +794,8 @@ LLM 代理 API (/v1/*):
 环境变量：
   DATABASE_URL: postgres://...
   REDIS_URL: redis://...  # 可选
-  AIRLOCK_MASTER_KEY: <base64-encoded-key>
-  AIRLOCK_MODE: private
+  ORTHIC_MASTER_KEY: <base64-encoded-key>
+  ORTHIC_MODE: private
 
 特点：
   - 无预置 Provider，用户自行添加

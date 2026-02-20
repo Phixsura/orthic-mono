@@ -1,6 +1,6 @@
 # 可观测性配置
 
-本指南介绍如何配置 Airlock Gateway 的 Prometheus 指标和 OpenTelemetry 分布式追踪。
+本指南介绍如何配置 Orthic Gateway 的 Prometheus 指标和 OpenTelemetry 分布式追踪。
 
 ## Prometheus 指标
 
@@ -24,42 +24,42 @@ curl http://localhost:9090/metrics
 
 | 指标名 | 类型 | 标签 | 描述 |
 |--------|------|------|------|
-| `airlock_requests_total` | Counter | provider, model, status | 请求总数 |
-| `airlock_request_duration_seconds` | Histogram | provider, model | 请求延迟分布 |
-| `airlock_request_tokens_input` | Counter | provider, model | 输入 Token 总数 |
-| `airlock_request_tokens_output` | Counter | provider, model | 输出 Token 总数 |
+| `orthic_gateway_requests_total` | Counter | provider, model, status | 请求总数 |
+| `orthic_gateway_request_duration_seconds` | Histogram | provider, model | 请求延迟分布 |
+| `orthic_request_tokens_input` | Counter | provider, model | 输入 Token 总数 |
+| `orthic_request_tokens_output` | Counter | provider, model | 输出 Token 总数 |
 
 #### Provider 指标
 
 | 指标名 | 类型 | 标签 | 描述 |
 |--------|------|------|------|
-| `airlock_provider_requests_total` | Counter | provider | Provider 请求总数 |
-| `airlock_provider_errors_total` | Counter | provider, error_type | Provider 错误数 |
-| `airlock_provider_latency_seconds` | Histogram | provider | Provider 响应延迟 |
+| `orthic_provider_requests_total` | Counter | provider | Provider 请求总数 |
+| `orthic_gateway_provider_errors_total` | Counter | provider, error_type | Provider 错误数 |
+| `orthic_provider_latency_seconds` | Histogram | provider | Provider 响应延迟 |
 
 #### 配额指标
 
 | 指标名 | 类型 | 标签 | 描述 |
 |--------|------|------|------|
-| `airlock_quota_usage_rpm` | Gauge | endpoint_id | RPM 配额使用率 (0-1) |
-| `airlock_quota_usage_tpm` | Gauge | endpoint_id | TPM 配额使用率 (0-1) |
-| `airlock_quota_usage_rpd` | Gauge | endpoint_id | RPD 配额使用率 (0-1) |
-| `airlock_quota_usage_tpd` | Gauge | endpoint_id | TPD 配额使用率 (0-1) |
-| `airlock_quota_exceeded_total` | Counter | endpoint_id, quota_type | 配额超限次数 |
+| `orthic_gateway_quota_usage_rpm` | Gauge | endpoint_id | RPM 配额使用率 (0-1) |
+| `orthic_gateway_quota_usage_tpm` | Gauge | endpoint_id | TPM 配额使用率 (0-1) |
+| `orthic_gateway_quota_usage_rpd` | Gauge | endpoint_id | RPD 配额使用率 (0-1) |
+| `orthic_gateway_quota_usage_tpd` | Gauge | endpoint_id | TPD 配额使用率 (0-1) |
+| `orthic_quota_exceeded_total` | Counter | endpoint_id, quota_type | 配额超限次数 |
 
 #### 信用指标
 
 | 指标名 | 类型 | 标签 | 描述 |
 |--------|------|------|------|
-| `airlock_credit_balance` | Gauge | organization_id | 当前信用余额（分） |
-| `airlock_credit_consumed_total` | Counter | organization_id | 累计消耗金额（分） |
+| `orthic_credit_balance` | Gauge | organization_id | 当前信用余额（分） |
+| `orthic_credit_consumed_total` | Counter | organization_id | 累计消耗金额（分） |
 
 #### 连接指标
 
 | 指标名 | 类型 | 描述 |
 |--------|------|------|
-| `airlock_active_connections` | Gauge | 当前活跃连接数 |
-| `airlock_stream_connections` | Gauge | 当前流式连接数 |
+| `orthic_active_connections` | Gauge | 当前活跃连接数 |
+| `orthic_stream_connections` | Gauge | 当前流式连接数 |
 
 ### Grafana Dashboard
 
@@ -70,19 +70,19 @@ curl http://localhost:9090/metrics
   "panels": [
     {
       "title": "Request Rate",
-      "expr": "rate(airlock_requests_total[5m])"
+      "expr": "rate(orthic_gateway_requests_total[5m])"
     },
     {
       "title": "P99 Latency",
-      "expr": "histogram_quantile(0.99, rate(airlock_request_duration_seconds_bucket[5m]))"
+      "expr": "histogram_quantile(0.99, rate(orthic_gateway_request_duration_seconds_bucket[5m]))"
     },
     {
       "title": "Error Rate by Provider",
-      "expr": "rate(airlock_provider_errors_total[5m])"
+      "expr": "rate(orthic_gateway_provider_errors_total[5m])"
     },
     {
       "title": "Quota Usage",
-      "expr": "airlock_quota_usage_rpm"
+      "expr": "orthic_gateway_quota_usage_rpm"
     }
   ]
 }
@@ -92,11 +92,11 @@ curl http://localhost:9090/metrics
 
 ```yaml
 groups:
-  - name: airlock
+  - name: orthic
     rules:
       # 高错误率告警
       - alert: HighErrorRate
-        expr: rate(airlock_provider_errors_total[5m]) > 0.1
+        expr: rate(orthic_gateway_provider_errors_total[5m]) > 0.1
         for: 5m
         labels:
           severity: warning
@@ -105,7 +105,7 @@ groups:
 
       # 配额即将耗尽
       - alert: QuotaNearlyExhausted
-        expr: airlock_quota_usage_rpm > 0.9
+        expr: orthic_gateway_quota_usage_rpm > 0.9
         for: 1m
         labels:
           severity: warning
@@ -114,7 +114,7 @@ groups:
 
       # 信用余额低
       - alert: LowCreditBalance
-        expr: airlock_credit_balance < 1000  # < $10
+        expr: orthic_credit_balance < 1000  # < $10
         for: 5m
         labels:
           severity: critical
@@ -123,7 +123,7 @@ groups:
 
       # 高延迟
       - alert: HighLatency
-        expr: histogram_quantile(0.99, rate(airlock_request_duration_seconds_bucket[5m])) > 5
+        expr: histogram_quantile(0.99, rate(orthic_gateway_request_duration_seconds_bucket[5m])) > 5
         for: 5m
         labels:
           severity: warning
@@ -186,16 +186,16 @@ services:
       - "16686:16686"  # UI
       - "4317:4317"    # OTLP gRPC
 
-  airlock:
-    image: airlock:latest
+  orthic-gateway:
+    image: orthic-gateway:latest
     environment:
-      - AIRLOCK__TRACING__ENABLED=true
-      - AIRLOCK__TRACING__OTLP_ENDPOINT=http://jaeger:4317
+      - ORTHIC__TRACING__ENABLED=true
+      - ORTHIC__TRACING__OTLP_ENDPOINT=http://jaeger:4317
 ```
 
 ### Trace Context 传播
 
-Airlock 自动传播 W3C Trace Context：
+Orthic Gateway 自动传播 W3C Trace Context：
 
 ```
 Request Headers:
@@ -222,7 +222,7 @@ Request Headers:
 
 ```
 ┌─────────────────┐     ┌─────────────────┐
-│  Airlock        │────▶│  Prometheus     │
+│  Orthic Gateway        │────▶│  Prometheus     │
 │  :9090/metrics  │     │                 │
 └─────────────────┘     └────────┬────────┘
         │                        │
@@ -240,13 +240,13 @@ Request Headers:
 apiVersion: v1
 kind: Service
 metadata:
-  name: airlock-metrics
+  name: orthic-metrics
   annotations:
     prometheus.io/scrape: "true"
     prometheus.io/port: "9090"
 spec:
   selector:
-    app: airlock
+    app: orthic-gateway
   ports:
     - name: metrics
       port: 9090
@@ -254,20 +254,20 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: airlock
+  name: orthic
 spec:
   template:
     spec:
       containers:
-        - name: airlock
+        - name: orthic
           env:
-            - name: AIRLOCK__METRICS__ENABLED
+            - name: ORTHIC__METRICS__ENABLED
               value: "true"
-            - name: AIRLOCK__METRICS__PORT
+            - name: ORTHIC__METRICS__PORT
               value: "9090"
-            - name: AIRLOCK__TRACING__ENABLED
+            - name: ORTHIC__TRACING__ENABLED
               value: "true"
-            - name: AIRLOCK__TRACING__OTLP_ENDPOINT
+            - name: ORTHIC__TRACING__OTLP_ENDPOINT
               value: "http://tempo.monitoring:4317"
 ```
 

@@ -6,16 +6,16 @@ use serde::{Deserialize, Serialize};
 
 /// Query parameters for listing PII rules.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListPiiRulesParams {
     pub category: Option<String>,
     pub enabled_only: Option<bool>,
 }
 
 /// Request to create a PII rule.
-/// Matches airlock-gateway format (confidence as f64).
+/// Matches orthic-gateway format (confidence as f64).
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CreatePiiRuleRequest {
     pub name: String,
     pub display_name: String,
@@ -32,9 +32,9 @@ pub struct CreatePiiRuleRequest {
 }
 
 /// Request to update a PII rule.
-/// Matches airlock-gateway format (confidence as f64).
+/// Matches orthic-gateway format (confidence as f64).
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct UpdatePiiRuleRequest {
     pub name: Option<String>,
     pub display_name: Option<String>,
@@ -50,9 +50,9 @@ pub struct UpdatePiiRuleRequest {
     pub priority: Option<i32>,
 }
 
-/// PII rule response (matches airlock-gateway format).
+/// PII rule response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRuleResponse {
     pub id: i32,
     pub name: String,
@@ -72,16 +72,16 @@ pub struct PiiRuleResponse {
     pub updated_at: DateTime<Utc>,
 }
 
-/// List of PII rules response (matches airlock-gateway format).
+/// List of PII rules response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRulesListResponse {
     pub rules: Vec<PiiRuleResponse>,
 }
 
 /// Reload response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ReloadResponse {
     pub success: bool,
     pub message: String,
@@ -129,7 +129,7 @@ mod tests {
     fn test_create_pii_rule_request_deserialize() {
         let json = r#"{
             "name": "test_rule",
-            "displayName": "Test Rule",
+            "display_name": "Test Rule",
             "pattern": "\\d+",
             "category": "test"
         }"#;
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn test_update_pii_rule_request_deserialize() {
-        let json = r#"{"isEnabled": false}"#;
+        let json = r#"{"is_enabled": false}"#;
         let req: UpdatePiiRuleRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.is_enabled, Some(false));
     }

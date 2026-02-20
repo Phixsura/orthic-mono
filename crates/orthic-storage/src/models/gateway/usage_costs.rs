@@ -9,8 +9,8 @@ use sqlx::FromRow;
 pub struct UsageCost {
     pub id: i64,
     pub usage_record_id: i64,
-    pub owner_id: String,
-    pub endpoint_id: String,
+    pub workspace_id: String,
+    pub route_id: String,
     pub provider_type: String,
     pub model: String,
     pub input_tokens: i32,
@@ -27,8 +27,8 @@ pub struct UsageCost {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UsageCostChangeset {
     pub usage_record_id: Option<i64>,
-    pub owner_id: Option<String>,
-    pub endpoint_id: Option<String>,
+    pub workspace_id: Option<String>,
+    pub route_id: Option<String>,
     pub provider_type: Option<String>,
     pub model: Option<String>,
     pub input_tokens: Option<i32>,
@@ -50,13 +50,13 @@ impl UsageCostChangeset {
         self
     }
 
-    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
-        self.owner_id = Some(v.into());
+    pub fn workspace_id(mut self, v: impl Into<String>) -> Self {
+        self.workspace_id = Some(v.into());
         self
     }
 
-    pub fn endpoint_id(mut self, v: impl Into<String>) -> Self {
-        self.endpoint_id = Some(v.into());
+    pub fn route_id(mut self, v: impl Into<String>) -> Self {
+        self.route_id = Some(v.into());
         self
     }
 

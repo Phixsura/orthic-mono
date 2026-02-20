@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moka::future::Cache;
+#[cfg(feature = "redis")]
+use orthic_telemetry::{error_, warn_};
 
 use super::{PermissionChecker, PermissionContext, PermissionResult, RbacService, RoleStore};
 use crate::error::RbacError;
@@ -339,13 +341,13 @@ pub mod redis_invalidation {
             let mut pubsub = match client.get_async_pubsub().await {
                 Ok(ps) => ps,
                 Err(e) => {
-                    tracing::error!("Failed to get pubsub connection: {}", e);
+                    error_!("Failed to get pubsub connection: {}", e);
                     return;
                 }
             };
 
             if let Err(e) = pubsub.subscribe(INVALIDATION_CHANNEL).await {
-                tracing::error!("Failed to subscribe to channel: {}", e);
+                error_!("Failed to subscribe to channel: {}", e);
                 return;
             }
 
@@ -359,14 +361,14 @@ pub mod redis_invalidation {
                     Ok(inv_msg) => {
                         if let Err(e) = tx_clone.send(inv_msg) {
                             // Log when broadcast channel is full (no receivers)
-                            tracing::warn!(
+                            warn_!(
                                 "RBAC cache invalidation broadcast failed (no receivers or channel full): {}",
                                 e
                             );
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("Invalid invalidation message: {}", e);
+                        warn_!("Invalid invalidation message: {}", e);
                     }
                 }
             }

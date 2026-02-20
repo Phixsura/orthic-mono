@@ -5,6 +5,8 @@
 //! - Aliyun (China)
 
 use async_trait::async_trait;
+#[cfg(feature = "sms")]
+use orthic_telemetry::error_;
 use std::sync::{Arc, Mutex};
 
 /// SMS message to be sent.
@@ -242,7 +244,7 @@ mod aliyun {
                 Err(_) => {
                     // This should never happen for HMAC-SHA1, but return empty signature
                     // to fail authentication gracefully rather than panic
-                    tracing::error!("Failed to initialize HMAC-SHA1 with key");
+                    error_!("Failed to initialize HMAC-SHA1 with key");
                     return String::new();
                 }
             };

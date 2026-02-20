@@ -24,7 +24,7 @@
 ///
 /// Format: `file:line`
 /// In a workspace, `file!()` returns the full path from workspace root,
-/// e.g., `crates/airlock-core/src/server/service.rs:42`
+/// e.g., `crates/orthic-core/src/server/service.rs:42`
 #[macro_export]
 macro_rules! where_ {
     () => {
@@ -124,7 +124,7 @@ macro_rules! span_ {
 /// # Example
 /// ```ignore
 /// let _guard = info_span_!("handle_request");
-/// let _guard = info_span_!("process", request_id = %id);
+/// let _guard = info_span_!("process", logid = %id);
 /// ```
 #[macro_export]
 macro_rules! info_span_ {
@@ -212,7 +212,7 @@ mod tests {
         // Note: Don't call init() in tests as it may conflict with parallel test runs
 
         let _span = info_span_!("test_span");
-        let _span = info_span_!("test_span_with_field", request_id = 123);
+        let _span = info_span_!("test_span_with_field", logid = 123);
         let _span = debug_span_!("debug_span");
         let _span = trace_span_!("trace_span", key = "value");
     }

@@ -52,7 +52,7 @@ pub trait MfaTokenStore: Send + Sync {
     async fn remove(&self, token: &str) -> Result<(), AuthError>;
 
     /// Cleanup expired tokens.
-    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+    async fn cleanup_expired(&self) -> Result<i64, AuthError>;
 }
 
 /// In-memory MFA token store.
@@ -101,10 +101,10 @@ impl MfaTokenStore for InMemoryMfaTokenStore {
         Ok(())
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let mut tokens = self.tokens.write().await;
         let before = tokens.len();
         tokens.retain(|_, data| !data.is_expired());
-        Ok((before - tokens.len()) as u64)
+        Ok((before - tokens.len()) as i64)
     }
 }

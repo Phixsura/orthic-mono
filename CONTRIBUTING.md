@@ -40,7 +40,7 @@
 
 **Types:** `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`
 
-**Scopes:** `airlock`, `nexus`, `helix`, `common`, `config`, `telemetry`
+**Scopes:** `gateway`, `console`, `user`, `storage`, `common`, `telemetry`
 
 **Rules:**
 
@@ -51,11 +51,11 @@
 **Examples:**
 
 ```
-feat(airlock): add streaming SSE support
+feat(gateway): add streaming SSE support
 
-perf(airlock): use SIMD for sensitive word matching
+perf(gateway): use SIMD for sensitive word matching
 
-fix(nexus): handle workflow timeout correctly
+fix(user): handle session timeout correctly
 
 refactor(common): eliminate special case for empty context
 ```
@@ -69,10 +69,10 @@ See [Testing Guide](./docs/guides/testing.md) for complete documentation.
 cargo test
 
 # Run specific crate tests
-cargo test -p airlock-core
+cargo test -p orthic-core
 
 # Run benchmarks
-cargo bench -p airlock-core
+cargo bench -p orthic-core
 
 # Run load tests (requires k6)
 k6 run tests/load/health.js
@@ -133,7 +133,6 @@ async {
 **Return in response headers** for client debugging:
 
 ```rust
-response.headers_mut().insert("X-Trace-Id", HeaderValue::from_str(&trace_id)?);
 response.headers_mut().insert("X-Log-Id", HeaderValue::from_str(logid.as_str())?);
 ```
 
@@ -156,15 +155,13 @@ use tracing::Instrument;
 
 impl ProxyService {
     pub async fn handle(&self, req: Request) -> Response {
-        let trace_id = Uuid::new_v4().to_string();
         let logid = LogId::new();
-        let span = info_span_!("request", trace_id = %trace_id, logid = %logid);
+        let span = info_span_!("request", logid = %logid);
 
         let mut response = self.chat(req)
             .instrument(span)
             .await;
 
-        response.headers_mut().insert("X-Trace-Id", HeaderValue::from_str(&trace_id)?);
         response.headers_mut().insert("X-Log-Id", HeaderValue::from_str(logid.as_str())?);
         response
     }
@@ -173,7 +170,7 @@ impl ProxyService {
         let body = match req.collect().await {
             Ok(b) => b.to_bytes(),
             Err(e) => {
-                // where_, trace_id, logid all included automatically
+                // where_, logid all included automatically
                 warn_!(error = %e, "failed to read request body");
                 return error_response();
             }

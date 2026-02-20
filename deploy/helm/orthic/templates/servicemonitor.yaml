@@ -1,0 +1,32 @@
+{{- if and ((.Values.observability).enabled) ((.Values.observability).prometheus).enabled ((.Values.observability).prometheus).serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "orthic.fullname" . }}-gateway
+  {{- if .Values.observability.prometheus.serviceMonitor.namespace }}
+  namespace: {{ .Values.observability.prometheus.serviceMonitor.namespace }}
+  {{- end }}
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+    {{- with .Values.observability.prometheus.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "orthic.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  endpoints:
+    - port: metrics
+      interval: {{ .Values.observability.prometheus.serviceMonitor.interval | default "15s" }}
+      scrapeTimeout: {{ .Values.observability.prometheus.serviceMonitor.scrapeTimeout | default "10s" }}
+      path: /metrics
+      {{- if .Values.observability.prometheus.serviceMonitor.metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml .Values.observability.prometheus.serviceMonitor.metricRelabelings | nindent 8 }}
+      {{- end }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+{{- end }}

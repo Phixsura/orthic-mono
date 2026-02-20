@@ -24,3 +24,16 @@ logging:
 cors:
   enabled: true
   origins: []  # Configure via environment variable
+
+# Provider API key encryption (AES-256-GCM)
+# Similar to Portkey's Virtual Key approach
+encryption:
+  enabled: true
+  # dek_strategy: single       # Private deployment (single tenant)
+  dek_strategy: organization   # SaaS deployment (multi-tenant, DEK per org)
+
+  # Master key source:
+  # - config: Direct in config file (simple for private deployment)
+  # - file: Read from file path (recommended for K8s with Secret mount)
+  master_key_source: file
+  master_key_file: "/etc/orthic/master-key"

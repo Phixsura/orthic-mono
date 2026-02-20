@@ -265,10 +265,10 @@ pub enum ExecutionResult {
 }
 ```
 
-## 在 Airlock Gateway 中的应用
+## 在 Orthic Gateway 中的应用
 
 ```rust
-// airlock-gateway 中的 PipelineProcessor
+// orthic-gateway 中的 PipelineProcessor
 use orthic_pipeline::{Pipeline, Phase, Step};
 
 pub struct PipelineProcessor {
@@ -396,4 +396,4 @@ orthic-pipeline
 
 | Crate | 说明 |
 |-------|------|
-| airlock-gateway | 使用 Pipeline 处理请求 |
+| orthic-gateway | 使用 Pipeline 处理请求 |

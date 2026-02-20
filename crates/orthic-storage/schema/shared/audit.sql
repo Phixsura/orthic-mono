@@ -14,7 +14,7 @@ CREATE TABLE audit_logs (
     resource_type VARCHAR(64) NOT NULL,      -- e.g., endpoint, api_key, provider
     resource_id VARCHAR(64),
     details JSONB,                           -- Action-specific details
-    request_id VARCHAR(64),
+    logid VARCHAR(34),
     user_agent TEXT,
     status VARCHAR(32) NOT NULL,             -- success, failure
     error_message TEXT,
