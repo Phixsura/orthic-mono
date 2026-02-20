@@ -1,0 +1,1 @@
+export { useQueryManagement } from './useQueryManagement';

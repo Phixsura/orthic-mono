@@ -133,8 +133,8 @@ impl AuthAuditStore for PgAuthAuditStore {
         let sanitized_limit = crate::store::sanitize_limit(options.limit);
         let sanitized_offset = crate::store::sanitize_offset(options.offset);
         sql_query = sql_query
-            .bind(sanitized_limit as i64)
-            .bind(sanitized_offset as i64);
+            .bind(sanitized_limit)
+            .bind(sanitized_offset);
 
         let rows = sql_query
             .fetch_all(&self.pool)
@@ -144,7 +144,7 @@ impl AuthAuditStore for PgAuthAuditStore {
         Ok(rows.iter().map(row_to_auth_audit_log).collect())
     }
 
-    async fn count(&self, options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+    async fn count(&self, options: ListAuditLogsOptions) -> Result<i64, AuthError> {
         let mut query = String::from("SELECT COUNT(*) as count FROM auth_audit_logs WHERE 1=1");
         let mut bindings: Vec<String> = Vec::new();
         let mut param_idx = 1;
@@ -203,14 +203,14 @@ impl AuthAuditStore for PgAuthAuditStore {
             .map_err(|e| AuthError::Internal(format!("Failed to count audit logs: {}", e)))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
     async fn count_recent_failed_logins(
         &self,
         user_id: &str,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let row = sqlx::query(
             r#"
             SELECT COUNT(*) as count
@@ -227,14 +227,14 @@ impl AuthAuditStore for PgAuthAuditStore {
         .map_err(|e| AuthError::Internal(format!("Failed to count failed logins: {}", e)))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
     async fn count_recent_failed_logins_by_ip(
         &self,
         ip_address: IpAddr,
         since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let row = sqlx::query(
             r#"
             SELECT COUNT(*) as count
@@ -251,16 +251,16 @@ impl AuthAuditStore for PgAuthAuditStore {
         .map_err(|e| AuthError::Internal(format!("Failed to count failed logins by IP: {}", e)))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
-    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<u64, AuthError> {
+    async fn delete_older_than(&self, before: DateTime<Utc>) -> Result<i64, AuthError> {
         let result = sqlx::query("DELETE FROM auth_audit_logs WHERE created_at < $1")
             .bind(before)
             .execute(&self.pool)
             .await
             .map_err(|e| AuthError::Internal(format!("Failed to delete old audit logs: {}", e)))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 }

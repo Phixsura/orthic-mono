@@ -2,7 +2,7 @@
 
 ## 概述
 
-orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 API Key 管理、用量统计、计费账单等功能。作为 Dashboard 的核心后端，与 orthic-user (认证服务) 和 airlock-gateway (LLM 代理) 协同工作。
+orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 API Key 管理、用量统计、计费账单等功能。作为 Dashboard 的核心后端，与 orthic-user (认证服务) 和 orthic-gateway (LLM 代理) 协同工作。
 
 ## 服务职责边界
 
@@ -13,7 +13,7 @@ orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 AP
 - 计费账单与额度管理
 - Webhook 事件通知
 
-> **注意**: 上述管理 API 原在 airlock-gateway 中实现，现迁移至 orthic-console。
+> **注意**: 上述管理 API 原在 orthic-gateway 中实现，现迁移至 orthic-console。
 > gateway 只负责代理，不再包含管理功能。
 
 ### orthic-user 负责
@@ -23,7 +23,7 @@ orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 AP
 - 组织/团队管理
 - 用户资料管理
 
-### airlock-gateway 负责 (纯代理)
+### orthic-gateway 负责 (纯代理)
 - LLM 请求代理转发
 - API Key 验证 (只读)
 - 配额执行 (只读配置，写入计数)
@@ -67,7 +67,7 @@ orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 AP
                                               │ 读取配置
                                               │ 写入用量
                                     ┌───────────────────────┐
-                                    │   airlock-gateway     │
+                                    │   orthic-gateway     │
                                     │     (HTTP:8080)       │
                                     │                       │
                                     │  LLM 请求代理         │
@@ -148,7 +148,7 @@ sk-air-{random_32_chars}
 ┌─────────────────────────────────────────────────────────────┐
 │                      用量统计模块                            │
 │                                                             │
-│  数据来源: airlock-gateway 写入 usage_records 表            │
+│  数据来源: orthic-gateway 写入 usage_records 表            │
 │                                                             │
 │  统计维度:                                                  │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐ │
@@ -282,7 +282,7 @@ sk-air-{random_32_chars}
 │  ┌─────────────────────────────────────────────────────┐   │
 │  │                orthic-storage                        │   │
 │  │                                                      │   │
-│  │  使用 airlock-gateway 相同的数据库和表结构           │   │
+│  │  使用 orthic-gateway 相同的数据库和表结构           │   │
 │  │  共享: api_keys, endpoints, providers, usage_records │   │
 │  └─────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
@@ -312,13 +312,13 @@ async fn auth_middleware(req: Request) -> Result<Request, Error> {
 }
 ```
 
-### 与 airlock-gateway 数据共享
+### 与 orthic-gateway 数据共享
 
 console 和 gateway 共享同一个数据库:
 
 ```
 ┌─────────────────┐           ┌─────────────────┐
-│ orthic-console  │           │ airlock-gateway │
+│ orthic-console  │           │ orthic-gateway │
 │                 │           │                 │
 │  写入:          │           │  读取:          │
 │  - api_keys     │──────────▶│  - api_keys     │
@@ -394,7 +394,6 @@ orthic-console
 ├── orthic-storage      # 数据存储 (共享 gateway 的表)
 ├── orthic-common       # 公共类型
 ├── orthic-telemetry    # 可观测性
-├── orthic-settings     # 配置管理
 │
 ├── axum                # HTTP 框架
 ├── sqlx                # 数据库
@@ -414,7 +413,7 @@ server:
   port: 3002
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
   max_connections: 20
 
 jwt:
@@ -456,23 +455,6 @@ webhook:
 - 日志不可篡改
 
 ## 扩展性
-
-### 产品扩展
-orthic-console 设计为统一控制台，未来可扩展:
-
-```
-orthic-console
-├── Airlock (LLM Gateway)    # 当前实现
-│   ├── API Keys
-│   ├── Endpoints
-│   └── Usage/Billing
-│
-├── Helix (未来)
-│   └── ...
-│
-└── Nexus (未来)
-    └── ...
-```
 
 ### 功能扩展
 - 告警配置

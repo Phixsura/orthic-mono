@@ -1,0 +1,54 @@
+# Orthic Gateway Development Configuration
+# Embedded at compile time for debug builds
+
+env: development
+
+# Region configuration
+# Determines currency, timezone, and pricing data path
+region:
+  code: us
+  currency: USD
+  currency_symbol: "$"
+  currency_unit: microcents
+  currency_precision: 1000000
+  timezone: UTC
+  pricing_path: config/pricing/us
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+
+database:
+  url: "postgres://localhost:5432/orthic"
+  max_connections: 10
+  min_connections: 2
+
+redis:
+  url: "redis://localhost:6379"
+
+quota:
+  algorithm: fixed_window
+  token_bucket:
+    burst_divisor: 6.0
+
+logging:
+  level: debug
+
+metrics:
+  enabled: true
+  port: 9090
+
+tracing:
+  enabled: false  # Enable for distributed tracing
+  otlp_endpoint: "http://localhost:4317"
+  service_name: "orthic-dev"
+  sample_rate: 1.0
+
+# Provider API key encryption
+# Must match console encryption config (same key!)
+encryption:
+  enabled: true
+  dek_strategy: single
+  master_key_source: config
+  # Development-only key - same as console config
+  master_key: "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk="

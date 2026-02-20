@@ -7,6 +7,7 @@
 //! - Resend verification emails
 
 use chrono::{Duration, Utc};
+use orthic_telemetry::warn_;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -103,7 +104,7 @@ impl EmailVerificationConfig {
 
         // Warn about HTTP in production (but don't fail)
         if parsed.scheme() == "http" && !self.base_url.contains("localhost") {
-            tracing::warn!(
+            warn_!(
                 "Email verification base_url uses HTTP instead of HTTPS: {}",
                 self.base_url
             );

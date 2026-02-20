@@ -1,0 +1,16 @@
+[package]
+name = "orthic-route-protocol"
+description = "Shared route configuration protocol types for Orthic gateway and console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]

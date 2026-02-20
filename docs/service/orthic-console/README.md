@@ -4,9 +4,9 @@
 
 ## 简介
 
-orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 API Key 管理、端点配置、用量统计、计费账单等功能。作为 Dashboard 的核心后端，与 orthic-user (认证服务) 和 airlock-gateway (LLM 代理) 协同工作。
+orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 API Key 管理、端点配置、用量统计、计费账单等功能。作为 Dashboard 的核心后端，与 orthic-user (认证服务) 和 orthic-gateway (LLM 代理) 协同工作。
 
-> **注意**: 管理 API 从 airlock-gateway 迁移至此服务，gateway 专注于高性能代理。
+> **注意**: 管理 API 从 orthic-gateway 迁移至此服务，gateway 专注于高性能代理。
 
 ## 核心功能
 
@@ -28,7 +28,7 @@ orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 AP
         │                       │                       │
         ▼                       ▼                       ▼
 ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────────┐
-│   orthic-user     │   │  orthic-console   │   │   airlock-gateway     │
+│   orthic-user     │   │  orthic-console   │   │   orthic-gateway     │
 │   (HTTP:3001)     │   │   (HTTP:3002)     │   │     (HTTP:8080)       │
 │   (gRPC:50051)    │   │                   │   │                       │
 │                   │   │  API Key/用量/计费 │   │  LLM 请求代理 (只读)  │
@@ -50,14 +50,14 @@ orthic-console 是 Orthic 平台的统一管理控制台后端服务，提供 AP
 |------|------|
 | orthic-user | 认证、RBAC、SSO、组织管理 |
 | orthic-console | API Key、Endpoint、Provider、用量、计费 |
-| airlock-gateway | LLM 代理转发、配额执行、用量记录 (只读配置) |
+| orthic-gateway | LLM 代理转发、配额执行、用量记录 (只读配置) |
 
 ## 快速开始
 
 ### 环境要求
 
 - Rust 1.75+
-- PostgreSQL 14+ (与 airlock-gateway 共享)
+- PostgreSQL 14+ (与 orthic-gateway 共享)
 
 ### 编译
 
@@ -68,7 +68,7 @@ cargo build -p orthic-console
 ### 运行
 
 ```bash
-DATABASE_URL="postgres://localhost:5432/airlock" \
+DATABASE_URL="postgres://localhost:5432/orthic" \
 JWT_SECRET="shared-with-orthic-user" \
 ./target/release/orthic-console
 ```
@@ -152,7 +152,7 @@ CONSOLE_SERVER__HOST=0.0.0.0
 CONSOLE_SERVER__PORT=3002
 
 # 数据库 (与 gateway 共享)
-DATABASE_URL=postgres://localhost:5432/airlock
+DATABASE_URL=postgres://localhost:5432/orthic
 
 # JWT (与 orthic-user 共享密钥)
 JWT_SECRET=your-shared-secret
@@ -170,7 +170,7 @@ server:
   port: 3002
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
   max_connections: 20
 
 jwt:
@@ -210,7 +210,6 @@ orthic-console
 ├── orthic-storage      # 数据存储 (共享 gateway 的表)
 ├── orthic-common       # 公共类型
 ├── orthic-telemetry    # 可观测性
-├── orthic-settings     # 配置管理
 ├── axum                # HTTP 框架
 ├── sqlx                # 数据库
 └── jsonwebtoken        # JWT 验证
@@ -226,5 +225,5 @@ orthic-console
 | 服务 | 说明 |
 |------|------|
 | [orthic-user](../orthic-user/README.md) | 用户认证服务 |
-| [airlock-gateway](../airlock-gateway/README.md) | LLM 代理网关 |
+| [orthic-gateway](../orthic-gateway/README.md) | LLM 代理网关 |
 | [orthic-storage](../orthic-storage/README.md) | 数据存储层 |

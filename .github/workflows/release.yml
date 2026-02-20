@@ -7,53 +7,154 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
 
 jobs:
+  # =============================================================================
+  # Build binaries for all platforms
+  # =============================================================================
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
+          # Linux x86_64 (glibc) - Most cloud servers
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
-            artifact: airlock
+            cross: true
+
+          # Linux ARM64 (glibc) - AWS Graviton, Huawei Kunpeng
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            cross: true
+
+          # Linux x86_64 (musl) - Alpine containers
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            cross: true
+
+          # Linux ARM64 (musl) - Alpine ARM containers
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-latest
+            cross: true
+
+          # macOS Intel
           - target: x86_64-apple-darwin
-            os: macos-latest
-            artifact: airlock
+            os: macos-13
+            cross: false
+
+          # macOS Apple Silicon
           - target: aarch64-apple-darwin
-            os: macos-latest
-            artifact: airlock
+            os: macos-14
+            cross: false
+
+          # Windows x86_64
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            cross: false
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Install protobuf (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
-      - name: Build
-        run: cargo build --release --target ${{ matrix.target }} -p airlock-gateway
+      - name: Install protobuf (macOS)
+        if: runner.os == 'macOS'
+        run: brew install protobuf
 
-      - name: Strip (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: strip target/${{ matrix.target }}/release/${{ matrix.artifact }}
+      - name: Install protobuf (Windows)
+        if: runner.os == 'Windows'
+        run: choco install protoc
 
-      - name: Package
-        run: |
-          mkdir -p dist
-          cp target/${{ matrix.target }}/release/${{ matrix.artifact }} dist/
-          cd dist
-          tar -czvf airlock-${{ matrix.target }}.tar.gz ${{ matrix.artifact }}
+      - name: Install cross
+        if: matrix.cross
+        uses: taiki-e/install-action@cross
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v5
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
         with:
-          name: airlock-${{ matrix.target }}
-          path: dist/airlock-${{ matrix.target }}.tar.gz
+          key: ${{ matrix.target }}
 
+      # Build all binaries
+      - name: Build (native)
+        if: "!matrix.cross"
+        run: |
+          cargo build --release --target ${{ matrix.target }} -p orthic-gateway
+          cargo build --release --target ${{ matrix.target }} -p orthic-user
+          cargo build --release --target ${{ matrix.target }} -p orthic-console
+          cargo build --release --target ${{ matrix.target }} -p orthic-storage --bin orthic-migrate
+          cargo build --release --target ${{ matrix.target }} -p decryption-sidecar
+
+      - name: Build (cross)
+        if: matrix.cross
+        run: |
+          cross build --release --target ${{ matrix.target }} -p orthic-gateway
+          cross build --release --target ${{ matrix.target }} -p orthic-user
+          cross build --release --target ${{ matrix.target }} -p orthic-console
+          cross build --release --target ${{ matrix.target }} -p orthic-storage --bin orthic-migrate
+          cross build --release --target ${{ matrix.target }} -p decryption-sidecar
+
+      # Package binaries
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist/${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/orthic-gateway dist/${{ matrix.target }}/
+          cp target/${{ matrix.target }}/release/orthic-user-http dist/${{ matrix.target }}/
+          cp target/${{ matrix.target }}/release/orthic-user-grpc dist/${{ matrix.target }}/
+          cp target/${{ matrix.target }}/release/orthic-console dist/${{ matrix.target }}/
+          cp target/${{ matrix.target }}/release/orthic-migrate dist/${{ matrix.target }}/
+          cp target/${{ matrix.target }}/release/decryption-sidecar dist/${{ matrix.target }}/
+
+          # Strip binaries (except macOS ARM which requires native strip)
+          if [[ "${{ matrix.target }}" == *linux* ]]; then
+            strip dist/${{ matrix.target }}/* || true
+          fi
+
+          cd dist
+          tar -czvf orthic-${{ github.ref_name }}-${{ matrix.target }}.tar.gz ${{ matrix.target }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/${{ matrix.target }}
+          Copy-Item target/${{ matrix.target }}/release/orthic-gateway.exe dist/${{ matrix.target }}/
+          Copy-Item target/${{ matrix.target }}/release/orthic-user-http.exe dist/${{ matrix.target }}/
+          Copy-Item target/${{ matrix.target }}/release/orthic-user-grpc.exe dist/${{ matrix.target }}/
+          Copy-Item target/${{ matrix.target }}/release/orthic-console.exe dist/${{ matrix.target }}/
+          Copy-Item target/${{ matrix.target }}/release/orthic-migrate.exe dist/${{ matrix.target }}/
+          Copy-Item target/${{ matrix.target }}/release/decryption-sidecar.exe dist/${{ matrix.target }}/
+
+          cd dist
+          Compress-Archive -Path ${{ matrix.target }} -DestinationPath orthic-${{ github.ref_name }}-${{ matrix.target }}.zip
+
+      - name: Upload artifact (Unix)
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: orthic-${{ matrix.target }}
+          path: dist/orthic-${{ github.ref_name }}-${{ matrix.target }}.tar.gz
+
+      - name: Upload artifact (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: orthic-${{ matrix.target }}
+          path: dist/orthic-${{ github.ref_name }}-${{ matrix.target }}.zip
+
+  # =============================================================================
+  # Create GitHub Release
+  # =============================================================================
   release:
     name: Create Release
     needs: build
@@ -61,27 +162,88 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - name: Download artifacts
-        uses: actions/download-artifact@v6
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
         with:
           path: artifacts
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd artifacts
+          sha256sum *.tar.gz *.zip 2>/dev/null > checksums.sha256 || true
+          cat checksums.sha256
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*.tar.gz
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
+            artifacts/checksums.sha256
           generate_release_notes: true
+          body: |
+            ## Supported Platforms
 
+            | Platform | Architecture | File |
+            |----------|--------------|------|
+            | Linux (glibc) | x86_64 | `orthic-${{ github.ref_name }}-x86_64-unknown-linux-gnu.tar.gz` |
+            | Linux (glibc) | ARM64 | `orthic-${{ github.ref_name }}-aarch64-unknown-linux-gnu.tar.gz` |
+            | Linux (musl/Alpine) | x86_64 | `orthic-${{ github.ref_name }}-x86_64-unknown-linux-musl.tar.gz` |
+            | Linux (musl/Alpine) | ARM64 | `orthic-${{ github.ref_name }}-aarch64-unknown-linux-musl.tar.gz` |
+            | macOS | Intel | `orthic-${{ github.ref_name }}-x86_64-apple-darwin.tar.gz` |
+            | macOS | Apple Silicon | `orthic-${{ github.ref_name }}-aarch64-apple-darwin.tar.gz` |
+            | Windows | x86_64 | `orthic-${{ github.ref_name }}-x86_64-pc-windows-msvc.zip` |
+
+            ### Chinese Domestic Systems
+
+            For Chinese domestic operating systems, use the appropriate Linux build:
+            - **麒麟 Kylin V10**: Use `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`
+            - **统信 UOS**: Use `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`
+            - **华为 openEuler**: Use `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`
+
+            ### Included Binaries
+
+            - `orthic-gateway` - LLM API Gateway
+            - `orthic-user-http` - User service (HTTP)
+            - `orthic-user-grpc` - User service (gRPC)
+            - `orthic-console` - Admin console API
+            - `orthic-migrate` - Database migration tool
+            - `decryption-sidecar` - Secure key decryption service
+
+  # =============================================================================
+  # Build and Push Docker Images (Multi-Architecture)
+  # =============================================================================
   docker:
-    name: Docker
+    name: Docker Multi-Arch
     needs: build
     runs-on: ubuntu-latest
     permissions:
       packages: write
+    strategy:
+      matrix:
+        include:
+          - image: gateway
+            dockerfile: deploy/docker/Dockerfile.gateway
+          - image: user
+            dockerfile: deploy/docker/Dockerfile.user
+          - image: console
+            dockerfile: deploy/docker/Dockerfile.console
+          - image: migrate
+            dockerfile: deploy/docker/Dockerfile.migrate
+          - image: decryption-sidecar
+            dockerfile: deploy/docker/Dockerfile.sidecar
+
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -90,12 +252,49 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/orthic-${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v5
         with:
           context: .
-          file: deploy/docker/Dockerfile.airlock
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}/airlock:${{ github.ref_name }}
-            ghcr.io/${{ github.repository }}/airlock:latest
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # =============================================================================
+  # Publish Helm Chart
+  # =============================================================================
+  helm:
+    name: Publish Helm Chart
+    needs: docker
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Package and push Helm chart
+        run: |
+          cd deploy/helm
+          helm package orthic --version ${{ github.ref_name }} --app-version ${{ github.ref_name }}
+          helm push orthic-${{ github.ref_name }}.tgz oci://ghcr.io/${{ github.repository }}/charts

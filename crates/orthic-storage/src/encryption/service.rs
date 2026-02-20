@@ -250,11 +250,13 @@ impl EncryptionService {
         scope: DekScope,
         scope_id: Option<&str>,
     ) -> Result<SecretBytes, EncryptionError> {
+        use rand::rngs::OsRng;
         use rand::RngCore;
 
-        // Generate random DEK
+        // SECURITY (LOW-001 fix): Generate random DEK using CSPRNG
+        // Required for SOC2, GDPR, and 等保 compliance
         let mut dek = [0u8; KEY_LENGTH];
-        rand::thread_rng().fill_bytes(&mut dek);
+        OsRng.fill_bytes(&mut dek);
 
         // Encrypt DEK with master key
         let (encrypted_dek, nonce) = self.master_key.encrypt(&dek).await?;
@@ -292,11 +294,13 @@ impl EncryptionService {
         dek: &SecretBytes,
         plaintext: &[u8],
     ) -> Result<EncryptedData, EncryptionError> {
+        use rand::rngs::OsRng;
         use rand::RngCore;
 
-        // Generate random nonce
+        // SECURITY (LOW-001 fix): Generate random nonce using CSPRNG
+        // Required for SOC2, GDPR, and 等保 compliance
         let mut nonce_bytes = [0u8; NONCE_LENGTH];
-        rand::thread_rng().fill_bytes(&mut nonce_bytes);
+        OsRng.fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from_slice(&nonce_bytes);
 
         // Create cipher
@@ -338,14 +342,16 @@ impl EncryptionService {
     ///
     /// This re-encrypts all Provider API keys in the organization with a new DEK.
     pub async fn rotate_org_dek(&self, org_id: &str) -> Result<(), EncryptionError> {
+        use rand::rngs::OsRng;
         use rand::RngCore;
 
         // Load old DEK
         let old_dek = self.get_dek(Some(org_id)).await?;
 
-        // Generate new DEK
+        // SECURITY (LOW-001 fix): Generate new DEK using CSPRNG
+        // Required for SOC2, GDPR, and 等保 compliance
         let mut new_dek = [0u8; KEY_LENGTH];
-        rand::thread_rng().fill_bytes(&mut new_dek);
+        OsRng.fill_bytes(&mut new_dek);
 
         // Encrypt new DEK with master key
         let (encrypted_new_dek, new_nonce) = self.master_key.encrypt(&new_dek).await?;

@@ -682,7 +682,7 @@ conn, _ := grpc.Dial("user.orthic.local:3001", grpc.WithTransportCredentials(cre
 
 // 服务账号
 md := metadata.New(map[string]string{
-    "x-service-name": "airlock-gateway",
+    "x-service-name": "orthic-gateway",
     "x-service-token": serviceToken,
 })
 ```

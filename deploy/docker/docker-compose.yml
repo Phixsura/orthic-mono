@@ -1,19 +1,173 @@
 version: "3.9"
 
 services:
-  airlock:
+  # =============================================================================
+  # Infrastructure Services
+  # =============================================================================
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: orthic-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orthic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orthic}
+      POSTGRES_DB: ${POSTGRES_DB:-orthic}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orthic}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - orthic-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: orthic-redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - orthic-network
+
+  # =============================================================================
+  # Application Services
+  # =============================================================================
+
+  gateway:
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.airlock
+      dockerfile: deploy/docker/Dockerfile.gateway
+    container_name: orthic-gateway
     ports:
       - "8080:8080"
     environment:
-      - AIRLOCK__ENV=development
-      - RUST_LOG=info
+      RUST_LOG: ${RUST_LOG:-info}
+      # Gateway mode: simple or enterprise
+      ORTHIC_MODE: ${ORTHIC_MODE:-enterprise}
+      # Database (for enterprise mode)
+      DATABASE_URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic}@postgres:5432/${POSTGRES_DB:-orthic}
+      # Redis (for quota/rate limiting)
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - orthic-network
+    restart: unless-stopped
 
-  # nexus:
-  #   build:
-  #     context: ../..
-  #     dockerfile: deploy/docker/Dockerfile.nexus
-  #   ports:
-  #     - "8081:8081"
+  user-http:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.user
+    container_name: orthic-user-http
+    ports:
+      - "3000:3000"
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      # Database
+      USER_DATABASE__URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic}@postgres:5432/${POSTGRES_DB:-orthic}
+      # JWT Configuration
+      USER_JWT__ALGORITHM: ${JWT_ALGORITHM:-hs256}
+      USER_JWT__SECRET: ${JWT_SECRET}
+      USER_JWT__ISSUER: orthic-user
+      USER_JWT__AUDIENCE: orthic
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - orthic-network
+    restart: unless-stopped
+
+  user-grpc:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.user
+    container_name: orthic-user-grpc
+    entrypoint: ["orthic-user-grpc"]
+    command: ["--config", "/etc/orthic/user.yaml"]
+    ports:
+      - "50051:50051"
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      # Database
+      USER_DATABASE__URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic}@postgres:5432/${POSTGRES_DB:-orthic}
+      USER_SERVER__GRPC_PORT: 50051
+      # JWT Configuration
+      USER_JWT__ALGORITHM: ${JWT_ALGORITHM:-hs256}
+      USER_JWT__SECRET: ${JWT_SECRET}
+      USER_JWT__ISSUER: orthic-user
+      USER_JWT__AUDIENCE: orthic
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - orthic-network
+    restart: unless-stopped
+
+  console:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.console
+    container_name: orthic-console
+    ports:
+      - "3002:3002"
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+      # Database
+      CONSOLE_DATABASE__URL: postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic}@postgres:5432/${POSTGRES_DB:-orthic}
+      # JWT Configuration (for validating user tokens)
+      CONSOLE_JWT__ALGORITHM: ${JWT_ALGORITHM:-hs256}
+      CONSOLE_JWT__SECRET: ${JWT_SECRET}
+      CONSOLE_JWT__ISSUER: orthic-user
+      CONSOLE_JWT__AUDIENCE: orthic
+      # CORS
+      CONSOLE_CORS__ENABLED: "true"
+      CONSOLE_CORS__ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      user-http:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - orthic-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  orthic-network:
+    driver: bridge

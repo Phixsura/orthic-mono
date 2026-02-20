@@ -11,6 +11,7 @@ use axum::{
     Json, Router,
 };
 use chrono::{DateTime, Utc};
+use orthic_telemetry::{debug_, info_};
 use serde::{Deserialize, Serialize};
 
 use super::error::ApiError;
@@ -140,6 +141,8 @@ async fn get_profile_handler(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
 ) -> Result<Json<UserProfileResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, "Get profile request");
+
     let dto = GetProfileDto {
         user_id: claims.sub,
     };
@@ -155,8 +158,10 @@ async fn update_profile_handler(
     AuthUser(claims): AuthUser,
     Json(request): Json<UpdateProfileRequest>,
 ) -> Result<Json<UserProfileResponse>, ApiError> {
+    info_!(user_id = %claims.sub, "Update profile request");
+
     let dto = UpdateProfileDto {
-        user_id: claims.sub,
+        user_id: claims.sub.clone(),
         display_name: request.display_name,
         avatar_url: request.avatar_url,
         locale: request.locale,
@@ -164,6 +169,7 @@ async fn update_profile_handler(
 
     let result = state.profile_service.update_profile(dto).await?;
 
+    info_!(user_id = %claims.sub, "Profile updated successfully");
     Ok(Json(UserProfileResponse::from(result)))
 }
 
@@ -173,14 +179,17 @@ async fn change_password_handler(
     AuthUser(claims): AuthUser,
     Json(request): Json<ChangePasswordRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    info_!(user_id = %claims.sub, "Password change request");
+
     let dto = ChangePasswordDto {
-        user_id: claims.sub,
+        user_id: claims.sub.clone(),
         current_password: request.current_password,
         new_password: request.new_password,
     };
 
     state.profile_service.change_password(dto).await?;
 
+    info_!(user_id = %claims.sub, "Password changed successfully");
     Ok(Json(serde_json::json!({
         "message": "Password changed successfully."
     })))
@@ -191,6 +200,8 @@ async fn list_sessions_handler(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
 ) -> Result<Json<ListSessionsResponse>, ApiError> {
+    debug_!(user_id = %claims.sub, "List sessions request");
+
     let dto = ListSessionsDto {
         user_id: claims.sub,
         current_session_id: claims.sid,
@@ -200,6 +211,7 @@ async fn list_sessions_handler(
 
     let sessions: Vec<SessionInfo> = result.sessions.into_iter().map(SessionInfo::from).collect();
 
+    debug_!(session_count = sessions.len(), "Sessions listed");
     Ok(Json(ListSessionsResponse { sessions }))
 }
 
@@ -209,13 +221,16 @@ async fn revoke_session_handler(
     AuthUser(claims): AuthUser,
     Path(session_id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    info_!(user_id = %claims.sub, session_id = %session_id, "Session revoke request");
+
     let dto = RevokeSessionDto {
-        user_id: claims.sub,
-        session_id,
+        user_id: claims.sub.clone(),
+        session_id: session_id.clone(),
     };
 
     state.session_mgmt_service.revoke_session(dto).await?;
 
+    info_!(user_id = %claims.sub, session_id = %session_id, "Session revoked successfully");
     Ok(Json(serde_json::json!({
         "message": "Session revoked successfully."
     })))

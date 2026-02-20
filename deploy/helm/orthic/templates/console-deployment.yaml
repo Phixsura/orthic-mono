@@ -1,0 +1,94 @@
+{{- if .Values.console.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orthic.fullname" . }}-console
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: console
+spec:
+  replicas: {{ .Values.console.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "orthic.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: console
+  template:
+    metadata:
+      labels:
+        {{- include "orthic.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: console
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "orthic.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command: ['sh', '-c', 'until nc -z {{ include "orthic.fullname" . }}-postgresql 5432; do echo "Waiting for PostgreSQL..."; sleep 2; done; echo "PostgreSQL is ready!"']
+      containers:
+        - name: console
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.console.image.repository }}:{{ .Values.console.image.tag }}"
+          imagePullPolicy: {{ .Values.console.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3002
+              protocol: TCP
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.console.env.RUST_LOG | quote }}
+            - name: CONSOLE_ENV
+              value: "development"
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
+            - name: CONSOLE_DATABASE__URL
+              {{- include "orthic.databaseUrl" . | nindent 14 }}
+            - name: CONSOLE_JWT__ALGORITHM
+              value: "hs256"
+            - name: CONSOLE_JWT__SECRET
+              {{- include "orthic.jwtSecret" . | nindent 14 }}
+            - name: CONSOLE_JWT__ISSUER
+              value: "orthic-user"
+            - name: CONSOLE_JWT__AUDIENCE
+              value: "orthic"
+            - name: CONSOLE_CORS__ENABLED
+              value: "true"
+            # Encryption configuration
+            - name: CONSOLE_ENCRYPTION__ENABLED
+              value: "true"
+            - name: CONSOLE_ENCRYPTION__MASTER_KEY_SOURCE
+              value: "config"
+            - name: CONSOLE_ENCRYPTION__MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
+            {{- if and ((.Values.observability).enabled) ((.Values.observability).victoriametrics).enabled }}
+            # VictoriaMetrics configuration for metrics queries
+            - name: VICTORIAMETRICS_URL
+              value: {{ .Values.observability.victoriametrics.url | quote }}
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.console.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.console.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.console.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

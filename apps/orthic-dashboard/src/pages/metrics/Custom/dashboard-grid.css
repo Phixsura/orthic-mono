@@ -1,0 +1,279 @@
+/* Modern dashboard grid with smooth interactions */
+
+/* Grid layout container */
+.react-grid-layout {
+  position: relative;
+  transition: height 200ms ease;
+  min-height: 100px;
+}
+
+/* Grid item - smooth transitions */
+.react-grid-item {
+  transition: left 200ms ease, top 200ms ease, width 200ms ease, height 200ms ease;
+  box-sizing: border-box;
+}
+
+/* Dragging placeholder - subtle indicator */
+.react-grid-item.react-grid-placeholder {
+  background: rgb(99 102 241 / 0.1);
+  opacity: 1;
+  transition-duration: 100ms;
+  z-index: 2;
+  border-radius: 0.75rem;
+  border: 2px dashed rgb(99 102 241 / 0.4);
+}
+
+/* Item being dragged - subtle lift */
+.react-grid-item.react-draggable-dragging {
+  transition: none !important;
+  z-index: 100;
+  will-change: transform;
+  opacity: 0.95;
+  box-shadow:
+    0 10px 20px -5px rgb(0 0 0 / 0.15),
+    0 4px 6px -2px rgb(0 0 0 / 0.1);
+  border-radius: 0.75rem;
+}
+
+/* Resizing state */
+.react-grid-item.resizing {
+  transition: none;
+  z-index: 10;
+  will-change: width, height;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* Resize handle - border highlight, fits panel rounded corners */
+.react-resizable-handle {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  z-index: 10;
+  background: transparent !important;
+  background-image: none !important;
+  transition: box-shadow 150ms ease;
+  transform: none !important; /* Override library's rotation */
+}
+
+/* Hide the default ::after pseudo-element from react-grid-layout */
+.react-grid-item > .react-resizable-handle::after {
+  display: none !important;
+}
+
+/* Bottom-right corner */
+.react-resizable-handle-se {
+  bottom: 0;
+  right: 0;
+  cursor: se-resize;
+  border-bottom-right-radius: 0.75rem; /* Match panel corner */
+}
+
+/* Bottom-left corner */
+.react-resizable-handle-sw {
+  bottom: 0;
+  left: 0;
+  cursor: sw-resize;
+  border-bottom-left-radius: 0.75rem; /* Match panel corner */
+}
+
+/* Hover - show border glow along the corner */
+/* SE: ┘ shape (bottom + right) */
+.react-resizable-handle-se:hover {
+  box-shadow:
+    inset 0 -2px 0 0 rgb(99 102 241 / 0.6),
+    inset -2px 0 0 0 rgb(99 102 241 / 0.6);
+}
+
+/* SW: └ shape (bottom + left) */
+.react-resizable-handle-sw:hover {
+  box-shadow:
+    inset 0 -2px 0 0 rgb(99 102 241 / 0.6),
+    inset 2px 0 0 0 rgb(99 102 241 / 0.6);
+}
+
+/* Active - stronger glow */
+.react-resizable-handle-se:active {
+  box-shadow:
+    inset 0 -3px 0 0 rgb(79 70 229 / 0.9),
+    inset -3px 0 0 0 rgb(79 70 229 / 0.9);
+}
+
+.react-resizable-handle-sw:active {
+  box-shadow:
+    inset 0 -3px 0 0 rgb(79 70 229 / 0.9),
+    inset 3px 0 0 0 rgb(79 70 229 / 0.9);
+}
+
+/* Panel drag handle - smooth cursor change */
+.panel-drag-handle {
+  cursor: grab;
+  user-select: none;
+}
+
+.panel-drag-handle:active {
+  cursor: grabbing;
+}
+
+/* Dashboard grid item container */
+.dashboard-grid-item {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  border-radius: 0.75rem;
+  overflow: visible; /* Allow resize handles to show their effects */
+}
+
+/* Row items need extra bottom spacing (4px total = 2px grid gap + 2px visual space) */
+.dashboard-row-item {
+  padding-bottom: 0;
+}
+
+/* Make row content smaller to create visual gap below */
+.dashboard-row-item > * {
+  height: calc(100% - 2px) !important;
+  flex: none !important;
+}
+
+/* Clip content inside the panel, not the container */
+.dashboard-grid-item > *:not(.react-resizable-handle) {
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+
+.dashboard-grid-item > * {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+/* Compact mode - clean background */
+.layout {
+  background: transparent !important;
+}
+
+/* Hide default react-grid-layout resize handles, use our custom one */
+.react-resizable-handle {
+  background: transparent;
+}
+
+/* Smooth scroll behavior */
+.dashboard-scroll-container {
+  scroll-behavior: smooth;
+}
+
+/* Focus states for accessibility */
+.dashboard-grid-item:focus-within {
+  outline: 2px solid rgb(99 102 241 / 0.5);
+  outline-offset: 2px;
+  border-radius: 0.75rem;
+}
+
+/* Row items: use inset outline to prevent overlap with panels below */
+.dashboard-row-item:focus-within {
+  outline: none;
+}
+
+.dashboard-row-item:focus-within > * {
+  outline: 2px solid rgb(99 102 241 / 0.5);
+  outline-offset: -2px;
+}
+
+/* Animation for new items */
+@keyframes panel-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.dashboard-grid-item[data-new="true"] {
+  animation: panel-appear 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Responsive breakpoints - aligned with Grafana */
+/* lg: >= 1200px - 24 columns */
+/* md: >= 996px  - 24 columns */
+/* sm: >= 768px  - 12 columns */
+/* xs: >= 480px  - 6 columns */
+/* xxs: < 480px  - 2 columns */
+
+/* Large screens: full grid functionality */
+@media (min-width: 1200px) {
+  .react-grid-layout {
+    min-height: 200px;
+  }
+}
+
+/* Medium screens: maintain full columns */
+@media (min-width: 996px) and (max-width: 1199px) {
+  .react-grid-layout {
+    min-height: 150px;
+  }
+}
+
+/* Small screens: 12 columns, panels reflow */
+@media (min-width: 768px) and (max-width: 995px) {
+  .react-grid-layout {
+    min-height: 100px;
+  }
+
+  .dashboard-grid-item {
+    /* Panels get a minimum width to remain usable */
+    min-width: 200px;
+  }
+}
+
+/* Extra small: 6 columns, compact layout */
+@media (min-width: 480px) and (max-width: 767px) {
+  .react-grid-layout {
+    min-height: 80px;
+  }
+
+  .dashboard-grid-item {
+    min-width: 150px;
+  }
+}
+
+/* Extra extra small: 2 columns, nearly stacked */
+@media (max-width: 479px) {
+  .react-grid-layout {
+    min-height: 60px;
+  }
+
+  .dashboard-grid-item {
+    min-width: 100%;
+  }
+
+  /* Hide resize handle on very small screens */
+  .react-resizable-handle {
+    display: none;
+  }
+
+  /* Make drag handle more prominent */
+  .panel-drag-handle {
+    padding: 0.75rem;
+  }
+}
+
+/* Print styles */
+@media print {
+  .react-grid-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .panel-drag-handle {
+    cursor: default;
+  }
+
+  .react-resizable-handle {
+    display: none;
+  }
+}

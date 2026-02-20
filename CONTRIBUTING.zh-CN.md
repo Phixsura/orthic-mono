@@ -40,7 +40,7 @@
 
 **类型：** `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`
 
-**作用域：** `airlock`, `nexus`, `helix`, `common`, `config`, `telemetry`
+**作用域：** `gateway`, `console`, `user`, `storage`, `common`, `telemetry`
 
 **规则：**
 
@@ -51,11 +51,11 @@
 **示例：**
 
 ```
-feat(airlock): add streaming SSE support
+feat(gateway): add streaming SSE support
 
-perf(airlock): use SIMD for sensitive word matching
+perf(gateway): use SIMD for sensitive word matching
 
-fix(nexus): handle workflow timeout correctly
+fix(user): handle session timeout correctly
 
 refactor(common): eliminate special case for empty context
 ```

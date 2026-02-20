@@ -1,0 +1,45 @@
+# decryption-sidecar - Secure API key decryption service
+#
+# Uses cargo-chef for efficient dependency caching.
+# First build after Cargo.toml changes is slow, subsequent builds are fast.
+
+FROM lukemathwalker/cargo-chef:latest-rust-1.91 AS chef
+WORKDIR /app
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+# Build dependencies (cached if Cargo.toml unchanged)
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Install protobuf compiler for gRPC
+RUN apt-get update && apt-get install -y protobuf-compiler && rm -rf /var/lib/apt/lists/*
+
+# Copy source and build
+COPY . .
+RUN cargo build --release --package decryption-sidecar
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy binary
+COPY --from=builder /app/target/release/decryption-sidecar /usr/local/bin/
+
+# Create non-root user
+RUN useradd -r -s /bin/false orthic
+
+# Create socket directory with proper permissions
+RUN mkdir -p /var/run/sidecar && chown orthic:orthic /var/run/sidecar
+
+USER orthic
+
+ENV RUST_LOG=info
+ENV SIDECAR_SERVER_LISTEN_ADDR=unix:///var/run/sidecar/decryption-sidecar.sock
+
+ENTRYPOINT ["decryption-sidecar"]

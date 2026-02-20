@@ -33,6 +33,7 @@ fn bench_token_pair_generation() {
                 &format!("user_{}", i),
                 "test@example.com",
                 Some("org_123"),
+                Some("ws_123"),
                 vec!["admin".to_string()],
                 &format!("sess_{}", i),
             )
@@ -58,6 +59,7 @@ fn bench_token_verification() {
                     &format!("user_{}", i),
                     "test@example.com",
                     Some("org_123"),
+                    Some("ws_123"),
                     vec!["admin".to_string()],
                     &format!("sess_{}", i),
                 )
@@ -93,6 +95,7 @@ fn bench_mixed_operations() {
                 &format!("user_{}", i),
                 "test@example.com",
                 Some("org_123"),
+                Some("ws_123"),
                 vec!["admin".to_string()],
                 &format!("sess_{}", i),
             )
@@ -129,6 +132,7 @@ fn bench_org_token_issuance() {
                 &format!("user_{}", i),
                 Some("test@example.com"),
                 "org_123",
+                Some("ws_123"),
                 Some("admin"),
             )
             .expect("Failed to issue org token");

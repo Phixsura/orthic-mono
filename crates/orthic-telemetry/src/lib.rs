@@ -6,6 +6,7 @@
 //! - Span macros with automatic `where_` field: `info_span_!`, `debug_span_!`, etc.
 //! - Prometheus metrics via `metrics` module
 //! - OpenTelemetry distributed tracing via `otel` module (requires `otel` feature)
+//! - GenAI semantic convention spans via `spans` module
 //!
 //! # Example
 //!
@@ -15,26 +16,55 @@
 //! orthic_telemetry::init();
 //! info_!("application started");
 //!
-//! let _span = info_span_!("process_request", request_id = 123);
+//! let _span = info_span_!("process_request", logid = 123);
 //! warn_!(retry = 3, "connection unstable");
 //! ```
 //!
 //! # Metrics Example
 //!
 //! ```rust,ignore
-//! use orthic_telemetry::metrics;
+//! use orthic_telemetry::metrics::{init_metrics, record_request, record_request_duration, record_tokens, RequestLabels};
 //!
 //! // Initialize Prometheus metrics server
-//! metrics::init_metrics("0.0.0.0:9090")?;
+//! init_metrics("0.0.0.0:9090")?;
 //!
-//! // Record metrics
-//! metrics::record_request("openai", "gpt-4", 150, true);
-//! metrics::record_tokens("openai", "gpt-4", 100, 50);
+//! // Record request metrics
+//! let labels = RequestLabels {
+//!     org_id: "org_123",
+//!     workspace_id: "ws_456",
+//!     route_id: "rt_789",
+//!     provider: "openai",
+//!     model: "gpt-4o",
+//!     status: "success",
+//!     error_type: "none",
+//!     streaming: false,
+//! };
+//! record_request(&labels);
+//! record_request_duration(&labels, 0.150);  // 150ms
+//! record_tokens(&labels, 100, 500);  // input/output tokens
+//! ```
+//!
+//! # Spans Example (GenAI Semantic Conventions)
+//!
+//! ```rust,ignore
+//! use orthic_telemetry::spans::{RequestSpan, SpanContext};
+//!
+//! let ctx = SpanContext::new("openai", "gpt-4")
+//!     .with_route("rt_123", Some("my-route"))
+//!     .with_synthetic(false);
+//!
+//! let mut span = RequestSpan::start(&ctx);
+//! // ... process request ...
+//! span.set_tokens(100, 200);
+//! span.set_finish_reason("stop");
+//! span.end();
 //! ```
 
 mod macros;
 pub mod metrics;
 pub mod otel;
+pub mod session;
+pub mod spans;
 
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 

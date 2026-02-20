@@ -9,7 +9,7 @@
 //! - EEEE (4 digits): Error code within module
 //!
 //! Module allocation:
-//! - 100-199: Airlock (LLM Gateway)
+//! - 100-199: Orthic Gateway (LLM Gateway)
 //!   - 100_xxxx: General/validation errors
 //!   - 101_xxxx: Authentication/authorization errors
 //!   - 102_xxxx: Compliance/filter errors
@@ -57,7 +57,7 @@ pub trait IntoOrthicError {
 }
 
 // ============================================================================
-// Airlock 100_xxxx: General/validation errors
+// Orthic Gateway 100_xxxx: General/validation errors
 // ============================================================================
 
 impl ErrorCode {
@@ -72,7 +72,7 @@ impl ErrorCode {
 }
 
 // ============================================================================
-// Airlock 101_xxxx: Authentication/authorization errors
+// Orthic Gateway 101_xxxx: Authentication/authorization errors
 // ============================================================================
 
 impl ErrorCode {
@@ -88,10 +88,18 @@ impl ErrorCode {
     pub const PROVIDER_NOT_FOUND: ErrorCode = ErrorCode(1010005, StatusCode::NOT_FOUND);
     /// Model not supported by endpoint.
     pub const MODEL_NOT_SUPPORTED: ErrorCode = ErrorCode(1010006, StatusCode::BAD_REQUEST);
+    /// Route not found.
+    pub const ROUTE_NOT_FOUND: ErrorCode = ErrorCode(1010007, StatusCode::NOT_FOUND);
+    /// Route is disabled.
+    pub const ROUTE_DISABLED: ErrorCode = ErrorCode(1010008, StatusCode::FORBIDDEN);
+    /// Route config is inactive.
+    pub const ROUTE_CONFIG_INACTIVE: ErrorCode = ErrorCode(1010009, StatusCode::FORBIDDEN);
+    /// Invalid configuration.
+    pub const INVALID_CONFIG: ErrorCode = ErrorCode(1010010, StatusCode::BAD_REQUEST);
 }
 
 // ============================================================================
-// Airlock 102_xxxx: Compliance/filter errors
+// Orthic Gateway 102_xxxx: Compliance/filter errors
 // ============================================================================
 
 impl ErrorCode {
@@ -104,7 +112,7 @@ impl ErrorCode {
 }
 
 // ============================================================================
-// Airlock 103_xxxx: Billing/quota errors
+// Orthic Gateway 103_xxxx: Billing/quota errors
 // ============================================================================
 
 impl ErrorCode {
@@ -271,6 +279,66 @@ impl ErrorCode {
 }
 
 // ============================================================================
+// Console 500_xxxx: General Console errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Token missing in Authorization header.
+    pub const CONSOLE_TOKEN_MISSING: ErrorCode = ErrorCode(5000101, StatusCode::UNAUTHORIZED);
+    /// Token invalid or malformed.
+    pub const CONSOLE_TOKEN_INVALID: ErrorCode = ErrorCode(5000102, StatusCode::UNAUTHORIZED);
+    /// Token expired.
+    pub const CONSOLE_TOKEN_EXPIRED: ErrorCode = ErrorCode(5000103, StatusCode::UNAUTHORIZED);
+    /// Organization context missing (X-Org-Id header).
+    pub const CONSOLE_ORG_CONTEXT_MISSING: ErrorCode =
+        ErrorCode(5000106, StatusCode::UNPROCESSABLE_ENTITY);
+    /// Workspace context missing (X-Workspace-Id header).
+    pub const CONSOLE_WORKSPACE_CONTEXT_MISSING: ErrorCode =
+        ErrorCode(5000107, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+// ============================================================================
+// Console 501_xxxx: API Key errors
+// ============================================================================
+
+impl ErrorCode {
+    /// API key not found.
+    pub const CONSOLE_API_KEY_NOT_FOUND: ErrorCode = ErrorCode(5010001, StatusCode::NOT_FOUND);
+    /// API key revoked.
+    pub const CONSOLE_API_KEY_REVOKED: ErrorCode = ErrorCode(5010003, StatusCode::FORBIDDEN);
+    /// API key expired.
+    pub const CONSOLE_API_KEY_EXPIRED: ErrorCode = ErrorCode(5010004, StatusCode::FORBIDDEN);
+}
+
+// ============================================================================
+// Console 502_xxxx: Endpoint/Route errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Endpoint not found.
+    pub const CONSOLE_ENDPOINT_NOT_FOUND: ErrorCode = ErrorCode(5020001, StatusCode::NOT_FOUND);
+    /// Endpoint has associations and cannot be deleted.
+    pub const CONSOLE_ENDPOINT_HAS_ASSOCIATIONS: ErrorCode =
+        ErrorCode(5020006, StatusCode::CONFLICT);
+}
+
+// ============================================================================
+// Console 503_xxxx: Provider errors
+// ============================================================================
+
+impl ErrorCode {
+    /// Provider not found.
+    pub const CONSOLE_PROVIDER_NOT_FOUND: ErrorCode = ErrorCode(5030001, StatusCode::NOT_FOUND);
+    /// Provider has endpoints and cannot be deleted.
+    pub const CONSOLE_PROVIDER_HAS_ENDPOINTS: ErrorCode = ErrorCode(5030006, StatusCode::CONFLICT);
+    /// Provider name already exists.
+    pub const CONSOLE_PROVIDER_NAME_EXISTS: ErrorCode = ErrorCode(5030007, StatusCode::CONFLICT);
+    /// Provider connection failed.
+    pub const CONSOLE_PROVIDER_CONNECTION_FAILED: ErrorCode =
+        ErrorCode(5030004, StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+// ============================================================================
 // Settings 900_xxxx: Configuration management errors
 // ============================================================================
 
@@ -433,6 +501,127 @@ impl OrthicError {
     pub fn provider_error(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::PROVIDER_ERROR, message)
     }
+
+    // ========================================================================
+    // Console-specific constructors
+    // ========================================================================
+
+    /// Create a token missing error.
+    pub fn token_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_TOKEN_MISSING,
+            "Authorization header is required",
+        )
+    }
+
+    /// Create a token invalid error.
+    pub fn token_invalid(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CONSOLE_TOKEN_INVALID, message)
+    }
+
+    /// Create a token expired error.
+    pub fn token_expired() -> Self {
+        Self::new(ErrorCode::CONSOLE_TOKEN_EXPIRED, "Token has expired")
+    }
+
+    /// Create an organization context missing error.
+    pub fn org_context_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ORG_CONTEXT_MISSING,
+            "X-Org-Id header is required",
+        )
+    }
+
+    /// Create a workspace context missing error.
+    pub fn workspace_context_missing() -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_WORKSPACE_CONTEXT_MISSING,
+            "X-Workspace-Id header is required",
+        )
+    }
+
+    /// Create a validation error.
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INVALID_PARAM, message)
+    }
+
+    /// Create an API key not found error.
+    pub fn api_key_not_found(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_NOT_FOUND,
+            format!("API key '{}' not found", key_id),
+        )
+    }
+
+    /// Create an API key revoked error.
+    pub fn api_key_revoked(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_REVOKED,
+            format!("API key '{}' has been revoked", key_id),
+        )
+    }
+
+    /// Create an API key expired error.
+    pub fn api_key_expired(key_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_API_KEY_EXPIRED,
+            format!("API key '{}' has expired", key_id),
+        )
+    }
+
+    /// Create a route not found error.
+    pub fn route_not_found(route_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ENDPOINT_NOT_FOUND,
+            format!("Route '{}' not found", route_id),
+        )
+    }
+
+    /// Create a console provider not found error.
+    pub fn console_provider_not_found(provider_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_NOT_FOUND,
+            format!("Provider '{}' not found", provider_id),
+        )
+    }
+
+    /// Create a route has associations error.
+    pub fn route_has_associations(route_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_ENDPOINT_HAS_ASSOCIATIONS,
+            format!(
+                "Route '{}' has associated API keys. Remove associations first.",
+                route_id
+            ),
+        )
+    }
+
+    /// Create a provider has routes error.
+    pub fn provider_has_routes(provider_id: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_HAS_ENDPOINTS,
+            format!(
+                "Provider '{}' has associated routes. Remove routes first.",
+                provider_id
+            ),
+        )
+    }
+
+    /// Create a provider name exists error.
+    pub fn provider_name_exists(name: &str) -> Self {
+        Self::new(
+            ErrorCode::CONSOLE_PROVIDER_NAME_EXISTS,
+            format!(
+                "Provider with name '{}' already exists in this workspace",
+                name
+            ),
+        )
+    }
+
+    /// Create a provider connection failed error.
+    pub fn provider_connection_failed(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CONSOLE_PROVIDER_CONNECTION_FAILED, message)
+    }
 }
 
 /// JSON response structure for API errors.
@@ -489,20 +678,20 @@ mod tests {
 
     #[test]
     fn test_error_code_segments() {
-        // Airlock general (100_xxxx)
+        // Orthic Gateway general (100_xxxx)
         assert!(
             ErrorCode::INVALID_PARAM.code() >= 1000000 && ErrorCode::INVALID_PARAM.code() < 1010000
         );
-        // Airlock auth (101_xxxx)
+        // Orthic Gateway auth (101_xxxx)
         assert!(
             ErrorCode::UNAUTHORIZED.code() >= 1010000 && ErrorCode::UNAUTHORIZED.code() < 1020000
         );
-        // Airlock compliance (102_xxxx)
+        // Orthic Gateway compliance (102_xxxx)
         assert!(
             ErrorCode::CONTENT_BLOCKED.code() >= 1020000
                 && ErrorCode::CONTENT_BLOCKED.code() < 1030000
         );
-        // Airlock billing (103_xxxx)
+        // Orthic Gateway billing (103_xxxx)
         assert!(
             ErrorCode::RATE_LIMITED.code() >= 1030000 && ErrorCode::RATE_LIMITED.code() < 1040000
         );
@@ -531,5 +720,244 @@ mod tests {
             ErrorCode::RATE_LIMITED
         );
         assert_eq!(OrthicError::internal("test").code, ErrorCode::INTERNAL);
+    }
+
+    #[test]
+    fn test_error_display_format() {
+        let err = OrthicError::new(ErrorCode::UNAUTHORIZED, "Invalid API key");
+        let display = format!("{}", err);
+        assert_eq!(display, "[1010001] Invalid API key");
+    }
+
+    #[test]
+    fn test_error_display_includes_code_and_message() {
+        let err = OrthicError::new(ErrorCode::RATE_LIMITED, "rpm limit exceeded");
+        let display = format!("{}", err);
+        assert!(display.contains("1030001"));
+        assert!(display.contains("rpm limit exceeded"));
+    }
+
+    #[test]
+    fn test_error_json_structure() {
+        let err = OrthicError::new(ErrorCode::FORBIDDEN, "access denied");
+        let json = err.to_json();
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed["error"]["code"], 1010002);
+        assert_eq!(parsed["error"]["message"], "access denied");
+    }
+
+    #[test]
+    fn test_error_json_bytes() {
+        let err = OrthicError::new(ErrorCode::NOT_FOUND, "not found");
+        let bytes = err.to_json_bytes();
+        assert!(!bytes.is_empty());
+        let json_str = std::str::from_utf8(&bytes).unwrap();
+        assert!(json_str.contains("\"code\":1000002"));
+        assert!(json_str.contains("\"message\":\"not found\""));
+    }
+
+    #[test]
+    fn test_error_code_http_status_mapping_gateway_general() {
+        assert_eq!(ErrorCode::INVALID_PARAM.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(ErrorCode::NOT_FOUND.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::INVALID_REQUEST.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(ErrorCode::DUPLICATE.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn test_error_code_http_status_mapping_gateway_auth() {
+        assert_eq!(ErrorCode::UNAUTHORIZED.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(ErrorCode::FORBIDDEN.status(), StatusCode::FORBIDDEN);
+        assert_eq!(ErrorCode::KEY_EXPIRED.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(ErrorCode::ENDPOINT_NOT_FOUND.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::PROVIDER_NOT_FOUND.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::MODEL_NOT_SUPPORTED.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(ErrorCode::ROUTE_NOT_FOUND.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::ROUTE_DISABLED.status(), StatusCode::FORBIDDEN);
+        assert_eq!(ErrorCode::ROUTE_CONFIG_INACTIVE.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn test_error_code_http_status_mapping_compliance() {
+        assert_eq!(ErrorCode::CONTENT_BLOCKED.status(), StatusCode::FORBIDDEN);
+        assert_eq!(ErrorCode::POLICY_VIOLATION.status(), StatusCode::FORBIDDEN);
+        assert_eq!(ErrorCode::SENSITIVE_CONTENT.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn test_error_code_http_status_mapping_billing() {
+        assert_eq!(ErrorCode::RATE_LIMITED.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(ErrorCode::QUOTA_EXCEEDED.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(ErrorCode::INSUFFICIENT_CREDITS.status(), StatusCode::PAYMENT_REQUIRED);
+        assert_eq!(ErrorCode::BUDGET_EXCEEDED.status(), StatusCode::PAYMENT_REQUIRED);
+    }
+
+    #[test]
+    fn test_error_code_http_status_mapping_system() {
+        assert_eq!(ErrorCode::INTERNAL.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(ErrorCode::DATABASE.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(ErrorCode::CACHE.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(ErrorCode::PROVIDER_ERROR.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(ErrorCode::PROVIDER_TIMEOUT.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(ErrorCode::PROVIDER_RATE_LIMITED.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(ErrorCode::PROVIDER_UNAVAILABLE.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(ErrorCode::NETWORK.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(ErrorCode::PIPELINE.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
+    fn test_error_category_ranges() {
+        // User management (401_xxxx)
+        assert!(ErrorCode::USER_NOT_FOUND.code() >= 4010000 && ErrorCode::USER_NOT_FOUND.code() < 4020000);
+        assert!(ErrorCode::USER_ALREADY_EXISTS.code() >= 4010000);
+        assert!(ErrorCode::ORG_NOT_FOUND.code() >= 4011000 && ErrorCode::ORG_NOT_FOUND.code() < 4012000);
+
+        // Auth (402_xxxx)
+        assert!(ErrorCode::AUTH_INVALID_CREDENTIALS.code() >= 4020000 && ErrorCode::AUTH_INVALID_CREDENTIALS.code() < 4030000);
+        assert!(ErrorCode::AUTH_TOKEN_EXPIRED.code() >= 4020000);
+        assert!(ErrorCode::AUTH_MFA_REQUIRED.code() >= 4020000);
+
+        // RBAC (403_xxxx)
+        assert!(ErrorCode::RBAC_PERMISSION_DENIED.code() >= 4030000 && ErrorCode::RBAC_PERMISSION_DENIED.code() < 4040000);
+
+        // Settings (900_xxxx)
+        assert!(ErrorCode::SETTINGS_UNKNOWN_KEY.code() >= 9000000 && ErrorCode::SETTINGS_UNKNOWN_KEY.code() < 9010000);
+    }
+
+    #[test]
+    fn test_internal_error_constructor() {
+        let err = OrthicError::internal("something broke");
+        assert_eq!(err.code, ErrorCode::INTERNAL);
+        assert_eq!(err.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(err.message, "something broke");
+        assert_eq!(err.error_code(), 8880001);
+    }
+
+    #[test]
+    fn test_database_error_constructor() {
+        let err = OrthicError::database("connection failed");
+        assert_eq!(err.code, ErrorCode::DATABASE);
+        assert_eq!(err.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(err.message, "connection failed");
+    }
+
+    #[test]
+    fn test_cache_error_constructor() {
+        let err = OrthicError::cache("redis timeout");
+        assert_eq!(err.code, ErrorCode::CACHE);
+        assert_eq!(err.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn test_provider_error_constructor() {
+        let err = OrthicError::provider_error("upstream 502");
+        assert_eq!(err.code, ErrorCode::PROVIDER_ERROR);
+        assert_eq!(err.status(), StatusCode::BAD_GATEWAY);
+    }
+
+    #[test]
+    fn test_invalid_param_constructor() {
+        let err = OrthicError::invalid_param("bad input");
+        assert_eq!(err.code, ErrorCode::INVALID_PARAM);
+        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn test_console_error_constructors() {
+        let err = OrthicError::token_missing();
+        assert_eq!(err.code, ErrorCode::CONSOLE_TOKEN_MISSING);
+        assert_eq!(err.status(), StatusCode::UNAUTHORIZED);
+
+        let err = OrthicError::token_invalid("bad token");
+        assert_eq!(err.code, ErrorCode::CONSOLE_TOKEN_INVALID);
+
+        let err = OrthicError::token_expired();
+        assert_eq!(err.code, ErrorCode::CONSOLE_TOKEN_EXPIRED);
+
+        let err = OrthicError::org_context_missing();
+        assert_eq!(err.code, ErrorCode::CONSOLE_ORG_CONTEXT_MISSING);
+
+        let err = OrthicError::workspace_context_missing();
+        assert_eq!(err.code, ErrorCode::CONSOLE_WORKSPACE_CONTEXT_MISSING);
+    }
+
+    #[test]
+    fn test_api_key_error_constructors() {
+        let err = OrthicError::api_key_not_found("key-123");
+        assert_eq!(err.code, ErrorCode::CONSOLE_API_KEY_NOT_FOUND);
+        assert!(err.message.contains("key-123"));
+
+        let err = OrthicError::api_key_revoked("key-456");
+        assert_eq!(err.code, ErrorCode::CONSOLE_API_KEY_REVOKED);
+        assert!(err.message.contains("key-456"));
+
+        let err = OrthicError::api_key_expired("key-789");
+        assert_eq!(err.code, ErrorCode::CONSOLE_API_KEY_EXPIRED);
+        assert!(err.message.contains("key-789"));
+    }
+
+    #[test]
+    fn test_route_error_constructors() {
+        let err = OrthicError::route_not_found("route-abc");
+        assert_eq!(err.code, ErrorCode::CONSOLE_ENDPOINT_NOT_FOUND);
+        assert!(err.message.contains("route-abc"));
+
+        let err = OrthicError::route_has_associations("route-def");
+        assert_eq!(err.code, ErrorCode::CONSOLE_ENDPOINT_HAS_ASSOCIATIONS);
+        assert!(err.message.contains("route-def"));
+    }
+
+    #[test]
+    fn test_provider_error_constructors() {
+        let err = OrthicError::console_provider_not_found("prv-123");
+        assert_eq!(err.code, ErrorCode::CONSOLE_PROVIDER_NOT_FOUND);
+        assert!(err.message.contains("prv-123"));
+
+        let err = OrthicError::provider_has_routes("prv-456");
+        assert_eq!(err.code, ErrorCode::CONSOLE_PROVIDER_HAS_ENDPOINTS);
+
+        let err = OrthicError::provider_name_exists("my-provider");
+        assert_eq!(err.code, ErrorCode::CONSOLE_PROVIDER_NAME_EXISTS);
+        assert!(err.message.contains("my-provider"));
+
+        let err = OrthicError::provider_connection_failed("timeout");
+        assert_eq!(err.code, ErrorCode::CONSOLE_PROVIDER_CONNECTION_FAILED);
+    }
+
+    #[test]
+    fn test_error_source_chain() {
+        let io_err = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "refused");
+        let err = OrthicError::internal("db failed").with_source(io_err);
+        assert!(err.source().is_some());
+        let src = err.source().unwrap();
+        assert!(src.to_string().contains("refused"));
+    }
+
+    #[test]
+    fn test_error_without_source() {
+        let err = OrthicError::internal("simple error");
+        assert!(err.source().is_none());
+    }
+
+    #[test]
+    fn test_error_code_equality() {
+        assert_eq!(ErrorCode::UNAUTHORIZED, ErrorCode::UNAUTHORIZED);
+        assert_ne!(ErrorCode::UNAUTHORIZED, ErrorCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn test_error_code_clone() {
+        let code = ErrorCode::RATE_LIMITED;
+        let cloned = code;
+        assert_eq!(code, cloned);
+        assert_eq!(code.code(), cloned.code());
+        assert_eq!(code.status(), cloned.status());
+    }
+
+    #[test]
+    fn test_validation_error_constructor() {
+        let err = OrthicError::validation("field is required");
+        assert_eq!(err.code, ErrorCode::INVALID_PARAM);
+        assert_eq!(err.message, "field is required");
     }
 }

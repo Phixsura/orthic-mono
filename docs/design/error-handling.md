@@ -31,12 +31,12 @@ Error codes follow the `MMM_EEEE` format (7 digits):
 
 | Range | Module | Description |
 |-------|--------|-------------|
-| `100-199` | Airlock | LLM Gateway |
-| `200-299` | Helix | Agent Framework (reserved) |
-| `300-399` | Nexus | Orchestration (reserved) |
+| `100-199` | Gateway | LLM Gateway |
+| `400-499` | User | Authentication & Identity |
 | `888` | System | Infrastructure errors (shared) |
+| `900-999` | Common | Common components |
 
-### Airlock Sub-modules (100-199)
+### Orthic Gateway Sub-modules (100-199)
 
 | Range | Sub-module | Examples |
 |-------|------------|----------|
@@ -141,7 +141,7 @@ impl Handler<PipelineContext> for MyHandler {
 
 Determine which module and sub-module your error belongs to:
 
-- Airlock gateway errors → `100-103_xxxx`
+- Orthic Gateway errors → `100-103_xxxx`
 - System/infra errors → `888_xxxx`
 
 ### Step 2: Find Next Available Code
@@ -149,7 +149,7 @@ Determine which module and sub-module your error belongs to:
 Check existing codes in `orthic-common/src/biz_error.rs`:
 
 ```rust
-// Airlock 101_xxxx: Authentication errors
+// Orthic Gateway 101_xxxx: Authentication errors
 impl ErrorCode {
     pub const UNAUTHORIZED: ErrorCode = ErrorCode(1010001, StatusCode::UNAUTHORIZED);
     pub const FORBIDDEN: ErrorCode = ErrorCode(1010002, StatusCode::FORBIDDEN);
@@ -212,7 +212,7 @@ impl From<StorageError> for OrthicError {
 }
 ```
 
-### ProviderError (airlock-providers)
+### ProviderError (orthic-providers)
 
 Wraps HTTP client errors for LLM providers:
 
@@ -241,7 +241,7 @@ impl PipelineError {
 }
 ```
 
-### ProxyError (airlock-core)
+### ProxyError (orthic-core)
 
 Request lifecycle errors:
 
@@ -258,7 +258,7 @@ pub enum ProxyError {
 For backward compatibility:
 
 ```rust
-// In airlock-core/src/hooks/mod.rs
+// In orthic-core/src/hooks/mod.rs
 pub type HookError = OrthicError;
 
 // In orthic-common/src/lib.rs
@@ -275,7 +275,7 @@ pub type Result<T> = std::result::Result<T, OrthicError>;
 
 ## Complete Error Code Reference
 
-### Airlock 100_xxxx: General
+### Orthic Gateway 100_xxxx: General
 
 | Code | Name | HTTP | Description |
 |------|------|------|-------------|
@@ -284,7 +284,7 @@ pub type Result<T> = std::result::Result<T, OrthicError>;
 | 1000003 | `INVALID_REQUEST` | 400 | Invalid request format |
 | 1000004 | `DUPLICATE` | 409 | Duplicate resource |
 
-### Airlock 101_xxxx: Auth
+### Orthic Gateway 101_xxxx: Auth
 
 | Code | Name | HTTP | Description |
 |------|------|------|-------------|
@@ -295,7 +295,7 @@ pub type Result<T> = std::result::Result<T, OrthicError>;
 | 1010005 | `PROVIDER_NOT_FOUND` | 404 | Provider not configured |
 | 1010006 | `MODEL_NOT_SUPPORTED` | 400 | Model not supported |
 
-### Airlock 102_xxxx: Compliance
+### Orthic Gateway 102_xxxx: Compliance
 
 | Code | Name | HTTP | Description |
 |------|------|------|-------------|
@@ -303,7 +303,7 @@ pub type Result<T> = std::result::Result<T, OrthicError>;
 | 1020002 | `POLICY_VIOLATION` | 403 | Policy violation |
 | 1020003 | `SENSITIVE_CONTENT` | 403 | Sensitive content |
 
-### Airlock 103_xxxx: Billing
+### Orthic Gateway 103_xxxx: Billing
 
 | Code | Name | HTTP | Description |
 |------|------|------|-------------|

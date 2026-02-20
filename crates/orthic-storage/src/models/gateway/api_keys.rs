@@ -8,13 +8,12 @@ use sqlx::FromRow;
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct ApiKey {
     pub id: String,
+    pub workspace_id: String,
+    pub organization_id: String,
     pub key_hash: String,
     pub key_prefix: String,
     pub name: Option<String>,
-    pub owner_id: String,
-    pub owner_type: String,
-    pub organization_id: Option<String>,
-    pub allowed_endpoint_ids: Option<Vec<String>>,
+    pub allowed_route_ids: Option<Vec<String>>,
     pub rpm_limit: Option<i32>,
     pub tpm_limit: Option<i32>,
     pub rpd_limit: Option<i32>,
@@ -23,6 +22,7 @@ pub struct ApiKey {
     pub expires_at: Option<DateTime<Utc>>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub metadata: Option<serde_json::Value>,
+    pub creator_id: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -30,13 +30,12 @@ pub struct ApiKey {
 /// ApiKey changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ApiKeyChangeset {
+    pub workspace_id: Option<String>,
+    pub organization_id: Option<String>,
     pub key_hash: Option<String>,
     pub key_prefix: Option<String>,
     pub name: Option<Option<String>>,
-    pub owner_id: Option<String>,
-    pub owner_type: Option<String>,
-    pub organization_id: Option<Option<String>>,
-    pub allowed_endpoint_ids: Option<Option<Vec<String>>>,
+    pub allowed_route_ids: Option<Option<Vec<String>>>,
     pub rpm_limit: Option<Option<i32>>,
     pub tpm_limit: Option<Option<i32>>,
     pub rpd_limit: Option<Option<i32>>,
@@ -45,11 +44,22 @@ pub struct ApiKeyChangeset {
     pub expires_at: Option<Option<DateTime<Utc>>>,
     pub last_used_at: Option<Option<DateTime<Utc>>>,
     pub metadata: Option<Option<serde_json::Value>>,
+    pub creator_id: Option<String>,
 }
 
 impl ApiKeyChangeset {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn workspace_id(mut self, v: impl Into<String>) -> Self {
+        self.workspace_id = Some(v.into());
+        self
+    }
+
+    pub fn organization_id(mut self, v: impl Into<String>) -> Self {
+        self.organization_id = Some(v.into());
+        self
     }
 
     pub fn key_hash(mut self, v: impl Into<String>) -> Self {
@@ -67,23 +77,8 @@ impl ApiKeyChangeset {
         self
     }
 
-    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
-        self.owner_id = Some(v.into());
-        self
-    }
-
-    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
-        self.owner_type = Some(v.into());
-        self
-    }
-
-    pub fn organization_id(mut self, v: Option<String>) -> Self {
-        self.organization_id = Some(v);
-        self
-    }
-
-    pub fn allowed_endpoint_ids(mut self, v: Option<Vec<String>>) -> Self {
-        self.allowed_endpoint_ids = Some(v);
+    pub fn allowed_route_ids(mut self, v: Option<Vec<String>>) -> Self {
+        self.allowed_route_ids = Some(v);
         self
     }
 
@@ -124,6 +119,11 @@ impl ApiKeyChangeset {
 
     pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
         self.metadata = Some(v);
+        self
+    }
+
+    pub fn creator_id(mut self, v: impl Into<String>) -> Self {
+        self.creator_id = Some(v.into());
         self
     }
 }

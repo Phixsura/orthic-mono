@@ -18,6 +18,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use orthic_telemetry::warn_;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
@@ -230,7 +231,7 @@ impl SocialLoginProvider for GoogleProvider {
 
         // Fallback: decode-only mode (insecure, for development only)
         // WARNING: This does NOT verify the signature!
-        tracing::warn!(
+        warn_!(
             "Google ID token decoded without signature verification - \
              configure JwksVerifier for production use"
         );

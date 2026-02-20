@@ -1,0 +1,110 @@
+{{- if .Values.ingress.enabled }}
+# =============================================================================
+# Unified Ingress - Routes all traffic through a single entry point
+# =============================================================================
+# Route design by responsibility:
+# - /v1/*        -> gateway (LLM API, OpenAI compatible)
+# - /api/iam/*   -> user-http (Identity & Access Management)
+# - /api/admin/* -> console (Administration & Management)
+# - /health      -> gateway (for load balancer health checks)
+#
+# No rewrite needed - backend services accept paths as-is
+# =============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "orthic.fullname" . }}-unified
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+  annotations:
+    # Nginx Ingress annotations
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    # SSE streaming support for /v1/chat/completions
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    # CORS headers
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, Accept, X-Request-ID"
+    nginx.ingress.kubernetes.io/cors-expose-headers: "X-Log-Id, X-Request-ID"
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    {{- range .Values.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # ===========================================
+          # LLM Gateway Routes (/v1/*)
+          # ===========================================
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-gateway
+                port:
+                  number: {{ .Values.gateway.service.port }}
+
+          # ===========================================
+          # IAM Routes (/api/iam/*)
+          # ===========================================
+          - path: /api/iam
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-user-http
+                port:
+                  number: {{ .Values.user.http.service.port }}
+
+          # ===========================================
+          # Admin Routes (/api/admin/*)
+          # ===========================================
+          - path: /api/admin
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-console
+                port:
+                  number: {{ .Values.console.service.port }}
+
+          # ===========================================
+          # Health check (for load balancer)
+          # ===========================================
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-gateway
+                port:
+                  number: {{ .Values.gateway.service.port }}
+
+          {{- if .Values.dashboard.enabled }}
+          # ===========================================
+          # Dashboard (React frontend)
+          # ===========================================
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-dashboard
+                port:
+                  number: {{ .Values.dashboard.service.port }}
+          {{- end }}
+{{- end }}

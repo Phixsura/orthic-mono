@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use chrono::Utc;
+use orthic_telemetry::warn_;
 
 use crate::auth::audit::{AuditContext, AuditService};
 use crate::error::{AuthError, UserError};
@@ -79,9 +80,12 @@ impl AdminService {
 
         // Log the revocation
         if let Some(ref audit) = self.audit_service {
-            let _ = audit
+            if let Err(e) = audit
                 .log_session_revoked(&session.user_id, ctx, session_id, Some(revoked_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log session revocation");
+            }
         }
 
         Ok(())
@@ -101,14 +105,17 @@ impl AdminService {
         user_id: &str,
         revoked_by: &str,
         ctx: &AuditContext,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let count = self.session_store.revoke_all_for_user(user_id).await?;
 
         // Log the bulk revocation
         if let Some(ref audit) = self.audit_service {
-            let _ = audit
+            if let Err(e) = audit
                 .log_session_revoked(user_id, ctx, "*", Some(revoked_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log bulk session revocation");
+            }
         }
 
         Ok(count)
@@ -153,9 +160,12 @@ impl AdminService {
                 "emergency_disable: {} (sessions revoked: {})",
                 reason, sessions_revoked
             );
-            let _ = audit
+            if let Err(e) = audit
                 .log_user_locked(user_id, ctx, &audit_reason, Some(disabled_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log emergency disable");
+            }
         }
 
         Ok(())
@@ -184,9 +194,12 @@ impl AdminService {
 
         // Log the enable
         if let Some(ref audit) = self.audit_service {
-            let _ = audit
+            if let Err(e) = audit
                 .log_user_unlocked(user_id, ctx, Some(enabled_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log user enable");
+            }
         }
 
         Ok(())
@@ -214,9 +227,12 @@ impl AdminService {
 
         // Log the unlock
         if let Some(ref audit) = self.audit_service {
-            let _ = audit
+            if let Err(e) = audit
                 .log_user_unlocked(user_id, ctx, Some(unlocked_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log user unlock");
+            }
         }
 
         Ok(())
@@ -250,9 +266,12 @@ impl AdminService {
         // Log the lock
         if let Some(ref audit) = self.audit_service {
             let lock_reason = format!("{} (until: {})", reason, until);
-            let _ = audit
+            if let Err(e) = audit
                 .log_user_locked(user_id, ctx, &lock_reason, Some(locked_by))
-                .await;
+                .await
+            {
+                warn_!(error = %e, "Failed to log user lock");
+            }
         }
 
         Ok(())

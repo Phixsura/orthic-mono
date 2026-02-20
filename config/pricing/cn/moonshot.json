@@ -1,0 +1,37 @@
+{
+  "provider": "moonshot",
+  "currency": "CNY",
+  "description": "Moonshot AI (月之暗面) - Kimi series",
+  "models": {
+    "moonshot-v1-8k": {
+      "display_name": "Moonshot V1 8K",
+      "input_price_per_million": 12000000,
+      "output_price_per_million": 12000000,
+      "context_window": 8192,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "moonshot-v1-32k": {
+      "display_name": "Moonshot V1 32K",
+      "input_price_per_million": 24000000,
+      "output_price_per_million": 24000000,
+      "context_window": 32768,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "moonshot-v1-128k": {
+      "display_name": "Moonshot V1 128K",
+      "input_price_per_million": 60000000,
+      "output_price_per_million": 60000000,
+      "context_window": 131072,
+      "max_output_tokens": 4096,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

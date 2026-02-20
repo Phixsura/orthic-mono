@@ -1,0 +1,83 @@
+# Cross.toml - Configuration for cross-rs cross-compilation tool
+# https://github.com/cross-rs/cross
+#
+# Usage:
+#   cargo install cross
+#   cross build --release --target x86_64-unknown-linux-gnu
+#
+# Or use the build script:
+#   ./scripts/build-release.sh
+
+[build]
+# Pre-build script (runs inside container before cargo build)
+# pre-build = ["apt-get update && apt-get install -y protobuf-compiler"]
+
+# Default Docker image prefix
+# default-target = "x86_64-unknown-linux-gnu"
+
+[build.env]
+# Pass environment variables to the build container
+passthrough = [
+    "RUST_BACKTRACE",
+    "RUST_LOG",
+    "SCCACHE_REDIS",
+    "ACTIONS_CACHE_URL",
+    "ACTIONS_RUNTIME_TOKEN",
+]
+
+# =============================================================================
+# Linux GNU (glibc) Targets
+# =============================================================================
+
+[target.x86_64-unknown-linux-gnu]
+# Use custom image with protobuf-compiler pre-installed
+# image = "ghcr.io/orthic/cross:x86_64-unknown-linux-gnu"
+pre-build = [
+    "dpkg --add-architecture amd64",
+    "apt-get update && apt-get install -y protobuf-compiler libssl-dev pkg-config"
+]
+
+[target.aarch64-unknown-linux-gnu]
+# ARM64 Linux (AWS Graviton, Huawei Kunpeng, Raspberry Pi 4+)
+pre-build = [
+    "apt-get update && apt-get install -y protobuf-compiler libssl-dev pkg-config"
+]
+
+# =============================================================================
+# Linux musl (static binary) Targets
+# =============================================================================
+
+[target.x86_64-unknown-linux-musl]
+# Static binary for Alpine and minimal containers
+pre-build = [
+    "apt-get update && apt-get install -y protobuf-compiler musl-tools"
+]
+# For static OpenSSL:
+# image = "ghcr.io/orthic/cross:x86_64-unknown-linux-musl"
+
+[target.aarch64-unknown-linux-musl]
+# ARM64 static binary
+pre-build = [
+    "apt-get update && apt-get install -y protobuf-compiler"
+]
+
+# =============================================================================
+# Windows Target (via MinGW)
+# =============================================================================
+
+[target.x86_64-pc-windows-gnu]
+# Cross-compile to Windows using MinGW
+pre-build = [
+    "apt-get update && apt-get install -y protobuf-compiler mingw-w64"
+]
+
+# =============================================================================
+# Chinese Domestic Linux (Kylin, UOS, openEuler)
+# =============================================================================
+# These use standard Linux targets:
+# - Kylin V10: aarch64-unknown-linux-gnu or x86_64-unknown-linux-gnu
+# - UOS: same as above
+# - openEuler: same as above
+#
+# The binaries built for standard Linux will work on these systems.
+# For best compatibility, use glibc targets (not musl).

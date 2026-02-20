@@ -76,7 +76,7 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, _options: ListUsersOptions) -> Result<i64, UserError> {
         unimplemented!()
     }
 
@@ -221,11 +221,11 @@ impl PhoneCodeStore for MockPhoneCodeStore {
         Err(AuthError::PhoneCodeInvalid)
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let mut codes = self.codes.lock().unwrap();
         let before = codes.len();
         codes.retain(|_, c| c.expires_at > Utc::now() && c.verified_at.is_none());
-        Ok((before - codes.len()) as u64)
+        Ok((before - codes.len()) as i64)
     }
 }
 

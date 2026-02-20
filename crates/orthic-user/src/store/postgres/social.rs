@@ -260,7 +260,7 @@ impl SocialMergeTokenStore for PgSocialMergeTokenStore {
         Ok(())
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             DELETE FROM social_merge_tokens
@@ -271,6 +271,6 @@ impl SocialMergeTokenStore for PgSocialMergeTokenStore {
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to cleanup tokens: {}", e)))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 }

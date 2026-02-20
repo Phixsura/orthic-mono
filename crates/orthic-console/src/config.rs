@@ -10,6 +10,7 @@ use figment::{
     providers::{Env, Format, Yaml},
     Figment,
 };
+use orthic_storage::EncryptionConfig;
 use serde::Deserialize;
 
 // Embed config at compile time based on build profile
@@ -29,11 +30,20 @@ pub struct Config {
     #[serde(default)]
     pub database: DatabaseConfig,
     #[serde(default)]
+    pub redis: RedisConfig,
+    #[serde(default)]
     pub jwt: JwtConfig,
     #[serde(default)]
     pub logging: LoggingConfig,
     #[serde(default)]
     pub cors: CorsConfig,
+    #[serde(default)]
+    pub worker: WorkerConfig,
+    #[serde(default)]
+    pub victoriametrics: VictoriaMetricsConfig,
+    /// Encryption configuration for Provider API keys.
+    #[serde(default)]
+    pub encryption: EncryptionConfig,
 }
 
 fn default_env() -> String {
@@ -50,9 +60,13 @@ impl Default for Config {
             env: default_env(),
             server: ServerConfig::default(),
             database: DatabaseConfig::default(),
+            redis: RedisConfig::default(),
             jwt: JwtConfig::default(),
             logging: LoggingConfig::default(),
             cors: CorsConfig::default(),
+            worker: WorkerConfig::default(),
+            victoriametrics: VictoriaMetricsConfig::default(),
+            encryption: EncryptionConfig::default(),
         })
     }
 }
@@ -141,6 +155,43 @@ impl DatabaseConfig {
     }
 }
 
+/// Redis configuration for cache invalidation.
+///
+/// Console uses Redis Pub/Sub to notify Gateway instances
+/// when configuration changes (routes, providers, API keys).
+///
+/// **REQUIRED in production** - Redis is mandatory for Console → Gateway
+/// cache invalidation to work properly.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RedisConfig {
+    /// Redis connection URL.
+    /// Required for cache invalidation to work.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+impl RedisConfig {
+    /// Validate Redis configuration.
+    ///
+    /// In production environments, Redis URL is required.
+    /// In development, it's optional but logs a warning.
+    pub fn validate(&self, env: &str) -> Result<(), String> {
+        if let Some(ref url) = self.url {
+            if !url.starts_with("redis://") && !url.starts_with("rediss://") {
+                return Err("redis.url must start with redis:// or rediss://".into());
+            }
+        } else if env == "production" {
+            return Err("redis.url is required in production for cache invalidation".into());
+        }
+        Ok(())
+    }
+
+    /// Check if Redis is configured.
+    pub fn is_configured(&self) -> bool {
+        self.url.is_some()
+    }
+}
+
 /// JWT algorithm for token validation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -198,6 +249,9 @@ impl Default for JwtConfig {
 }
 
 impl JwtConfig {
+    /// Minimum length for HS256 JWT secrets (256 bits).
+    const MIN_SECRET_LENGTH: usize = 32;
+
     /// Validate JWT configuration.
     pub fn validate(&self) -> Result<(), String> {
         match self.algorithm {
@@ -206,8 +260,11 @@ impl JwtConfig {
                     return Err("jwt.secret is required for HS256 algorithm".into());
                 }
                 if let Some(ref secret) = self.secret {
-                    if secret.len() < 32 {
-                        return Err("jwt.secret must be at least 32 bytes".into());
+                    if secret.len() < Self::MIN_SECRET_LENGTH {
+                        return Err(format!(
+                            "jwt.secret must be at least {} bytes",
+                            Self::MIN_SECRET_LENGTH,
+                        ));
                     }
                 }
             }
@@ -269,6 +326,80 @@ impl Default for CorsConfig {
     }
 }
 
+/// Worker mode for synthetic traffic.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkerMode {
+    /// Automatically detect: use cronjob in K8s, embedded otherwise.
+    #[default]
+    Auto,
+    /// Always use embedded worker (runs in console process).
+    Embedded,
+    /// Always use external worker (K8s CronJob or separate process).
+    External,
+    /// Disable synthetic traffic worker entirely.
+    Disabled,
+}
+
+/// Worker configuration for background tasks.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkerConfig {
+    /// Worker mode: auto, embedded, external, or disabled.
+    #[serde(default)]
+    pub mode: WorkerMode,
+    /// Interval in seconds for checking running configs (embedded mode).
+    #[serde(default = "default_worker_interval")]
+    pub interval_secs: u64,
+}
+
+fn default_worker_interval() -> u64 {
+    5
+}
+
+impl Default for WorkerConfig {
+    fn default() -> Self {
+        Self {
+            mode: WorkerMode::Auto,
+            interval_secs: default_worker_interval(),
+        }
+    }
+}
+
+impl WorkerConfig {
+    /// Determine if embedded worker should run.
+    /// In auto mode, runs embedded unless KUBERNETES_SERVICE_HOST is set.
+    pub fn should_run_embedded(&self) -> bool {
+        match self.mode {
+            WorkerMode::Auto => !is_running_in_kubernetes(),
+            WorkerMode::Embedded => true,
+            WorkerMode::External | WorkerMode::Disabled => false,
+        }
+    }
+}
+
+/// VictoriaMetrics configuration for metrics queries.
+#[derive(Debug, Clone, Deserialize)]
+#[derive(Default)]
+pub struct VictoriaMetricsConfig {
+    /// VictoriaMetrics server URL (e.g., "http://victoriametrics:8428").
+    /// If not set, metrics queries will return empty results.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+
+impl VictoriaMetricsConfig {
+    /// Get the VictoriaMetrics URL if configured.
+    pub fn url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+}
+
+/// Check if running inside Kubernetes by looking for service account.
+pub fn is_running_in_kubernetes() -> bool {
+    std::env::var("KUBERNETES_SERVICE_HOST").is_ok()
+}
+
 impl ServerConfig {
     /// Validate server configuration.
     pub fn validate(&self) -> Result<(), String> {
@@ -299,8 +430,16 @@ impl Config {
             errors.push(format!("database: {}", e));
         }
 
+        if let Err(e) = self.redis.validate(&self.env) {
+            errors.push(format!("redis: {}", e));
+        }
+
         if let Err(e) = self.jwt.validate() {
             errors.push(format!("jwt: {}", e));
+        }
+
+        if let Err(e) = self.encryption.is_valid() {
+            errors.push(format!("encryption: {}", e));
         }
 
         // Environment-specific validations
@@ -355,6 +494,20 @@ pub fn load(config_path: Option<&str>) -> Result<Config, ConfigError> {
     if let Ok(url) = std::env::var("DATABASE_URL") {
         figment = figment.merge(figment::providers::Serialized::defaults(
             serde_json::json!({ "database": { "url": url } }),
+        ));
+    }
+
+    // Also support VICTORIAMETRICS_URL for compatibility
+    if let Ok(url) = std::env::var("VICTORIAMETRICS_URL") {
+        figment = figment.merge(figment::providers::Serialized::defaults(
+            serde_json::json!({ "victoriametrics": { "url": url } }),
+        ));
+    }
+
+    // Also support REDIS_URL for compatibility
+    if let Ok(url) = std::env::var("REDIS_URL") {
+        figment = figment.merge(figment::providers::Serialized::defaults(
+            serde_json::json!({ "redis": { "url": url } }),
         ));
     }
 

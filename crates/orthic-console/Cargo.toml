@@ -10,6 +10,15 @@ description = "Unified management console backend for Orthic platform"
 name = "orthic-console"
 path = "src/main.rs"
 
+[[bin]]
+name = "synthetic-worker"
+path = "src/bin/synthetic-worker.rs"
+
+[[bin]]
+name = "openapi-export"
+path = "src/bin/openapi_export.rs"
+required-features = ["openapi"]
+
 [lib]
 name = "orthic_console"
 path = "src/lib.rs"
@@ -19,7 +28,6 @@ path = "src/lib.rs"
 orthic-common.workspace = true
 orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
-orthic-settings.workspace = true
 
 # Async runtime
 tokio.workspace = true
@@ -30,6 +38,7 @@ axum = { version = "0.8", features = ["macros"] }
 tower = { version = "0.5", features = ["timeout", "limit"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id"] }
 http.workspace = true
+http-body-util.workspace = true
 
 # Serialization
 serde.workspace = true
@@ -51,9 +60,18 @@ chrono.workspace = true
 # UUID
 uuid.workspace = true
 
+# Decimal for cost tracking
+rust_decimal = { version = "1", features = ["serde", "serde-with-str"] }
+
+# ID generation
+nanoid = "0.4"
+
 # Error handling
 thiserror.workspace = true
 anyhow = "1"
+
+# Regex (for sensitive field masking in logs)
+regex = "1"
 
 # Tracing
 tracing.workspace = true
@@ -65,6 +83,7 @@ rand = "0.8"
 # Encryption (for provider API keys)
 aes-gcm = "0.10"
 base64 = "0.22"
+secrecy = "0.10"
 
 # HTTP client (for webhook delivery)
 reqwest = { version = "0.12", features = ["json"] }
@@ -82,7 +101,7 @@ metrics = { workspace = true, optional = true }
 metrics-exporter-prometheus = { workspace = true, optional = true }
 
 # OpenAPI documentation (optional)
-utoipa = { version = "5", features = ["axum_extras"], optional = true }
+utoipa = { version = "5", features = ["axum_extras", "chrono"], optional = true }
 utoipa-swagger-ui = { version = "9", features = ["axum"], optional = true }
 
 [features]
@@ -94,3 +113,5 @@ full = ["metrics", "openapi"]
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 reqwest = { version = "0.12", features = ["json"] }
+insta = { workspace = true }
+serde_json.workspace = true

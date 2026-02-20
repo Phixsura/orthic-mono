@@ -23,10 +23,10 @@ pub struct GetUserDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListUsersDto {
     /// Page number (1-indexed).
-    pub page: u32,
+    pub page: i64,
 
     /// Page size.
-    pub page_size: u32,
+    pub page_size: i64,
 
     /// Filter by organization ID.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,9 +45,9 @@ pub struct ListUsersDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListUsersResultDto {
     pub users: Vec<UserInfoDto>,
-    pub total: u64,
-    pub page: u32,
-    pub page_size: u32,
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
 }
 
 // ============================================================

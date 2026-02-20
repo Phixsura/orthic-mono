@@ -66,7 +66,7 @@ impl UserAdminService {
                 organization_id: req.organization_id,
                 status,
                 search: req.search,
-                limit: u32::MAX,
+                limit: i64::MAX,
                 offset: 0,
             })
             .await?;

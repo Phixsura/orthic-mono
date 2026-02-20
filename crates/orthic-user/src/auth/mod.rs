@@ -13,6 +13,7 @@
 mod admin;
 mod audit;
 mod blacklist;
+mod claims_refresh;
 mod jwks;
 mod jwt;
 mod login;
@@ -30,6 +31,10 @@ pub use audit::{
     BruteForceStatus, LoginHistoryEntry, NoopAlertHandler, SecurityAlert,
 };
 pub use blacklist::{BlacklistChecker, NoopTokenBlacklist, TokenBlacklist};
+pub use claims_refresh::{
+    ClaimsRefreshService, ClaimsValidationResult, ClaimsValidator, NoopClaimsRefreshService,
+    UserPermissions,
+};
 pub use jwks::{
     Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig, KeyRotationService, KeyRotationStats,
 };
@@ -63,3 +68,6 @@ pub use session::{hash_token, SessionConfig, SessionService};
 
 #[cfg(feature = "redis")]
 pub use blacklist::RedisTokenBlacklist;
+
+#[cfg(feature = "redis")]
+pub use claims_refresh::RedisClaimsRefreshService;

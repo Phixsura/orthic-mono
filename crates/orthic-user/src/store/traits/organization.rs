@@ -18,10 +18,10 @@ pub struct ListOrgsOptions {
     pub search: Option<String>,
 
     /// Pagination offset.
-    pub offset: u32,
+    pub offset: i64,
 
     /// Pagination limit.
-    pub limit: u32,
+    pub limit: i64,
 }
 
 /// Data for creating an organization.
@@ -66,6 +66,9 @@ pub trait OrganizationStore: Send + Sync {
         &self,
         user_id: &str,
     ) -> Result<Option<Organization>, UserError>;
+
+    /// Get the Platform Organization (singleton, org_type = 'platform').
+    async fn get_platform_organization(&self) -> Result<Option<Organization>, UserError>;
 
     /// Get organization members.
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError>;

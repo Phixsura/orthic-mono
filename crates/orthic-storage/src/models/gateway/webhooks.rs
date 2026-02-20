@@ -8,8 +8,8 @@ use sqlx::FromRow;
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Webhook {
     pub id: String,
-    pub owner_id: String,
-    pub owner_type: String,
+    pub workspace_id: String,
+    pub organization_id: String,
     pub name: String,
     pub url: String,
     pub secret: Option<String>,
@@ -22,6 +22,7 @@ pub struct Webhook {
     pub last_success_at: Option<DateTime<Utc>>,
     pub last_failure_at: Option<DateTime<Utc>>,
     pub failure_count: i32,
+    pub creator_id: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -29,8 +30,8 @@ pub struct Webhook {
 /// Webhook changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WebhookChangeset {
-    pub owner_id: Option<String>,
-    pub owner_type: Option<String>,
+    pub workspace_id: Option<String>,
+    pub organization_id: Option<String>,
     pub name: Option<String>,
     pub url: Option<String>,
     pub secret: Option<Option<String>>,
@@ -43,6 +44,7 @@ pub struct WebhookChangeset {
     pub last_success_at: Option<Option<DateTime<Utc>>>,
     pub last_failure_at: Option<Option<DateTime<Utc>>>,
     pub failure_count: Option<i32>,
+    pub creator_id: Option<String>,
 }
 
 impl WebhookChangeset {
@@ -50,13 +52,13 @@ impl WebhookChangeset {
         Self::default()
     }
 
-    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
-        self.owner_id = Some(v.into());
+    pub fn workspace_id(mut self, v: impl Into<String>) -> Self {
+        self.workspace_id = Some(v.into());
         self
     }
 
-    pub fn owner_type(mut self, v: impl Into<String>) -> Self {
-        self.owner_type = Some(v.into());
+    pub fn organization_id(mut self, v: impl Into<String>) -> Self {
+        self.organization_id = Some(v.into());
         self
     }
 
@@ -117,6 +119,11 @@ impl WebhookChangeset {
 
     pub fn failure_count(mut self, v: i32) -> Self {
         self.failure_count = Some(v);
+        self
+    }
+
+    pub fn creator_id(mut self, v: impl Into<String>) -> Self {
+        self.creator_id = Some(v.into());
         self
     }
 }

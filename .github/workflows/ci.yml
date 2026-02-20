@@ -23,7 +23,6 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       lockfile: ${{ steps.filter.outputs.lockfile }}
-      python: ${{ steps.filter.outputs.python }}
       frontend: ${{ steps.filter.outputs.frontend }}
     steps:
       - uses: actions/checkout@v4
@@ -37,12 +36,12 @@ jobs:
               - 'crates/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
+              - 'scripts/openapi-diff.mjs'
             lockfile:
               - 'Cargo.lock'
-            python:
-              - 'python/**'
             frontend:
               - 'apps/dashboard/**'
+              - 'apps/orthic-dashboard/**'
 
   # Rust jobs
   check:
@@ -181,30 +180,6 @@ jobs:
           flags: rust
           fail_ci_if_error: false
 
-  # Python SDK
-  python:
-    name: Python SDK
-    needs: changes
-    if: needs.changes.outputs.python == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: python/nexus
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install -e ".[langchain]"
-      - run: pip install pytest pytest-cov
-      - run: pytest --cov=src/nexus --cov-report=xml || true
-      - uses: codecov/codecov-action@v5
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: python/nexus/coverage.xml
-          flags: python
-          fail_ci_if_error: false
-
   # Frontend Dashboard
   frontend:
     name: Dashboard
@@ -231,3 +206,55 @@ jobs:
           flags: frontend
           fail_ci_if_error: false
       - run: npm run build || true
+
+  # API Contract Validation
+  # Ensures frontend TypeScript types match backend Rust DTOs
+  # and detects breaking API changes on pull requests
+  contract:
+    name: API Contract
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 9
+
+      # Generate fresh OpenAPI spec from Rust DTOs
+      - name: Generate OpenAPI spec
+        run: cargo run --bin openapi-export --features openapi -p orthic-console -- -o apps/orthic-dashboard/openapi-console.json
+
+      # Detect breaking API changes vs base branch
+      - name: Check for breaking API changes
+        if: github.event_name == 'pull_request'
+        run: |
+          git show origin/${{ github.base_ref }}:apps/orthic-dashboard/openapi-console.json > /tmp/openapi-base.json 2>/dev/null || {
+            echo "No baseline spec on base branch, skipping breaking change check"
+            exit 0
+          }
+          node scripts/openapi-diff.mjs /tmp/openapi-base.json apps/orthic-dashboard/openapi-console.json
+
+      # Generate TypeScript types from OpenAPI
+      - name: Generate TypeScript types
+        working-directory: apps/orthic-dashboard
+        run: |
+          pnpm install
+          pnpm run generate:types
+
+      # Verify TypeScript compiles with generated types
+      - name: TypeScript check
+        working-directory: apps/orthic-dashboard
+        run: pnpm run typecheck
+
+      # Run smoke tests
+      - name: Run API type tests
+        working-directory: apps/orthic-dashboard
+        run: pnpm test

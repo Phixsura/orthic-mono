@@ -414,20 +414,23 @@ pub struct InvitationInfo {
 
 /// Error response.
 #[derive(utoipa::ToSchema)]
-#[schema(example = json!({
-    "error": {
-        "code": 4010001,
-        "message": "Invalid credentials"
-    }
-}))]
 pub struct ErrorResponse {
     pub error: ErrorDetail,
 }
 
 /// Error detail.
+///
+/// Error codes follow the pattern: HTTPSSSEE where:
+/// - HTTP = HTTP status code (e.g., 400, 401, 403, 404, 500)
+/// - SSS = Service code (001 = auth, 002 = user, 003 = org)
+/// - EE = Error number within service
 #[derive(utoipa::ToSchema)]
+#[schema(example = json!({
+    "code": 4010101,
+    "message": "Invalid credentials"
+}))]
 pub struct ErrorDetail {
-    /// Error code.
+    /// Error code (e.g., 4010101 = 401 + auth service + error 01).
     pub code: i32,
     /// Error message.
     pub message: String,

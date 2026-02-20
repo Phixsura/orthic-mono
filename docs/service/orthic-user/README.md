@@ -4,7 +4,7 @@
 
 orthic-user 是 Orthic 平台的用户认证与授权微服务，为 Dashboard 管理界面提供完整的身份管理能力。
 
-> **注意**: orthic-user **不参与** LLM API 调用路径。LLM 请求使用 API Key，由 airlock-gateway 直接验证。
+> **注意**: orthic-user **不参与** LLM API 调用路径。LLM 请求使用 API Key，由 orthic-gateway 直接验证。
 
 ## 核心功能
 
@@ -207,7 +207,7 @@ Dashboard 前端直接访问三个后端服务：
         │ HTTP                  │ HTTP                  │ HTTP
         ▼                       ▼                       ▼
 ┌───────────────┐       ┌───────────────┐       ┌─────────────────┐
-│  orthic-user  │       │orthic-console │       │ airlock-gateway │
+│  orthic-user  │       │orthic-console │       │ orthic-gateway │
 │               │       │               │       │                 │
 │  /auth/*      │       │  /api-keys/*  │       │  /v1/chat/*     │
 │  /users/*     │       │  /usage/*     │       │  /v1/embeddings │
@@ -221,7 +221,7 @@ Dashboard 前端直接访问三个后端服务：
 **服务职责**:
 - **orthic-user**: 用户认证、RBAC、SSO、组织管理
 - **orthic-console**: API Key 管理、用量统计、计费账单
-- **airlock-gateway**: LLM 请求代理
+- **orthic-gateway**: LLM 请求代理
 
 **服务间通信**: orthic-console 需要用户信息时，通过 gRPC 调用 orthic-user (内网)。
 
@@ -230,7 +230,7 @@ Dashboard 前端直接访问三个后端服务：
 | 服务 | 说明 |
 |------|------|
 | orthic-console | API 管理与计费服务，通过 gRPC 调用 orthic-user |
-| airlock-gateway | LLM 请求代理，API Key 验证，配额计费 |
+| orthic-gateway | LLM 请求代理，API Key 验证，配额计费 |
 | orthic-storage | 共享数据库模型和迁移 |
 
 ## 许可证

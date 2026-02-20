@@ -1,7 +1,7 @@
 //! Integration tests with PostgreSQL database.
 //!
 //! These tests require a running PostgreSQL database.
-//! Run with: DATABASE_URL="postgres://localhost:5432/airlock_test" cargo test --test test_integration -- --ignored
+//! Run with: DATABASE_URL="postgres://localhost:5432/orthic_test" cargo test --test test_integration -- --ignored
 //!
 //! Tests are marked #[ignore] by default so they don't run in CI without setup.
 

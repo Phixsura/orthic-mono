@@ -183,7 +183,7 @@ impl OAuthStateStore for RedisOAuthStateStore {
         }
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         // Redis handles expiration automatically via TTL.
         // This method is a no-op for Redis implementation.
         Ok(0)

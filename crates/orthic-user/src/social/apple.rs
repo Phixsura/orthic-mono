@@ -18,6 +18,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use orthic_telemetry::warn_;
 use reqwest::Client;
 use serde::Deserialize;
 
@@ -237,7 +238,7 @@ impl SocialLoginProvider for AppleProvider {
         }
 
         // Fallback: decode-only mode (insecure, for development only)
-        tracing::warn!(
+        warn_!(
             "Apple ID token decoded without signature verification - \
              configure JwksVerifier for production use"
         );

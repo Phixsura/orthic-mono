@@ -18,10 +18,10 @@ pub struct ListUsersOptions {
     pub search: Option<String>,
 
     /// Pagination offset.
-    pub offset: u32,
+    pub offset: i64,
 
     /// Pagination limit.
-    pub limit: u32,
+    pub limit: i64,
 }
 
 /// User storage trait.
@@ -49,7 +49,7 @@ pub trait UserStore: Send + Sync {
     async fn list(&self, options: ListUsersOptions) -> Result<Vec<User>, UserError>;
 
     /// Count users matching options.
-    async fn count(&self, options: ListUsersOptions) -> Result<u64, UserError>;
+    async fn count(&self, options: ListUsersOptions) -> Result<i64, UserError>;
 
     /// Get user password hash.
     async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError>;

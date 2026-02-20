@@ -1,0 +1,53 @@
+# orthic-gateway - LLM API Gateway
+#
+# Uses cargo-chef for efficient dependency caching.
+# First build after Cargo.toml changes is slow, subsequent builds are fast.
+
+FROM lukemathwalker/cargo-chef:latest-rust-1.91 AS chef
+WORKDIR /app
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+
+# Install protobuf compiler for gRPC
+RUN apt-get update && apt-get install -y protobuf-compiler && rm -rf /var/lib/apt/lists/*
+
+# Build dependencies (cached if Cargo.toml unchanged)
+RUN cargo chef cook --release --recipe-path recipe.json --features openapi
+
+# Copy source and build
+COPY . .
+RUN cargo build --release --package orthic-gateway --features openapi
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy binary
+COPY --from=builder /app/target/release/orthic-gateway /usr/local/bin/
+
+# Copy default config
+COPY --from=builder /app/config/orthic.example.yaml /etc/orthic/gateway.yaml
+
+# Create non-root user
+RUN useradd -r -s /bin/false orthic
+USER orthic
+
+# Expose HTTP port
+EXPOSE 8080
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+ENV RUST_LOG=info
+
+ENTRYPOINT ["orthic-gateway"]
+CMD ["--config", "/etc/orthic/gateway.yaml"]

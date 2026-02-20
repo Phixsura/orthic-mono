@@ -28,6 +28,8 @@ use openidconnect::{
 };
 use tokio::sync::OnceCell;
 
+use orthic_telemetry::{debug_, info_, warn_};
+
 use super::{CallbackParams, SsoAuthResult, SsoProvider, SsoUserInfo};
 use crate::error::AuthError;
 use crate::types::{IdentityProvider, SsoProtocol};
@@ -123,6 +125,8 @@ impl OidcProvider {
             .as_ref()
             .ok_or_else(|| AuthError::SsoFailed("OIDC client ID not configured".to_string()))?;
 
+        debug_!(idp_id = %self.idp.id, issuer = %issuer_url, "Starting OIDC discovery");
+
         let issuer = IssuerUrl::new(issuer_url.clone())
             .map_err(|e| AuthError::SsoFailed(format!("Invalid issuer URL: {}", e)))?;
 
@@ -132,12 +136,16 @@ impl OidcProvider {
         let provider_metadata = tokio::time::timeout(self.discovery_timeout, discovery_future)
             .await
             .map_err(|_| {
+                warn_!(idp_id = %self.idp.id, timeout_secs = self.discovery_timeout.as_secs(), "OIDC discovery timed out");
                 AuthError::SsoFailed(format!(
                     "OIDC discovery timed out after {} seconds",
                     self.discovery_timeout.as_secs()
                 ))
             })?
-            .map_err(|e| AuthError::SsoFailed(format!("OIDC discovery failed: {}", e)))?;
+            .map_err(|e| {
+                warn_!(idp_id = %self.idp.id, error = %e, "OIDC discovery failed");
+                AuthError::SsoFailed(format!("OIDC discovery failed: {}", e))
+            })?;
 
         // Build client
         let redirect_url = RedirectUrl::new(self.redirect_uri.clone())
@@ -150,6 +158,7 @@ impl OidcProvider {
         )
         .set_redirect_uri(redirect_url);
 
+        info_!(idp_id = %self.idp.id, "OIDC discovery completed");
         Ok(client)
     }
 
@@ -159,6 +168,7 @@ impl OidcProvider {
         code: &str,
         pkce_verifier: Option<PkceCodeVerifier>,
     ) -> Result<CoreTokenResponse, AuthError> {
+        debug_!(idp_id = %self.idp.id, "Exchanging authorization code for tokens");
         let client = self.ensure_client().await?;
 
         let mut token_request = client.exchange_code(AuthorizationCode::new(code.to_string()));
@@ -170,8 +180,12 @@ impl OidcProvider {
         let token_response = token_request
             .request_async(openidconnect::reqwest::async_http_client)
             .await
-            .map_err(|e| AuthError::SsoFailed(format!("Token exchange failed: {}", e)))?;
+            .map_err(|e| {
+                warn_!(idp_id = %self.idp.id, error = %e, "Token exchange failed");
+                AuthError::SsoFailed(format!("Token exchange failed: {}", e))
+            })?;
 
+        debug_!(idp_id = %self.idp.id, "Token exchange successful");
         Ok(token_response)
     }
 
@@ -181,11 +195,15 @@ impl OidcProvider {
         token_response: &CoreTokenResponse,
         expected_nonce: Option<&Nonce>,
     ) -> Result<CoreIdTokenClaims, AuthError> {
+        debug_!(idp_id = %self.idp.id, "Verifying ID token");
         let client = self.ensure_client().await?;
 
         let id_token = token_response
             .id_token()
-            .ok_or_else(|| AuthError::SsoFailed("No ID token in response".to_string()))?;
+            .ok_or_else(|| {
+                warn_!(idp_id = %self.idp.id, "No ID token in response");
+                AuthError::SsoFailed("No ID token in response".to_string())
+            })?;
 
         // Create verifier
         let verifier: CoreIdTokenVerifier<'_> = client.id_token_verifier();
@@ -203,8 +221,12 @@ impl OidcProvider {
                     (None, _) => Ok(()), // No nonce expected, skip validation
                 }
             })
-            .map_err(|e| AuthError::SsoFailed(format!("ID token verification failed: {}", e)))?;
+            .map_err(|e| {
+                warn_!(idp_id = %self.idp.id, error = %e, "ID token verification failed");
+                AuthError::SsoFailed(format!("ID token verification failed: {}", e))
+            })?;
 
+        debug_!(idp_id = %self.idp.id, subject = %claims.subject(), "ID token verified");
         Ok(claims.clone())
     }
 
@@ -314,20 +336,25 @@ impl SsoProvider for OidcProvider {
         &self,
         callback_params: &CallbackParams,
     ) -> Result<SsoAuthResult, AuthError> {
+        debug_!(idp_id = %self.idp.id, "Processing OIDC authentication callback");
+
         // Check for errors from IdP
         if callback_params.has_error() {
-            return Err(AuthError::SsoFailed(
-                callback_params
-                    .error_message()
-                    .unwrap_or_else(|| "Authentication failed at IdP".to_string()),
-            ));
+            let error_msg = callback_params
+                .error_message()
+                .unwrap_or_else(|| "Authentication failed at IdP".to_string());
+            warn_!(idp_id = %self.idp.id, error = %error_msg, "OIDC authentication failed at IdP");
+            return Err(AuthError::SsoFailed(error_msg));
         }
 
         // Get authorization code
         let code = callback_params
             .code
             .as_ref()
-            .ok_or_else(|| AuthError::SsoFailed("No authorization code in callback".to_string()))?;
+            .ok_or_else(|| {
+                warn_!(idp_id = %self.idp.id, "No authorization code in callback");
+                AuthError::SsoFailed("No authorization code in callback".to_string())
+            })?;
 
         // Get PKCE verifier from callback params (populated from state store)
         let pkce_verifier = callback_params
@@ -352,6 +379,7 @@ impl SsoProvider for OidcProvider {
         // Convert to user info
         let user_info = self.claims_to_user_info(&claims);
 
+        info_!(idp_id = %self.idp.id, subject = %user_info.subject, email = ?user_info.email, "OIDC authentication completed");
         Ok(SsoAuthResult {
             user_info,
             id_token: token_response.id_token().map(|t| t.to_string()),

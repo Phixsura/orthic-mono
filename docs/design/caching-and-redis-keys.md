@@ -255,12 +255,12 @@ orthic_common::redis_keys
 | `orthic-storage/src/error.rs` | 修改 | 添加 Redis 错误类型 |
 | `orthic-storage/src/lib.rs` | 修改 | 导出 CachedStore |
 | `orthic-storage/Cargo.toml` | 修改 | 添加 moka, redis 依赖 |
-| `airlock-gateway/src/auth/apikey.rs` | 修改 | 使用 CachedStore |
-| `airlock-gateway/src/pipeline/pipeline_processor.rs` | 修改 | 使用 CachedStore |
-| `airlock-gateway/src/hooks.rs` | 修改 | 使用 CachedStore |
-| `airlock-gateway/src/gateway.rs` | 修改 | 使用 CachedStore |
-| `airlock-gateway/src/main.rs` | 修改 | 初始化 CachedStore |
-| `airlock-gateway/src/quota/counter.rs` | 修改 | 使用 redis_keys 常量 |
+| `orthic-gateway/src/auth/apikey.rs` | 修改 | 使用 CachedStore |
+| `orthic-gateway/src/pipeline/pipeline_processor.rs` | 修改 | 使用 CachedStore |
+| `orthic-gateway/src/hooks.rs` | 修改 | 使用 CachedStore |
+| `orthic-gateway/src/gateway.rs` | 修改 | 使用 CachedStore |
+| `orthic-gateway/src/main.rs` | 修改 | 初始化 CachedStore |
+| `orthic-gateway/src/quota/counter.rs` | 修改 | 使用 redis_keys 常量 |
 
 ---
 
@@ -359,7 +359,7 @@ tokio::spawn(async move {
 
 ### 7.3 核心组件
 
-#### StreamTracker (`airlock-core/src/server/stream.rs`)
+#### StreamTracker (`orthic-core/src/server/stream.rs`)
 
 ```rust
 pub struct StreamTracker {
@@ -441,8 +441,8 @@ impl StreamTracker {
 
 | 文件 | 变更 |
 |------|------|
-| `airlock-core/src/server/stream.rs` | 添加 `last_chunk_time`、`Notify`、`wait_for_completion()` |
-| `airlock-core/src/server/service.rs` | 用 `wait_for_completion(30s)` 替换 `sleep(100ms)` |
+| `orthic-core/src/server/stream.rs` | 添加 `last_chunk_time`、`Notify`、`wait_for_completion()` |
+| `orthic-core/src/server/service.rs` | 用 `wait_for_completion(30s)` 替换 `sleep(100ms)` |
 
 ### 7.8 测试验证
 

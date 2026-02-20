@@ -17,15 +17,13 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::auth::{
-    JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher,
-    PasswordResetConfig, PasswordResetService, SessionConfig, SessionService,
-};
+use crate::auth::{AuditService, JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher, PasswordResetConfig, PasswordResetService, SessionConfig, SessionService};
 use crate::config::{self, Config, JwtAlgorithm};
 use crate::store::{
     InMemoryMfaTokenStore, PgAuthAuditStore, PgOrganizationStore, PgResetTokenStore,
     PgSessionStore, PgUserStore,
 };
+use orthic_storage::WorkspaceStore;
 
 #[cfg(feature = "http")]
 use crate::http::AppState;
@@ -39,6 +37,7 @@ pub struct Services {
     pub user_store: Arc<PgUserStore>,
     pub session_store: Arc<PgSessionStore>,
     pub org_store: Arc<PgOrganizationStore>,
+    pub workspace_store: Arc<WorkspaceStore>,
     pub mfa_token_store: Arc<InMemoryMfaTokenStore>,
     pub reset_token_store: Arc<PgResetTokenStore>,
     pub audit_store: Arc<PgAuthAuditStore>,
@@ -61,6 +60,9 @@ pub struct InitContext {
 
 impl InitContext {
     /// Build HTTP AppState from the initialization context.
+    ///
+    /// Note: Encryption is disabled by default. Use `into_app_state_with_encryption`
+    /// to enable SSO secret encryption.
     #[cfg(feature = "http")]
     pub fn into_app_state(self) -> AppState {
         AppState::new(
@@ -68,11 +70,34 @@ impl InitContext {
             self.services.user_store,
             self.services.session_store,
             self.services.org_store,
+            self.services.workspace_store,
             self.services.mfa_token_store,
             self.services.session_service,
             self.services.login_service,
             self.services.mfa_service,
             self.services.reset_service,
+            None, // Encryption disabled by default
+        )
+    }
+
+    /// Build HTTP AppState with encryption service for SSO secrets.
+    #[cfg(feature = "http")]
+    pub fn into_app_state_with_encryption(
+        self,
+        encryption: Arc<orthic_storage::EncryptionService>,
+    ) -> AppState {
+        AppState::new(
+            self.services.jwt_service,
+            self.services.user_store,
+            self.services.session_store,
+            self.services.org_store,
+            self.services.workspace_store,
+            self.services.mfa_token_store,
+            self.services.session_service,
+            self.services.login_service,
+            self.services.mfa_service,
+            self.services.reset_service,
+            Some(encryption),
         )
     }
 
@@ -134,9 +159,6 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
     // Connect to database
     let pool = connect_database(&config).await?;
 
-    // Run migrations
-    run_migrations(&pool).await?;
-
     // Initialize services
     let services = init_services(&config, pool.clone()).await?;
 
@@ -162,33 +184,13 @@ async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
     Ok(pool)
 }
 
-/// Run database migrations.
-async fn run_migrations(pool: &PgPool) -> anyhow::Result<()> {
-    use orthic_telemetry::info_;
-
-    info_!("checking migrations");
-
-    if let Err(e) = sqlx::migrate!("../orthic-storage/migrations")
-        .run(pool)
-        .await
-    {
-        // Ignore "relation already exists" errors - database was already initialized
-        let err_str = e.to_string();
-        if !err_str.contains("already exists") {
-            return Err(e.into());
-        }
-        info_!("migrations already applied, continuing");
-    }
-
-    Ok(())
-}
-
 /// Initialize all services from configuration.
 async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services> {
     // Create stores
     let user_store = Arc::new(PgUserStore::new(pool.clone()));
     let session_store = Arc::new(PgSessionStore::new(pool.clone()));
     let org_store = Arc::new(PgOrganizationStore::new(pool.clone()));
+    let workspace_store = Arc::new(WorkspaceStore::new(pool.clone()));
     let mfa_token_store = Arc::new(InMemoryMfaTokenStore::new());
     let reset_token_store = Arc::new(PgResetTokenStore::new(pool.clone()));
     let audit_store = Arc::new(PgAuthAuditStore::new(pool.clone()));
@@ -199,29 +201,37 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
     // Create JWT service
     let jwt_service = create_jwt_service(config)?;
 
-    // Create session service
+    // Create session service with workspace store for JWT workspace_id resolution
     let session_config = SessionConfig {
-        max_sessions_per_user: config.session.max_sessions_per_user as u32,
+        max_sessions_per_user: config.session.max_sessions_per_user as i64,
         refresh_token_ttl: Duration::seconds(config.session.ttl_secs as i64),
         ..Default::default()
     };
-    let session_service = Arc::new(SessionService::new(
+    let session_service = Arc::new(SessionService::with_workspace_store(
         session_store.clone(),
         jwt_service.clone(),
+        workspace_store.clone(),
         session_config,
     ));
 
+    // Create audit service
+    let audit_service = Arc::new(AuditService::with_defaults(audit_store.clone()));
+
     // Create login service
     let login_config = LoginConfig::default();
-    let login_service = Arc::new(LoginService::new(
-        user_store.clone(),
-        session_service.clone(),
-        org_store.clone(),
-        mfa_token_store.clone(),
-        password_hasher.clone(),
-        jwt_service.clone(),
-        login_config,
-    ));
+    let login_service = Arc::new(
+        LoginService::new(
+            user_store.clone(),
+            session_service.clone(),
+            org_store.clone(),
+            mfa_token_store.clone(),
+            password_hasher.clone(),
+            jwt_service.clone(),
+            workspace_store.clone(),
+            audit_service.clone(),
+            login_config,
+        )
+    );
 
     // Create MFA service
     let mfa_config = MfaConfig::default();
@@ -242,6 +252,7 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
         user_store,
         session_store,
         org_store,
+        workspace_store,
         mfa_token_store,
         reset_token_store,
         audit_store,

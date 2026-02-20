@@ -7,16 +7,22 @@
 //! - Router building
 
 use axum::{middleware, Router};
+use http::{header, Method};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
+use tower_http::cors::{Any, CorsLayer};
 
 use crate::api::{
-    api_key_routes, billing_routes, chat_log_routes, endpoint_routes, health_routes,
-    pii_rule_routes, provider_routes, settings_routes, usage_routes, webhook_routes,
+    alerts_routes, api_key_routes, billing_routes, chat_log_routes, dashboard_routes,
+    feedback_routes, health_routes, metrics_routes, pii_rule_routes, provider_key_routes,
+    provider_routes, route_routes, synthetic_routes, user_mgmt_routes, webhook_routes,
 };
+#[cfg(feature = "openapi")]
+use crate::api::openapi_routes;
 use crate::config::{self, Config};
-use crate::middleware::{require_auth_middleware, JwtValidator};
+use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
+use crate::service::CacheInvalidator;
 use crate::state::AppState;
 
 /// Initialization context containing all bootstrapped resources.
@@ -41,7 +47,7 @@ pub struct InitContext {
 /// - Database connection fails
 /// - JWT validator initialization fails
 pub async fn initialize() -> anyhow::Result<InitContext> {
-    use orthic_telemetry::{error_, info_};
+    use orthic_telemetry::{error_, info_, warn_};
 
     // Initialize telemetry
     orthic_telemetry::init();
@@ -72,8 +78,42 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
     // Initialize JWT validator
     let jwt_validator = create_jwt_validator(&config)?;
 
+    // Initialize encryption service if enabled
+    let encryption = if config.encryption.enabled {
+        info_!("initializing encryption service");
+        let svc = orthic_storage::create_encryption_service(&config.encryption, pool.clone())
+            .await
+            .map_err(|e| anyhow::anyhow!("encryption service error: {}", e))?;
+        info_!("encryption service initialized");
+        Some(svc)
+    } else {
+        info_!("encryption disabled, API keys will be stored as base64");
+        None
+    };
+
+    // Initialize cache invalidator
+    // Redis is required in production for Console → Gateway cache invalidation
+    let cache_invalidator = if let Some(ref redis_url) = config.redis.url {
+        info_!("initializing cache invalidator with Redis");
+        CacheInvalidator::new(redis_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("cache invalidator error: {}", e))?
+    } else if config.env == "production" {
+        error_!("Redis is required in production for cache invalidation");
+        anyhow::bail!("redis.url is required in production");
+    } else {
+        warn_!("Redis not configured - cache invalidation disabled (acceptable in development only)");
+        CacheInvalidator::noop()
+    };
+
     // Create application state
-    let state = Arc::new(AppState::new(pool.clone(), jwt_validator, config.clone()));
+    let state = Arc::new(AppState::new(
+        pool.clone(),
+        jwt_validator,
+        config.clone(),
+        encryption,
+        cache_invalidator,
+    ));
 
     Ok(InitContext {
         config,
@@ -109,27 +149,66 @@ fn create_jwt_validator(config: &Config) -> anyhow::Result<JwtValidator> {
 }
 
 /// Build the complete router with all routes.
+/// All routes are nested under /api/admin for unified gateway routing.
 pub fn build_router(state: Arc<AppState>) -> Router {
     // Protected routes that require authentication
-    let protected_routes = api_key_routes()
-        .merge(billing_routes())
-        .merge(endpoint_routes())
-        .merge(provider_routes())
-        .merge(usage_routes())
-        .merge(webhook_routes())
-        // M8: Chat logs, PII rules, Settings (use nest since they use relative paths)
-        .nest("/api/chat-logs", chat_log_routes())
-        .nest("/api/pii-rules", pii_rule_routes())
-        .nest("/api/settings", settings_routes())
+    // Nested under /api/admin for unified gateway routing
+    let protected_routes = Router::new()
+        .nest("/api/admin", {
+            api_key_routes()
+                .merge(billing_routes())
+                .merge(alerts_routes())
+                .merge(user_mgmt_routes())
+                .merge(route_routes())
+                .merge(provider_routes())
+                .merge(provider_key_routes())
+                .merge(webhook_routes())
+                .merge(metrics_routes())
+                .merge(dashboard_routes())
+                .nest("/chat-logs", chat_log_routes())
+                .nest("/feedback", feedback_routes())
+                .nest("/pii-rules", pii_rule_routes())
+                .nest("/synthetic", synthetic_routes())
+        })
         .layer(middleware::from_fn_with_state(
             state.jwt_validator.clone(),
             require_auth_middleware,
         ));
 
-    Router::new()
+    // CORS layer - expose X-Log-Id header for request tracing
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+        ])
+        .expose_headers([header::HeaderName::from_static("x-log-id")]);
+
+    // Build main router with state
+    let router = Router::new()
         .merge(health_routes())
         .merge(protected_routes)
         .with_state(state)
+        // Apply CORS layer
+        .layer(cors)
+        // Apply request logging middleware to all routes (outermost layer)
+        .layer(middleware::from_fn(request_logging_middleware));
+
+    // Add OpenAPI documentation routes if feature is enabled
+    // SwaggerUi implements Into<Router<S>> for any S, so it can be merged directly
+    #[cfg(feature = "openapi")]
+    let router = router.merge(openapi_routes());
+
+    router
 }
 
 #[cfg(test)]

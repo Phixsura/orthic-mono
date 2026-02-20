@@ -1,0 +1,49 @@
+{
+  "provider": "google",
+  "currency": "USD",
+  "description": "Google Gemini models",
+  "models": {
+    "gemini-1.5-pro": {
+      "display_name": "Gemini 1.5 Pro",
+      "input_price_per_million": 1250000,
+      "output_price_per_million": 5000000,
+      "context_window": 2097152,
+      "max_output_tokens": 8192,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true,
+      "tiers": [
+        {
+          "threshold": 128000,
+          "input_price_per_million": 1250000,
+          "output_price_per_million": 5000000
+        },
+        {
+          "threshold": null,
+          "input_price_per_million": 2500000,
+          "output_price_per_million": 10000000
+        }
+      ]
+    },
+    "gemini-1.5-flash": {
+      "display_name": "Gemini 1.5 Flash",
+      "input_price_per_million": 75000,
+      "output_price_per_million": 300000,
+      "context_window": 1048576,
+      "max_output_tokens": 8192,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "gemini-2.0-flash": {
+      "display_name": "Gemini 2.0 Flash",
+      "input_price_per_million": 100000,
+      "output_price_per_million": 400000,
+      "context_window": 1048576,
+      "max_output_tokens": 8192,
+      "supports_vision": true,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    }
+  }
+}

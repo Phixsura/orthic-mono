@@ -1,0 +1,195 @@
+syntax = "proto3";
+
+package decryption.sidecar.v1;
+
+// Decryption Sidecar service for secure Provider Key handling.
+//
+// This service runs as a separate process with access to the master encryption key.
+// The Gateway sends encrypted Provider Key data and receives the decrypted API key
+// for use in upstream requests.
+//
+// Security Model (Proxy Mode - Most Secure):
+// - The Gateway NEVER has access to plaintext Provider API keys
+// - Only the Sidecar process has access to the master key
+// - Sidecar forwards requests to providers directly, adding Authorization header
+// - Plaintext keys never leave the Sidecar process memory
+// - Communication uses gRPC over Unix domain socket (no network exposure)
+// - Decrypted keys are held in memory briefly and zeroized after use
+service DecryptionService {
+    // [DEPRECATED] Decrypt a Provider Key for use in an API request.
+    // Use ForwardRequest instead for better security.
+    rpc DecryptProviderKey(DecryptRequest) returns (DecryptResponse);
+
+    // [DEPRECATED] Prepare Authorization header.
+    // Use ForwardRequest instead for better security.
+    rpc PrepareRequest(PrepareRequestInput) returns (PrepareRequestOutput);
+
+    // Forward a request to a provider with decrypted credentials.
+    //
+    // This is the MOST SECURE method:
+    // - Gateway sends the complete request (without Authorization)
+    // - Sidecar decrypts the key, adds Authorization header, forwards to provider
+    // - Sidecar returns the provider's response to Gateway
+    // - Plaintext API key NEVER leaves the Sidecar process
+    rpc ForwardRequest(ForwardRequestInput) returns (ForwardRequestOutput);
+
+    // Forward a streaming request to a provider with decrypted credentials.
+    //
+    // Same security model as ForwardRequest, but for streaming responses.
+    // Returns a stream of chunks from the provider.
+    rpc ForwardStreamRequest(ForwardRequestInput) returns (stream StreamChunk);
+
+    // Health check for the Sidecar service.
+    rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+// Request to decrypt a Provider Key.
+message DecryptRequest {
+    // Provider Key ID for logging/metrics
+    string key_id = 1;
+
+    // Organization ID (optional, for org-specific DEKs)
+    optional string organization_id = 2;
+
+    // Encrypted API key (hex-encoded ciphertext)
+    string encrypted_key = 3;
+
+    // AES-GCM nonce (base64-encoded)
+    string key_nonce = 4;
+}
+
+// Response containing the decrypted API key.
+message DecryptResponse {
+    // Decrypted API key (plaintext)
+    // WARNING: This should be used immediately and zeroized after use
+    string api_key = 1;
+
+    // Whether decryption was successful
+    bool success = 2;
+
+    // Error message if decryption failed
+    optional string error = 3;
+}
+
+// Request to prepare an HTTP request with decrypted credentials.
+message PrepareRequestInput {
+    // Provider Key ID for logging/metrics
+    string key_id = 1;
+
+    // Organization ID (optional, for org-specific DEKs)
+    optional string organization_id = 2;
+
+    // Encrypted API key (hex-encoded ciphertext)
+    string encrypted_key = 3;
+
+    // AES-GCM nonce (base64-encoded)
+    string key_nonce = 4;
+
+    // Target endpoint URL
+    string endpoint_url = 5;
+
+    // HTTP method (POST, GET, etc.)
+    string method = 6;
+
+    // Request headers (excluding Authorization which will be added)
+    map<string, string> headers = 7;
+
+    // Request body (JSON string)
+    string body = 8;
+}
+
+// Response with the prepared request.
+message PrepareRequestOutput {
+    // Whether preparation was successful
+    bool success = 1;
+
+    // Error message if preparation failed
+    optional string error = 2;
+
+    // Authorization header value (e.g., "Bearer sk-...")
+    string authorization_header = 3;
+}
+
+// Request to forward an HTTP request through the Sidecar.
+//
+// The Sidecar will:
+// 1. Decrypt the API key using the encrypted_key and key_nonce
+// 2. Add Authorization header to the request
+// 3. Forward to the endpoint_url
+// 4. Return the response (plaintext key never leaves Sidecar)
+message ForwardRequestInput {
+    // Provider Key ID for logging/metrics
+    string key_id = 1;
+
+    // Organization ID (optional, for org-specific DEKs)
+    optional string organization_id = 2;
+
+    // Encrypted API key (hex-encoded ciphertext)
+    string encrypted_key = 3;
+
+    // AES-GCM nonce (base64-encoded)
+    string key_nonce = 4;
+
+    // Target endpoint URL (e.g., "https://api.openai.com/v1/chat/completions")
+    string endpoint_url = 5;
+
+    // HTTP method (POST, GET, etc.)
+    string method = 6;
+
+    // Request headers (excluding Authorization which will be added by Sidecar)
+    map<string, string> headers = 7;
+
+    // Request body (typically JSON)
+    bytes body = 8;
+
+    // Request timeout in milliseconds (default: 30000)
+    optional int32 timeout_ms = 9;
+
+    // Whether this is a streaming request (for logging)
+    optional bool is_streaming = 10;
+}
+
+// Response from forwarded HTTP request.
+message ForwardRequestOutput {
+    // Whether the forward was successful
+    bool success = 1;
+
+    // Error message if forward failed (connection error, timeout, etc.)
+    optional string error = 2;
+
+    // HTTP status code from the provider
+    int32 status_code = 3;
+
+    // Response headers from the provider
+    map<string, string> headers = 4;
+
+    // Response body from the provider
+    bytes body = 5;
+}
+
+// A chunk of streaming response data.
+message StreamChunk {
+    // Chunk data (SSE event bytes)
+    bytes data = 1;
+
+    // Whether this is the final chunk
+    bool is_final = 2;
+
+    // Error message if streaming failed
+    optional string error = 3;
+}
+
+// Health check request.
+message HealthCheckRequest {}
+
+// Health check response.
+message HealthCheckResponse {
+    // Service status
+    string status = 1;
+
+    // Uptime in seconds
+    int64 uptime_seconds = 2;
+
+    // Whether the encryption key is loaded
+    bool key_loaded = 3;
+}

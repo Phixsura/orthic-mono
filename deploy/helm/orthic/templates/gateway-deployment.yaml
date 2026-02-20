@@ -1,0 +1,145 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orthic.fullname" . }}-gateway
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "orthic.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "orthic.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "orthic.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command: ['sh', '-c', 'until nc -z {{ include "orthic.fullname" . }}-postgresql 5432; do echo "Waiting for PostgreSQL..."; sleep 2; done; echo "PostgreSQL is ready!"']
+      containers:
+        - name: gateway
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}"
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
+            - name: metrics
+              containerPort: {{ .Values.observability.prometheus.metricsPort | default 9090 }}
+              protocol: TCP
+            {{- end }}
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.gateway.env.RUST_LOG | quote }}
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
+            - name: ORTHIC_DATABASE__URL
+              {{- include "orthic.databaseUrl" . | nindent 14 }}
+            {{- if .Values.redis.enabled }}
+            - name: ORTHIC_REDIS__URL
+              {{- include "orthic.redisUrl" . | nindent 14 }}
+            {{- end }}
+            # Encryption configuration
+            - name: ORTHIC_ENCRYPTION__ENABLED
+              value: "true"
+            - name: ORTHIC_ENCRYPTION__MASTER_KEY_SOURCE
+              value: "config"
+            - name: ORTHIC_ENCRYPTION__MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
+            {{- if ((.Values.gateway).sidecar).enabled }}
+            # Sidecar configuration
+            - name: ORTHIC_SIDECAR__ENABLED
+              value: "true"
+            - name: ORTHIC_SIDECAR__ADDRESS
+              value: "unix://{{ .Values.gateway.sidecar.socketPath }}"
+            {{- end }}
+            {{- if (.Values.observability).enabled }}
+            # OTLP Configuration
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.observability.otlp.endpoint | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.observability.otlp.serviceName | quote }}
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.namespace=orthic,deployment.environment={{ .Release.Namespace }}"
+            {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
+            - name: ORTHIC_METRICS__ENABLED
+              value: "true"
+            - name: ORTHIC_METRICS__PORT
+              value: {{ .Values.observability.prometheus.metricsPort | default 9090 | quote }}
+            {{- end }}
+            {{- end }}
+          {{- if ((.Values.gateway).sidecar).enabled }}
+          volumeMounts:
+            - name: sidecar-socket
+              mountPath: /var/run/sidecar
+          {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.gateway.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.gateway.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+        {{- if ((.Values.gateway).sidecar).enabled }}
+        # Decryption Sidecar - handles secure API key decryption
+        - name: decryption-sidecar
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.gateway.sidecar.image.repository }}:{{ .Values.gateway.sidecar.image.tag }}"
+          imagePullPolicy: {{ .Values.gateway.sidecar.image.pullPolicy }}
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.gateway.env.RUST_LOG | quote }}
+            - name: SIDECAR_SERVER__LISTEN_ADDR
+              value: "unix://{{ .Values.gateway.sidecar.socketPath }}"
+            - name: SIDECAR_ENCRYPTION__KEY_SOURCE
+              value: "env"
+            - name: SIDECAR_ENCRYPTION__KEY_ENV_VAR
+              value: "ENCRYPTION_KEY"
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
+          volumeMounts:
+            - name: sidecar-socket
+              mountPath: /var/run/sidecar
+          resources:
+            {{- toYaml .Values.gateway.sidecar.resources | nindent 12 }}
+        {{- end }}
+      {{- if ((.Values.gateway).sidecar).enabled }}
+      volumes:
+        - name: sidecar-socket
+          emptyDir: {}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
