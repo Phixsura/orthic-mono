@@ -18,10 +18,10 @@ pub struct ListOrgsOptions {
     pub search: Option<String>,
 
     /// Pagination offset.
-    pub offset: u32,
+    pub offset: i64,
 
     /// Pagination limit.
-    pub limit: u32,
+    pub limit: i64,
 }
 
 /// Data for creating an organization.

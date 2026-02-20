@@ -363,6 +363,8 @@ async fn password_reset_request_handler(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     info_!(email = %request.email, "Password reset requested");
 
+    // Intentionally ignore: same response regardless of success/failure
+    // to prevent user enumeration attacks.
     let _ = state.reset_service.request_reset(request).await;
 
     Ok(Json(serde_json::json!({
@@ -511,13 +513,18 @@ async fn register_handler(
     info_!(user_id = %user.id, email = %user.email, "User created");
 
     // Auto-verify email for now (in production, send verification email)
-    let _ = state.user_store.verify_email(&user.id).await;
+    if let Err(e) = state.user_store.verify_email(&user.id).await {
+        error_!(user_id = %user.id, error = %e, "Failed to verify email during registration");
+    }
 
     // Activate user
-    let _ = state
+    if let Err(e) = state
         .user_store
         .update_status(&user.id, crate::types::UserStatus::Active)
-        .await;
+        .await
+    {
+        error_!(user_id = %user.id, error = %e, "Failed to activate user during registration");
+    }
 
     // === M2: Platform Organization + Personal Workspace ===
 
@@ -535,10 +542,13 @@ async fn register_handler(
         debug_!(user_id = %user.id, org_id = %org.id, "Adding user to platform organization");
 
         // 2. Add user to Platform Organization as member
-        let _ = state
+        if let Err(e) = state
             .org_store
             .add_member(&org.id, &user.id, "member", None)
-            .await;
+            .await
+        {
+            warn_!(user_id = %user.id, org_id = %org.id, error = %e, "Failed to add user to platform org");
+        }
 
         // 3. Create personal workspace
         let display_name = user.display_name.clone().unwrap_or_else(|| "User".to_string());
@@ -563,7 +573,9 @@ async fn register_handler(
                 .user_id(&user.id)
                 .role_id("role_owner");
 
-            let _ = state.workspace_store.add_workspace_member(member_changeset).await;
+            if let Err(e) = state.workspace_store.add_workspace_member(member_changeset).await {
+                warn_!(user_id = %user.id, workspace_id = %workspace.id, error = %e, "Failed to add user as workspace owner");
+            }
         }
     }
 

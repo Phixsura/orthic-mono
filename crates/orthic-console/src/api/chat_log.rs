@@ -12,7 +12,7 @@ use crate::dto::chat_log::{
     ListChatLogsResponse, PaginationResponse, PeriodResponse,
 };
 use crate::middleware::UserContext;
-use crate::service::{ChatLogService, ChatLogStatsQuery, ListChatLogsQuery};
+use crate::service::{ChatLogStatsQuery, ListChatLogsQuery};
 use crate::AppState;
 use axum::{
     extract::{Path, Query, State},
@@ -40,7 +40,7 @@ async fn list_chat_logs(
     Extension(user): Extension<UserContext>,
     Query(params): Query<ListChatLogsParams>,
 ) -> impl IntoResponse {
-    let service = ChatLogService::new(state.store.clone());
+    let service = state.chat_log_service.clone();
 
     let query = ListChatLogsQuery {
         logid: params.logid,
@@ -88,7 +88,7 @@ async fn get_chat_logs_stats(
     Extension(user): Extension<UserContext>,
     Query(params): Query<crate::dto::chat_log::ChatLogStatsParams>,
 ) -> impl IntoResponse {
-    let service = ChatLogService::new(state.store.clone());
+    let service = state.chat_log_service.clone();
 
     let now = Utc::now();
     let start_time = params
@@ -123,7 +123,7 @@ async fn get_chat_log(
     Extension(user): Extension<UserContext>,
     Path(logid): Path<String>,
 ) -> impl IntoResponse {
-    let service = ChatLogService::new(state.store.clone());
+    let service = state.chat_log_service.clone();
 
     match service.get_chat_log(&user.user_id, &logid).await {
         Ok(log) => Json(ChatLogResponse::from(log)).into_response(),
@@ -147,7 +147,7 @@ async fn get_chat_log_by_logid(
     Path(logid): Path<String>,
     Query(params): Query<LogidQueryParams>,
 ) -> impl IntoResponse {
-    let service = ChatLogService::new(state.store.clone());
+    let service = state.chat_log_service.clone();
 
     match service
         .get_chat_log_by_logid_for_workspace(&logid, &params.workspace_id)
@@ -178,7 +178,7 @@ async fn list_logs_by_route(
     Path(route_id): Path<String>,
     Query(params): Query<RouteLogsQueryParams>,
 ) -> impl IntoResponse {
-    let service = ChatLogService::new(state.store.clone());
+    let service = state.chat_log_service.clone();
 
     match service
         .list_chat_logs_by_route_for_workspace(

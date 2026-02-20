@@ -417,8 +417,8 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
     const healthScore = Math.round(successScore + latencyScore + trendScore);
 
     // 新增: 健康状态
-    const healthStatus: 'healthy' | 'warning' | 'critical' =
-      healthScore >= 80 ? 'healthy' : healthScore >= 60 ? 'warning' : 'critical';
+    const healthStatus: 'healthy' | 'degraded' | 'unhealthy' =
+      healthScore >= 80 ? 'healthy' : healthScore >= 60 ? 'degraded' : 'unhealthy';
 
     // 新增: 异常详情
     const anomalyDetails: string[] = [];

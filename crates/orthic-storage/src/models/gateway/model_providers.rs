@@ -45,7 +45,7 @@ impl Provider {
     pub fn key_selection(&self) -> KeySelectionMode {
         self.key_selection_mode
             .as_ref()
-            .map(|s| s.parse().unwrap())
+            .and_then(|s| s.parse().ok())
             .unwrap_or_default()
     }
 }

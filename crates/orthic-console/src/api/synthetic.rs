@@ -15,7 +15,7 @@ use crate::dto::synthetic::{
     UpdateSyntheticRequest,
 };
 use crate::error::ConsoleError;
-use crate::middleware::UserContext;
+use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::AppState;
 use axum::{
     extract::State,
@@ -40,15 +40,10 @@ pub fn synthetic_routes() -> Router<Arc<AppState>> {
 
 /// GET /api/synthetic/status - Get current synthetic traffic status.
 async fn get_status(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
 ) -> Result<Json<SyntheticStatusResponse>, ConsoleError> {
-    let workspace_id = user
-        .workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
-    let config = state.store.get_synthetic_config(workspace_id).await?;
+    let config = state.store.get_synthetic_config(&workspace_id).await?;
 
     let response = match config {
         Some(cfg) => {
@@ -135,15 +130,10 @@ async fn list_scenarios(
 
 /// POST /api/synthetic/start - Start synthetic traffic generation.
 async fn start_traffic(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Json(req): Json<StartSyntheticRequest>,
 ) -> Result<Json<SyntheticActionResponse>, ConsoleError> {
-    let workspace_id = user
-        .workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
     // Validate request
     if req.requests_per_minute < 1 || req.requests_per_minute > 1000 {
         return Ok(Json(SyntheticActionResponse {
@@ -185,7 +175,7 @@ async fn start_traffic(
 
     state
         .store
-        .upsert_synthetic_config(workspace_id, changeset)
+        .upsert_synthetic_config(&workspace_id, changeset)
         .await?;
 
     orthic_telemetry::info_!(
@@ -207,16 +197,11 @@ async fn start_traffic(
 
 /// POST /api/synthetic/stop - Stop synthetic traffic generation.
 async fn stop_traffic(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
 ) -> Result<Json<SyntheticActionResponse>, ConsoleError> {
-    let workspace_id = user
-        .workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
     // Update config to stop running
-    match state.store.stop_synthetic_traffic(workspace_id).await {
+    match state.store.stop_synthetic_traffic(&workspace_id).await {
         Ok(_) => {
             orthic_telemetry::info_!(
                 workspace_id = workspace_id,
@@ -240,15 +225,10 @@ async fn stop_traffic(
 
 /// PUT /api/synthetic/config - Update synthetic traffic configuration.
 async fn update_config(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Json(req): Json<UpdateSyntheticRequest>,
 ) -> Result<Json<SyntheticActionResponse>, ConsoleError> {
-    let workspace_id = user
-        .workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
     // Validate requests_per_minute if provided
     if let Some(rpm) = req.requests_per_minute {
         if !(1..=1000).contains(&rpm) {
@@ -302,7 +282,7 @@ async fn update_config(
 
     match state
         .store
-        .update_synthetic_config(workspace_id, changeset)
+        .update_synthetic_config(&workspace_id, changeset)
         .await
     {
         Ok(_) => {
@@ -418,15 +398,10 @@ fn get_default_scenarios() -> Vec<ScenarioTemplateResponse> {
 /// This endpoint sends a single synthetic request using the specified scenario
 /// and returns detailed results including latency, tokens, and which metrics were recorded.
 async fn test_request(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Json(req): Json<TestSyntheticRequest>,
 ) -> Result<Json<TestSyntheticResponse>, ConsoleError> {
-    let workspace_id = user
-        .workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
     // Look up scenario template
     let scenario = state.store.get_synthetic_scenario(&req.scenario_id).await?;
 
@@ -532,7 +507,7 @@ async fn test_request(
         // Record error metrics via Prometheus
         let labels = orthic_telemetry::metrics::RequestLabels {
             org_id: "synthetic",
-            workspace_id,
+            workspace_id: &workspace_id,
             route_id: "synthetic_route",
             provider: "synthetic_provider",
             model: "synthetic-model",
@@ -571,7 +546,7 @@ async fn test_request(
     // Record success metrics via Prometheus
     let labels = orthic_telemetry::metrics::RequestLabels {
         org_id: "synthetic",
-        workspace_id,
+        workspace_id: &workspace_id,
         route_id: "synthetic_route",
         provider: "synthetic_provider",
         model: "synthetic-model",

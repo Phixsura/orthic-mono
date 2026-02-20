@@ -9,14 +9,18 @@
 //! - ProviderService
 //! - BillingService
 //! - WebhookService
-//! - ChatLogService, PiiRuleService, SettingsService
+//! - ChatLogService, PiiRuleService
 //! - FeedbackService (Helicone-style user feedback)
 //! - PricingService (LLM model pricing management)
 
+mod alert;
 mod api_key;
 mod billing;
+mod cache_invalidator;
 mod chat_log;
 mod currency;
+mod dashboard;
+mod encryption_helper;
 mod feedback;
 mod metrics;
 mod pii_rule;
@@ -24,20 +28,20 @@ mod pricing;
 mod provider;
 mod provider_key;
 mod route;
-mod settings;
+mod user_mgmt;
 mod webhook;
 
 pub use api_key::{
     ApiKeyService, CreateApiKeyParams, ListApiKeysQuery, PaginatedApiKeys, UpdateApiKeyParams,
 };
 pub use billing::{
-    BillingService, CreditAccountInfo, InvoiceQuery, InvoiceSummary, PaginatedInvoices,
-    PaginatedTransactions, TopupParams, TransactionInfo, TransactionQuery,
+    BillingService, BudgetStatus, CreditAccountInfo, InvoiceQuery, InvoiceSummary,
+    PaginatedInvoices, PaginatedTransactions, TopupParams, TransactionInfo, TransactionQuery,
 };
 pub use currency::{ConversionResult, CurrencyInfo, CurrencyService, ExchangeRates};
 pub use metrics::{
-    FilterValue, MetricMetadata, MetricRegistry, MetricType, MetricsQueryRequest, PromQLBuilder,
-    TimeRange,
+    FilterValue, MetricCategory, MetricInfo, MetricMetadata, MetricRegistry, MetricType,
+    MetricsQueryRequest, PromQLBuilder, TimeRange,
 };
 pub use provider::{
     CreateProviderParams, ListProvidersQuery, PaginatedProviders, ProviderService,
@@ -68,14 +72,40 @@ pub use pii_rule::{
     CreatePiiRuleParams, ListPiiRulesQuery, PiiRuleInfo, PiiRuleService, PiiRulesList,
     UpdatePiiRuleParams,
 };
-pub use settings::{
-    AuditLogEntryInfo, AuditLogQuery, BatchGetParams, GetValueQuery, InheritanceEntryInfo,
-    ListDefinitionsQuery, SetValueParams, SettingDefinitionInfo, SettingValueWithSource,
-    SettingsService,
-};
 
 // Pricing management
 pub use pricing::{PricingInfo, PricingService, SyncError, SyncResult, UpsertPricingParams};
+
+// Cache invalidation (Console → Gateway)
+pub use cache_invalidator::{CacheInvalidator, InvalidationStats};
+
+// Dashboard management
+pub use dashboard::{
+    CreateDashboardParams, CreateDashboardProjectParams, DashboardService, ListDashboardsQuery,
+    UpdateDashboardParams, UpdateDashboardProjectParams,
+};
+
+// User management
+pub use user_mgmt::{InviteInfo, MemberInfo, UserMgmtService};
+
+// Alert management
+pub use alert::AlertService;
+
+/// Convert StorageError to ConsoleError with proper HTTP status codes.
+///
+/// Shared by all services to ensure consistent error mapping:
+/// - NotFound → 404
+/// - Invalid/Conflict → 400
+/// - Other → 500
+pub(crate) fn map_storage_error(err: orthic_storage::StorageError) -> crate::error::ConsoleError {
+    use orthic_storage::StorageError;
+    match &err {
+        StorageError::NotFound(entity) => crate::error::ConsoleError::not_found(entity),
+        StorageError::Invalid(msg) => crate::error::ConsoleError::validation_error(msg.clone()),
+        StorageError::Conflict(msg) => crate::error::ConsoleError::validation_error(msg.clone()),
+        _ => crate::error::ConsoleError::internal(err.to_string()),
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -18,14 +18,11 @@ Orthic is an enterprise LLM gateway. Built in Rust for high performance and reli
 
 ```
 crates/
-├── orthic-core       # Core proxy service, HTTP handling
 ├── orthic-gateway    # Enterprise gateway: auth, quota, billing, guardrails
 ├── orthic-providers  # LLM provider adapters (OpenAI, Anthropic, etc.)
 ├── orthic-common      # Shared types, error handling, LogId
 ├── orthic-console     # Admin console API
-├── orthic-pipeline    # DAG-based pipeline framework
 ├── orthic-route-protocol  # Route configuration protocol
-├── orthic-settings    # Configuration management
 ├── orthic-storage     # Database models and queries
 ├── orthic-telemetry   # Logging, metrics, tracing macros
 └── orthic-user        # User management
@@ -105,7 +102,7 @@ cargo clippy --workspace
 cargo run -p orthic-gateway
 
 # Benchmarks
-cargo bench -p orthic-core
+cargo bench -p orthic-gateway
 ```
 
 ## Commit Convention
@@ -133,7 +130,7 @@ refactor(common): eliminate special case for empty context
 | `crates/orthic-gateway/src/pipeline/pipeline_processor.rs` | DAG pipeline orchestration |
 | `crates/orthic-gateway/src/pipeline/handlers/*.rs` | Individual pipeline handlers |
 | `crates/orthic-route-protocol/src/lib.rs` | Route configuration types |
-| `crates/orthic-core/src/server/service.rs` | HTTP request handling |
+| `crates/orthic-gateway/src/core/server/service.rs` | HTTP request handling |
 
 ## Forbidden
 
@@ -158,13 +155,11 @@ refactor(common): eliminate special case for empty context
 ### Layer Architecture
 
 ```
-Layer 1: Core Proxy
-├── orthic-core       # HTTP proxy, chat stream handling
+Layer 1: Gateway (core proxy + pipeline merged)
+├── orthic-gateway    # HTTP proxy, pipeline, auth, quota, billing, guardrails
 └── orthic-providers  # LLM adapters (OpenAI, Anthropic, etc.)
 
-Layer 2: Enterprise Gateway
-├── orthic-gateway    # Main service entry
-├── orthic-pipeline    # DAG-based processing
+Layer 2: Infrastructure
 ├── orthic-storage     # PostgreSQL + Redis caching
 └── orthic-telemetry   # Observability
 
@@ -172,8 +167,7 @@ Layer 3: Management
 ├── orthic-console     # Admin API
 ├── orthic-user        # User/Auth management
 ├── orthic-common      # Shared types/errors
-├── orthic-route-protocol  # Config types
-└── orthic-settings    # Settings management
+└── orthic-route-protocol  # Config types
 ```
 
 ### Error Code System
@@ -192,7 +186,7 @@ Unified `OrthicError` with 7-digit codes (MMM_EEEE):
   402_xxxx: Auth (4020001 AUTH_INVALID_CREDENTIALS)
 
 888_xxxx: Infrastructure (8880001 INTERNAL, 8880002 DATABASE, 8880003 CACHE)
-900_xxxx: Settings (9000001 SETTINGS_UNKNOWN_KEY)
+900_xxxx: Reserved
 ```
 
 All errors auto-map to HTTP status codes.
@@ -375,7 +369,7 @@ Organization → Workspace → Project
 | `orthic-storage/src/models/` | Database entities & changesets |
 | `orthic-common/src/orthic_error.rs` | Error codes & OrthicError |
 | `orthic-common/src/pricing.rs` | Token cost calculation |
-| `orthic-pipeline/src/handler.rs` | Handler trait |
+| `orthic-gateway/src/pipeline/handler.rs` | Handler trait |
 | `orthic-telemetry/src/macros.rs` | Logging/span macros |
 
 ---
@@ -405,6 +399,67 @@ cargo test -p orthic-gateway
 ```
 
 Integration tests use `#[ignore = "requires database"]` attribute.
+
+---
+
+## Type Safety Infrastructure
+
+### Rust → OpenAPI → TypeScript Pipeline
+
+The codebase uses a type-first approach where Rust types are the single source of truth:
+
+```
+Rust DTOs (with #[derive(utoipa::ToSchema)])
+    ↓ openapi-export binary
+OpenAPI 3.1 JSON (apps/orthic-dashboard/openapi-console.json)
+    ↓ openapi-typescript
+TypeScript types (apps/orthic-dashboard/src/api/types/console.ts)
+```
+
+**Commands:**
+```bash
+# Generate OpenAPI spec from Rust (no server needed)
+cargo run --bin openapi-export --features openapi -p orthic-console -- -o apps/orthic-dashboard/openapi-console.json
+
+# Generate TypeScript types
+cd apps/orthic-dashboard && pnpm run generate:types
+
+# Full pipeline
+cd apps/orthic-dashboard && pnpm run generate-api
+```
+
+**Rules:**
+- Never hand-write frontend TypeScript types that correspond to backend DTOs
+- After changing any DTO in `crates/orthic-console/src/dto/`, run `generate-api`
+- CI validates contract: backend DTO changes → OpenAPI changes → TS changes → compile check
+
+### Workspace Extractors
+
+Use typed extractors instead of manual workspace_id extraction in handlers:
+
+```rust
+// GOOD: Compile-time enforced workspace context
+use crate::middleware::{StrictWorkspaceId, FallbackWorkspaceId};
+
+async fn list_items(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,  // Fails if no workspace
+    State(state): State<Arc<AppState>>,
+) -> ConsoleResult<Json<Vec<Item>>> { ... }
+
+async fn create_item(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,  // Falls back to org_id/user_id
+    State(state): State<Arc<AppState>>,
+) -> ConsoleResult<Json<Item>> { ... }
+```
+
+**When to use which:**
+- `StrictWorkspaceId`: For read/update/delete operations that require workspace context
+- `FallbackWorkspaceId`: For create operations where new users may not have workspace yet
+
+**Exceptions (no workspace extractor needed):**
+- `api/metrics.rs` - Cross-workspace metrics by design
+- `api/billing.rs` - Per-user billing operations
+- `api/pii_rule.rs` - Global platform-level rules
 
 ---
 

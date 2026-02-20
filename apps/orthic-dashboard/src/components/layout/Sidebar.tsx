@@ -11,6 +11,10 @@ import {
   Activity,
   LucideIcon,
   Zap,
+  Link2,
+  ClipboardList,
+  Bell,
+  Users,
 } from 'lucide-react';
 
 interface NavItem {
@@ -25,6 +29,10 @@ const navItems: NavItem[] = [
   { nameKey: 'nav.logs', path: '/logs', icon: FileText },
   { nameKey: 'nav.playground', path: '/playground', icon: Activity },
   { nameKey: 'nav.settings', path: '/settings', icon: Settings },
+  { nameKey: 'nav.webhooks', path: '/webhooks', icon: Link2 },
+  { nameKey: 'nav.auditLog', path: '/audit-log', icon: ClipboardList },
+  { nameKey: 'nav.alerts', path: '/alerts', icon: Bell },
+  { nameKey: 'nav.users', path: '/users', icon: Users },
 ];
 
 export function Sidebar() {

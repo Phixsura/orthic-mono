@@ -45,6 +45,7 @@ pub struct CreateProviderKeyRequest {
     pub rate_limit_tpd: Option<i64>,
     /// Maximum monthly cost in USD.
     #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>))]
     pub max_cost_usd: Option<Decimal>,
 }
 
@@ -90,6 +91,7 @@ pub struct UpdateProviderKeyRequest {
     pub rate_limit_tpd: Option<Option<i64>>,
     /// New maximum monthly cost in USD.
     #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Option<String>>))]
     pub max_cost_usd: Option<Option<Decimal>>,
 }
 
@@ -193,7 +195,9 @@ pub struct ProviderKeyResponse {
     pub rate_limit_tpm: Option<i32>,
     pub rate_limit_rpd: Option<i32>,
     pub rate_limit_tpd: Option<i64>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>))]
     pub max_cost_usd: Option<Decimal>,
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
     pub current_cost_usd: Decimal,
     pub created_at: DateTime<Utc>,
     pub rotated_at: Option<DateTime<Utc>>,
@@ -238,7 +242,7 @@ impl From<ProviderKeySummary> for ProviderKeyResponse {
             enabled: pk.enabled,
             weight: pk.weight,
             priority: pk.priority,
-            health_status: pk.health_status.parse::<HealthStatus>().unwrap().into(),
+            health_status: pk.health_status.parse::<HealthStatus>().unwrap_or_default().into(),
             last_used_at: pk.last_used_at,
             error_count: pk.error_count,
             rate_limit_rpm: pk.rate_limit_rpm,

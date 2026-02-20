@@ -223,4 +223,68 @@ mod tests {
         assert!((config.rate - 0.1).abs() < 0.01);
         assert!((config.capacity - 1.0).abs() < 0.01); // min capacity is 1
     }
+
+    #[test]
+    fn test_bucket_config_from_rpm_zero() {
+        let config = BucketConfig::from_rpm(0);
+        assert!((config.rate - 0.0).abs() < 0.01);
+        assert!((config.capacity - 1.0).abs() < 0.01); // min capacity is 1
+    }
+
+    #[test]
+    fn test_bucket_config_from_rpm_large() {
+        let config = BucketConfig::from_rpm(6000);
+        assert!((config.rate - 100.0).abs() < 0.01); // 6000/60 = 100 tokens/sec
+        assert!((config.capacity - 1000.0).abs() < 0.01); // 6000/6 = 1000 burst
+    }
+
+    #[test]
+    fn test_bucket_config_from_tpm() {
+        let config = BucketConfig::from_tpm(60000);
+        assert!((config.rate - 1000.0).abs() < 0.01); // 60000/60 = 1000 tokens/sec
+        assert!((config.capacity - 10000.0).abs() < 0.01); // 60000/6 = 10000 burst
+    }
+
+    #[test]
+    fn test_bucket_config_from_tpm_small() {
+        let config = BucketConfig::from_tpm(3);
+        assert!((config.rate - 0.05).abs() < 0.01);
+        assert!((config.capacity - 1.0).abs() < 0.01); // min capacity is 1
+    }
+
+    #[test]
+    fn test_bucket_result_allowed() {
+        let result = BucketResult {
+            allowed: true,
+            remaining: 9.0,
+        };
+        assert!(result.allowed);
+        assert!((result.remaining - 9.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_bucket_result_denied() {
+        let result = BucketResult {
+            allowed: false,
+            remaining: 0.0,
+        };
+        assert!(!result.allowed);
+        assert!((result.remaining - 0.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_bucket_config_rate_proportional_to_rpm() {
+        let config_low = BucketConfig::from_rpm(60);
+        let config_high = BucketConfig::from_rpm(600);
+        // rate should be 10x higher for 10x RPM
+        assert!((config_high.rate / config_low.rate - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn test_bucket_config_capacity_proportional_to_rpm() {
+        let config_low = BucketConfig::from_rpm(60);
+        let config_high = BucketConfig::from_rpm(600);
+        // capacity should be 10x higher for 10x RPM
+        assert!((config_high.capacity / config_low.capacity - 10.0).abs() < 0.01);
+    }
 }

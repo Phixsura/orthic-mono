@@ -7,6 +7,7 @@
 //! - Sidecar proxy mode for secure API key handling
 
 use crate::forwarder::DynamicForwarder;
+use crate::pipeline::handlers::provider_key::get_selected_provider_key;
 use crate::pipeline::handlers::CachedResponse;
 use crate::pipeline::PipelineContext;
 use crate::quota::QuotaChecker;
@@ -105,8 +106,10 @@ impl ForwardService {
                 "forward_chat: using sidecar proxy mode (secure)"
             );
 
+            // Get selected provider key (from extension or auth context)
+            let selected_key = get_selected_provider_key(pipeline_ctx);
             if let Some(result) = self
-                .forward_via_sidecar(provider, auth.selected_provider_key.as_ref(), request)
+                .forward_via_sidecar(provider, selected_key.as_ref(), request)
                 .await
             {
                 return Some(result);
@@ -119,7 +122,9 @@ impl ForwardService {
         }
 
         // Legacy mode: decrypt key and pass to forwarder
-        let decrypted_key = match &auth.selected_provider_key {
+        // Get selected provider key (from extension or auth context)
+        let selected_key = get_selected_provider_key(pipeline_ctx);
+        let decrypted_key = match &selected_key {
             Some(provider_key) => self.decrypt_key_from_provider_key(provider_key).await,
             None => self.decrypt_provider_key(provider).await,
         };
@@ -198,8 +203,10 @@ impl ForwardService {
                 "forward_chat_stream: using sidecar proxy mode (secure)"
             );
 
+            // Get selected provider key (from extension or auth context)
+            let selected_key = get_selected_provider_key(pipeline_ctx);
             if let Some(result) = self
-                .forward_stream_via_sidecar(provider, auth.selected_provider_key.as_ref(), request)
+                .forward_stream_via_sidecar(provider, selected_key.as_ref(), request)
                 .await
             {
                 return Some(result);
@@ -212,7 +219,9 @@ impl ForwardService {
         }
 
         // Legacy mode: decrypt key and pass to forwarder
-        let decrypted_key = match &auth.selected_provider_key {
+        // Get selected provider key (from extension or auth context)
+        let selected_key = get_selected_provider_key(pipeline_ctx);
+        let decrypted_key = match &selected_key {
             Some(provider_key) => self.decrypt_key_from_provider_key(provider_key).await,
             None => self.decrypt_provider_key(provider).await,
         };
@@ -663,13 +672,20 @@ impl ForwardService {
     }
 
     /// Calculate retry delay based on backoff strategy.
+    ///
+    /// Exponential backoff includes ±30% jitter to prevent thundering herd.
     fn calculate_delay(retry_config: &RetryConfig, attempt: u32) -> std::time::Duration {
-        let delay_ms = match retry_config.backoff {
+        let base_ms = match retry_config.backoff {
             BackoffStrategy::Fixed => retry_config.initial_backoff_ms,
             BackoffStrategy::Linear => retry_config.initial_backoff_ms * (attempt as u64 + 1),
-            BackoffStrategy::Exponential => retry_config.initial_backoff_ms * 2u64.pow(attempt),
+            BackoffStrategy::Exponential => {
+                let base = retry_config.initial_backoff_ms * 2u64.pow(attempt);
+                // Add ±30% jitter to avoid thundering herd
+                let jitter_factor = 0.7 + rand::random::<f64>() * 0.6; // [0.7, 1.3)
+                (base as f64 * jitter_factor) as u64
+            }
         };
-        std::time::Duration::from_millis(delay_ms.min(retry_config.max_backoff_ms))
+        std::time::Duration::from_millis(base_ms.min(retry_config.max_backoff_ms))
     }
 
     /// Get retry config from auth context.

@@ -130,7 +130,9 @@ impl<H: Hooks> ProxyService<H> {
             .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
         response.headers_mut().insert(
             "Access-Control-Expose-Headers",
-            HeaderValue::from_static("X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id"),
+            HeaderValue::from_static(
+                "X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, X-Fallback-From",
+            ),
         );
 
         Ok(response)
@@ -496,7 +498,12 @@ impl<H: Hooks> ProxyService<H> {
         }
     }
 
-    /// Add cache and session headers to response.
+    /// Add tracking headers to response.
+    ///
+    /// Includes:
+    /// - Cache status (X-Cache, X-Cache-Age)
+    /// - Session tracking (X-Span-Id)
+    /// - Route attribution (X-Route-Id, X-Provider-Id, X-Fallback-From)
     fn add_tracking_headers(
         mut builder: http::response::Builder,
         ctx: &HookContext,
@@ -514,6 +521,19 @@ impl<H: Hooks> ProxyService<H> {
         // Session tracking
         if let Some(span_id) = ctx.extensions.get("span_id") {
             builder = builder.header("X-Span-Id", span_id);
+        }
+
+        // Route/provider attribution headers
+        if let Some(route_id) = ctx.extensions.get("route_id") {
+            builder = builder.header("X-Route-Id", route_id);
+        }
+        if let Some(provider_id) = ctx.extensions.get("provider_id") {
+            builder = builder.header("X-Provider-Id", provider_id);
+        }
+        // Fallback attribution: indicates the original provider ID before fallback
+        // (route stays the same, only provider changes during fallback)
+        if let Some(fallback_from) = ctx.extensions.get("fallback_from") {
+            builder = builder.header("X-Fallback-From", fallback_from);
         }
 
         builder

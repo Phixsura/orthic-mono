@@ -10,6 +10,7 @@ use hmac::{Hmac, Mac};
 use orthic_storage::{Store, Webhook, WebhookChangeset, WebhookDelivery, WebhookStore};
 use sha2::Sha256;
 
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult};
 use crate::pagination::Paginated;
 
@@ -107,16 +108,16 @@ pub type PaginatedDeliveries = Paginated<DeliveryInfo>;
 #[derive(Debug, Clone, Default)]
 pub struct ListWebhooksQuery {
     pub enabled: Option<bool>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Query parameters for deliveries.
 #[derive(Debug, Clone, Default)]
 pub struct ListDeliveriesQuery {
     pub status: Option<String>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Parameters for creating a webhook.
@@ -173,8 +174,7 @@ impl WebhookService {
         workspace_id: &str,
         query: ListWebhooksQuery,
     ) -> ConsoleResult<PaginatedWebhooks> {
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
         let all_webhooks = self.webhook_store.list_webhooks(workspace_id).await?;
 
@@ -201,7 +201,7 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(Paginated::new(items, total, page as i64, per_page as i64))
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a webhook by ID.
@@ -392,8 +392,7 @@ impl WebhookService {
         // Verify workspace membership
         self.get_webhook(workspace_id, webhook_id).await?;
 
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
         let all_deliveries = self
             .webhook_store
@@ -423,7 +422,7 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(Paginated::new(items, total, page as i64, per_page as i64))
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a delivery by ID.

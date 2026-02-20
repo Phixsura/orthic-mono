@@ -23,8 +23,9 @@ mod cache;
 mod credit;
 mod guardrails;
 mod injection;
+mod liability;
 mod prompt;
-mod provider_key;
+pub mod provider_key;
 mod quota;
 mod signature;
 mod token_limit;
@@ -46,6 +47,7 @@ pub use guardrails::{
     WebhookClient, WebhookError, WebhookFinding, WebhookRequest, WebhookResponse,
 };
 pub use injection::InjectionHandler;
+pub use liability::LiabilityHandler;
 pub use prompt::PromptHandler;
 pub use provider_key::ProviderKeyHandler;
 pub use quota::{QuotaHandler, QuotaRollbackHandler};

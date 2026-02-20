@@ -358,10 +358,106 @@ impl QuotaCounter {
 }
 
 /// Create Redis connection manager.
+///
+/// Establishes an async connection to Redis using the provided URL.
 pub async fn create_redis_connection(redis_url: &str) -> Result<ConnectionManager, OrthicError> {
     let client = redis::Client::open(redis_url)
         .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
     ConnectionManager::new(client)
         .await
         .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_entity_type_as_str() {
+        assert_eq!(EntityType::ApiKey.as_str(), "key");
+        assert_eq!(EntityType::Endpoint.as_str(), "ep");
+        assert_eq!(EntityType::Route.as_str(), "rt");
+        assert_eq!(EntityType::Workspace.as_str(), "ws");
+        assert_eq!(EntityType::IpAddress.as_str(), "ip");
+        assert_eq!(EntityType::ProviderKey.as_str(), "pk");
+    }
+
+    #[test]
+    fn test_entity_type_display_name() {
+        assert_eq!(EntityType::ApiKey.display_name(), "api_key");
+        assert_eq!(EntityType::Endpoint.display_name(), "endpoint");
+        assert_eq!(EntityType::Route.display_name(), "route");
+        assert_eq!(EntityType::Workspace.display_name(), "workspace");
+        assert_eq!(EntityType::IpAddress.display_name(), "ip");
+        assert_eq!(EntityType::ProviderKey.display_name(), "provider_key");
+    }
+
+    #[test]
+    fn test_entity_type_equality() {
+        assert_eq!(EntityType::ApiKey, EntityType::ApiKey);
+        assert_ne!(EntityType::ApiKey, EntityType::Route);
+    }
+
+    #[test]
+    fn test_entity_type_clone() {
+        let entity = EntityType::Workspace;
+        let cloned = entity;
+        assert_eq!(entity, cloned);
+    }
+
+    #[test]
+    fn test_quota_limits_default() {
+        let limits = QuotaLimits::default();
+        assert!(limits.rpm.is_none());
+        assert!(limits.tpm.is_none());
+        assert!(limits.rpd.is_none());
+        assert!(limits.tpd.is_none());
+        assert!(limits.tpm_monthly.is_none());
+    }
+
+    #[test]
+    fn test_quota_limits_with_values() {
+        let limits = QuotaLimits {
+            rpm: Some(100),
+            tpm: Some(10000),
+            rpd: Some(1000),
+            tpd: Some(100000),
+            tpm_monthly: Some(1000000),
+        };
+        assert_eq!(limits.rpm, Some(100));
+        assert_eq!(limits.tpm, Some(10000));
+        assert_eq!(limits.rpd, Some(1000));
+        assert_eq!(limits.tpd, Some(100000));
+        assert_eq!(limits.tpm_monthly, Some(1000000));
+    }
+
+    #[test]
+    fn test_quota_limits_partial() {
+        let limits = QuotaLimits {
+            rpm: Some(60),
+            tpm: None,
+            rpd: None,
+            tpd: None,
+            tpm_monthly: None,
+        };
+        assert_eq!(limits.rpm, Some(60));
+        assert!(limits.tpm.is_none());
+    }
+
+    #[test]
+    fn test_entity_type_all_variants_unique() {
+        let variants = [
+            EntityType::ApiKey,
+            EntityType::Endpoint,
+            EntityType::Route,
+            EntityType::Workspace,
+            EntityType::IpAddress,
+            EntityType::ProviderKey,
+        ];
+        // Check all as_str values are unique
+        let mut strs: Vec<&str> = variants.iter().map(|v| v.as_str()).collect();
+        strs.sort();
+        strs.dedup();
+        assert_eq!(strs.len(), variants.len());
+    }
 }

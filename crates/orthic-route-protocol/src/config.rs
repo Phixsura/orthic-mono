@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::target::RoutingConfig;
 use crate::quota::QuotaConfig;
 use crate::guardrails::GuardrailsConfig;
+use crate::policy::PolicyConfig;
 use crate::prompt::PromptConfig;
 use crate::transform::TransformConfig;
 use crate::cache::CacheConfig;
@@ -55,6 +56,10 @@ pub struct ParsedRouteConfig {
     /// Security policies (guardrails) configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guardrails: Option<GuardrailsConfig>,
+
+    /// Policy engine configuration (rule-based conditions and actions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<PolicyConfig>,
 
     /// Prompt engineering configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -249,6 +254,7 @@ logging:
         assert!(config.routing.is_none());
         assert!(config.quota.is_none());
         assert!(config.guardrails.is_none());
+        assert!(config.policy.is_none());
         assert!(config.prompt.is_none());
         assert!(config.transform.is_none());
         assert!(config.cache.is_none());

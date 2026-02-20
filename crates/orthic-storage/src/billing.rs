@@ -301,6 +301,46 @@ impl BillingStore {
         Ok(available >= amount)
     }
 
+    /// Get total spend for the current day (UTC).
+    pub async fn get_daily_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
+        let row: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            FROM credit_transactions ct
+            JOIN credit_accounts ca ON ct.account_id = ca.id
+            WHERE ca.workspace_id = $1
+              AND ca.status = 'active'
+              AND ct.type = 'usage'
+              AND ct.amount < 0
+              AND ct.created_at >= date_trunc('day', NOW())
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.0)
+    }
+
+    /// Get total spend for the current month (UTC).
+    pub async fn get_monthly_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
+        let row: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            FROM credit_transactions ct
+            JOIN credit_accounts ca ON ct.account_id = ca.id
+            WHERE ca.workspace_id = $1
+              AND ca.status = 'active'
+              AND ct.type = 'usage'
+              AND ct.amount < 0
+              AND ct.created_at >= date_trunc('month', NOW())
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.0)
+    }
+
     /// Add credits to account (topup).
     pub async fn topup(
         &self,
@@ -576,7 +616,7 @@ impl BillingStore {
 
     /// Calculate BYOK service fee (percentage of model cost).
     pub fn calculate_service_fee(&self, total_cost: i64, fee_percent: i32) -> i64 {
-        (total_cost * fee_percent as i64) / 100
+        total_cost.saturating_mul(fee_percent as i64) / 100
     }
 
     // --------------------------------------------------------

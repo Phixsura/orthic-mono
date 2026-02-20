@@ -31,6 +31,7 @@ pub struct FeedbackStatsParams {
 
 /// Request to submit feedback.
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct SubmitFeedbackRequest {
     /// The logid of the request to provide feedback for.
@@ -45,6 +46,7 @@ pub struct SubmitFeedbackRequest {
 
 /// Feedback response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct FeedbackResponse {
     pub id: i64,
@@ -61,6 +63,7 @@ pub struct FeedbackResponse {
 
 /// Feedback list response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct FeedbackListResponse {
     pub items: Vec<FeedbackResponse>,
@@ -72,6 +75,7 @@ pub struct FeedbackListResponse {
 
 /// Feedback stats item response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct FeedbackStatsItemResponse {
     pub group_value: Option<String>,
@@ -83,6 +87,7 @@ pub struct FeedbackStatsItemResponse {
 
 /// Feedback summary response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct FeedbackSummaryResponse {
     pub total_count: i64,

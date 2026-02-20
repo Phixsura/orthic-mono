@@ -487,8 +487,8 @@ impl user_service_server::UserService for UserServiceImpl {
         let req = request.into_inner();
 
         let dto = ListUsersDto {
-            page: req.page.max(1) as u32,
-            page_size: req.page_size.clamp(1, 100) as u32,
+            page: req.page.max(1) as i64,
+            page_size: req.page_size.clamp(1, 100) as i64,
             organization_id: None,
             status: req.status,
             search: req.search,

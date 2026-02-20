@@ -8,11 +8,17 @@ pub struct SensitiveWordFilter {
 }
 
 impl SensitiveWordFilter {
+    /// Create a new sensitive word filter.
+    ///
+    /// LOW-007 fix: Handle AhoCorasick construction failure gracefully.
+    /// In practice, AhoCorasick accepts any string patterns, so failure
+    /// is extremely rare. If it does fail, we fall back to an empty filter.
     pub fn new(words: &[&str]) -> Self {
         let matcher = if words.is_empty() {
             None
         } else {
-            Some(AhoCorasick::new(words).unwrap())
+            // LOW-007: Use ok() instead of unwrap() to handle edge cases gracefully
+            AhoCorasick::new(words).ok()
         };
         Self { matcher }
     }

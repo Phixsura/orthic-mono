@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// Scenario configuration for synthetic traffic.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ScenarioConfigDto {
     /// Scenario ID (e.g., "scn_success_fast").
     pub scenario_id: String,
@@ -18,6 +19,7 @@ pub struct ScenarioConfigDto {
 
 /// Scenario config overrides.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ScenarioOverridesDto {
     /// Latency range in milliseconds [min, max].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,6 +37,7 @@ pub struct ScenarioOverridesDto {
 
 /// Request to start synthetic traffic.
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct StartSyntheticRequest {
     /// Requests per minute (1-1000).
     pub requests_per_minute: u32,
@@ -103,6 +106,7 @@ pub struct TestTokensDto {
 
 /// Synthetic traffic configuration response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SyntheticConfigResponse {
     /// Configuration ID.
     pub id: String,
@@ -137,6 +141,7 @@ pub struct SyntheticConfigResponse {
 
 /// Synthetic traffic statistics.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SyntheticStatsDto {
     /// Total successful requests.
     pub success_count: i64,
@@ -175,6 +180,7 @@ pub struct ListScenariosResponse {
 
 /// Synthetic traffic status response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SyntheticStatusResponse {
     /// Whether synthetic traffic is enabled.
     pub enabled: bool,
@@ -187,6 +193,7 @@ pub struct SyntheticStatusResponse {
 
 /// Simple success response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SyntheticActionResponse {
     /// Success status.
     pub success: bool,

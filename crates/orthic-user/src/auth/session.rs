@@ -32,7 +32,7 @@ use crate::types::{AuthMethod, Session};
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
     /// Maximum sessions per user (0 = unlimited).
-    pub max_sessions_per_user: u32,
+    pub max_sessions_per_user: i64,
 
     /// Refresh token TTL.
     pub refresh_token_ttl: Duration,
@@ -309,7 +309,7 @@ impl SessionService {
     }
 
     /// Revoke all sessions for a user.
-    pub async fn revoke_all_sessions(&self, user_id: &str) -> Result<u64, AuthError> {
+    pub async fn revoke_all_sessions(&self, user_id: &str) -> Result<i64, AuthError> {
         let count = self.store.revoke_all_for_user(user_id).await?;
         info_!(user_id = %user_id, count = %count, "All sessions revoked");
         Ok(count)
@@ -320,7 +320,7 @@ impl SessionService {
         &self,
         user_id: &str,
         keep_session_id: &str,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let count = self
             .store
             .revoke_all_except(user_id, keep_session_id)
@@ -353,7 +353,7 @@ impl SessionService {
     }
 
     /// Cleanup expired sessions.
-    pub async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    pub async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let count = self.store.cleanup_expired().await?;
         if count > 0 {
             info_!(count = %count, "Cleaned up expired sessions");
@@ -669,7 +669,7 @@ mod tests {
                 }
             }
 
-            async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+            async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
                 let mut count = 0;
                 for session in self
                     .sessions
@@ -689,7 +689,7 @@ mod tests {
                 &self,
                 user_id: &str,
                 keep_session_id: &str,
-            ) -> Result<u64, AuthError> {
+            ) -> Result<i64, AuthError> {
                 let mut count = 0;
                 for (id, session) in self
                     .sessions
@@ -736,18 +736,18 @@ mod tests {
                 Ok(sessions)
             }
 
-            async fn count_active_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+            async fn count_active_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
                 let count = self
                     .sessions
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .values()
                     .filter(|s| s.user_id == user_id && s.is_valid())
-                    .count() as u64;
+                    .count() as i64;
                 Ok(count)
             }
 
-            async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+            async fn cleanup_expired(&self) -> Result<i64, AuthError> {
                 let now = Utc::now();
                 let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
                 let expired_ids: Vec<String> = sessions
@@ -756,7 +756,7 @@ mod tests {
                     .map(|(id, _)| id.clone())
                     .collect();
 
-                let count = expired_ids.len() as u64;
+                let count = expired_ids.len() as i64;
                 for id in expired_ids {
                     sessions.remove(&id);
                 }
@@ -837,7 +837,7 @@ mod tests {
             async fn atomic_create_if_under_limit(
                 &self,
                 session: CreateSession,
-                max_sessions: u32,
+                max_sessions: i64,
             ) -> Result<crate::store::AtomicCreateResult, AuthError> {
                 use crate::store::AtomicCreateResult;
 
@@ -852,9 +852,9 @@ mod tests {
                 let active_count = sessions
                     .values()
                     .filter(|s| s.user_id == session.user_id && s.is_valid())
-                    .count() as u64;
+                    .count() as i64;
 
-                if active_count >= max_sessions as u64 {
+                if active_count >= max_sessions {
                     return Ok(AtomicCreateResult::LimitExceeded {
                         active_count,
                         limit: max_sessions,

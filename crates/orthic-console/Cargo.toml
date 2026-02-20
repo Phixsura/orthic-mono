@@ -14,6 +14,11 @@ path = "src/main.rs"
 name = "synthetic-worker"
 path = "src/bin/synthetic-worker.rs"
 
+[[bin]]
+name = "openapi-export"
+path = "src/bin/openapi_export.rs"
+required-features = ["openapi"]
+
 [lib]
 name = "orthic_console"
 path = "src/lib.rs"
@@ -23,7 +28,6 @@ path = "src/lib.rs"
 orthic-common.workspace = true
 orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
-orthic-settings.workspace = true
 
 # Async runtime
 tokio.workspace = true
@@ -109,3 +113,5 @@ full = ["metrics", "openapi"]
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 reqwest = { version = "0.12", features = ["json"] }
+insta = { workspace = true }
+serde_json.workspace = true

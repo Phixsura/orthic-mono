@@ -390,7 +390,7 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, _options: ListUsersOptions) -> Result<i64, UserError> {
         unimplemented!()
     }
 

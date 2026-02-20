@@ -5,13 +5,9 @@
 //! - Rotate keys
 //! - Update key selection mode
 
-use orthic_storage::{
-    EncryptedData, EncryptionService, KeySelectionMode, ProviderChangeset, ProviderKey,
-    ProviderKeyChangeset, Store,
-};
+use orthic_storage::{EncryptionService, KeySelectionMode, ProviderChangeset, ProviderKey, ProviderKeyChangeset, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 use rust_decimal::Decimal;
-use secrecy::ExposeSecret;
 use std::sync::Arc;
 
 use crate::error::{ConsoleError, ConsoleResult};
@@ -60,69 +56,16 @@ impl ProviderKeyService {
         Self { store, encryption }
     }
 
-    /// Encrypt API key if encryption is enabled, otherwise base64 encode.
-    async fn encrypt_api_key(
-        &self,
-        org_id: Option<&str>,
-        api_key: &str,
-    ) -> ConsoleResult<(String, String)> {
-        if let Some(ref encryption) = self.encryption {
-            let encrypted = encryption
-                .encrypt_api_key(org_id, api_key)
-                .await
-                .map_err(|e| ConsoleError::internal(format!("encryption error: {}", e)))?;
-            // Store ciphertext as hex, nonce as base64
-            let ciphertext_hex = hex::encode(&encrypted.ciphertext);
-            let nonce_b64 = {
-                use base64::{engine::general_purpose::STANDARD, Engine};
-                STANDARD.encode(encrypted.nonce)
-            };
-            Ok((ciphertext_hex, nonce_b64))
-        } else {
-            // Fallback to base64 encoding (no encryption)
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let encoded = STANDARD.encode(api_key.as_bytes());
-            // Generate a dummy nonce for compatibility
-            let nonce = nanoid::nanoid!(12);
-            Ok((encoded, nonce))
-        }
-    }
-
-    /// Decrypt API key if encryption is enabled, otherwise base64 decode.
-    #[allow(dead_code)]
-    async fn decrypt_api_key(
-        &self,
-        org_id: Option<&str>,
-        encrypted_key: &str,
-        nonce: &str,
-    ) -> ConsoleResult<String> {
-        if let Some(ref encryption) = self.encryption {
-            // Decrypt using EncryptionService
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let ciphertext = hex::decode(encrypted_key)
-                .map_err(|e| ConsoleError::internal(format!("invalid ciphertext: {}", e)))?;
-            let nonce_vec = STANDARD
-                .decode(nonce)
-                .map_err(|e| ConsoleError::internal(format!("invalid nonce: {}", e)))?;
-            let nonce: [u8; 12] = nonce_vec
-                .try_into()
-                .map_err(|_| ConsoleError::internal("invalid nonce length"))?;
-
-            let encrypted_data = EncryptedData { ciphertext, nonce };
-            let decrypted = encryption
-                .decrypt_api_key(org_id, &encrypted_data)
-                .await
-                .map_err(|e| ConsoleError::internal(format!("decryption error: {}", e)))?;
-            Ok(decrypted.expose_secret().to_string())
-        } else {
-            // Fallback to base64 decoding
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let decoded = STANDARD
-                .decode(encrypted_key)
-                .map_err(|e| ConsoleError::internal(format!("invalid base64: {}", e)))?;
-            String::from_utf8(decoded)
-                .map_err(|e| ConsoleError::internal(format!("invalid UTF-8: {}", e)))
-        }
+    // Encryption/decryption delegated to encryption_helper module.
+    //
+    // Helper returns Option<String> for nonce; provider_keys require a non-null
+    // nonce, so callers generate a dummy nonce when encryption is disabled.
+    async fn encrypt_key(&self, org_id: Option<&str>, api_key: &str) -> ConsoleResult<(String, String)> {
+        let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
+            &self.encryption, org_id, api_key,
+        ).await?;
+        let nonce = nonce.unwrap_or_else(|| nanoid::nanoid!(12));
+        Ok((encrypted, nonce))
     }
 
     /// Extract key prefix for display (e.g., "sk-proj-abc..." -> "sk-proj-abc...")
@@ -201,7 +144,7 @@ impl ProviderKeyService {
 
         // Encrypt the API key
         let (encrypted_key, key_nonce) = self
-            .encrypt_api_key(Some(organization_id), &params.api_key)
+            .encrypt_key(Some(organization_id), &params.api_key)
             .await?;
 
         let key_prefix = Self::extract_key_prefix(&params.api_key);
@@ -349,7 +292,7 @@ impl ProviderKeyService {
 
         // Encrypt the new API key
         let (encrypted_key, key_nonce) = self
-            .encrypt_api_key(Some(organization_id), new_api_key)
+            .encrypt_key(Some(organization_id), new_api_key)
             .await?;
 
         let key_prefix = Self::extract_key_prefix(new_api_key);

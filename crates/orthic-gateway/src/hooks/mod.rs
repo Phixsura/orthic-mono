@@ -144,6 +144,23 @@ impl EnterpriseHooks {
     }
 }
 
+/// Get the actual model and provider type from pipeline context, falling back to auth defaults.
+///
+/// When provider fallback occurs, the actual provider/model differ from the
+/// originally configured ones. Pipeline stores the real values as extensions.
+fn resolve_model_provider(
+    pipeline_ctx: &PipelineContext,
+    auth: &crate::RouteAuthContext,
+) -> (String, String) {
+    let model = pipeline_ctx
+        .get::<String>("actual_model")
+        .unwrap_or_else(|| auth.target.model.clone());
+    let provider_type = pipeline_ctx
+        .get::<String>("actual_provider_type")
+        .unwrap_or_else(|| auth.provider.provider_type.clone());
+    (model, provider_type)
+}
+
 #[async_trait]
 impl Hooks for EnterpriseHooks {
     /// Called when a request is received.
@@ -315,12 +332,32 @@ impl Hooks for EnterpriseHooks {
                 .insert(ext_keys::ROUTE_ID, auth.route.id.clone());
             ctx.extensions
                 .insert(ext_keys::WORKSPACE_ID, auth.api_key.workspace_id.clone());
+
+            // Use actual_provider_id if fallback occurred, otherwise use original auth provider
+            let provider_id = pipeline_ctx
+                .get::<String>("actual_provider_id")
+                .unwrap_or_else(|| auth.provider.id.clone());
             ctx.extensions
-                .insert(ext_keys::PROVIDER_ID, auth.provider.id.clone());
-            ctx.extensions.insert(
-                ext_keys::IS_BYOK,
-                (auth.provider.source == "byok").to_string(),
-            );
+                .insert(ext_keys::PROVIDER_ID, provider_id);
+
+            // BYOK status should also reflect actual provider after fallback
+            let is_byok = if let Some(actual_type) = pipeline_ctx.get::<String>("actual_provider_type") {
+                // Fallback occurred - check actual provider type
+                // Note: We don't have actual provider.source, so we infer from type
+                // This is a simplification - ideally we'd store actual_provider_source
+                actual_type.starts_with("byok_")
+            } else {
+                auth.provider.source == "byok"
+            };
+            ctx.extensions.insert(ext_keys::IS_BYOK, is_byok.to_string());
+        }
+
+        // Store fallback info if a quota-triggered fallback occurred
+        // original_provider_id is set when the original provider was rate-limited
+        // and we switched to a fallback provider (route stays the same)
+        if let Some(original_provider) = pipeline_ctx.get::<String>("original_provider_id") {
+            ctx.extensions
+                .insert("fallback_from", original_provider);
         }
 
         // Store cache status
@@ -367,10 +404,12 @@ impl Hooks for EnterpriseHooks {
         // Note: tracing span.record() requires pre-declared fields, so we use structured logging.
         // For OpenTelemetry GenAI semantic conventions, spans are created via RequestSpan in telemetry crate.
         if let Some(auth) = pipeline_ctx.auth() {
+            let (model, provider_type) = resolve_model_provider(&pipeline_ctx, auth);
+
             debug_!(
                 logid = %ctx.logid,
-                model = %auth.target.model,
-                provider = %auth.provider.provider_type,
+                model = %model,
+                provider = %provider_type,
                 route_id = %auth.route.id,
                 api_key_id = %auth.api_key.id,
                 workspace_id = %auth.api_key.workspace_id,
@@ -490,13 +529,24 @@ impl Hooks for EnterpriseHooks {
             let (provider_cost, service_fee) = pipeline_ctx.cost();
             let cost_micro_cents = (provider_cost + service_fee).max(0) as u64;
 
+            let (model, provider_type) = resolve_model_provider(&pipeline_ctx, auth);
+
+            // Feed smart routing metrics tracker
+            self.processor.provider_metrics().record_success(
+                &provider_type,
+                &model,
+                pipeline_ctx.elapsed_ms() as u64,
+                cost_micro_cents as i64,
+                usage.input_tokens + usage.output_tokens,
+            );
+
             metrics::record_success(
                 &auth.api_key.organization_id,
                 &auth.api_key.workspace_id,
                 &auth.route.id,
                 &auth.api_key.id,
-                &auth.provider.provider_type,
-                &auth.target.model,
+                &provider_type,
+                &model,
                 streaming,
                 duration_seconds,
                 usage.input_tokens as u32,
@@ -504,11 +554,20 @@ impl Hooks for EnterpriseHooks {
                 cost_micro_cents,
             );
 
-            metrics::dec_active_requests(
-                &auth.api_key.organization_id,
-                &auth.api_key.workspace_id,
-                &auth.provider.provider_type,
-            );
+            // MEDIUM-006 fix: Only decrement active_requests if we actually forwarded to provider
+            // Cache hits return early in forward.rs BEFORE inc_active_requests is called,
+            // so we must skip dec_active_requests to keep the counter balanced.
+            let is_cache_hit = ctx.extensions.get("cache_hit") == Some("true");
+            if !is_cache_hit {
+                // NOTE: Use ORIGINAL provider type for dec_active_requests, not actual_provider_type
+                // This is because inc_active_requests (in forward.rs) uses auth.provider.provider_type
+                // and these must match for the counter to balance correctly
+                metrics::dec_active_requests(
+                    &auth.api_key.organization_id,
+                    &auth.api_key.workspace_id,
+                    &auth.provider.provider_type,
+                );
+            }
         }
 
         // Log GenAI usage for observability
@@ -516,7 +575,8 @@ impl Hooks for EnterpriseHooks {
         {
             let (provider_cost, service_fee) = pipeline_ctx.cost();
             let total_cost_usd = (provider_cost + service_fee) as f64 / 1_000_000.0;
-            let fallback_used = pipeline_ctx.original_route_id().is_some();
+            // Fallback is at provider level, not route level
+            let fallback_used = pipeline_ctx.get::<String>("original_provider_id").is_some();
 
             debug_!(
                 logid = %ctx.logid,
@@ -584,24 +644,43 @@ impl Hooks for EnterpriseHooks {
                     _ => 500,
                 };
 
+                let (model, provider_type) = resolve_model_provider(&pipeline_ctx, auth);
+
+                // Feed smart routing metrics tracker with failure data
+                self.processor.provider_metrics().record_failure(
+                    &provider_type,
+                    &model,
+                    pipeline_ctx.elapsed_ms() as u64,
+                );
+
                 metrics::record_error(
                     &auth.api_key.organization_id,
                     &auth.api_key.workspace_id,
                     &auth.route.id,
                     &auth.api_key.id,
-                    &auth.provider.provider_type,
-                    &auth.target.model,
+                    &provider_type,
+                    &model,
                     streaming,
                     duration_seconds,
                     error_type,
                     status_code,
                 );
 
-                metrics::dec_active_requests(
-                    &auth.api_key.organization_id,
-                    &auth.api_key.workspace_id,
-                    &auth.provider.provider_type,
-                );
+                // MEDIUM-006 fix: Only decrement active_requests if we actually forwarded to provider
+                // Cache hits return early in forward.rs BEFORE inc_active_requests is called,
+                // so we must skip dec_active_requests to keep the counter balanced.
+                // Note: In on_error, cache_hit is less likely but we check for consistency.
+                let is_cache_hit = ctx.extensions.get("cache_hit") == Some("true");
+                if !is_cache_hit {
+                    // NOTE: Use ORIGINAL provider type for dec_active_requests, not actual_provider_type
+                    // This is because inc_active_requests (in forward.rs) uses auth.provider.provider_type
+                    // and these must match for the counter to balance correctly
+                    metrics::dec_active_requests(
+                        &auth.api_key.organization_id,
+                        &auth.api_key.workspace_id,
+                        &auth.provider.provider_type,
+                    );
+                }
 
                 if let Some(stream_content) = pipeline_ctx.get::<String>("stream_content") {
                     if !stream_content.is_empty() {
@@ -622,8 +701,8 @@ impl Hooks for EnterpriseHooks {
                     info_!(
                         logid = %ctx.logid,
                         route_id = %auth.route.id,
-                        provider = %auth.provider.provider_type,
-                        model = %auth.target.model,
+                        provider = %provider_type,
+                        model = %model,
                         error_code = %error_code,
                         error_type = error_type,
                         latency_ms = pipeline_ctx.elapsed_ms(),

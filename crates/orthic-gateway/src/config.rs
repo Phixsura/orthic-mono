@@ -786,4 +786,296 @@ mod tests {
         std::env::remove_var("ORTHIC_SERVER__PORT");
         assert_eq!(config.server.port, 9999);
     }
+
+    #[test]
+    fn test_default_server_config() {
+        let config = ServerConfig::default();
+        assert_eq!(config.host, "0.0.0.0");
+        assert_eq!(config.port, 8080);
+    }
+
+    #[test]
+    fn test_server_addr() {
+        let config = ServerConfig {
+            host: "127.0.0.1".into(),
+            port: 3000,
+        };
+        assert_eq!(config.addr(), "127.0.0.1:3000");
+    }
+
+    #[test]
+    fn test_default_database_config() {
+        let config = DatabaseConfig::default();
+        assert!(config.url.is_empty());
+        assert_eq!(config.max_connections, 50);
+        assert_eq!(config.min_connections, 5);
+    }
+
+    #[test]
+    fn test_default_redis_config() {
+        let config = RedisConfig::default();
+        assert_eq!(config.url, "redis://localhost:6379");
+    }
+
+    #[test]
+    fn test_default_logging_config() {
+        let config = LoggingConfig::default();
+        // In debug mode, default level is "debug"
+        assert!(!config.level.is_empty());
+    }
+
+    #[test]
+    fn test_default_audit_config() {
+        let config = AuditConfig::default();
+        assert!(config.enabled);
+        assert_eq!(config.write_mode, AuditWriteMode::BestEffort);
+        assert_eq!(config.output, AuditOutput::Stdout);
+        assert!(config.file_path.is_none());
+        assert_eq!(config.buffer_size, 1000);
+        assert_eq!(config.flush_interval_ms, 1000);
+    }
+
+    #[test]
+    fn test_default_signature_config() {
+        let config = SignatureConfig::default();
+        assert!(!config.enabled);
+        assert_eq!(config.timestamp_tolerance_secs, 300);
+        assert_eq!(config.nonce_ttl_secs, 600);
+    }
+
+    #[test]
+    fn test_default_metrics_config() {
+        let config = MetricsConfig::default();
+        assert!(!config.enabled);
+        assert_eq!(config.port, 9090);
+    }
+
+    #[test]
+    fn test_default_tracing_config() {
+        let config = TracingConfig::default();
+        assert!(!config.enabled);
+        assert_eq!(config.otlp_endpoint, "http://localhost:4317");
+        assert_eq!(config.service_name, "orthic-gateway");
+        assert!((config.sample_rate - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_default_http_client_config() {
+        let config = HttpClientConfig::default();
+        assert_eq!(config.pool.max_idle_per_host, 32);
+        assert_eq!(config.pool.idle_timeout_secs, 90);
+        assert_eq!(config.timeout.connect_ms, 10000);
+        assert_eq!(config.timeout.request_ms, 120000);
+        assert!(config.http2.enabled);
+        assert_eq!(config.http2.keep_alive_interval_secs, 20);
+        assert_eq!(config.http2.keep_alive_timeout_secs, 20);
+    }
+
+    #[test]
+    fn test_default_filter_config() {
+        let config = FilterConfig::default();
+        assert_eq!(config.pii.action, FilterAction::LogOnly);
+        assert_eq!(config.injection_action, FilterAction::Block);
+        assert_eq!(config.sensitive_action, FilterAction::Disabled);
+    }
+
+    #[test]
+    fn test_default_pii_config() {
+        let config = PiiConfig::default();
+        assert_eq!(config.action, FilterAction::LogOnly);
+        assert_eq!(config.reload_interval_secs, 60);
+    }
+
+    #[test]
+    fn test_default_quota_config() {
+        let config = QuotaConfig::default();
+        assert_eq!(config.algorithm, RateLimitAlgorithm::FixedWindow);
+        assert!((config.token_bucket.burst_divisor - 6.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_default_sidecar_config() {
+        let config = SidecarConfigYaml::default();
+        assert!(!config.enabled);
+        assert!(config.address.contains("decryption-sidecar"));
+        assert_eq!(config.connect_timeout_ms, 5000);
+        assert_eq!(config.request_timeout_ms, 10000);
+        assert!(config.health_check_enabled);
+        assert_eq!(config.health_check_interval_secs, 30);
+        assert_eq!(config.reconnect_interval_secs, 5);
+        assert_eq!(config.max_failures, 3);
+    }
+
+    #[test]
+    fn test_sidecar_config_conversion() {
+        let yaml_config = SidecarConfigYaml {
+            enabled: true,
+            address: "http://127.0.0.1:50051".to_string(),
+            connect_timeout_ms: 3000,
+            request_timeout_ms: 5000,
+            health_check_enabled: false,
+            health_check_interval_secs: 60,
+            reconnect_interval_secs: 10,
+            max_failures: 5,
+        };
+        let sidecar = yaml_config.to_sidecar_config();
+        assert_eq!(sidecar.address, "http://127.0.0.1:50051");
+        assert_eq!(sidecar.connect_timeout, std::time::Duration::from_millis(3000));
+        assert_eq!(sidecar.request_timeout, std::time::Duration::from_millis(5000));
+        assert!(!sidecar.health_check_enabled);
+        assert_eq!(sidecar.health_check_interval, std::time::Duration::from_secs(60));
+        assert_eq!(sidecar.reconnect_interval, std::time::Duration::from_secs(10));
+        assert_eq!(sidecar.max_failures, 5);
+    }
+
+    #[test]
+    fn test_filter_action_variants() {
+        assert_eq!(FilterAction::default(), FilterAction::LogOnly);
+        let disabled = FilterAction::Disabled;
+        let block = FilterAction::Block;
+        let mask = FilterAction::Mask;
+        assert_ne!(disabled, block);
+        assert_ne!(block, mask);
+    }
+
+    #[test]
+    fn test_rate_limit_algorithm_default() {
+        assert_eq!(RateLimitAlgorithm::default(), RateLimitAlgorithm::FixedWindow);
+    }
+
+    #[test]
+    fn test_audit_write_mode_default() {
+        assert_eq!(AuditWriteMode::default(), AuditWriteMode::BestEffort);
+    }
+
+    #[test]
+    fn test_audit_output_default() {
+        assert_eq!(AuditOutput::default(), AuditOutput::Stdout);
+    }
+
+    #[test]
+    fn test_embedded_config_is_valid_yaml() {
+        let config: Config = serde_yaml::from_str(EMBEDDED_CONFIG)
+            .expect("embedded config should be valid YAML");
+        assert!(!config.env.is_empty());
+    }
+
+    #[test]
+    fn test_config_yaml_deserialization() {
+        let yaml = r#"
+env: test
+server:
+  host: "127.0.0.1"
+  port: 3000
+database:
+  max_connections: 10
+  min_connections: 2
+redis:
+  url: "redis://custom:6380"
+"#;
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.env, "test");
+        assert_eq!(config.server.host, "127.0.0.1");
+        assert_eq!(config.server.port, 3000);
+        assert_eq!(config.database.max_connections, 10);
+        assert_eq!(config.database.min_connections, 2);
+        assert_eq!(config.redis.url, "redis://custom:6380");
+    }
+
+    #[test]
+    fn test_invalid_yaml_returns_error() {
+        let invalid = "{{{{not yaml at all";
+        let result: Result<Config, _> = serde_yaml::from_str(invalid);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_empty_yaml_uses_defaults() {
+        // Empty YAML should parse successfully with all defaults
+        let config: Config = serde_yaml::from_str("{}").unwrap();
+        assert_eq!(config.server.host, "0.0.0.0");
+        assert_eq!(config.server.port, 8080);
+        assert_eq!(config.database.max_connections, 50);
+    }
+
+    #[test]
+    fn test_partial_yaml_fills_defaults() {
+        // Only setting server.port, everything else should default
+        let yaml = "server:\n  port: 4000\n";
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.server.port, 4000);
+        assert_eq!(config.server.host, "0.0.0.0"); // default
+        assert_eq!(config.database.max_connections, 50); // default
+    }
+
+    #[test]
+    fn test_unknown_fields_ignored() {
+        // Extra unknown fields should not cause parse failure
+        let yaml = r#"
+env: test
+server:
+  host: "127.0.0.1"
+  port: 3000
+  unknown_field: "should be ignored"
+"#;
+        // serde_yaml with deny_unknown_fields would fail, but our structs don't use it
+        let result: Result<Config, _> = serde_yaml::from_str(yaml);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_sample_rate_boundary_values() {
+        let yaml = r#"
+tracing:
+  enabled: true
+  sample_rate: 0.0
+"#;
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert!((config.tracing.sample_rate).abs() < f64::EPSILON);
+
+        let yaml2 = r#"
+tracing:
+  sample_rate: 1.0
+"#;
+        let config2: Config = serde_yaml::from_str(yaml2).unwrap();
+        assert!((config2.tracing.sample_rate - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_audit_config_all_modes() {
+        let yaml_best = r#"audit: { write_mode: best_effort }"#;
+        let c: Config = serde_yaml::from_str(yaml_best).unwrap();
+        assert_eq!(c.audit.write_mode, AuditWriteMode::BestEffort);
+
+        let yaml_guaranteed = r#"audit: { write_mode: guaranteed }"#;
+        let c2: Config = serde_yaml::from_str(yaml_guaranteed).unwrap();
+        assert_eq!(c2.audit.write_mode, AuditWriteMode::Guaranteed);
+    }
+
+    #[test]
+    fn test_audit_output_all_variants() {
+        for (yaml_val, expected) in [
+            ("stdout", AuditOutput::Stdout),
+            ("file", AuditOutput::File),
+            ("database", AuditOutput::Database),
+        ] {
+            let yaml = format!("audit:\n  output: {}", yaml_val);
+            let c: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(c.audit.output, expected);
+        }
+    }
+
+    #[test]
+    fn test_filter_action_all_variants_from_yaml() {
+        for (yaml_val, expected) in [
+            ("disabled", FilterAction::Disabled),
+            ("log_only", FilterAction::LogOnly),
+            ("block", FilterAction::Block),
+            ("mask", FilterAction::Mask),
+        ] {
+            let yaml = format!("filter:\n  injection_action: {}", yaml_val);
+            let c: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(c.filter.injection_action, expected);
+        }
+    }
 }

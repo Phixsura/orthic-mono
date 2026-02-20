@@ -15,6 +15,7 @@ use orthic_telemetry::{debug_, warn_};
 use serde::Deserialize;
 
 /// Chat log service.
+#[derive(Clone)]
 pub struct ChatLogService {
     store: ChatLogStore,
 }

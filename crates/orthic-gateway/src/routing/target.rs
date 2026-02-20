@@ -2,11 +2,20 @@
 //!
 //! Defines the YAML structure for route configurations and target selection logic.
 
+use super::smart::ProviderMetrics;
 use orthic_route_protocol::RoutingStrategy;
+use orthic_telemetry::warn_;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::LazyLock;
 
 // Re-export the shared RoutingTarget from the protocol crate
 pub use orthic_route_protocol::RoutingTarget;
+
+/// Per-route round-robin counters.
+///
+/// Maps route_id -> counter for isolated round-robin sequencing per route.
+static ROUND_ROBIN_COUNTERS: LazyLock<dashmap::DashMap<String, AtomicUsize>> =
+    LazyLock::new(dashmap::DashMap::new);
 
 /// Parsed routing configuration from YAML.
 ///
@@ -27,14 +36,33 @@ pub use orthic_route_protocol::RoutingTarget;
 pub struct RoutingConfig {
     /// List of routing targets.
     pub targets: Vec<RoutingTarget>,
+    /// Route ID for round-robin counter isolation (optional).
+    route_id: Option<String>,
 }
 
 impl RoutingConfig {
+    /// Create a new routing config with targets.
+    pub fn new(targets: Vec<RoutingTarget>) -> Self {
+        Self {
+            targets,
+            route_id: None,
+        }
+    }
+
+    /// Create a new routing config with route ID for round-robin isolation.
+    pub fn with_route_id(targets: Vec<RoutingTarget>, route_id: String) -> Self {
+        Self {
+            targets,
+            route_id: Some(route_id),
+        }
+    }
+
     /// Parse routing config from YAML string.
     pub fn from_yaml(yaml: &str) -> Result<Self, serde_yaml::Error> {
         let parsed: orthic_route_protocol::RoutingConfig = serde_yaml::from_str(yaml)?;
         Ok(Self {
             targets: parsed.targets,
+            route_id: None,
         })
     }
 
@@ -49,9 +77,56 @@ impl RoutingConfig {
             RoutingStrategy::Fallback => self.targets.first(),
             RoutingStrategy::Weighted => self.select_weighted(),
             RoutingStrategy::RoundRobin => self.select_round_robin(),
-            // Semantic/Smart routing not yet implemented, fall back to first target
-            RoutingStrategy::Semantic => self.targets.first(),
-            RoutingStrategy::Smart => self.targets.first(),
+            RoutingStrategy::Semantic => {
+                warn_!(
+                    route_id = ?self.route_id,
+                    "semantic routing not yet implemented, using first target"
+                );
+                self.targets.first()
+            }
+            // Smart routing delegates to select_target_smart with no config
+            RoutingStrategy::Smart => self.select_target_smart(None, None),
+        }
+    }
+
+    /// Select a target using smart routing with provider metrics.
+    ///
+    /// Uses `ProviderMetrics` to pick the best target based on the optimization
+    /// goal defined in `SmartRoutingConfig`. Falls back to round-robin when
+    /// no metrics are available yet.
+    pub fn select_target_smart<'a>(
+        &'a self,
+        smart_config: Option<&'a orthic_route_protocol::SmartRoutingConfig>,
+        provider_metrics: Option<&ProviderMetrics>,
+    ) -> Option<&'a RoutingTarget> {
+        if self.targets.is_empty() {
+            return None;
+        }
+
+        let metrics = match provider_metrics {
+            Some(m) => m,
+            None => return self.select_round_robin(),
+        };
+
+        // Use candidates from smart config if provided, otherwise use regular targets
+        let candidates = smart_config
+            .and_then(|c| c.candidates.as_ref())
+            .unwrap_or(&self.targets);
+
+        if candidates.is_empty() {
+            return self.targets.first();
+        }
+
+        let optimize_for = smart_config
+            .and_then(|c| c.optimize_for)
+            .unwrap_or(orthic_route_protocol::SmartOptimizeFor::Balanced);
+
+        let constraints = smart_config.and_then(|c| c.constraints.as_ref());
+
+        match metrics.select_best(candidates, optimize_for, constraints) {
+            Some(idx) => candidates.get(idx),
+            // All candidates filtered by constraints, fall back to round-robin
+            None => self.select_round_robin(),
         }
     }
 
@@ -74,9 +149,14 @@ impl RoutingConfig {
     }
 
     /// Select next target using round-robin.
+    ///
+    /// Uses per-route counters when route_id is set, otherwise falls back to a global counter.
     fn select_round_robin(&self) -> Option<&RoutingTarget> {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let idx = COUNTER.fetch_add(1, Ordering::Relaxed) % self.targets.len();
+        let key = self.route_id.clone().unwrap_or_else(|| "_global_".to_string());
+        let counter = ROUND_ROBIN_COUNTERS
+            .entry(key)
+            .or_insert_with(|| AtomicUsize::new(0));
+        let idx = counter.fetch_add(1, Ordering::Relaxed) % self.targets.len();
         self.targets.get(idx)
     }
 
@@ -117,14 +197,10 @@ impl ResolvedTarget {
     }
 }
 
-/// Simple random u32 using system time.
+/// Generate random u32 for weighted selection.
 fn rand_u32() -> u32 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .subsec_nanos()
+    use rand::Rng;
+    rand::rng().random()
 }
 
 #[cfg(test)]

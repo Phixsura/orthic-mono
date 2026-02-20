@@ -14,14 +14,15 @@ use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::api::{
-    api_key_routes, billing_routes, chat_log_routes, feedback_routes, health_routes,
-    metrics_routes, pii_rule_routes, provider_key_routes, provider_routes, route_routes,
-    settings_routes, synthetic_routes, webhook_routes,
+    alerts_routes, api_key_routes, billing_routes, chat_log_routes, dashboard_routes,
+    feedback_routes, health_routes, metrics_routes, pii_rule_routes, provider_key_routes,
+    provider_routes, route_routes, synthetic_routes, user_mgmt_routes, webhook_routes,
 };
 #[cfg(feature = "openapi")]
 use crate::api::openapi_routes;
 use crate::config::{self, Config};
 use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
+use crate::service::CacheInvalidator;
 use crate::state::AppState;
 
 /// Initialization context containing all bootstrapped resources.
@@ -46,7 +47,7 @@ pub struct InitContext {
 /// - Database connection fails
 /// - JWT validator initialization fails
 pub async fn initialize() -> anyhow::Result<InitContext> {
-    use orthic_telemetry::{error_, info_};
+    use orthic_telemetry::{error_, info_, warn_};
 
     // Initialize telemetry
     orthic_telemetry::init();
@@ -90,8 +91,29 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
         None
     };
 
+    // Initialize cache invalidator
+    // Redis is required in production for Console → Gateway cache invalidation
+    let cache_invalidator = if let Some(ref redis_url) = config.redis.url {
+        info_!("initializing cache invalidator with Redis");
+        CacheInvalidator::new(redis_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("cache invalidator error: {}", e))?
+    } else if config.env == "production" {
+        error_!("Redis is required in production for cache invalidation");
+        anyhow::bail!("redis.url is required in production");
+    } else {
+        warn_!("Redis not configured - cache invalidation disabled (acceptable in development only)");
+        CacheInvalidator::noop()
+    };
+
     // Create application state
-    let state = Arc::new(AppState::new(pool.clone(), jwt_validator, config.clone(), encryption));
+    let state = Arc::new(AppState::new(
+        pool.clone(),
+        jwt_validator,
+        config.clone(),
+        encryption,
+        cache_invalidator,
+    ));
 
     Ok(InitContext {
         config,
@@ -135,15 +157,17 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .nest("/api/admin", {
             api_key_routes()
                 .merge(billing_routes())
+                .merge(alerts_routes())
+                .merge(user_mgmt_routes())
                 .merge(route_routes())
                 .merge(provider_routes())
                 .merge(provider_key_routes())
                 .merge(webhook_routes())
                 .merge(metrics_routes())
+                .merge(dashboard_routes())
                 .nest("/chat-logs", chat_log_routes())
                 .nest("/feedback", feedback_routes())
                 .nest("/pii-rules", pii_rule_routes())
-                .nest("/settings", settings_routes())
                 .nest("/synthetic", synthetic_routes())
         })
         .layer(middleware::from_fn_with_state(

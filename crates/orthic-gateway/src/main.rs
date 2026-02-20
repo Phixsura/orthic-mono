@@ -17,7 +17,7 @@ use orthic_gateway::{
     sidecar::{OptionalSidecar, SidecarClient},
     ChatLogRetention, GatewayServer, GatewayService,
 };
-use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache, ChatLogStore, Store};
+use orthic_storage::{encryption::EncryptionService, BillingStore, ChatLogStore, GatewayCache, Store};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -99,28 +99,70 @@ async fn run(
     config: Config,
     addr: SocketAddr,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    // Database connection
+    // ============================================================
+    // Phase 1: Configuration Validation
+    // ============================================================
+    info_!("validating configuration...");
+
+    // Database configuration validation
     let db_url = &config.database.url;
     if db_url.is_empty() {
-        return Err("database.url is required".into());
+        error_!("database.url is required");
+        return Err("database.url is required - Gateway cannot start without PostgreSQL".into());
     }
+    if !db_url.starts_with("postgres://") && !db_url.starts_with("postgresql://") {
+        error_!("invalid database URL format");
+        return Err("database.url must start with postgres:// or postgresql://".into());
+    }
+
+    // Redis configuration validation
+    let redis_url = &config.redis.url;
+    if redis_url.is_empty() {
+        error_!("redis.url is required");
+        return Err("redis.url is required - Gateway cannot start without Redis".into());
+    }
+    if !redis_url.starts_with("redis://") && !redis_url.starts_with("rediss://") {
+        error_!("invalid Redis URL format");
+        return Err("redis.url must start with redis:// or rediss://".into());
+    }
+
+    // Encryption validation
+    if !config.encryption.enabled {
+        error_!("encryption must be enabled in production");
+        return Err("encryption.enabled must be true - API key encryption is mandatory".into());
+    }
+
+    info_!("configuration validated successfully");
+
+    // ============================================================
+    // Phase 2: Database Connection
+    // ============================================================
+    info_!("connecting to database...");
 
     let pool = orthic_storage::create_pool(Some(db_url))
         .await
         .map_err(|e| {
-            error_!(error = %e, "failed to connect to database");
-            e
+            error_!(error = %e, url = %db_url, "failed to connect to database");
+            format!("database connection failed: {} - ensure PostgreSQL is running", e)
         })?;
-    info_!("database pool created");
+
+    // Verify database connectivity with a simple query
+    orthic_storage::health_check(&pool)
+        .await
+        .map_err(|e| {
+            error_!(error = %e, "database health check failed");
+            format!("database health check failed: {} - ensure PostgreSQL is running and accessible", e)
+        })?;
+
+    info_!("database connected and verified");
 
     let store = Store::new(pool.clone());
     let billing = BillingStore::new(pool.clone());
 
-    // Redis connection
-    let redis_url = &config.redis.url;
-    if redis_url.is_empty() {
-        return Err("redis.url is required".into());
-    }
+    // ============================================================
+    // Phase 3: Redis Connection
+    // ============================================================
+    info_!("connecting to Redis...");
 
     // Create QuotaChecker based on configured algorithm
     let quota = match config.quota.algorithm {

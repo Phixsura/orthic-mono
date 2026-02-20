@@ -17,8 +17,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
+use orthic_telemetry::warn_;
+
 use crate::error::ConsoleError;
-use crate::service::{MetricRegistry, PromQLBuilder};
+use crate::service::{MetricCategory, MetricInfo, MetricRegistry, PromQLBuilder};
 use crate::state::AppState;
 
 /// Global metric registry with all known orthic_gateway metrics
@@ -28,6 +30,7 @@ static METRIC_REGISTRY: LazyLock<Arc<MetricRegistry>> =
 /// Create metrics routes
 pub fn metrics_routes() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/metrics/registry", get(get_metrics_registry))
         .route("/metrics/query", post(query_metrics))
         .route("/metrics/batch", post(batch_query_metrics))
         .route("/metrics/query_range", post(query_range_metrics))
@@ -35,9 +38,126 @@ pub fn metrics_routes() -> Router<Arc<AppState>> {
         .route("/metrics/label/{label_name}/values", get(list_label_values))
 }
 
+// ==================== Registry Types ====================
+
+/// Response for GET /metrics/registry
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MetricsRegistryResponse {
+    /// Total number of metrics
+    pub total: usize,
+    /// All registered metrics with metadata
+    pub metrics: Vec<MetricInfo>,
+    /// Available categories
+    pub categories: Vec<CategoryInfo>,
+    /// Available aggregations per metric type
+    pub aggregations: AggregationsInfo,
+}
+
+/// Category info for UI grouping
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CategoryInfo {
+    pub id: MetricCategory,
+    pub name: String,
+    pub count: usize,
+}
+
+/// Available aggregations per metric type
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AggregationsInfo {
+    pub counter: Vec<AggregationOption>,
+    pub gauge: Vec<AggregationOption>,
+    pub histogram: Vec<AggregationOption>,
+}
+
+/// Single aggregation option
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AggregationOption {
+    pub value: String,
+    pub label: String,
+    pub description: String,
+}
+
+impl Default for AggregationsInfo {
+    fn default() -> Self {
+        Self {
+            counter: vec![
+                AggregationOption {
+                    value: "rate".into(),
+                    label: "Rate".into(),
+                    description: "Per-second rate of change".into(),
+                },
+                AggregationOption {
+                    value: "increase".into(),
+                    label: "Increase".into(),
+                    description: "Total increase over time range".into(),
+                },
+                AggregationOption {
+                    value: "sum".into(),
+                    label: "Sum".into(),
+                    description: "Sum of all values".into(),
+                },
+            ],
+            gauge: vec![
+                AggregationOption {
+                    value: "avg".into(),
+                    label: "Average".into(),
+                    description: "Average value over time".into(),
+                },
+                AggregationOption {
+                    value: "max".into(),
+                    label: "Maximum".into(),
+                    description: "Maximum value".into(),
+                },
+                AggregationOption {
+                    value: "min".into(),
+                    label: "Minimum".into(),
+                    description: "Minimum value".into(),
+                },
+                AggregationOption {
+                    value: "sum".into(),
+                    label: "Sum".into(),
+                    description: "Sum of all values".into(),
+                },
+            ],
+            histogram: vec![
+                AggregationOption {
+                    value: "p50".into(),
+                    label: "P50 (Median)".into(),
+                    description: "50th percentile".into(),
+                },
+                AggregationOption {
+                    value: "p90".into(),
+                    label: "P90".into(),
+                    description: "90th percentile".into(),
+                },
+                AggregationOption {
+                    value: "p95".into(),
+                    label: "P95".into(),
+                    description: "95th percentile".into(),
+                },
+                AggregationOption {
+                    value: "p99".into(),
+                    label: "P99".into(),
+                    description: "99th percentile".into(),
+                },
+                AggregationOption {
+                    value: "avg".into(),
+                    label: "Average".into(),
+                    description: "Average value".into(),
+                },
+            ],
+        }
+    }
+}
+
 // ==================== Request/Response Types ====================
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MetricsQueryRequest {
     pub metric: String,
     pub aggregation: String,
@@ -57,6 +177,7 @@ pub struct MetricsQueryRequest {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum FilterValue {
     Single(String),
@@ -64,12 +185,14 @@ pub enum FilterValue {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TimeRange {
     pub start: String,
     pub end: String,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MetricsQueryResponse {
     pub meta: QueryMeta,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +202,7 @@ pub struct MetricsQueryResponse {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct QueryMeta {
     pub metric: String,
     pub aggregation: String,
@@ -91,12 +215,14 @@ pub struct QueryMeta {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MetricResult {
     pub labels: HashMap<String, String>,
     pub value: f64,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MetricSeries {
     pub labels: HashMap<String, String>,
     pub values: Vec<(i64, f64)>,
@@ -104,6 +230,7 @@ pub struct MetricSeries {
 
 // Batch query types
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BatchMetricsQueryRequest {
     pub queries: Vec<BatchQueryItem>,
     #[serde(default)]
@@ -111,18 +238,21 @@ pub struct BatchMetricsQueryRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BatchQueryItem {
     pub id: String,
     pub query: MetricsQueryRequest,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BatchMetricsQueryResponse {
     pub results: Vec<BatchQueryResult>,
     pub meta: BatchMetricsMeta,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BatchQueryResult {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,6 +262,7 @@ pub struct BatchQueryResult {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BatchMetricsMeta {
     pub total_queries: usize,
     pub successful: usize,
@@ -165,6 +296,48 @@ struct VmResult {
 }
 
 // ==================== Handlers ====================
+
+/// Get the metrics registry with all available metrics
+async fn get_metrics_registry() -> Result<Json<MetricsRegistryResponse>, ConsoleError> {
+    let metrics = METRIC_REGISTRY.to_info_list();
+
+    // Build category info with counts
+    let mut category_counts: HashMap<MetricCategory, usize> = HashMap::new();
+    for m in &metrics {
+        *category_counts.entry(m.category).or_insert(0) += 1;
+    }
+
+    let categories: Vec<CategoryInfo> = [
+        MetricCategory::Core,
+        MetricCategory::ApiKey,
+        MetricCategory::Security,
+        MetricCategory::Guardrails,
+        MetricCategory::Prompt,
+        MetricCategory::Transform,
+        MetricCategory::Cache,
+        MetricCategory::Quota,
+        MetricCategory::Routing,
+        MetricCategory::Provider,
+        MetricCategory::Logging,
+        MetricCategory::System,
+    ]
+    .into_iter()
+    .filter_map(|cat| {
+        category_counts.get(&cat).map(|&count| CategoryInfo {
+            id: cat,
+            name: cat.display_name().to_string(),
+            count,
+        })
+    })
+    .collect();
+
+    Ok(Json(MetricsRegistryResponse {
+        total: metrics.len(),
+        metrics,
+        categories,
+        aggregations: AggregationsInfo::default(),
+    }))
+}
 
 /// Execute a single metrics query
 async fn query_metrics(
@@ -482,7 +655,10 @@ async fn execute_query(
                     .unwrap_or_default()
                     .into_iter()
                     .map(|(ts, val)| {
-                        let value = val.parse::<f64>().unwrap_or(0.0);
+                        let value = val.parse::<f64>().unwrap_or_else(|e| {
+                            warn_!(raw = %val, error = %e, "failed to parse metric value as f64");
+                            0.0
+                        });
                         ((ts * 1000.0) as i64, value)
                     })
                     .collect(),
@@ -497,7 +673,10 @@ async fn execute_query(
             .map(|r| {
                 let value = r
                     .value
-                    .map(|(_, v)| v.parse::<f64>().unwrap_or(0.0))
+                    .map(|(_, v)| v.parse::<f64>().unwrap_or_else(|e| {
+                        warn_!(raw = %v, error = %e, "failed to parse metric value as f64");
+                        0.0
+                    }))
                     .unwrap_or(0.0);
                 MetricResult {
                     labels: r.metric,

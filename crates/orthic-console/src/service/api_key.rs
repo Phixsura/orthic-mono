@@ -12,6 +12,8 @@ use orthic_common::OrthicError;
 use orthic_storage::{ApiKey, ApiKeyChangeset, ApiKeyWithSecret, StorageError, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 
+use super::cache_invalidator::CacheInvalidator;
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult};
 use crate::pagination::Paginated;
 
@@ -23,9 +25,9 @@ pub struct ListApiKeysQuery {
     /// Filter by name (partial match).
     pub name_contains: Option<String>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 /// Paginated response for API key listing.
@@ -77,12 +79,13 @@ pub struct UpdateApiKeyParams {
 #[derive(Clone)]
 pub struct ApiKeyService {
     store: Store,
+    cache: CacheInvalidator,
 }
 
 impl ApiKeyService {
     /// Create a new API Key service.
-    pub fn new(store: Store) -> Self {
-        Self { store }
+    pub fn new(store: Store, cache: CacheInvalidator) -> Self {
+        Self { store, cache }
     }
 
     /// Create a new API key.
@@ -113,6 +116,9 @@ impl ApiKeyService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache (new key, use its hash)
+        self.cache.invalidate_api_key(&key.key.key_hash).await;
+
         info_!(key_id = %key.key.id, "API key created successfully");
         Ok(key)
     }
@@ -125,48 +131,19 @@ impl ApiKeyService {
     ) -> ConsoleResult<PaginatedApiKeys> {
         debug_!(workspace_id = %workspace_id, enabled = ?query.enabled, "Listing API keys");
 
-        // Get all keys for workspace (storage layer doesn't support filtering)
-        let all_keys = self
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
+
+        let (items, total) = self
             .store
-            .list_api_keys(workspace_id)
+            .list_api_keys_filtered(
+                workspace_id,
+                query.enabled,
+                query.name_contains.as_deref(),
+                page,
+                per_page,
+            )
             .await
             .map_err(ConsoleError::from)?;
-
-        // Apply filters in memory
-        let filtered: Vec<ApiKey> = all_keys
-            .into_iter()
-            .filter(|k| {
-                // Filter by enabled status
-                if let Some(enabled) = query.enabled {
-                    if k.enabled != enabled {
-                        return false;
-                    }
-                }
-                // Filter by name contains
-                if let Some(ref name_filter) = query.name_contains {
-                    if let Some(ref name) = k.name {
-                        if !name.to_lowercase().contains(&name_filter.to_lowercase()) {
-                            return false;
-                        }
-                    } else {
-                        return false;
-                    }
-                }
-                true
-            })
-            .collect();
-
-        let total = filtered.len() as i64;
-        let page = query.page.unwrap_or(1).max(1) as i64;
-        let per_page = query.per_page.unwrap_or(20).min(100) as i64;
-
-        // Apply pagination
-        let start = ((page - 1) * per_page) as usize;
-        let items: Vec<ApiKey> = filtered
-            .into_iter()
-            .skip(start)
-            .take(per_page as usize)
-            .collect();
 
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "API keys listed");
         Ok(Paginated::new(items, total, page, per_page))
@@ -178,18 +155,15 @@ impl ApiKeyService {
     pub async fn get(&self, workspace_id: &str, key_id: &str) -> ConsoleResult<ApiKey> {
         debug_!(workspace_id = %workspace_id, key_id = %key_id, "Getting API key");
 
-        // List all keys and find by ID (no direct get by ID in storage layer)
-        let keys = self
-            .store
-            .list_api_keys(workspace_id)
+        self.store
+            .get_api_key_by_id(workspace_id, key_id)
             .await
-            .map_err(ConsoleError::from)?;
-
-        keys.into_iter()
-            .find(|k| k.id == key_id)
-            .ok_or_else(|| {
-                warn_!(workspace_id = %workspace_id, key_id = %key_id, "API key not found");
-                OrthicError::api_key_not_found(key_id).into()
+            .map_err(|e| match e {
+                StorageError::NotFound(_) => {
+                    warn_!(workspace_id = %workspace_id, key_id = %key_id, "API key not found");
+                    OrthicError::api_key_not_found(key_id).into()
+                }
+                other => ConsoleError::from(other),
             })
     }
 
@@ -226,6 +200,9 @@ impl ApiKeyService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache
+        self.cache.invalidate_api_key(&updated.key_hash).await;
+
         info_!(key_id = %key_id, "API key updated successfully");
         Ok(updated)
     }
@@ -236,13 +213,16 @@ impl ApiKeyService {
     pub async fn revoke(&self, workspace_id: &str, key_id: &str) -> ConsoleResult<()> {
         debug_!(workspace_id = %workspace_id, key_id = %key_id, "Revoking API key");
 
-        // Verify workspace membership first
-        self.get(workspace_id, key_id).await?;
+        // Verify workspace membership first and get key hash for invalidation
+        let existing = self.get(workspace_id, key_id).await?;
 
         self.store
             .revoke_api_key(key_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_api_key(&existing.key_hash).await;
 
         info_!(key_id = %key_id, "API key revoked successfully");
         Ok(())
@@ -254,13 +234,16 @@ impl ApiKeyService {
     pub async fn delete(&self, workspace_id: &str, key_id: &str) -> ConsoleResult<()> {
         debug_!(workspace_id = %workspace_id, key_id = %key_id, "Deleting API key");
 
-        // Verify workspace membership first
-        self.get(workspace_id, key_id).await?;
+        // Verify workspace membership first and get key hash for invalidation
+        let existing = self.get(workspace_id, key_id).await?;
 
         self.store
             .delete_api_key(key_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_api_key(&existing.key_hash).await;
 
         info_!(key_id = %key_id, "API key deleted successfully");
         Ok(())
@@ -277,6 +260,7 @@ impl ApiKeyService {
 
         // Get existing key
         let existing = self.get(workspace_id, key_id).await?;
+        let old_key_hash = existing.key_hash.clone();
 
         // Create new key with same configuration
         let changeset = ApiKeyChangeset::new()
@@ -304,6 +288,10 @@ impl ApiKeyService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate both old and new key caches
+        self.cache.invalidate_api_key(&old_key_hash).await;
+        self.cache.invalidate_api_key(&new_key.key.key_hash).await;
+
         info_!(old_key_id = %key_id, new_key_id = %new_key.key.id, "API key rotated successfully");
         Ok(new_key)
     }
@@ -326,6 +314,7 @@ impl From<StorageError> for ConsoleError {
             StorageError::Pool(msg) => ConsoleError::database_error(msg),
             StorageError::Config(msg) => ConsoleError::database_error(msg),
             StorageError::Redis(msg) => ConsoleError::database_error(msg),
+            StorageError::Conflict(msg) => ConsoleError::validation_error(msg),
         }
     }
 }

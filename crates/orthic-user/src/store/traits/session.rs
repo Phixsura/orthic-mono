@@ -60,20 +60,20 @@ pub trait SessionStore: Send + Sync {
     async fn revoke(&self, id: &str) -> Result<(), AuthError>;
 
     /// Revoke all sessions for a user.
-    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError>;
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError>;
 
     /// Revoke all sessions for a user except one.
     async fn revoke_all_except(
         &self,
         user_id: &str,
         keep_session_id: &str,
-    ) -> Result<u64, AuthError>;
+    ) -> Result<i64, AuthError>;
 
     /// List sessions.
     async fn list(&self, options: ListSessionsOptions) -> Result<Vec<Session>, AuthError>;
 
     /// Count active sessions for a user.
-    async fn count_active_for_user(&self, user_id: &str) -> Result<u64, AuthError>;
+    async fn count_active_for_user(&self, user_id: &str) -> Result<i64, AuthError>;
 
     /// Atomically create a session if under the limit (MED-005 fix).
     ///
@@ -91,11 +91,11 @@ pub trait SessionStore: Send + Sync {
     async fn atomic_create_if_under_limit(
         &self,
         session: CreateSession,
-        max_sessions: u32,
+        max_sessions: i64,
     ) -> Result<AtomicCreateResult, AuthError>;
 
     /// Clean up expired sessions.
-    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+    async fn cleanup_expired(&self) -> Result<i64, AuthError>;
 
     /// Check for token family reuse (security: detect token theft).
     async fn check_family_reuse(
@@ -145,8 +145,8 @@ pub enum AtomicCreateResult {
     /// Session limit exceeded.
     LimitExceeded {
         /// Current active session count.
-        active_count: u64,
+        active_count: i64,
         /// Configured limit.
-        limit: u32,
+        limit: i64,
     },
 }

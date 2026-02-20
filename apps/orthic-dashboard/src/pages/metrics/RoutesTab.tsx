@@ -48,7 +48,7 @@ interface RouteData {
   success_rate_trend: number[];
   latency_trend: number[];
   health_score: number;
-  health_status: 'healthy' | 'warning' | 'critical';
+  health_status: 'healthy' | 'degraded' | 'unhealthy';
   anomaly_details: string[];
 }
 
@@ -89,11 +89,11 @@ function formatDollars(dollars: number): string {
 // --- Sub-Components ---
 
 // Health Score Badge
-function HealthBadge({ score, status }: { score: number; status: 'healthy' | 'warning' | 'critical' }) {
+function HealthBadge({ score, status }: { score: number; status: 'healthy' | 'degraded' | 'unhealthy' }) {
   const config = {
     healthy: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', icon: CheckCircle },
-    warning: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', icon: AlertTriangle },
-    critical: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', icon: XCircle },
+    degraded: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', icon: AlertTriangle },
+    unhealthy: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', icon: XCircle },
   }[status];
   const Icon = config.icon;
 
@@ -1004,8 +1004,8 @@ export function RoutesTab({
       ? Math.round(filteredRoutes.reduce((sum, r) => sum + r.health_score, 0) / filteredRoutes.length)
       : 0;
     const healthyCount = filteredRoutes.filter((r) => r.health_status === 'healthy').length;
-    const warningCount = filteredRoutes.filter((r) => r.health_status === 'warning').length;
-    const criticalCount = filteredRoutes.filter((r) => r.health_status === 'critical').length;
+    const degradedCount = filteredRoutes.filter((r) => r.health_status === 'degraded').length;
+    const unhealthyCount = filteredRoutes.filter((r) => r.health_status === 'unhealthy').length;
 
     return {
       totalRoutes: filteredRoutes.length,
@@ -1016,8 +1016,8 @@ export function RoutesTab({
       totalCost,
       avgHealthScore,
       healthyCount,
-      warningCount,
-      criticalCount,
+      degradedCount,
+      unhealthyCount,
     };
   }, [filteredRoutes]);
 
@@ -1277,8 +1277,8 @@ export function RoutesTab({
           <div className="text-2xl font-bold text-slate-900">{summaryStats.avgHealthScore}</div>
           <div className="flex gap-2 mt-1 text-xs">
             <span className="text-emerald-600">{summaryStats.healthyCount} 健康</span>
-            <span className="text-amber-600">{summaryStats.warningCount} 警告</span>
-            <span className="text-rose-600">{summaryStats.criticalCount} 异常</span>
+            <span className="text-amber-600">{summaryStats.degradedCount} 警告</span>
+            <span className="text-rose-600">{summaryStats.unhealthyCount} 异常</span>
           </div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">

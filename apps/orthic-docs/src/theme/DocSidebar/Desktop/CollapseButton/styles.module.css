@@ -1,66 +1,30 @@
-/* 折叠按钮 - 侧边栏右边缘中间位置 */
+/* Collapse button - clean style */
 .collapseButton {
-  position: fixed !important;
-  left: calc(var(--doc-sidebar-width, 260px) - 14px);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 100;
-
   display: flex;
   align-items: center;
   justify-content: center;
-
-  width: 28px;
-  height: 28px;
-  padding: 0;
-
-  background: rgba(250, 249, 247, 0.95);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-
+  padding: 0.5rem;
+  margin-top: 1rem;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  color: var(--ifm-font-color-secondary);
+  transition: background-color 0.2s ease;
 }
 
 .collapseButton:hover {
-  background: #FFFFFF;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  transform: translateY(-50%) scale(1.05);
+  background-color: var(--ifm-hover-overlay);
+  color: var(--ifm-color-primary);
 }
 
-/* 收起状态 */
-.collapseButton.collapsed {
-  left: 8px;
-  top: 80px;
-  transform: none;
-}
-
-.collapseButton.collapsed:hover {
-  transform: scale(1.05);
-}
-
-/* 箭头图标 */
 .collapseIcon {
-  width: 14px;
-  height: 14px;
+  width: 1rem;
+  height: 1rem;
   transform: rotate(180deg);
   transition: transform 0.2s ease;
 }
 
 .collapsed .collapseIcon {
   transform: rotate(0deg);
-}
-
-/* 深色模式 */
-:global([data-theme='dark']) .collapseButton {
-  background: rgba(41, 37, 36, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-:global([data-theme='dark']) .collapseButton:hover {
-  background: rgba(50, 46, 44, 1);
 }

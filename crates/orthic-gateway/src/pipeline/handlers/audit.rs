@@ -65,10 +65,21 @@ impl Handler<PipelineContext> for AuditHandler {
             event.organization_id = Some(auth.api_key.organization_id.clone());
             event.tenant_id = Some(auth.api_key.workspace_id.clone()); // Use workspace_id as tenant
 
+            // Use actual provider/model if fallback occurred
+            let model = ctx
+                .get::<String>("actual_model")
+                .unwrap_or_else(|| auth.target.model.clone());
+            let provider_type = ctx
+                .get::<String>("actual_provider_type")
+                .unwrap_or_else(|| auth.provider.provider_type.clone());
+            let provider_id = ctx
+                .get::<String>("actual_provider_id")
+                .unwrap_or_else(|| auth.provider.id.clone());
+
             // Request information
-            event.model = Some(auth.target.model.clone());
-            event.provider = Some(auth.provider.provider_type.clone());
-            event.provider_id = Some(auth.provider.id.clone());
+            event.model = Some(model);
+            event.provider = Some(provider_type);
+            event.provider_id = Some(provider_id);
             event.route_id = Some(auth.route.id.clone());
             event.is_streaming = Some(ctx.is_stream());
         }
@@ -77,6 +88,12 @@ impl Handler<PipelineContext> for AuditHandler {
         if ctx.input_tokens() > 0 || ctx.output_tokens() > 0 {
             event.tokens_in = Some(ctx.input_tokens() as u32);
             event.tokens_out = Some(ctx.output_tokens() as u32);
+        }
+
+        // Populate cost (provider_cost + service_fee in microcents)
+        let (provider_cost, service_fee) = ctx.cost();
+        if provider_cost > 0 || service_fee > 0 {
+            event.cost_microcents = Some(provider_cost + service_fee);
         }
 
         // Populate latency

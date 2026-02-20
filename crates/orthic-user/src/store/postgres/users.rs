@@ -250,7 +250,7 @@ impl UserStore for PgUserStore {
         }
         let sanitized_limit = crate::store::sanitize_limit(options.limit);
         let sanitized_offset = crate::store::sanitize_offset(options.offset);
-        q = q.bind(sanitized_offset as i64).bind(sanitized_limit as i64);
+        q = q.bind(sanitized_offset).bind(sanitized_limit);
 
         let rows = q
             .fetch_all(&self.pool)
@@ -260,7 +260,7 @@ impl UserStore for PgUserStore {
         Ok(rows.iter().map(row_to_user).collect())
     }
 
-    async fn count(&self, options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, options: ListUsersOptions) -> Result<i64, UserError> {
         let mut query =
             String::from("SELECT COUNT(*) as count FROM users u WHERE u.deleted_at IS NULL");
         let mut bindings: Vec<String> = vec![];
@@ -303,7 +303,7 @@ impl UserStore for PgUserStore {
             .map_err(|e| UserError::Internal(e.to_string()))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
     async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError> {

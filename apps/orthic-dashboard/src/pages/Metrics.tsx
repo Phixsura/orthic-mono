@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Line, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, ComposedChart
 } from 'recharts';
 import {
@@ -18,13 +19,11 @@ import {
   Zap,
   CheckCircle,
   XCircle,
-  Compass,
-  Save,
   ChevronDown,
-  LayoutTemplate,
   Search,
   FlaskConical,
   ArrowLeft,
+  Plus,
 } from 'lucide-react';
 import { usageApi, apiKeysApi } from '@/api/console';
 import { useDemoMetrics, DemoMetrics } from '@/hooks/useDemoMetrics';
@@ -38,14 +37,7 @@ import { RoutesTab } from './metrics/RoutesTab';
 // --- Type Definitions ---
 
 type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
-type MetricsTab = 'overview' | 'routes' | 'keys' | 'providers' | 'errors' | 'costs' | 'explorer';
-
-interface ExplorerConfig {
-  metric: string;
-  groupBy: string;
-  visualization: 'line' | 'bar' | 'area';
-  showComparison: boolean;
-}
+type MetricsTab = 'overview' | 'routes' | 'keys' | 'providers' | 'errors' | 'costs';
 
 // --- Utility Functions ---
 
@@ -118,14 +110,6 @@ function getBucketSize(timeRange: TimeRange, customStart?: Date, customEnd?: Dat
   }
 }
 
-function formatCost(microCents: number): string {
-  const dollars = microCents / 100_000_000;
-  if (dollars >= 1000) return `$${(dollars / 1000).toFixed(1)}K`;
-  if (dollars >= 1) return `$${dollars.toFixed(2)}`;
-  if (dollars >= 0.01) return `$${dollars.toFixed(3)}`;
-  return `$${dollars.toFixed(4)}`;
-}
-
 function formatLatency(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return '—';
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
@@ -190,32 +174,13 @@ const ERROR_COLORS: Record<string, string> = {
   'server_error': '#8B5CF6',
 };
 
-const AVAILABLE_METRICS = [
-  { id: 'orthic_gateway_requests_total', name: 'Total Requests', type: 'Counter' },
-  { id: 'orthic_gateway_request_duration_seconds', name: 'Latency (Duration)', type: 'Histogram' },
-  { id: 'orthic_gateway_ttft_seconds', name: 'Time to First Token (TTFT)', type: 'Histogram' },
-  { id: 'orthic_gateway_cost_total', name: 'Total Cost', type: 'Counter' },
-  { id: 'orthic_gateway_provider_errors_total', name: 'Provider Errors', type: 'Counter' },
-  { id: 'orthic_gateway_quota_usage', name: 'Quota Usage', type: 'Gauge' },
-];
-
-const DIMENSIONS = [
-  { id: 'none', name: 'None (Aggregate)' },
-  { id: 'provider', name: 'Provider' },
-  { id: 'model', name: 'Model' },
-  { id: 'api_key', name: 'API Key' },
-  { id: 'route', name: 'Route' },
-  { id: 'status', name: 'Status Code' },
-];
-
 const tabs: { id: MetricsTab; labelKey: string; icon: React.ElementType }[] = [
   { id: 'overview', labelKey: 'metrics.overview', icon: LayoutDashboard },
   { id: 'routes', labelKey: 'metrics.routes', icon: Network },
-  { id: 'keys', labelKey: 'metrics.apiKeys', icon: Key },
-  { id: 'providers', labelKey: 'metrics.providers', icon: Server },
+  { id: 'keys', labelKey: 'metrics.apiKeysTab', icon: Key },
+  { id: 'providers', labelKey: 'metrics.providersTab', icon: Server },
   { id: 'errors', labelKey: 'metrics.errors', icon: AlertTriangle },
   { id: 'costs', labelKey: 'metrics.costs', icon: DollarSign },
-  { id: 'explorer', labelKey: 'metrics.explorer', icon: Compass },
 ];
 
 // --- Components ---
@@ -336,11 +301,11 @@ function ApiKeysTab({
   const keyMap = useMemo(() => {
     const map = new Map<string, { name: string | null; prefix: string; enabled: boolean; created_at: string; last_used_at: string | null }>();
     keys.forEach((k) => map.set(k.id, {
-      name: k.name,
+      name: k.name ?? null,
       prefix: k.key_prefix,
       enabled: k.enabled,
       created_at: k.created_at,
-      last_used_at: k.last_used_at
+      last_used_at: k.last_used_at ?? null
     }));
     return map;
   }, [keys]);
@@ -981,7 +946,7 @@ function ProvidersTab({
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
-            <Compass className="w-4 h-4" />
+            <FlaskConical className="w-4 h-4" />
             {t('metrics.providers.modelsUsed', 'Models')}
           </div>
           <div className="text-2xl font-bold text-violet-600">{byModel.length}</div>
@@ -1567,7 +1532,7 @@ function ProvidersTab({
                 {filteredModels.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
-                      <Compass className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                      <FlaskConical className="w-12 h-12 mx-auto mb-2 opacity-30" />
                       {searchQuery ? t('metrics.providers.noResults', 'No matching models') : t('metrics.providers.noData', 'No model data')}
                     </td>
                   </tr>
@@ -2224,181 +2189,6 @@ function ErrorsTab({
   );
 }
 
-function ExplorerTab({
-  timeRange,
-  includeSynthetic,
-  customStartDate,
-  customEndDate,
-}: {
-  timeRange: TimeRange;
-  includeSynthetic: boolean;
-  customStartDate?: Date;
-  customEndDate?: Date;
-}) {
-  const [explorerConfig, setExplorerConfig] = useState<ExplorerConfig>({
-    metric: 'orthic_gateway_requests_total',
-    groupBy: 'none',
-    visualization: 'line',
-    showComparison: false,
-  });
-
-  const dateRange = useMemo(() => getDateRange(timeRange, customStartDate, customEndDate), [timeRange, customStartDate, customEndDate]);
-  const bucketSize = getBucketSize(timeRange, customStartDate, customEndDate);
-  const queryParams = { include_synthetic: includeSynthetic, ...dateRange };
-
-  // Fetch timeseries
-  const { data: timeseriesData } = useQuery({
-    queryKey: ['metrics', 'timeseries', timeRange, bucketSize, includeSynthetic],
-    queryFn: () => usageApi.getTimeseries({ bucket_size: bucketSize, ...queryParams }),
-  });
-  const chartData = timeseriesData?.data ?? [];
-
-  return (
-    <div className="space-y-6 animate-in fade-in duration-300 h-full flex flex-col">
-      <div className="flex justify-between items-center mb-2">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">Metrics Explorer</h2>
-          <p className="text-slate-500">Build custom queries and add them to your dashboard.</p>
-        </div>
-      </div>
-
-      {/* Query Builder Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium text-slate-500">Show me</span>
-
-        {/* Metric Selector */}
-        <div className="relative group">
-          <select
-            className="appearance-none bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-sm rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer hover:bg-indigo-100 transition-colors"
-            value={explorerConfig.metric}
-            onChange={(e) => setExplorerConfig((prev) => ({ ...prev, metric: e.target.value }))}
-          >
-            {AVAILABLE_METRICS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500 pointer-events-none" />
-        </div>
-
-        <span className="text-sm font-medium text-slate-500">grouped by</span>
-
-        {/* Dimension Selector */}
-        <div className="relative group">
-          <select
-            className="appearance-none bg-slate-50 border border-slate-200 text-slate-700 font-medium text-sm rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-slate-500 outline-none cursor-pointer hover:bg-slate-100 transition-colors"
-            value={explorerConfig.groupBy}
-            onChange={(e) => setExplorerConfig((prev) => ({ ...prev, groupBy: e.target.value }))}
-          >
-            {DIMENSIONS.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-        </div>
-
-        <div className="h-6 w-px bg-slate-200 mx-2"></div>
-
-        {/* Visualization Toggles */}
-        <div className="flex bg-slate-100 p-1 rounded-lg">
-          {[
-            { id: 'line', icon: Activity },
-            { id: 'bar', icon: BarChart },
-            { id: 'area', icon: LayoutTemplate },
-          ].map((type) => (
-            <button
-              key={type.id}
-              onClick={() => setExplorerConfig((prev) => ({ ...prev, visualization: type.id as 'line' | 'bar' | 'area' }))}
-              className={`p-2 rounded-md transition-all ${explorerConfig.visualization === type.id ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-              title={type.id}
-            >
-              <type.icon className="w-4 h-4" />
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1"></div>
-
-        {/* Save Button */}
-        <button className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium shadow-sm transition-colors">
-          <Save className="w-4 h-4" />
-          Save View
-        </button>
-      </div>
-
-      {/* Chart Area */}
-      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm min-h-[500px] flex flex-col">
-        <div className="flex-1">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-              <XAxis
-                dataKey="time_bucket"
-                stroke="#94A3B8"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(value) => new Date(value).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' })}
-              />
-              <YAxis stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompactNumber(v)} />
-              <RechartsTooltip
-                contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                formatter={(value: number) => formatFullNumber(value)}
-              />
-              <Legend verticalAlign="top" height={36} />
-
-              {explorerConfig.visualization === 'line' && (
-                <Line type="monotone" dataKey="request_count" name="Requests" stroke="#6366F1" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
-              )}
-              {explorerConfig.visualization === 'area' && (
-                <Area type="monotone" dataKey="request_count" name="Requests" stroke="#6366F1" fill="#6366F1" fillOpacity={0.1} strokeWidth={3} />
-              )}
-              {explorerConfig.visualization === 'bar' && (
-                <Bar dataKey="request_count" name="Requests" fill="#6366F1" radius={[4, 4, 0, 0]} />
-              )}
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Data Table Preview */}
-        <div className="mt-6 border-t border-slate-100 pt-4">
-          <div className="flex items-center justify-between mb-4">
-            <h4 className="text-sm font-semibold text-slate-700">Result Preview</h4>
-            <span className="text-xs text-slate-500">Showing first 5 rows</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="text-slate-500 font-medium bg-slate-50">
-                <tr>
-                  <th className="px-4 py-2 rounded-l-lg">Time</th>
-                  <th className="px-4 py-2">Requests</th>
-                  <th className="px-4 py-2">Input Tokens</th>
-                  <th className="px-4 py-2 rounded-r-lg">Cost</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {chartData.slice(0, 5).map((row, idx) => (
-                  <tr key={idx}>
-                    <td className="px-4 py-2 font-mono text-slate-600">
-                      {new Date(row.time_bucket).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                    </td>
-                    <td className="px-4 py-2 font-medium">{formatNumber(row.request_count)}</td>
-                    <td className="px-4 py-2 text-slate-500">{formatNumber(row.input_tokens)}</td>
-                    <td className="px-4 py-2 text-slate-500">{formatCost(row.total_cost)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // --- Main Component ---
 
 // Demo mode warning banner component
@@ -2439,6 +2229,7 @@ function DemoBanner({ onExit }: { onExit: () => void }) {
 
 export function MetricsPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<MetricsTab>('overview');
   const [timeRange, setTimeRange] = useState<TimeRange>('24h');
   const [alertModalOpen, setAlertModalOpen] = useState(false);
@@ -2525,6 +2316,14 @@ export function MetricsPage() {
                 </button>
               );
             })}
+            {/* Add Panel button - opens MetricsExplorer */}
+            <button
+              onClick={() => navigate('/metrics/explorer')}
+              className="flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition-all border border-dashed border-indigo-300"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t('metrics.addPanel', 'Add Panel')}
+            </button>
           </div>
 
           {/* Time Range + Filters - More compact */}
@@ -2673,7 +2472,6 @@ export function MetricsPage() {
         {activeTab === 'providers' && <ProvidersTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
         {activeTab === 'errors' && <ErrorsTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
         {activeTab === 'costs' && <CostsTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
-        {activeTab === 'explorer' && <ExplorerTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} />}
       </div>
 
       {/* Alert Modal */}

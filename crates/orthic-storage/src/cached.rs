@@ -314,6 +314,42 @@ impl GatewayCache {
         self.redis.clone()
     }
 
+    /// Check health of all dependencies (database and Redis).
+    ///
+    /// Returns a tuple of (database_ok, redis_ok, errors).
+    pub async fn health_check(&self) -> (bool, bool, Vec<String>) {
+        let mut errors = Vec::new();
+
+        // Check database connectivity
+        let db_ok = match sqlx::query("SELECT 1")
+            .execute(self.store.pool())
+            .await
+        {
+            Ok(_) => true,
+            Err(e) => {
+                errors.push(format!("database: {}", e));
+                false
+            }
+        };
+
+        // Check Redis connectivity
+        let redis_ok = {
+            let mut redis = self.redis.clone();
+            match redis::cmd("PING")
+                .query_async::<()>(&mut redis)
+                .await
+            {
+                Ok(_) => true,
+                Err(e) => {
+                    errors.push(format!("redis: {}", e));
+                    false
+                }
+            }
+        };
+
+        (db_ok, redis_ok, errors)
+    }
+
     /// Broadcast cache invalidation to all instances.
     async fn broadcast_invalidation(&self, msg: InvalidationMessage) {
         let mut redis = self.redis.clone();

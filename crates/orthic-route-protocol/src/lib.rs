@@ -49,6 +49,7 @@ mod target;
 mod config;
 mod quota;
 mod guardrails;
+mod policy;
 mod prompt;
 mod transform;
 mod cache;
@@ -88,6 +89,9 @@ pub use quota::{
     QuotaConfig,
     BudgetConfig,
     BudgetAction,
+    DegradeConfig,
+    AlertConfig,
+    AlertChannel,
     ConcurrencyConfig,
     QuotaPolicy,
     QuotaLevelConfig,
@@ -100,6 +104,7 @@ pub use guardrails::{
     OutputGuardrails,
     PiiConfig,
     PiiAction,
+    PiiRedactionMode,
     PiiType,
     CustomPiiPattern,
     InjectionConfig,
@@ -122,6 +127,11 @@ pub use guardrails::{
     ContentCategory,
     ContentFilterAction,
     CustomOutputGuardrail,
+    LiabilityConfig,
+    LiabilityType,
+    LiabilityAction,
+    LiabilityRiskLevel,
+    CustomLiabilityPattern,
 };
 
 // Prompt types
@@ -143,6 +153,10 @@ pub use transform::{
     RangeConstraint,
     MessagesConfig,
     TruncateStrategy,
+    DisclaimerConfig,
+    DisclaimerType,
+    DisclaimerPosition,
+    DisclaimerCondition,
 };
 
 // Cache types
@@ -165,6 +179,14 @@ pub use security::{
     SignatureFailureAction,
     IpAllowlistConfig,
     IpAllowlistAction,
+};
+
+// Policy types
+pub use policy::{
+    PolicyConfig,
+    PolicyRule,
+    PolicyCondition,
+    PolicyAction,
 };
 
 // Token limit types

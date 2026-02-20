@@ -13,6 +13,8 @@ use orthic_storage::{
 };
 use orthic_telemetry::{debug_, info_, warn_};
 
+use super::cache_invalidator::CacheInvalidator;
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult, ValidationError};
 use crate::pagination::Paginated;
 
@@ -24,9 +26,9 @@ pub struct ListRoutesQuery {
     /// Filter by name (partial match).
     pub name_contains: Option<String>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 /// Paginated response for route listing.
@@ -107,12 +109,13 @@ pub struct RouteWithConfigs {
 #[derive(Clone)]
 pub struct RouteService {
     store: Store,
+    cache: CacheInvalidator,
 }
 
 impl RouteService {
     /// Create a new Route service.
-    pub fn new(store: Store) -> Self {
-        Self { store }
+    pub fn new(store: Store, cache: CacheInvalidator) -> Self {
+        Self { store, cache }
     }
 
     // ========================================================
@@ -167,6 +170,11 @@ impl RouteService {
             vec![]
         };
 
+        // Invalidate cache (even though it's a new route, ensure clean state)
+        self.cache
+            .invalidate_route(&route.workspace_id, &route.name)
+            .await;
+
         info_!(route_id = %route.id, name = %route.name, "Route created successfully");
         Ok(RouteWithConfigs { route, configs })
     }
@@ -179,44 +187,19 @@ impl RouteService {
     ) -> ConsoleResult<PaginatedRoutes> {
         debug_!(workspace_id = %workspace_id, enabled = ?query.enabled, "Listing routes");
 
-        // Get all routes with default configs for workspace
-        let all_routes = self
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
+
+        let (items, total) = self
             .store
-            .list_routes_with_config(workspace_id)
+            .list_routes_with_config_filtered(
+                workspace_id,
+                query.enabled,
+                query.name_contains.as_deref(),
+                page,
+                per_page,
+            )
             .await
             .map_err(ConsoleError::from)?;
-
-        // Apply filters in memory
-        let filtered: Vec<RouteWithDefaultConfig> = all_routes
-            .into_iter()
-            .filter(|r| {
-                // Filter by enabled status
-                if let Some(enabled) = query.enabled {
-                    if r.enabled != enabled {
-                        return false;
-                    }
-                }
-                // Filter by name contains
-                if let Some(ref name_filter) = query.name_contains {
-                    if !r.name.to_lowercase().contains(&name_filter.to_lowercase()) {
-                        return false;
-                    }
-                }
-                true
-            })
-            .collect();
-
-        let total = filtered.len() as i64;
-        let page = query.page.unwrap_or(1).max(1) as i64;
-        let per_page = query.per_page.unwrap_or(20).min(100) as i64;
-
-        // Apply pagination
-        let start = ((page - 1) * per_page) as usize;
-        let items: Vec<RouteWithDefaultConfig> = filtered
-            .into_iter()
-            .skip(start)
-            .take(per_page as usize)
-            .collect();
 
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "Routes listed");
         Ok(Paginated::new(items, total, page, per_page))
@@ -301,6 +284,11 @@ impl RouteService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache
+        self.cache
+            .invalidate_route(&updated.workspace_id, &updated.name)
+            .await;
+
         info_!(route_id = %route_id, "Route updated successfully");
         Ok(updated)
     }
@@ -311,14 +299,18 @@ impl RouteService {
     pub async fn delete(&self, workspace_id: &str, route_id: &str) -> ConsoleResult<()> {
         debug_!(workspace_id = %workspace_id, route_id = %route_id, "Deleting route");
 
-        // Verify workspace membership first
-        self.get(workspace_id, route_id).await?;
+        // Verify workspace membership first and get route name for cache invalidation
+        let route_info = self.get(workspace_id, route_id).await?;
+        let route_name = route_info.route.name.clone();
 
         // Note: CASCADE will delete all configs
         self.store
             .delete_route(route_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_route(workspace_id, &route_name).await;
 
         info_!(route_id = %route_id, "Route deleted successfully");
         Ok(())
@@ -338,11 +330,16 @@ impl RouteService {
         debug_!(workspace_id = %workspace_id, route_id = %route_id, tag = ?params.tag, "Creating route config");
 
         // Verify route exists and belongs to workspace
-        self.get(workspace_id, route_id).await?;
+        let route_info = self.get(workspace_id, route_id).await?;
 
         let creator_id = params.creator_id.clone();
         let config = self.create_config_internal(route_id, &creator_id, params)
             .await?;
+
+        // Invalidate cache
+        self.cache
+            .invalidate_route(workspace_id, &route_info.route.name)
+            .await;
 
         info_!(route_id = %route_id, config_id = %config.id, tag = %config.tag, "Route config created successfully");
         Ok(config)
@@ -448,6 +445,13 @@ impl RouteService {
         // Verify config exists and belongs to workspace
         let existing = self.get_config(workspace_id, config_id).await?;
 
+        // Get route name for cache invalidation
+        let route = self
+            .store
+            .get_route(&existing.route_id)
+            .await
+            .map_err(|_| ConsoleError::not_found("route"))?;
+
         // Validate strategy if provided
         if let Some(ref strategy) = params.strategy {
             Self::validate_strategy(strategy)?;
@@ -481,6 +485,9 @@ impl RouteService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache
+        self.cache.invalidate_route(workspace_id, &route.name).await;
+
         info_!(config_id = %config_id, "Route config updated successfully");
         Ok(updated)
     }
@@ -490,12 +497,22 @@ impl RouteService {
         debug_!(workspace_id = %workspace_id, config_id = %config_id, "Deleting route config");
 
         // Verify config exists and belongs to workspace
-        self.get_config(workspace_id, config_id).await?;
+        let config = self.get_config(workspace_id, config_id).await?;
+
+        // Get route name for cache invalidation
+        let route = self
+            .store
+            .get_route(&config.route_id)
+            .await
+            .map_err(|_| ConsoleError::not_found("route"))?;
 
         self.store
             .delete_route_config(config_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_route(workspace_id, &route.name).await;
 
         info_!(config_id = %config_id, "Route config deleted successfully");
         Ok(())
@@ -512,12 +529,22 @@ impl RouteService {
         debug_!(workspace_id = %workspace_id, source_config_id = %source_config_id, new_tag = %new_tag, "Copying route config");
 
         // Verify source config exists and belongs to workspace
-        self.get_config(workspace_id, source_config_id).await?;
+        let source_config = self.get_config(workspace_id, source_config_id).await?;
+
+        // Get route name for cache invalidation
+        let route = self
+            .store
+            .get_route(&source_config.route_id)
+            .await
+            .map_err(|_| ConsoleError::not_found("route"))?;
 
         let new_config = self.store
             .copy_route_config(source_config_id, new_tag, creator_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_route(workspace_id, &route.name).await;
 
         info_!(source_config_id = %source_config_id, new_config_id = %new_config.id, new_tag = %new_tag, "Route config copied successfully");
         Ok(new_config)
@@ -536,6 +563,13 @@ impl RouteService {
         // Get the config to promote
         let config = self.get_config(workspace_id, config_id).await?;
 
+        // Get route name for cache invalidation
+        let route = self
+            .store
+            .get_route(&config.route_id)
+            .await
+            .map_err(|_| ConsoleError::not_found("route"))?;
+
         if config.tag == "latest" {
             // Already latest, nothing to do
             debug_!(config_id = %config_id, "Config already has 'latest' tag, skipping promotion");
@@ -547,6 +581,9 @@ impl RouteService {
             .copy_route_config(config_id, "latest", creator_id)
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_route(workspace_id, &route.name).await;
 
         info_!(config_id = %config_id, promoted_config_id = %promoted.id, "Route config promoted to latest successfully");
         Ok(promoted)

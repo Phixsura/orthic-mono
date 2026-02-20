@@ -4,8 +4,10 @@
 //! Uses GatewayCache for high-performance configuration lookups with immediate invalidation.
 //! All per-route configuration is driven by RouteConfig.
 
+use crate::alert::AlertNotifier;
 use crate::audit::AuditLogger;
 use crate::quota::QuotaChecker;
+use crate::routing::smart::ProviderMetrics;
 use orthic_common::{ErrorCode, OrthicError};
 use orthic_storage::{BillingStore, GatewayCache, UsageRecordChangeset};
 use orthic_telemetry::{debug_, warn_};
@@ -14,11 +16,13 @@ use std::sync::Arc;
 use super::dag::{Phase, Pipeline, PipelineContext, Step};
 use super::handlers::{
     AuditHandler, AuthHandler, BillingHandler, BudgetHandler, CacheBackend, CacheLookupHandler, CacheStoreHandler,
-    CreditHandler, InjectionHandler, InputGuardrailHandler, NonceCache,
+    CreditHandler, InjectionHandler, InputGuardrailHandler, LiabilityHandler, NonceCache,
     OutputGuardrailHandler, PromptHandler, ProviderKeyHandler, QuotaHandler, QuotaRollbackHandler,
     RedisCache, RequestTransformHandler, ResponseTransformHandler, SignatureHandler, TieredCache,
     TokenLimitHandler, TokenizerHandler, UsageHandler, WebhookClient,
+    provider_key::get_selected_provider_key,
 };
+use crate::policy::PolicyHandler;
 use crate::routing::ProviderKeySelector;
 use super::ResponseHeaders;
 
@@ -46,6 +50,10 @@ pub struct PipelineProcessor {
     provider_key_selector: Arc<ProviderKeySelector>,
     /// Shared budget handler for spend recording (reuse Redis connection).
     budget_handler: Arc<BudgetHandler>,
+    /// Shared alert notifier for budget alert notifications.
+    alert_notifier: Arc<AlertNotifier>,
+    /// Shared provider metrics for smart routing decisions.
+    provider_metrics: Arc<ProviderMetrics>,
 }
 
 impl PipelineProcessor {
@@ -64,6 +72,7 @@ impl PipelineProcessor {
     ) -> Self {
         let store = gateway_cache.store().clone();
         let redis_conn = gateway_cache.redis_conn();
+        let alert_notifier = Arc::new(AlertNotifier::new());
         Self {
             gateway_cache,
             billing_store,
@@ -74,7 +83,9 @@ impl PipelineProcessor {
             webhook_client: Arc::new(WebhookClient::new()),
             cache_backend: None,
             provider_key_selector: Arc::new(ProviderKeySelector::new(store)),
-            budget_handler: Arc::new(BudgetHandler::new(redis_conn)),
+            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(redis_conn, alert_notifier.clone())),
+            alert_notifier,
+            provider_metrics: Arc::new(ProviderMetrics::new()),
         }
     }
 
@@ -102,6 +113,7 @@ impl PipelineProcessor {
         let tiered_cache = TieredCache::new(Arc::new(redis_cache));
 
         let store = gateway_cache.store().clone();
+        let alert_notifier = Arc::new(AlertNotifier::new());
 
         Self {
             gateway_cache,
@@ -112,7 +124,9 @@ impl PipelineProcessor {
             webhook_client: Arc::new(WebhookClient::new()),
             cache_backend: Some(Arc::new(tiered_cache)),
             provider_key_selector: Arc::new(ProviderKeySelector::new(store)),
-            budget_handler: Arc::new(BudgetHandler::new(redis_conn)),
+            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(redis_conn, alert_notifier.clone())),
+            alert_notifier,
+            provider_metrics: Arc::new(ProviderMetrics::new()),
         }
     }
 
@@ -122,7 +136,9 @@ impl PipelineProcessor {
     fn pre_req_auth_phase(&self) -> Phase<PipelineContext> {
         Phase::sequential("pre_request_auth")
             .with_step(
-                Step::new("auth").with_handler(Box::new(AuthHandler::new(self.gateway_cache.clone()))),
+                Step::new("auth").with_handler(Box::new(
+                    AuthHandler::with_metrics(self.gateway_cache.clone(), self.provider_metrics.clone())
+                )),
             )
     }
 
@@ -159,6 +175,17 @@ impl PipelineProcessor {
             .with_step(
                 Step::new("input_guardrails")
                     .with_handler(Box::new(InputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
+            )
+    }
+
+    /// Build pre-request policy phase (after security checks).
+    ///
+    /// Steps: policy_engine
+    /// Evaluates policy rules from RouteConfig against the current request context.
+    fn pre_req_policy_phase(&self) -> Phase<PipelineContext> {
+        Phase::sequential("pre_request_policy")
+            .with_step(
+                Step::new("policy_engine").with_handler(Box::new(PolicyHandler::new())),
             )
     }
 
@@ -206,7 +233,7 @@ impl PipelineProcessor {
                 Step::new("credit").with_handler(Box::new(CreditHandler::new(self.billing_store.clone()))),
             )
             .with_step(
-                Step::new("budget").with_handler(Box::new(BudgetHandler::new(self.gateway_cache.redis_conn()))),
+                Step::new("budget").with_handler(Box::new(BudgetHandler::with_alert_notifier(self.gateway_cache.redis_conn(), self.alert_notifier.clone()))),
             )
     }
 
@@ -235,6 +262,9 @@ impl PipelineProcessor {
         }
         builder = builder.pre_request(self.pre_req_security_phase());
 
+        // Policy engine (after security, before forward)
+        builder = builder.pre_request(self.pre_req_policy_phase());
+
         // PRE_FORWARD phases
         if let Some(cache_phase) = self.pre_fwd_cache_phase() {
             builder = builder.pre_forward(cache_phase);
@@ -262,6 +292,10 @@ impl PipelineProcessor {
             .with_step(
                 Step::new("output_guardrails")
                     .with_handler(Box::new(OutputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
+            )
+            .with_step(
+                Step::new("liability_detector")
+                    .with_handler(Box::new(LiabilityHandler::new())),
             )
             .with_step(
                 Step::new("response_transform")
@@ -370,6 +404,14 @@ impl PipelineProcessor {
     /// 1. Fetch the fallback provider from cache (batch prefetched)
     /// 2. Create a new auth context with the fallback provider
     /// 3. Re-run the pipeline with the new target
+    ///
+    /// ## Fixes applied:
+    /// - CRITICAL-002: Use correct provider_type in metrics (fallback provider, not original)
+    /// - CRITICAL-003: Track accumulated tokens across all fallback attempts
+    /// - HIGH-004: Store original provider ID only once, don't overwrite on subsequent fallbacks
+    /// - MEDIUM-003: Propagate batch fetch errors instead of silent empty map
+    /// - MEDIUM-005: Clear error_code after successful fallback
+    /// - LOW-004: Use "none" instead of "exhausted" for to_provider in exhaustion metric
     async fn fallback(&self, ctx: &PipelineContext) -> Option<Result<(), OrthicError>> {
         let auth = ctx.auth()?;
 
@@ -382,8 +424,14 @@ impl PipelineProcessor {
             return None;
         }
 
-        // Store original route ID for tracking
+        // Store original route ID for tracking (same route, different provider)
         ctx.set_original_route_id(auth.route.id.clone());
+
+        // HIGH-004 fix: Store original provider ID only once (don't overwrite on multiple fallbacks)
+        // Check if already set (could happen if fallback is retried)
+        if ctx.get::<String>("original_provider_id").is_none() {
+            ctx.insert("original_provider_id", auth.provider.id.clone());
+        }
 
         // PERF (PERF-H002 fix): Batch fetch all fallback providers upfront to avoid N+1 queries
         let provider_ids: Vec<String> = auth
@@ -393,17 +441,40 @@ impl PipelineProcessor {
             .map(|t| t.provider_id.clone())
             .collect();
 
+        // MEDIUM-003 fix: Return error on batch fetch failure instead of silent empty map
         let providers_map = match self.gateway_cache.get_providers_batch(&provider_ids).await {
-            Ok(map) => map,
+            Ok(map) => {
+                if map.is_empty() && !provider_ids.is_empty() {
+                    warn_!(
+                        route_id = %auth.route.id,
+                        provider_count = provider_ids.len(),
+                        "batch fetch returned empty map for fallback providers"
+                    );
+                }
+                map
+            }
             Err(e) => {
                 warn_!(
                     route_id = %auth.route.id,
                     error = %e,
-                    "failed to batch fetch fallback providers"
+                    "failed to batch fetch fallback providers, cannot proceed with fallback"
                 );
-                std::collections::HashMap::new()
+                // Record metric for batch fetch failure
+                orthic_telemetry::metrics::record_fallback(
+                    &auth.api_key.organization_id,
+                    &auth.api_key.workspace_id,
+                    &auth.route.id,
+                    &auth.provider.id,
+                    "none",
+                    "batch_fetch_failed",
+                );
+                return None;
             }
         };
+
+        // CRITICAL-003 fix: Track accumulated tokens across all fallback attempts
+        let mut total_estimated_input: i32 = 0;
+        let mut total_estimated_output: i32 = 0;
 
         // Try each fallback target in order
         for (idx, fallback_target) in auth.target.fallbacks.iter().enumerate() {
@@ -424,8 +495,33 @@ impl PipelineProcessor {
                         provider_id = %fallback_target.provider_id,
                         "fallback provider not found in batch, trying next"
                     );
+                    // Record metric for provider not found
+                    orthic_telemetry::metrics::record_fallback(
+                        &auth.api_key.organization_id,
+                        &auth.api_key.workspace_id,
+                        &auth.route.id,
+                        &auth.provider.id,
+                        &fallback_target.provider_id,
+                        "provider_not_found",
+                    );
                     continue;
                 }
+            };
+
+            // Select provider key for fallback provider (if provider has keys configured)
+            // Check if provider has key_selection_mode set (indicates multi-key is enabled)
+            let selected_provider_key = if fallback_provider.key_selection_mode.is_some() {
+                let mode = fallback_provider.key_selection();
+                debug_!(
+                    provider_id = %fallback_target.provider_id,
+                    mode = ?mode,
+                    "selecting provider key for fallback"
+                );
+                self.provider_key_selector
+                    .select_with_quota(&fallback_target.provider_id, mode, &self.quota_checker)
+                    .await
+            } else {
+                None
             };
 
             // Create fallback auth context
@@ -434,25 +530,17 @@ impl PipelineProcessor {
                 route: auth.route.clone(),
                 route_config: auth.route_config.clone(),
                 parsed_config: auth.parsed_config.clone(),
-                provider: fallback_provider,
+                provider: fallback_provider.clone(),
                 target: crate::routing::ResolvedTarget::new(
                     fallback_target.provider_id.clone(),
                     fallback_target.model.clone(),
                 ),
-                selected_provider_key: None, // Fallback doesn't inherit key selection
+                selected_provider_key,
             };
 
-            // Create a new context for the fallback attempt
-            let fallback_ctx = PipelineContext::new(ctx.logid.clone());
-            if let Some(key) = ctx.api_key() {
-                fallback_ctx.set_api_key(key.clone());
-            }
-            fallback_ctx.set_auth(fallback_auth);
-            if let Some(req) = ctx.request() {
-                fallback_ctx.set_request(req.clone());
-            }
-            fallback_ctx.set_stream(ctx.is_stream());
-            fallback_ctx.set_original_route_id(auth.route.id.clone());
+            // Clone context for fallback, preserving extensions (guardrails, transforms, cache)
+            // but with new auth context for the fallback provider
+            let fallback_ctx = ctx.clone_for_fallback(fallback_auth, &auth.route.id);
 
             // Try running pipeline with fallback (skip auth since we already have it)
             match self.exec(&fallback_ctx, false).await {
@@ -463,6 +551,17 @@ impl PipelineProcessor {
                         fallback_provider = %fallback_target.provider_id,
                         "fallback succeeded"
                     );
+
+                    // CRITICAL-002 fix: Use fallback provider's type, not original provider's type
+                    orthic_telemetry::metrics::record_fallback(
+                        &auth.api_key.organization_id,
+                        &auth.api_key.workspace_id,
+                        &auth.route.id,
+                        &auth.provider.id,                   // from_provider (original provider ID)
+                        &fallback_provider.id,               // to_provider (fallback provider ID)
+                        "success",
+                    );
+
                     // Copy fallback context data back to original context
                     let (input, output) = fallback_ctx.tokens();
                     ctx.set_tokens(input, output);
@@ -470,15 +569,87 @@ impl PipelineProcessor {
                         fallback_ctx.estimated_input_tokens(),
                         fallback_ctx.estimated_output_tokens(),
                     );
-                    ctx.set_estimated_tokens(est_in, est_out);
+                    // CRITICAL-003 fix: Add accumulated tokens from failed attempts
+                    ctx.set_estimated_tokens(
+                        est_in + total_estimated_input,
+                        est_out + total_estimated_output,
+                    );
+                    // Copy cost data from fallback context for accurate billing
+                    let (provider_cost, service_fee) = fallback_ctx.cost();
+                    ctx.set_cost(provider_cost, service_fee);
+
+                    // Copy selected provider key to extension for circuit breaker reporting
+                    if let Some(key) = get_selected_provider_key(&fallback_ctx) {
+                        ctx.insert("selected_provider_key", key);
+                    }
+
+                    // HIGH-008 fix: Store actual fallback provider info for accurate usage recording
+                    // Since auth is OnceLock (immutable), we store fallback provider in extensions
+                    ctx.insert("actual_provider_id", fallback_provider.id.clone());
+                    ctx.insert("actual_provider_type", fallback_provider.provider_type.clone());
+                    ctx.insert("actual_model", fallback_target.model.clone());
+
+                    // CRITICAL-001 fix: Update is_byok to match fallback provider's BYOK status
+                    // This ensures billing uses correct mode (Platform vs BYOK) after fallback
+                    ctx.set_byok(fallback_ctx.is_byok());
+
+                    // MEDIUM-005 fix: Clear any error_code from previous attempts
+                    // by inserting a sentinel value that indicates success
+                    ctx.insert("fallback_succeeded", true);
+
                     return Some(Ok(()));
                 }
                 Err(e) => {
+                    // CRITICAL-003 fix: Accumulate estimated tokens from failed attempt
+                    total_estimated_input += fallback_ctx.estimated_input_tokens();
+                    total_estimated_output += fallback_ctx.estimated_output_tokens();
+
+                    // Distinguish retriable vs permanent errors
+                    // Retriable: RATE_LIMITED, PROVIDER_ERROR, INTERNAL (temporary issues)
+                    // Permanent: UNAUTHORIZED, FORBIDDEN, INVALID_CONFIG, CONTENT_BLOCKED, KEY_EXPIRED
+                    let is_permanent = matches!(
+                        e.code,
+                        ErrorCode::UNAUTHORIZED
+                            | ErrorCode::FORBIDDEN
+                            | ErrorCode::INVALID_CONFIG
+                            | ErrorCode::CONTENT_BLOCKED
+                            | ErrorCode::KEY_EXPIRED
+                            | ErrorCode::ROUTE_DISABLED
+                            | ErrorCode::ROUTE_CONFIG_INACTIVE
+                    );
+
+                    // Record fallback failure metric
+                    let reason = if is_permanent {
+                        "permanent_error"
+                    } else {
+                        "retriable_error"
+                    };
+                    orthic_telemetry::metrics::record_fallback(
+                        &auth.api_key.organization_id,
+                        &auth.api_key.workspace_id,
+                        &auth.route.id,
+                        &auth.provider.id,
+                        &fallback_provider.id,
+                        reason,
+                    );
+
+                    if is_permanent {
+                        warn_!(
+                            route_id = %auth.route.id,
+                            fallback_idx = idx,
+                            error = %e,
+                            error_code = %e.code,
+                            "fallback failed with permanent error, aborting fallback chain"
+                        );
+                        return Some(Err(e));
+                    }
+
                     warn_!(
                         route_id = %auth.route.id,
                         fallback_idx = idx,
                         error = %e,
-                        "fallback attempt failed, trying next"
+                        error_code = %e.code,
+                        "fallback attempt failed (retriable), trying next"
                     );
                     continue;
                 }
@@ -488,8 +659,32 @@ impl PipelineProcessor {
         warn_!(
             route_id = %auth.route.id,
             fallback_count = auth.target.fallbacks.len(),
+            total_estimated_tokens = total_estimated_input + total_estimated_output,
             "all fallback targets exhausted"
         );
+
+        // CRITICAL-003 fix: Store accumulated tokens from all failed attempts
+        if total_estimated_input > 0 || total_estimated_output > 0 {
+            let (existing_in, existing_out) = (
+                ctx.estimated_input_tokens(),
+                ctx.estimated_output_tokens(),
+            );
+            ctx.set_estimated_tokens(
+                existing_in + total_estimated_input,
+                existing_out + total_estimated_output,
+            );
+        }
+
+        // LOW-004 fix: Use "none" for to_provider instead of "exhausted" (which is not a provider ID)
+        orthic_telemetry::metrics::record_fallback(
+            &auth.api_key.organization_id,
+            &auth.api_key.workspace_id,
+            &auth.route.id,
+            &auth.provider.id,  // from_provider (original provider ID)
+            "none",             // to_provider (no provider available)
+            "all_exhausted",    // reason
+        );
+
         None
     }
 
@@ -527,6 +722,12 @@ impl PipelineProcessor {
         // Run post-response pipeline
         pipeline.execute_post_response(ctx).await;
 
+        // Report provider key success for circuit breaker
+        // Use helper to get key from extension (set by ProviderKeyHandler) or auth (set in fallback)
+        if let Some(key) = get_selected_provider_key(ctx) {
+            self.provider_key_selector.report_success(&key.id).await;
+        }
+
         // Record budget spend (if budget configured)
         if let Some(auth) = ctx.auth() {
             if let Some(quota) = &auth.parsed_config.quota {
@@ -552,6 +753,12 @@ impl PipelineProcessor {
                 .cloned()
                 .unwrap_or_else(|| auth.route.id.clone());
 
+            // HIGH-008 fix: Use actual provider ID if fallback occurred
+            // actual_provider_id is set by fallback() when switching to fallback provider
+            let provider_id = ctx
+                .get::<String>("actual_provider_id")
+                .unwrap_or_else(|| auth.provider.id.clone());
+
             let (input_tokens, output_tokens) = ctx.tokens();
             let (provider_cost, service_fee) = ctx.cost();
 
@@ -560,12 +767,17 @@ impl PipelineProcessor {
             let cached_input_tokens: Option<i32> = ctx.get::<i32>("cached_input_tokens");
             let cache_write_tokens: Option<i32> = ctx.get::<i32>("cache_write_tokens");
 
+            // HIGH-008 fix: Use actual model if fallback occurred
+            let model = ctx
+                .get::<String>("actual_model")
+                .unwrap_or_else(|| auth.target.model.clone());
+
             let record = UsageRecordChangeset::new()
                 .api_key_id(&auth.api_key.id)
                 .route_id(&route_id)
-                .provider_id(&auth.provider.id)
+                .provider_id(&provider_id)
                 .workspace_id(&auth.api_key.workspace_id)
-                .model(&auth.target.model)
+                .model(&model)
                 .input_tokens(input_tokens)
                 .output_tokens(output_tokens)
                 .cached_input_tokens(cached_input_tokens)
@@ -612,6 +824,18 @@ impl PipelineProcessor {
             self.quota_checker
                 .rollback_request_policy(auth, client_ip.as_deref())
                 .await;
+
+            // Report provider key failure for circuit breaker
+            // Only report failure for provider errors (not client errors like auth/quota)
+            // Use helper to get key from extension (set by ProviderKeyHandler) or auth (set in fallback)
+            let is_provider_error = error_code.starts_with("888");
+            if is_provider_error {
+                if let Some(key) = get_selected_provider_key(ctx) {
+                    self.provider_key_selector
+                        .report_failure(&key.id, Some(error_code))
+                        .await;
+                }
+            }
         }
 
         // Store error code in context for usage recording
@@ -635,8 +859,27 @@ impl PipelineProcessor {
         ctx.auth().and_then(|a| {
             a.provider.api_key_encrypted.as_ref().and_then(|encrypted| {
                 use base64::{Engine, engine::general_purpose::STANDARD};
-                STANDARD.decode(encrypted).ok()
-                    .and_then(|decoded| String::from_utf8(decoded).ok())
+                match STANDARD.decode(encrypted) {
+                    Ok(decoded) => match String::from_utf8(decoded) {
+                        Ok(key) => Some(key),
+                        Err(e) => {
+                            warn_!(
+                                provider_id = %a.provider.id,
+                                error = %e,
+                                "failed to decode provider API key as UTF-8"
+                            );
+                            None
+                        }
+                    },
+                    Err(e) => {
+                        warn_!(
+                            provider_id = %a.provider.id,
+                            error = %e,
+                            "failed to base64 decode provider API key"
+                        );
+                        None
+                    }
+                }
             })
         })
     }
@@ -656,6 +899,11 @@ impl PipelineProcessor {
     /// Get the audit logger.
     pub fn audit_logger(&self) -> &Arc<AuditLogger> {
         &self.audit_logger
+    }
+
+    /// Get the shared provider metrics for smart routing.
+    pub fn provider_metrics(&self) -> &Arc<ProviderMetrics> {
+        &self.provider_metrics
     }
 
     /// Process a stream chunk for output guardrails.

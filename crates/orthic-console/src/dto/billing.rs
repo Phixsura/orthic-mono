@@ -154,9 +154,9 @@ pub struct TransactionQueryParams {
     /// End date filter.
     pub end_date: Option<DateTime<Utc>>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 // ============================================================================
@@ -277,9 +277,9 @@ pub struct InvoiceQueryParams {
     /// Filter by year.
     pub year: Option<i32>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 // ============================================================================

@@ -27,20 +27,20 @@ pub use traits::*;
 // ============================================================
 
 /// Default pagination limit.
-pub const DEFAULT_PAGE_LIMIT: u32 = 20;
+pub const DEFAULT_PAGE_LIMIT: i64 = 20;
 
 /// Maximum pagination limit to prevent resource exhaustion.
-pub const MAX_PAGE_LIMIT: u32 = 1000;
+pub const MAX_PAGE_LIMIT: i64 = 1000;
 
 /// Maximum pagination offset to prevent full table scans.
 /// With MAX_PAGE_LIMIT=1000, this allows accessing up to 100 million records.
-pub const MAX_PAGE_OFFSET: u32 = 100_000;
+pub const MAX_PAGE_OFFSET: i64 = 100_000;
 
 /// Sanitize pagination limit to be within bounds.
 ///
 /// Returns `DEFAULT_PAGE_LIMIT` if `limit` is 0, otherwise caps at `MAX_PAGE_LIMIT`.
 #[inline]
-pub fn sanitize_limit(limit: u32) -> u32 {
+pub fn sanitize_limit(limit: i64) -> i64 {
     if limit == 0 {
         DEFAULT_PAGE_LIMIT
     } else {
@@ -52,6 +52,6 @@ pub fn sanitize_limit(limit: u32) -> u32 {
 ///
 /// Caps offset at `MAX_PAGE_OFFSET` to prevent resource exhaustion attacks.
 #[inline]
-pub fn sanitize_offset(offset: u32) -> u32 {
+pub fn sanitize_offset(offset: i64) -> i64 {
     offset.min(MAX_PAGE_OFFSET)
 }

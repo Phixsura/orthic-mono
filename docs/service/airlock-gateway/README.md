@@ -225,8 +225,6 @@ orthic-gateway
 ├── orthic-providers   # 提供商适配
 ├── orthic-common       # 公共类型
 ├── orthic-storage      # 数据存储
-├── orthic-pipeline     # DAG 管道
-├── orthic-settings     # 配置管理
 └── orthic-telemetry    # 可观测性
 ```
 

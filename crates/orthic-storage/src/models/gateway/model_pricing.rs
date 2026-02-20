@@ -98,9 +98,9 @@ impl ModelPricing {
     ///
     /// Returns cost in internal units (microcents/微分).
     pub fn calculate_cost(&self, input_tokens: i64, output_tokens: i64) -> i64 {
-        let input_cost = (input_tokens * self.input_price_per_million) / 1_000_000;
-        let output_cost = (output_tokens * self.output_price_per_million) / 1_000_000;
-        input_cost + output_cost
+        let input_cost = input_tokens.saturating_mul(self.input_price_per_million) / 1_000_000;
+        let output_cost = output_tokens.saturating_mul(self.output_price_per_million) / 1_000_000;
+        input_cost.saturating_add(output_cost)
     }
 
     /// Calculate cost including cache hits.
@@ -111,18 +111,21 @@ impl ModelPricing {
         cache_read_tokens: i64,
         cache_write_tokens: i64,
     ) -> i64 {
-        let input_cost = (input_tokens * self.input_price_per_million) / 1_000_000;
-        let output_cost = (output_tokens * self.output_price_per_million) / 1_000_000;
+        let input_cost = input_tokens.saturating_mul(self.input_price_per_million) / 1_000_000;
+        let output_cost = output_tokens.saturating_mul(self.output_price_per_million) / 1_000_000;
 
         let cache_read_cost = self
             .cache_read_price_per_million
-            .map_or(0, |price| (cache_read_tokens * price) / 1_000_000);
+            .map_or(0, |price| cache_read_tokens.saturating_mul(price) / 1_000_000);
 
         let cache_write_cost = self
             .cache_write_price_per_million
-            .map_or(0, |price| (cache_write_tokens * price) / 1_000_000);
+            .map_or(0, |price| cache_write_tokens.saturating_mul(price) / 1_000_000);
 
-        input_cost + output_cost + cache_read_cost + cache_write_cost
+        input_cost
+            .saturating_add(output_cost)
+            .saturating_add(cache_read_cost)
+            .saturating_add(cache_write_cost)
     }
 }
 

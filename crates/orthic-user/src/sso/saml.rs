@@ -111,7 +111,8 @@ impl SamlProvider {
         );
 
         // Deflate and base64 encode for HTTP-Redirect binding
-        let compressed = deflate_compress(authn_request.as_bytes());
+        let compressed = deflate_compress(authn_request.as_bytes())
+            .map_err(|e| AuthError::SsoFailed(format!("deflate compression failed: {e}")))?;
         let encoded = BASE64.encode(&compressed);
         let url_encoded = urlencoding::encode(&encoded);
 
@@ -457,12 +458,12 @@ pub struct SamlAssertion {
 // ============================================================
 
 /// Simple DEFLATE compression (for HTTP-Redirect binding).
-fn deflate_compress(data: &[u8]) -> Vec<u8> {
+fn deflate_compress(data: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Write;
     let mut encoder =
         flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(data).unwrap();
-    encoder.finish().unwrap()
+    encoder.write_all(data)?;
+    encoder.finish()
 }
 
 /// Generate a random request ID.
@@ -821,7 +822,7 @@ mod tests {
     #[test]
     fn test_deflate_compress() {
         let data = b"<saml:AuthnRequest>...</saml:AuthnRequest>";
-        let compressed = deflate_compress(data);
+        let compressed = deflate_compress(data).unwrap();
 
         // Compressed data should be non-empty and smaller or similar size
         assert!(!compressed.is_empty());

@@ -82,7 +82,7 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, _options: ListUsersOptions) -> Result<i64, UserError> {
         unimplemented!()
     }
 
@@ -257,7 +257,7 @@ impl SessionStore for MockSessionStore {
         Ok(())
     }
 
-    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         let mut sessions = self.sessions.lock().unwrap();
         let mut count = 0;
         for session in sessions.values_mut() {
@@ -273,7 +273,7 @@ impl SessionStore for MockSessionStore {
         &self,
         _user_id: &str,
         _keep_session_id: &str,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         unimplemented!()
     }
 
@@ -284,11 +284,11 @@ impl SessionStore for MockSessionStore {
         unimplemented!()
     }
 
-    async fn count_active_for_user(&self, _user_id: &str) -> Result<u64, AuthError> {
+    async fn count_active_for_user(&self, _user_id: &str) -> Result<i64, AuthError> {
         Ok(0)
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         Ok(0)
     }
 
@@ -298,6 +298,26 @@ impl SessionStore for MockSessionStore {
         _current_session_id: &str,
     ) -> Result<bool, AuthError> {
         Ok(false)
+    }
+
+    async fn atomic_create_if_under_limit(
+        &self,
+        session: CreateSession,
+        _max_sessions: i64,
+    ) -> Result<orthic_user::store::AtomicCreateResult, AuthError> {
+        let s = self.create(session).await?;
+        Ok(orthic_user::store::AtomicCreateResult::Success(s))
+    }
+
+    async fn atomic_refresh(
+        &self,
+        _token_hash: &str,
+        _expected_family: &str,
+        _new_hash: &str,
+        _new_family: &str,
+        _new_expires_at: DateTime<Utc>,
+    ) -> Result<orthic_user::store::AtomicRefreshResult, AuthError> {
+        Ok(orthic_user::store::AtomicRefreshResult::NotFound)
     }
 }
 
@@ -522,7 +542,7 @@ impl AuthAuditStore for MockAuthAuditStore {
         Ok(vec![])
     }
 
-    async fn count(&self, _options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+    async fn count(&self, _options: ListAuditLogsOptions) -> Result<i64, AuthError> {
         Ok(0)
     }
 
@@ -530,7 +550,7 @@ impl AuthAuditStore for MockAuthAuditStore {
         &self,
         _user_id: &str,
         _since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         Ok(0)
     }
 
@@ -538,11 +558,11 @@ impl AuthAuditStore for MockAuthAuditStore {
         &self,
         _ip_address: std::net::IpAddr,
         _since: DateTime<Utc>,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         Ok(0)
     }
 
-    async fn delete_older_than(&self, _before: DateTime<Utc>) -> Result<u64, AuthError> {
+    async fn delete_older_than(&self, _before: DateTime<Utc>) -> Result<i64, AuthError> {
         Ok(0)
     }
 }

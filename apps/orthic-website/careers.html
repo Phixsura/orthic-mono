@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Careers - Orthic LLM Gateway</title>
+  <meta name="description" content="Join Orthic. Help us build the infrastructure layer for the AI era.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+  <style>
+    .job-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 24px 32px; display: flex; justify-content: space-between; align-items: center; transition: all 0.3s; cursor: pointer; margin-bottom: 16px; }
+    .job-card:hover { border-color: var(--primary); transform: translateX(8px); }
+    .job-info h3 { font-size: 18px; font-weight: 600; color: var(--fg); margin-bottom: 4px; }
+    .job-info p { font-size: 14px; color: var(--fg-secondary); }
+    .job-meta { display: flex; gap: 12px; align-items: center; }
+    .job-tag { font-size: 12px; font-weight: 600; padding: 6px 12px; background: rgba(15, 118, 110, 0.1); color: var(--primary); border-radius: 100px; }
+    .perk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .perk-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; }
+    .perk-card h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    .perk-card p { font-size: 14px; color: var(--fg-secondary); line-height: 1.6; }
+    @media (max-width: 768px) { .perk-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link active">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 600px; margin: 0 auto;">
+          <span class="section-tag">Careers</span>
+          <h1 class="page-title">Join <span class="gradient-text">Orthic</span></h1>
+          <p class="page-subtitle" style="margin: 0 auto;">Help us build the infrastructure layer for the AI era. We're hiring!</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 40px;">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title">Why Orthic?</h2>
+        </div>
+
+        <div class="perk-grid">
+          <div class="perk-card reveal">
+            <h3>Remote First</h3>
+            <p>Work from anywhere. We're a distributed team across multiple time zones.</p>
+          </div>
+          <div class="perk-card reveal">
+            <h3>Competitive Pay</h3>
+            <p>Top-of-market compensation plus equity. We believe in sharing success.</p>
+          </div>
+          <div class="perk-card reveal">
+            <h3>Health & Wellness</h3>
+            <p>Comprehensive health, dental, and vision insurance for you and your family.</p>
+          </div>
+          <div class="perk-card reveal">
+            <h3>Learning Budget</h3>
+            <p>Annual budget for conferences, courses, and books. Never stop learning.</p>
+          </div>
+          <div class="perk-card reveal">
+            <h3>Flexible PTO</h3>
+            <p>Take the time you need. We trust you to manage your own schedule.</p>
+          </div>
+          <div class="perk-card reveal">
+            <h3>Latest Equipment</h3>
+            <p>MacBook Pro, 4K monitor, and anything else you need to do your best work.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Open Positions</span>
+          <h2 class="section-title">Current Openings</h2>
+        </div>
+
+        <div class="job-card reveal">
+          <div class="job-info">
+            <h3>Senior Backend Engineer (Rust)</h3>
+            <p>Build high-performance gateway infrastructure in Rust</p>
+          </div>
+          <div class="job-meta">
+            <span class="job-tag">Remote</span>
+            <span class="job-tag">Full-time</span>
+            <span>&rarr;</span>
+          </div>
+        </div>
+
+        <div class="job-card reveal">
+          <div class="job-info">
+            <h3>Frontend Engineer (React)</h3>
+            <p>Build beautiful dashboards and developer tools</p>
+          </div>
+          <div class="job-meta">
+            <span class="job-tag">Remote</span>
+            <span class="job-tag">Full-time</span>
+            <span>&rarr;</span>
+          </div>
+        </div>
+
+        <div class="job-card reveal">
+          <div class="job-info">
+            <h3>DevRel Engineer</h3>
+            <p>Help developers succeed with Orthic</p>
+          </div>
+          <div class="job-meta">
+            <span class="job-tag">Remote</span>
+            <span class="job-tag">Full-time</span>
+            <span>&rarr;</span>
+          </div>
+        </div>
+
+        <div class="job-card reveal">
+          <div class="job-info">
+            <h3>Enterprise Sales</h3>
+            <p>Grow our enterprise customer base</p>
+          </div>
+          <div class="job-meta">
+            <span class="job-tag">US</span>
+            <span class="job-tag">Full-time</span>
+            <span>&rarr;</span>
+          </div>
+        </div>
+
+        <div class="text-center mt-12 reveal">
+          <p style="color: var(--fg-secondary); font-size: 15px;">
+            Don't see the right role? Email us at <a href="mailto:careers@orthic.dev" style="color: var(--primary);">careers@orthic.dev</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand"><a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a><p>Enterprise LLM Gateway.</p></div>
+        <div><h4>Product</h4><a href="features.html">Features</a><a href="security.html">Security</a><a href="pricing.html">Pricing</a></div>
+        <div><h4>Resources</h4><a href="docs.html">Documentation</a><a href="api-reference.html">API Reference</a></div>
+        <div><h4>Company</h4><a href="about.html">About</a><a href="careers.html">Careers</a><a href="contact.html">Contact</a></div>
+      </div>
+      <div class="footer-bottom"><span>&copy; 2025 Orthic. All rights reserved.</span></div>
+    </div>
+  </footer>
+  <script src="js/components.js"></script>
+</body>
+</html>

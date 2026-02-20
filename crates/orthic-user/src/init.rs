@@ -203,7 +203,7 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
 
     // Create session service with workspace store for JWT workspace_id resolution
     let session_config = SessionConfig {
-        max_sessions_per_user: config.session.max_sessions_per_user as u32,
+        max_sessions_per_user: config.session.max_sessions_per_user as i64,
         refresh_token_ttl: Duration::seconds(config.session.ttl_secs as i64),
         ..Default::default()
     };

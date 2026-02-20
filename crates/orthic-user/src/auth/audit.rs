@@ -110,7 +110,7 @@ pub struct BruteForceStatus {
     pub detected: bool,
 
     /// Number of recent failed attempts.
-    pub attempt_count: u64,
+    pub attempt_count: i64,
 
     /// Threshold that was exceeded (if detected).
     pub threshold: u32,
@@ -528,7 +528,7 @@ impl AuditService {
     }
 
     /// Count audit logs matching filter.
-    pub async fn count(&self, options: ListAuditLogsOptions) -> Result<u64, AuthError> {
+    pub async fn count(&self, options: ListAuditLogsOptions) -> Result<i64, AuthError> {
         self.store.count(options).await
     }
 
@@ -536,7 +536,7 @@ impl AuditService {
     pub async fn get_user_logs(
         &self,
         user_id: &str,
-        limit: u32,
+        limit: i64,
     ) -> Result<Vec<AuthAuditLog>, AuthError> {
         self.store
             .list(ListAuditLogsOptions {
@@ -563,7 +563,7 @@ impl AuditService {
             .await?;
 
         Ok(BruteForceStatus {
-            detected: count >= self.config.max_failed_per_user as u64,
+            detected: count >= self.config.max_failed_per_user as i64,
             attempt_count: count,
             threshold: self.config.max_failed_per_user,
             is_ip_based: false,
@@ -579,7 +579,7 @@ impl AuditService {
             .await?;
 
         Ok(BruteForceStatus {
-            detected: count >= self.config.max_failed_per_ip as u64,
+            detected: count >= self.config.max_failed_per_ip as i64,
             attempt_count: count,
             threshold: self.config.max_failed_per_ip,
             is_ip_based: true,
@@ -845,7 +845,7 @@ impl AuditService {
     pub async fn get_login_history(
         &self,
         user_id: &str,
-        limit: u32,
+        limit: i64,
     ) -> Result<Vec<LoginHistoryEntry>, AuthError> {
         let logs = self
             .store
@@ -876,7 +876,7 @@ impl AuditService {
     pub async fn get_user_known_ips(
         &self,
         user_id: &str,
-        days: u32,
+        days: i64,
     ) -> Result<Vec<IpAddr>, AuthError> {
         let since = Utc::now() - Duration::days(days as i64);
 
@@ -903,7 +903,7 @@ impl AuditService {
     // =========================================================================
 
     /// Clean up old audit logs based on retention policy.
-    pub async fn cleanup_old_logs(&self) -> Result<u64, AuthError> {
+    pub async fn cleanup_old_logs(&self) -> Result<i64, AuthError> {
         let cutoff = Utc::now() - Duration::days(self.config.retention_days as i64);
         self.store.delete_older_than(cutoff).await
     }

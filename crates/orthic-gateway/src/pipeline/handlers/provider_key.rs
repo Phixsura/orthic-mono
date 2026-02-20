@@ -78,10 +78,10 @@ impl Handler<PipelineContext> for ProviderKeyHandler {
                     "provider key selected"
                 );
 
-                // Update auth context with selected key
-                let mut updated_auth = auth.clone();
-                updated_auth.selected_provider_key = Some(key);
-                ctx.set_auth(updated_auth);
+                // Store selected key in extension for downstream handlers
+                // Note: We cannot update auth (OnceLock), so we use extension instead.
+                // Downstream code should check extension first, then auth.selected_provider_key.
+                ctx.insert("selected_provider_key", key);
             }
             None => {
                 warn_!(
@@ -96,4 +96,17 @@ impl Handler<PipelineContext> for ProviderKeyHandler {
 
         Ok(())
     }
+}
+
+/// Get the selected provider key from context.
+///
+/// Checks extension first (set by ProviderKeyHandler after auth),
+/// then falls back to auth.selected_provider_key (set in fallback path).
+pub fn get_selected_provider_key(ctx: &PipelineContext) -> Option<orthic_storage::ProviderKey> {
+    // First check extension (set by ProviderKeyHandler)
+    if let Some(key) = ctx.get::<orthic_storage::ProviderKey>("selected_provider_key") {
+        return Some(key);
+    }
+    // Fall back to auth context (set in fallback path)
+    ctx.auth().and_then(|a| a.selected_provider_key.clone())
 }

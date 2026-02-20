@@ -23,8 +23,7 @@ use crate::dto::{
     ListApiKeysParams, UpdateApiKeyRequest,
 };
 use crate::error::ConsoleResult;
-use crate::middleware::UserContext;
-use crate::service::ApiKeyService;
+use crate::middleware::{FallbackWorkspaceId, StrictWorkspaceId, UserContext};
 use crate::state::AppState;
 
 /// Create API Key management routes.
@@ -44,21 +43,15 @@ pub fn api_key_routes() -> Router<Arc<AppState>> {
 ///
 /// Returns the created key with its secret (only shown once).
 async fn create_api_key(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Json(request): Json<CreateApiKeyRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, name = ?request.name, "Create API key request");
 
-    let service = ApiKeyService::new(state.store.clone());
+    let service = state.api_key_service.clone();
 
-    // Use workspace_id from JWT claims with fallback chain:
-    // workspace_id -> org_id -> user_id (personal workspace)
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let organization_id = user.org_id.clone().unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
@@ -85,21 +78,14 @@ async fn create_api_key(
 /// - page: Page number (1-based)
 /// - perPage: Items per page
 async fn list_api_keys(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Query(params): Query<ListApiKeysParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, "List API keys request");
 
-    let service = ApiKeyService::new(state.store.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.api_key_service.clone();
 
     let paginated = service.list(&workspace_id, params.into()).await?;
 
@@ -113,21 +99,14 @@ async fn list_api_keys(
 ///
 /// GET /keys/:id
 async fn get_api_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, key_id = %id, "Get API key request");
 
-    let service = ApiKeyService::new(state.store.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.api_key_service.clone();
 
     let key = service.get(&workspace_id, &id).await?;
 
@@ -138,22 +117,15 @@ async fn get_api_key(
 ///
 /// PATCH /keys/:id
 async fn update_api_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<UpdateApiKeyRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, key_id = %id, "Update API key request");
 
-    let service = ApiKeyService::new(state.store.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.api_key_service.clone();
 
     let key = service.update(&workspace_id, &id, request.into()).await?;
 
@@ -167,21 +139,14 @@ async fn update_api_key(
 ///
 /// This performs a soft delete (disables the key).
 async fn delete_api_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, key_id = %id, "Delete API key request");
 
-    let service = ApiKeyService::new(state.store.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.api_key_service.clone();
 
     service.revoke(&workspace_id, &id).await?;
 
@@ -196,21 +161,14 @@ async fn delete_api_key(
 /// Creates a new key with the same configuration and revokes the old one.
 /// Returns the new key with its secret (only shown once).
 async fn rotate_api_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, key_id = %id, "Rotate API key request");
 
-    let service = ApiKeyService::new(state.store.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.api_key_service.clone();
 
     let key_with_secret = service.rotate(&workspace_id, &id).await?;
 

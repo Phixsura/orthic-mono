@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Start - Orthic LLM Gateway</title>
+  <meta name="description" content="Get started with Orthic in 5 minutes. Step-by-step guide to your first API call.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+  <style>
+    .step { margin-bottom: 48px; }
+    .step-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+    .step-number { width: 40px; height: 40px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; flex-shrink: 0; }
+    .step h3 { font-size: 24px; font-weight: 700; }
+    .step p { color: var(--fg-secondary); font-size: 16px; line-height: 1.7; margin-bottom: 24px; padding-left: 56px; }
+    .code-block { background: var(--bg-dark); border-radius: 12px; padding: 24px; font-family: var(--font-mono); font-size: 14px; color: #E7E5E4; overflow-x: auto; margin-left: 56px; }
+    .code-block .comment { color: #6A9955; }
+    .code-block .keyword { color: #C586C0; }
+    .code-block .string { color: #CE9178; }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link active">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal">
+          <span class="section-tag">Quick Start</span>
+          <h1 class="page-title">Get Started in <span class="gradient-text">5 Minutes</span></h1>
+          <p class="page-subtitle">From zero to your first API call. Let's go.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 40px;">
+      <div class="container" style="max-width: 800px;">
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">1</div>
+            <h3>Create an Account</h3>
+          </div>
+          <p>Sign up for a free Orthic account. No credit card required.</p>
+          <div style="padding-left: 56px;">
+            <a href="https://console.orthic.dev/signup" class="btn btn-md btn-primary">Create Free Account</a>
+          </div>
+        </div>
+
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">2</div>
+            <h3>Add Your Provider</h3>
+          </div>
+          <p>In the Orthic Console, navigate to Providers and add your API key for OpenAI, Anthropic, or any supported provider. We encrypt all keys at rest.</p>
+        </div>
+
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">3</div>
+            <h3>Create a Route</h3>
+          </div>
+          <p>Routes define how requests are processed. Create a route that points to your provider. You can configure rate limits, guardrails, and more.</p>
+        </div>
+
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">4</div>
+            <h3>Get Your API Key</h3>
+          </div>
+          <p>Generate an Orthic API key from the Console. This key authenticates your requests to the gateway.</p>
+        </div>
+
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">5</div>
+            <h3>Make Your First Request</h3>
+          </div>
+          <p>Replace your OpenAI endpoint with Orthic. The API is fully compatible.</p>
+          <div class="code-block">
+<span class="comment"># Using curl</span>
+curl https://gateway.orthic.dev/v1/chat/completions \
+  -H <span class="string">"Authorization: Bearer sk-orth-..."</span> \
+  -H <span class="string">"Content-Type: application/json"</span> \
+  -d <span class="string">'{
+    "model": "your-route-name",
+    "messages": [{"role": "user", "content": "Hello!"}]
+  }'</span>
+          </div>
+        </div>
+
+        <div class="step reveal">
+          <div class="step-header">
+            <div class="step-number">6</div>
+            <h3>Using Python</h3>
+          </div>
+          <p>Use the OpenAI SDK with Orthic by changing the base URL.</p>
+          <div class="code-block">
+<span class="keyword">from</span> openai <span class="keyword">import</span> OpenAI
+
+client = OpenAI(
+    api_key=<span class="string">"sk-orth-..."</span>,
+    base_url=<span class="string">"https://gateway.orthic.dev/v1"</span>
+)
+
+response = client.chat.completions.create(
+    model=<span class="string">"your-route-name"</span>,
+    messages=[{<span class="string">"role"</span>: <span class="string">"user"</span>, <span class="string">"content"</span>: <span class="string">"Hello!"</span>}]
+)
+
+print(response.choices[0].message.content)
+          </div>
+        </div>
+
+        <div class="reveal" style="text-align: center; margin-top: 64px; padding: 48px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px;">
+          <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 12px;">That's It!</h3>
+          <p style="color: var(--fg-secondary); margin-bottom: 24px;">You're now routing through Orthic. Check the Console for real-time metrics.</p>
+          <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+            <a href="api-reference.html" class="btn btn-md btn-primary">API Reference</a>
+            <a href="docs.html" class="btn btn-md btn-secondary">Full Documentation</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand"><a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a><p>Enterprise LLM Gateway.</p></div>
+        <div><h4>Product</h4><a href="features.html">Features</a><a href="security.html">Security</a><a href="pricing.html">Pricing</a></div>
+        <div><h4>Resources</h4><a href="docs.html">Documentation</a><a href="api-reference.html">API Reference</a></div>
+        <div><h4>Company</h4><a href="about.html">About</a><a href="careers.html">Careers</a><a href="contact.html">Contact</a></div>
+      </div>
+      <div class="footer-bottom"><span>&copy; 2025 Orthic. All rights reserved.</span></div>
+    </div>
+  </footer>
+  <script src="js/components.js"></script>
+</body>
+</html>

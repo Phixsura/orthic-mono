@@ -6,7 +6,8 @@ use crate::filter::{PiiDetection, SimplePiiDetector};
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::routing::{OutputGuardrails, PiiType};
 use async_trait::async_trait;
-use orthic_telemetry::{debug_, error_, info_, warn_};
+use orthic_common::ErrorCode;
+use orthic_telemetry::{debug_, error_, info_, metrics, warn_};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -216,8 +217,26 @@ impl OutputGuardrailHandler {
                     timeout_ms = webhook_config.timeout_ms,
                     "output custom guardrail timeout"
                 );
-                // For output, we might want to allow on timeout (fail-open)
-                GuardrailCheckResult::pass()
+                // Use on_error config if set, otherwise default to pass for output (fail-open)
+                use crate::routing::CustomGuardrailAction;
+                let should_block = guardrail
+                    .on_error
+                    .map(|a| a == CustomGuardrailAction::Block)
+                    .unwrap_or(false); // Default: pass on timeout for output guardrails
+
+                if should_block {
+                    GuardrailCheckResult::block(
+                        "output guardrail timeout",
+                        vec![super::types::GuardrailFinding {
+                            check_type: "custom".to_string(),
+                            category: "timeout".to_string(),
+                            location: None,
+                            severity: "high".to_string(),
+                        }],
+                    )
+                } else {
+                    GuardrailCheckResult::pass()
+                }
             }
             Err(e) => {
                 error_!(
@@ -226,8 +245,26 @@ impl OutputGuardrailHandler {
                     error = ?e,
                     "output custom guardrail error"
                 );
-                // For output, we might want to allow on error (fail-open)
-                GuardrailCheckResult::pass()
+                // Use on_error config if set, otherwise default to pass for output (fail-open)
+                use crate::routing::CustomGuardrailAction;
+                let should_block = guardrail
+                    .on_error
+                    .map(|a| a == CustomGuardrailAction::Block)
+                    .unwrap_or(false); // Default: pass on error for output guardrails
+
+                if should_block {
+                    GuardrailCheckResult::block(
+                        "output guardrail error",
+                        vec![super::types::GuardrailFinding {
+                            check_type: "custom".to_string(),
+                            category: "error".to_string(),
+                            location: None,
+                            severity: "high".to_string(),
+                        }],
+                    )
+                } else {
+                    GuardrailCheckResult::pass()
+                }
             }
         }
     }
@@ -286,35 +323,82 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
             "running output guardrails"
         );
 
+        // Get workspace_id and route_id for metrics
+        let (org_id, workspace_id, route_id) = ctx
+            .auth()
+            .map(|a| (
+                a.api_key.organization_id.clone(),
+                a.api_key.workspace_id.clone(),
+                a.route.id.clone(),
+            ))
+            .unwrap_or_default();
+
+        // Helper to record guardrail metrics
+        let record_guardrail_metric = |guard_type: &str, result: &str, action: &str| {
+            let labels = metrics::GuardrailLabels {
+                org_id: &org_id,
+                workspace_id: &workspace_id,
+                route_id: &route_id,
+                stage: "output",
+                guard_type,
+                guard_name: guard_type,
+                action,
+                result,
+            };
+            metrics::record_guardrail(&labels);
+        };
+
         // 1. PII detection in response
         if let Some(ref pii_config) = guardrails.pii {
+            let start = std::time::Instant::now();
             let result = self.check_pii(&content, pii_config).await;
+            let duration = start.elapsed().as_secs_f64();
+            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "output", "pii", duration);
+
             if !result.passed {
+                record_guardrail_metric("pii", "triggered", "block");
                 warn_!(
                     logid = %ctx.logid,
                     reason = ?result.reason,
                     "output blocked by PII detection"
                 );
                 ctx.insert("guardrail_output_blocked", "pii".to_string());
-                return Err(OrthicError::internal(
-                    result.reason.unwrap_or_else(|| "PII in response".to_string()),
+                // Use SENSITIVE_CONTENT error code for PII detection in output
+                return Err(OrthicError::new(
+                    ErrorCode::SENSITIVE_CONTENT,
+                    result
+                        .reason
+                        .unwrap_or_else(|| "PII detected in response".to_string()),
                 ));
             }
             if !result.findings.is_empty() {
+                let action = match result.action {
+                    GuardrailAction::Mask => "mask",
+                    GuardrailAction::Warn => "log",
+                    _ => "none",
+                };
+                record_guardrail_metric("pii", "triggered", action);
                 ctx.insert("guardrail_output_pii_detected", true);
                 if matches!(result.action, GuardrailAction::Mask) {
                     ctx.insert("guardrail_output_pii_mask", true);
                 }
+            } else {
+                record_guardrail_metric("pii", "passed", "none");
             }
         }
 
         // 2. Custom output guardrails
         if let Some(ref custom_guardrails) = guardrails.custom {
             for guardrail in custom_guardrails {
+                let start = std::time::Instant::now();
                 let result = self
                     .check_custom_guardrail(&content, guardrail, ctx)
                     .await;
+                let duration = start.elapsed().as_secs_f64();
+                metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "output", "custom", duration);
+
                 if !result.passed {
+                    record_guardrail_metric("custom", "triggered", "block");
                     warn_!(
                         logid = %ctx.logid,
                         name = %guardrail.name,
@@ -325,14 +409,19 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
                         "guardrail_output_blocked",
                         format!("custom:{}", guardrail.name),
                     );
-                    return Err(OrthicError::internal(
+                    // Use CONTENT_BLOCKED error code for custom guardrail rejections
+                    return Err(OrthicError::new(
+                        ErrorCode::CONTENT_BLOCKED,
                         result
                             .reason
                             .unwrap_or_else(|| "output guardrail rejected".to_string()),
                     ));
                 }
                 if !result.findings.is_empty() {
+                    record_guardrail_metric("custom", "triggered", "log");
                     ctx.insert("guardrail_output_custom_findings", true);
+                } else {
+                    record_guardrail_metric("custom", "passed", "none");
                 }
             }
         }

@@ -16,7 +16,6 @@ path = "src/main.rs"
 orthic-common.workspace = true
 orthic-telemetry = { workspace = true, features = ["otel"] }
 orthic-storage.workspace = true
-orthic-settings.workspace = true
 orthic-route-protocol.workspace = true
 orthic-providers.workspace = true
 

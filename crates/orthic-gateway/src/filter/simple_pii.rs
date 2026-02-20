@@ -8,7 +8,7 @@
 //! can be used directly in guardrails handlers without PostgreSQL.
 
 use crate::filter::pii::{PiiDetection, PiiMatch};
-use crate::filter::validators::{LuhnValidator, PiiValidator};
+use crate::filter::validators::{IbanValidator, IdCardCnValidator, LuhnValidator, PiiValidator};
 use crate::routing::PiiType;
 use regex::Regex;
 use std::collections::HashMap;
@@ -49,6 +49,8 @@ impl SimplePiiDetector {
 
         // Add validators for types that need them
         validators.insert(PiiType::CreditCard, Arc::new(LuhnValidator));
+        validators.insert(PiiType::IdCard, Arc::new(IdCardCnValidator));
+        validators.insert(PiiType::BankAccount, Arc::new(IbanValidator));
 
         Self {
             enabled_types: types,
@@ -68,6 +70,9 @@ impl SimplePiiDetector {
             PiiType::BankAccount,
             PiiType::Passport,
             PiiType::DriversLicense,
+            PiiType::IdCard,
+            PiiType::Dob,
+            PiiType::MedicalRecord,
         ])
     }
 
@@ -81,8 +86,13 @@ impl SimplePiiDetector {
                 "contact",
             ),
             PiiType::Phone => (
-                // Matches various phone formats: +1-xxx-xxx-xxxx, (xxx) xxx-xxxx, etc.
-                r"(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}|\d{11}",
+                // Matches various phone formats:
+                // US: +1-xxx-xxx-xxxx, (xxx) xxx-xxxx
+                // UK: +44-xxx-xxxx-xxxx
+                // CN: +86-1xxxxxxxxxx
+                // JP: +81-xx-xxxx-xxxx
+                // Generic international: +CC-digits
+                r"(?:\+\d{1,3}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,4}[-.\s]?\d{4,5}|\+\d{1,3}[-.\s]?\d{10,11}|\d{11}",
                 "Phone Number",
                 "[PHONE]",
                 "contact",
@@ -102,22 +112,22 @@ impl SimplePiiDetector {
                 "financial",
             ),
             PiiType::IpAddress => (
-                // IPv4 address
-                r"\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b",
+                // IPv4 and IPv6 addresses
+                r"\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\b|(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}",
                 "IP Address",
                 "[IP_ADDRESS]",
                 "network",
             ),
             PiiType::BankAccount => (
-                // Bank account: 8-17 digits
-                r"\b\d{8,17}\b",
+                // Bank account: 8-17 digits or IBAN format
+                r"\b\d{8,17}\b|\b[A-Z]{2}\d{2}[A-Z0-9]{4}\d{7}([A-Z0-9]?){0,16}\b",
                 "Bank Account",
                 "[BANK_ACCOUNT]",
                 "financial",
             ),
             PiiType::Passport => (
-                // Passport: alphanumeric, 6-9 characters
-                r"\b[A-Z]{1,2}\d{6,8}\b",
+                // Passport: Chinese (E/G + 8 digits), US (9 digits), generic (1-2 letters + 6-8 digits)
+                r"\b[EeGg]\d{8}\b|\b\d{9}\b|\b[A-Z]{1,2}\d{6,8}\b",
                 "Passport",
                 "[PASSPORT]",
                 "government_id",
@@ -130,11 +140,25 @@ impl SimplePiiDetector {
                 "government_id",
             ),
             PiiType::IdCard => (
-                // ID Card: various formats, typically alphanumeric
-                r"\b[A-Z0-9]{6,18}\b",
+                // China 18-digit ID card (17 digits + check digit which may be X)
+                r"\b\d{17}[\dXx]\b",
                 "ID Card",
                 "[ID_CARD]",
                 "government_id",
+            ),
+            PiiType::Dob => (
+                // Date of birth: YYYY-MM-DD or MM/DD/YYYY
+                r"\b\d{4}[-/]\d{2}[-/]\d{2}\b|\b\d{2}[-/]\d{2}[-/]\d{4}\b",
+                "Date of Birth",
+                "[DOB]",
+                "personal",
+            ),
+            PiiType::MedicalRecord => (
+                // Medical record number: MRN followed by 6-10 digits
+                r"(?i)\bMRN[-:\s]?\d{6,10}\b",
+                "Medical Record Number",
+                "[MEDICAL_RECORD]",
+                "medical",
             ),
             // Name and Address require NLP, return None
             PiiType::Name | PiiType::Address => return None,
@@ -167,10 +191,27 @@ impl SimplePiiDetector {
 
                 // Apply validator if present
                 if let Some(validator) = self.validators.get(pii_type) {
-                    // For credit card, remove separators before validation
-                    let clean_value: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
-                    if !validator.validate(&clean_value) {
-                        continue; // Validation failed
+                    match pii_type {
+                        PiiType::BankAccount => {
+                            // Only validate IBAN-format matches (starts with letter)
+                            let is_iban = value.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
+                            if is_iban && !validator.validate(&value) {
+                                continue;
+                            }
+                        }
+                        PiiType::IdCard => {
+                            // Pass raw value (last char may be X for Chinese ID)
+                            if !validator.validate(&value) {
+                                continue;
+                            }
+                        }
+                        _ => {
+                            // For credit card and others, remove separators before validation
+                            let clean_value: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
+                            if !validator.validate(&clean_value) {
+                                continue;
+                            }
+                        }
                     }
                 }
 
@@ -326,5 +367,108 @@ mod tests {
 
         let masked = detector.mask_pii("test@example.com").await;
         assert_eq!(masked, "[EMAIL]");
+    }
+
+    #[test]
+    fn test_detect_intl_phone() {
+        let detector = SimplePiiDetector::new(vec![PiiType::Phone]);
+
+        // UK format: +44-xxx-xxxx-xxxx
+        let matches = detector.detect("Call UK: +44-20-7946-0958");
+        assert_eq!(matches.len(), 1, "Should detect UK phone number");
+
+        // China format: +86-1xxxxxxxxxx
+        let matches = detector.detect("Call CN: +86-13812345678");
+        assert_eq!(matches.len(), 1, "Should detect Chinese phone number");
+
+        // Japan format: +81-xx-xxxx-xxxx
+        let matches = detector.detect("Call JP: +81-03-1234-5678");
+        assert_eq!(matches.len(), 1, "Should detect Japanese phone number");
+
+        // US format: +1-xxx-xxx-xxxx
+        let matches = detector.detect("Call US: +1-415-555-1234");
+        assert_eq!(matches.len(), 1, "Should detect US phone number");
+    }
+
+    #[test]
+    fn test_detect_chinese_id_card() {
+        let detector = SimplePiiDetector::new(vec![PiiType::IdCard]);
+
+        // Valid Chinese ID with checksum (110105199003070738)
+        let matches = detector.detect("ID: 110105199003070738");
+        assert_eq!(matches.len(), 1, "Should detect valid Chinese ID card");
+        assert_eq!(matches[0].display_name, "ID Card");
+
+        // Valid Chinese ID ending with X (110105199003070451X)
+        let matches = detector.detect("ID: 11010519900307451X");
+        assert_eq!(matches.len(), 1, "Should detect Chinese ID ending with X");
+
+        // Should not match short alphanumeric strings (reduced false positives)
+        let matches = detector.detect("Code: ABC123");
+        assert_eq!(matches.len(), 0, "Should not match short alphanumeric strings");
+    }
+
+    #[test]
+    fn test_detect_iban() {
+        let detector = SimplePiiDetector::new(vec![PiiType::BankAccount]);
+
+        // Valid GB IBAN
+        let matches = detector.detect("Account: GB82WEST12345698765432");
+        assert_eq!(matches.len(), 1, "Should detect valid GB IBAN");
+        assert_eq!(matches[0].display_name, "Bank Account");
+
+        // Valid DE IBAN
+        let matches = detector.detect("Account: DE89370400440532013000");
+        assert_eq!(matches.len(), 1, "Should detect valid DE IBAN");
+    }
+
+    #[test]
+    fn test_detect_dob() {
+        let detector = SimplePiiDetector::new(vec![PiiType::Dob]);
+
+        // YYYY-MM-DD format
+        let matches = detector.detect("Born: 1990-03-07");
+        assert_eq!(matches.len(), 1, "Should detect YYYY-MM-DD date of birth");
+        assert_eq!(matches[0].display_name, "Date of Birth");
+
+        // MM/DD/YYYY format
+        let matches = detector.detect("DOB: 03/07/1990");
+        assert_eq!(matches.len(), 1, "Should detect MM/DD/YYYY date of birth");
+
+        // YYYY/MM/DD format
+        let matches = detector.detect("Born: 1990/03/07");
+        assert_eq!(matches.len(), 1, "Should detect YYYY/MM/DD date of birth");
+    }
+
+    #[test]
+    fn test_detect_medical_record() {
+        let detector = SimplePiiDetector::new(vec![PiiType::MedicalRecord]);
+
+        // MRN with hyphen
+        let matches = detector.detect("Patient MRN-12345678");
+        assert_eq!(matches.len(), 1, "Should detect MRN with hyphen");
+        assert_eq!(matches[0].display_name, "Medical Record Number");
+
+        // MRN with colon
+        let matches = detector.detect("Record MRN:987654");
+        assert_eq!(matches.len(), 1, "Should detect MRN with colon");
+
+        // Case insensitive
+        let matches = detector.detect("Patient mrn-12345678");
+        assert_eq!(matches.len(), 1, "Should detect lowercase mrn");
+    }
+
+    #[test]
+    fn test_detect_ipv6() {
+        let detector = SimplePiiDetector::new(vec![PiiType::IpAddress]);
+
+        // Full IPv6 address
+        let matches = detector.detect("Server: 2001:0db8:85a3:0000:0000:8a2e:0370:7334");
+        assert_eq!(matches.len(), 1, "Should detect full IPv6 address");
+        assert_eq!(matches[0].display_name, "IP Address");
+
+        // IPv4 still works
+        let matches = detector.detect("Server IP: 192.168.1.100");
+        assert_eq!(matches.len(), 1, "Should still detect IPv4 address");
     }
 }

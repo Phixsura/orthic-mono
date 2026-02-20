@@ -788,9 +788,9 @@ export function RouteVersionCreatePage() {
 
     const request: CreateRouteConfigRequest = {
       tag: computedVersion,
-      alias: alias.trim() || undefined,
       strategy,
       config_yaml: generateYaml,
+      metadata: alias.trim() ? { alias: alias.trim() } : undefined,
     };
 
     createMutation.mutate(request);

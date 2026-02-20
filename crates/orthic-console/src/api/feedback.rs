@@ -11,9 +11,8 @@ use crate::dto::feedback::{
     FeedbackListResponse, FeedbackResponse, FeedbackStatsParams, FeedbackSummaryResponse,
     ListFeedbackParams, SubmitFeedbackRequest,
 };
-use crate::error::ConsoleError;
-use crate::middleware::UserContext;
-use crate::service::{FeedbackService, FeedbackStatsQuery, ListFeedbackQuery, SubmitFeedbackParams};
+use crate::middleware::{StrictWorkspaceId, UserContext};
+use crate::service::{FeedbackStatsQuery, ListFeedbackQuery, SubmitFeedbackParams};
 use crate::AppState;
 use axum::{
     extract::{Path, Query, State},
@@ -34,28 +33,17 @@ pub fn feedback_routes() -> Router<Arc<AppState>> {
         )
 }
 
-/// Helper to get workspace_id from user context.
-fn get_workspace_id(user: &UserContext) -> Result<&str, ConsoleError> {
-    user.workspace_id
-        .as_deref()
-        .ok_or_else(ConsoleError::workspace_context_missing)
-}
-
 /// POST /api/feedback - Submit feedback for a request.
 ///
 /// Helicone-compatible endpoint for submitting user feedback.
 /// Feedback can be positive (rating=1) or negative (rating=-1).
 async fn submit_feedback(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Json(req): Json<SubmitFeedbackRequest>,
 ) -> impl IntoResponse {
-    let workspace_id = match get_workspace_id(&user) {
-        Ok(ws) => ws,
-        Err(e) => return e.into_response(),
-    };
-
-    let service = FeedbackService::new(state.store.clone());
+    let service = state.feedback_service.clone();
 
     let params = SubmitFeedbackParams {
         logid: req.request_id,
@@ -67,7 +55,7 @@ async fn submit_feedback(
     };
 
     match service
-        .submit_feedback(workspace_id, user.org_id.as_deref(), params)
+        .submit_feedback(&workspace_id, user.org_id.as_deref(), params)
         .await
     {
         Ok(feedback) => (
@@ -81,16 +69,11 @@ async fn submit_feedback(
 
 /// GET /api/feedback - List feedback with optional filters.
 async fn list_feedback(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Query(params): Query<ListFeedbackParams>,
 ) -> impl IntoResponse {
-    let workspace_id = match get_workspace_id(&user) {
-        Ok(ws) => ws,
-        Err(e) => return e.into_response(),
-    };
-
-    let service = FeedbackService::new(state.store.clone());
+    let service = state.feedback_service.clone();
 
     let query = ListFeedbackQuery {
         rating: params.rating,
@@ -103,7 +86,7 @@ async fn list_feedback(
         per_page: params.per_page,
     };
 
-    match service.list_feedback(workspace_id, query).await {
+    match service.list_feedback(&workspace_id, query).await {
         Ok(result) => Json(FeedbackListResponse::from(result)).into_response(),
         Err(e) => e.into_response(),
     }
@@ -111,18 +94,13 @@ async fn list_feedback(
 
 /// GET /api/feedback/:request_id - Get feedback for a specific request.
 async fn get_feedback(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(request_id): Path<String>,
 ) -> impl IntoResponse {
-    let workspace_id = match get_workspace_id(&user) {
-        Ok(ws) => ws,
-        Err(e) => return e.into_response(),
-    };
+    let service = state.feedback_service.clone();
 
-    let service = FeedbackService::new(state.store.clone());
-
-    match service.get_feedback(&request_id, workspace_id).await {
+    match service.get_feedback(&request_id, &workspace_id).await {
         Ok(Some(feedback)) => Json(FeedbackResponse::from(feedback)).into_response(),
         Ok(None) => axum::http::StatusCode::NOT_FOUND.into_response(),
         Err(e) => e.into_response(),
@@ -131,19 +109,15 @@ async fn get_feedback(
 
 /// DELETE /api/feedback/:request_id - Delete feedback for a request.
 async fn delete_feedback(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(request_id): Path<String>,
 ) -> impl IntoResponse {
-    let workspace_id = match get_workspace_id(&user) {
-        Ok(ws) => ws,
-        Err(e) => return e.into_response(),
-    };
-
-    let service = FeedbackService::new(state.store.clone());
+    let service = state.feedback_service.clone();
 
     match service
-        .delete_feedback(&request_id, workspace_id, &user.user_id)
+        .delete_feedback(&request_id, &workspace_id, &user.user_id)
         .await
     {
         Ok(true) => axum::http::StatusCode::NO_CONTENT.into_response(),
@@ -154,16 +128,11 @@ async fn delete_feedback(
 
 /// GET /api/feedback/stats - Get feedback statistics.
 async fn get_feedback_stats(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Query(params): Query<FeedbackStatsParams>,
 ) -> impl IntoResponse {
-    let workspace_id = match get_workspace_id(&user) {
-        Ok(ws) => ws,
-        Err(e) => return e.into_response(),
-    };
-
-    let service = FeedbackService::new(state.store.clone());
+    let service = state.feedback_service.clone();
 
     let query = FeedbackStatsQuery {
         start_time: params.start_time,
@@ -171,7 +140,7 @@ async fn get_feedback_stats(
         group_by: params.group_by,
     };
 
-    match service.get_stats(workspace_id, query).await {
+    match service.get_stats(&workspace_id, query).await {
         Ok(stats) => Json(FeedbackSummaryResponse::from(stats)).into_response(),
         Err(e) => e.into_response(),
     }

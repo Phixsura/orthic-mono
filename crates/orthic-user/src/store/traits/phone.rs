@@ -31,5 +31,5 @@ pub trait PhoneCodeStore: Send + Sync {
     async fn mark_as_verified(&self, id: &str) -> Result<(), AuthError>;
 
     /// Clean up expired/verified codes.
-    async fn cleanup_expired(&self) -> Result<u64, AuthError>;
+    async fn cleanup_expired(&self) -> Result<i64, AuthError>;
 }
