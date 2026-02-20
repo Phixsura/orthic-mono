@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines security improvements for Airlock Gateway addressing:
+This document outlines security improvements for Orthic Gateway addressing:
 1. API Key memory protection
 2. Request signature verification
 3. Provider API Key encryption (BYOK scenario)
@@ -168,7 +168,7 @@ Content-Type: application/json
 #### Configuration
 
 ```rust
-// crates/airlock-gateway/src/signature.rs
+// crates/orthic-gateway/src/signature.rs
 
 #[derive(Debug, Clone)]
 pub struct SignatureConfig {
@@ -274,7 +274,7 @@ pub enum SignatureError {
 #### Nonce Cache (Redis)
 
 ```rust
-// crates/airlock-gateway/src/signature/nonce.rs
+// crates/orthic-gateway/src/signature/nonce.rs
 
 pub struct NonceCache {
     redis: ConnectionManager,
@@ -349,7 +349,7 @@ import base64
 import time
 import uuid
 
-class AirlockClient:
+class Orthic GatewayClient:
     def __init__(self, api_key: str, sign_requests: bool = False):
         self.api_key = api_key
         self.sign_requests = sign_requests
@@ -393,7 +393,7 @@ class AirlockClient:
 ```typescript
 import crypto from 'crypto';
 
-class AirlockClient {
+class Orthic GatewayClient {
   constructor(
     private apiKey: string,
     private signRequests: boolean = false
@@ -442,7 +442,7 @@ class AirlockClient {
 ## Configuration
 
 ```toml
-# config/airlock.toml
+# config/orthic.yaml
 
 [security]
 # API Key memory protection (always enabled)
@@ -538,8 +538,8 @@ Core Principle: Resources are either "personal" or "organizational" - no middle 
 
 | Key Type | Purpose | Storage | Notes |
 |----------|---------|---------|-------|
-| Gateway API Key | Client authenticates to Airlock | Hash only | Never need plaintext |
-| Provider API Key | Airlock forwards to LLM | Encrypted | Need plaintext for forwarding |
+| Gateway API Key | Client authenticates to Orthic Gateway | Hash only | Never need plaintext |
+| Provider API Key | Orthic Gateway forwards to LLM | Encrypted | Need plaintext for forwarding |
 
 ### Schema
 
@@ -800,7 +800,7 @@ async fn rotate_org_dek(&self, org_id: &str) -> Result<()> {
 ### Configuration
 
 ```toml
-# config/airlock.toml
+# config/orthic.yaml
 
 [security.encryption]
 # Master key source

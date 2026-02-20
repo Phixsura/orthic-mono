@@ -8,7 +8,7 @@ use sqlx::FromRow;
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct CreditAccount {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
     pub balance: i64,
     pub currency: String,
     pub credit_limit: Option<i64>,
@@ -21,7 +21,7 @@ pub struct CreditAccount {
 /// CreditAccount changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreditAccountChangeset {
-    pub owner_id: Option<String>,
+    pub workspace_id: Option<String>,
     pub balance: Option<i64>,
     pub currency: Option<String>,
     pub credit_limit: Option<Option<i64>>,
@@ -34,8 +34,8 @@ impl CreditAccountChangeset {
         Self::default()
     }
 
-    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
-        self.owner_id = Some(v.into());
+    pub fn workspace_id(mut self, v: impl Into<String>) -> Self {
+        self.workspace_id = Some(v.into());
         self
     }
 

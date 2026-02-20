@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 const PII_RELOAD_CHANNEL: &str = "pii:reload";
 
 /// PII rule service.
+#[derive(Clone)]
 pub struct PiiRuleService {
     store: PiiRuleStore,
     redis: Option<redis::Client>,
@@ -21,7 +22,7 @@ pub struct PiiRuleService {
 
 /// Query parameters for listing PII rules.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListPiiRulesQuery {
     pub category: Option<String>,
     pub enabled_only: Option<bool>,
@@ -29,7 +30,7 @@ pub struct ListPiiRulesQuery {
 
 /// Parameters for creating a PII rule.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct CreatePiiRuleParams {
     pub name: String,
     pub display_name: String,
@@ -47,7 +48,7 @@ pub struct CreatePiiRuleParams {
 
 /// Parameters for updating a PII rule.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct UpdatePiiRuleParams {
     pub name: Option<String>,
     pub display_name: Option<String>,
@@ -65,7 +66,7 @@ pub struct UpdatePiiRuleParams {
 
 /// PII rule info for API responses.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRuleInfo {
     pub id: i32,
     pub name: String,
@@ -87,7 +88,7 @@ pub struct PiiRuleInfo {
 
 /// List of PII rules response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct PiiRulesList {
     pub items: Vec<PiiRuleInfo>,
     pub total: usize,
@@ -117,21 +118,12 @@ impl PiiRuleService {
     pub async fn list_rules(&self, query: ListPiiRulesQuery) -> ConsoleResult<PiiRulesList> {
         let rules = if query.enabled_only.unwrap_or(false) {
             if let Some(category) = query.category {
-                self.store
-                    .list_by_category(&category)
-                    .await
-                    .map_err(|e| ConsoleError::internal(e.to_string()))?
+                self.store.list_by_category(&category).await?
             } else {
-                self.store
-                    .list_enabled()
-                    .await
-                    .map_err(|e| ConsoleError::internal(e.to_string()))?
+                self.store.list_enabled().await?
             }
         } else {
-            self.store
-                .list_all()
-                .await
-                .map_err(|e| ConsoleError::internal(e.to_string()))?
+            self.store.list_all().await?
         };
 
         let total = rules.len();
@@ -142,12 +134,7 @@ impl PiiRuleService {
 
     /// Get a single PII rule by ID.
     pub async fn get_rule(&self, id: i32) -> ConsoleResult<PiiRuleInfo> {
-        let rule = self
-            .store
-            .get(id)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
-
+        let rule = self.store.get(id).await?;
         Ok(PiiRuleInfo::from(rule))
     }
 
@@ -168,18 +155,10 @@ impl PiiRuleService {
             .is_enabled(params.is_enabled.unwrap_or(true))
             .priority(params.priority.unwrap_or(100));
 
-        let id = self
-            .store
-            .create(changeset)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let id = self.store.create(changeset).await?;
 
         // Get the created rule
-        let rule = self
-            .store
-            .get(id)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let rule = self.store.get(id).await?;
 
         // Trigger reload notification
         let _ = self.reload_rules().await;
@@ -235,17 +214,10 @@ impl PiiRuleService {
             changeset = changeset.priority(priority);
         }
 
-        self.store
-            .update(id, changeset)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        self.store.update(id, changeset).await?;
 
         // Get the updated rule
-        let rule = self
-            .store
-            .get(id)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        let rule = self.store.get(id).await?;
 
         // Trigger reload notification
         let _ = self.reload_rules().await;
@@ -258,10 +230,7 @@ impl PiiRuleService {
     ///
     /// Note: Builtin rules cannot be deleted.
     pub async fn delete_rule(&self, id: i32) -> ConsoleResult<()> {
-        self.store
-            .delete(id)
-            .await
-            .map_err(|e| ConsoleError::internal(e.to_string()))?;
+        self.store.delete(id).await?;
 
         // Trigger reload notification
         let _ = self.reload_rules().await;

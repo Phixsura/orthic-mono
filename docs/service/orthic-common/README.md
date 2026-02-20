@@ -30,14 +30,12 @@ orthic-common 提供 Orthic 平台所有服务共享的基础类型和特性，�
 
 | 范围 | 模块 | 说明 |
 |------|------|------|
-| 100-199 | Airlock | LLM Gateway |
-| 200-299 | Helix | Agent Framework (保留) |
-| 300-399 | Nexus | Orchestration (保留) |
+| 100-199 | Gateway | LLM Gateway |
 | 400-499 | User | 认证与身份 |
 | 888 | System | 基础设施错误 |
 | 900-999 | Common | 公共组件 |
 
-### Airlock 错误码
+### Orthic Gateway 错误码
 
 ```rust
 // 100_xxxx: 通用/验证错误
@@ -256,4 +254,4 @@ orthic-common
 | orthic-telemetry | 使用 OrthicError 进行错误日志 |
 | orthic-storage | 使用 OrthicError 包装存储错误 |
 | orthic-user | 使用 ErrorCode 定义业务错误 |
-| airlock-gateway | 使用 ErrorCode 定义 API 错误 |
+| orthic-gateway | 使用 ErrorCode 定义 API 错误 |

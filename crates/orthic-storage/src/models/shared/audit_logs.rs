@@ -16,7 +16,7 @@ pub struct AuditLog {
     pub resource_type: String,
     pub resource_id: Option<String>,
     pub details: Option<serde_json::Value>,
-    pub request_id: Option<String>,
+    pub logid: Option<String>,
     pub user_agent: Option<String>,
     pub status: String,
     pub error_message: Option<String>,
@@ -34,7 +34,7 @@ pub struct AuditLogChangeset {
     pub resource_type: Option<String>,
     pub resource_id: Option<Option<String>>,
     pub details: Option<Option<serde_json::Value>>,
-    pub request_id: Option<Option<String>>,
+    pub logid: Option<Option<String>>,
     pub user_agent: Option<Option<String>>,
     pub status: Option<String>,
     pub error_message: Option<Option<String>>,
@@ -85,8 +85,8 @@ impl AuditLogChangeset {
         self
     }
 
-    pub fn request_id(mut self, v: Option<String>) -> Self {
-        self.request_id = Some(v);
+    pub fn logid(mut self, v: Option<String>) -> Self {
+        self.logid = Some(v);
         self
     }
 

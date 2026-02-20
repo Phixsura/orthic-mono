@@ -8,13 +8,14 @@ use crate::service::{CreateApiKeyParams, ListApiKeysQuery, PaginatedApiKeys, Upd
 
 /// Request to create a new API key.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct CreateApiKeyRequest {
     /// Display name for the key.
     pub name: Option<String>,
-    /// Allowed endpoint IDs (None = all endpoints).
+    /// Allowed route IDs (None = all routes).
     #[serde(default)]
-    pub allowed_endpoint_ids: Option<Vec<String>>,
+    pub allowed_route_ids: Option<Vec<String>>,
     /// Requests per minute limit.
     #[serde(default)]
     pub rpm_limit: Option<i32>,
@@ -36,19 +37,19 @@ pub struct CreateApiKeyRequest {
 }
 
 impl CreateApiKeyRequest {
-    /// Convert to service params with owner info.
+    /// Convert to service params with workspace info.
     pub fn into_params(
         self,
-        owner_id: String,
-        owner_type: String,
-        organization_id: Option<String>,
+        workspace_id: String,
+        organization_id: String,
+        creator_id: String,
     ) -> CreateApiKeyParams {
         CreateApiKeyParams {
             name: self.name,
-            owner_id,
-            owner_type,
+            workspace_id,
             organization_id,
-            allowed_endpoint_ids: self.allowed_endpoint_ids,
+            creator_id,
+            allowed_route_ids: self.allowed_route_ids,
             rpm_limit: self.rpm_limit,
             tpm_limit: self.tpm_limit,
             rpd_limit: self.rpd_limit,
@@ -61,14 +62,15 @@ impl CreateApiKeyRequest {
 
 /// Request to update an API key.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct UpdateApiKeyRequest {
     /// New display name.
     #[serde(default)]
     pub name: Option<String>,
-    /// New allowed endpoint IDs.
+    /// New allowed route IDs.
     #[serde(default)]
-    pub allowed_endpoint_ids: Option<Vec<String>>,
+    pub allowed_route_ids: Option<Vec<String>>,
     /// New RPM limit.
     #[serde(default)]
     pub rpm_limit: Option<i32>,
@@ -84,7 +86,7 @@ impl From<UpdateApiKeyRequest> for UpdateApiKeyParams {
     fn from(req: UpdateApiKeyRequest) -> Self {
         UpdateApiKeyParams {
             name: req.name,
-            allowed_endpoint_ids: req.allowed_endpoint_ids,
+            allowed_route_ids: req.allowed_route_ids,
             rpm_limit: req.rpm_limit,
             tpm_limit: req.tpm_limit,
             enabled: req.enabled,
@@ -94,16 +96,16 @@ impl From<UpdateApiKeyRequest> for UpdateApiKeyParams {
 
 /// Query parameters for listing API keys.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub struct ListApiKeysParams {
     /// Filter by enabled status.
     pub enabled: Option<bool>,
     /// Filter by name (partial match).
     pub name: Option<String>,
     /// Page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 impl From<ListApiKeysParams> for ListApiKeysQuery {
@@ -119,15 +121,16 @@ impl From<ListApiKeysParams> for ListApiKeysQuery {
 
 /// API Key response (without secret).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct ApiKeyResponse {
     pub id: String,
     pub key_prefix: String,
     pub name: Option<String>,
-    pub owner_id: String,
-    pub owner_type: String,
-    pub organization_id: Option<String>,
-    pub allowed_endpoint_ids: Option<Vec<String>>,
+    pub workspace_id: String,
+    pub organization_id: String,
+    pub creator_id: String,
+    pub allowed_route_ids: Option<Vec<String>>,
     pub rpm_limit: Option<i32>,
     pub tpm_limit: Option<i32>,
     pub rpd_limit: Option<i32>,
@@ -146,10 +149,10 @@ impl From<ApiKey> for ApiKeyResponse {
             id: key.id,
             key_prefix: key.key_prefix,
             name: key.name,
-            owner_id: key.owner_id,
-            owner_type: key.owner_type,
+            workspace_id: key.workspace_id,
             organization_id: key.organization_id,
-            allowed_endpoint_ids: key.allowed_endpoint_ids,
+            creator_id: key.creator_id,
+            allowed_route_ids: key.allowed_route_ids,
             rpm_limit: key.rpm_limit,
             tpm_limit: key.tpm_limit,
             rpd_limit: key.rpd_limit,
@@ -166,7 +169,8 @@ impl From<ApiKey> for ApiKeyResponse {
 
 /// API Key response with secret (only returned on creation).
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct ApiKeyWithSecretResponse {
     #[serde(flatten)]
     pub key: ApiKeyResponse,
@@ -174,15 +178,16 @@ pub struct ApiKeyWithSecretResponse {
     pub secret: String,
 }
 
-/// Paginated API keys response (matches airlock-gateway format).
+/// Paginated API keys response.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub struct ApiKeyListResponse {
     pub keys: Vec<ApiKeyResponse>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub total_pages: i64,
 }
 
 impl From<PaginatedApiKeys> for ApiKeyListResponse {

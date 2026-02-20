@@ -7,7 +7,7 @@ use sqlx::FromRow;
 /// ByokMonthlyUsage entity.
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct ByokMonthlyUsage {
-    pub owner_id: String,
+    pub workspace_id: String,
     pub month: chrono::NaiveDate,
     pub request_count: i64,
     pub free_limit: i64,
@@ -18,7 +18,7 @@ pub struct ByokMonthlyUsage {
 /// ByokMonthlyUsage changeset for create/update.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ByokMonthlyUsageChangeset {
-    pub owner_id: Option<String>,
+    pub workspace_id: Option<String>,
     pub month: Option<chrono::NaiveDate>,
     pub request_count: Option<i64>,
     pub free_limit: Option<i64>,
@@ -29,8 +29,8 @@ impl ByokMonthlyUsageChangeset {
         Self::default()
     }
 
-    pub fn owner_id(mut self, v: impl Into<String>) -> Self {
-        self.owner_id = Some(v.into());
+    pub fn workspace_id(mut self, v: impl Into<String>) -> Self {
+        self.workspace_id = Some(v.into());
         self
     }
 

@@ -98,6 +98,48 @@ pub mod quota {
     }
 }
 
+/// Budget tracking keys.
+///
+/// Key structure:
+/// - `orthic:budget:daily:{workspace_id}:{day}` - Daily spend (micro_cents)
+/// - `orthic:budget:monthly:{workspace_id}:{month}` - Monthly spend (micro_cents)
+pub mod budget {
+    /// Prefix for all budget keys.
+    pub const PREFIX: &str = "orthic:budget";
+
+    /// Daily budget prefix.
+    pub const DAILY: &str = "orthic:budget:daily";
+
+    /// Monthly budget prefix.
+    pub const MONTHLY: &str = "orthic:budget:monthly";
+
+    /// Build daily budget key.
+    ///
+    /// # Example
+    /// ```
+    /// use orthic_common::redis_keys::budget;
+    /// let key = budget::daily("ws_123", "20240101");
+    /// assert_eq!(key, "orthic:budget:daily:ws_123:20240101");
+    /// ```
+    #[inline]
+    pub fn daily(workspace_id: &str, day: &str) -> String {
+        format!("{}:{}:{}", DAILY, workspace_id, day)
+    }
+
+    /// Build monthly budget key.
+    ///
+    /// # Example
+    /// ```
+    /// use orthic_common::redis_keys::budget;
+    /// let key = budget::monthly("ws_123", "202401");
+    /// assert_eq!(key, "orthic:budget:monthly:ws_123:202401");
+    /// ```
+    #[inline]
+    pub fn monthly(workspace_id: &str, month: &str) -> String {
+        format!("{}:{}:{}", MONTHLY, workspace_id, month)
+    }
+}
+
 /// Rate limiting keys.
 pub mod ratelimit {
     /// Prefix for rate limit keys.
@@ -153,5 +195,14 @@ mod tests {
     fn test_ratelimit_keys() {
         let key = ratelimit::sliding_window("user:123", 1000);
         assert_eq!(key, "orthic:ratelimit:sw:user:123:1000");
+    }
+
+    #[test]
+    fn test_budget_keys() {
+        let key = budget::daily("ws_123", "20240101");
+        assert_eq!(key, "orthic:budget:daily:ws_123:20240101");
+
+        let key = budget::monthly("ws_123", "202401");
+        assert_eq!(key, "orthic:budget:monthly:ws_123:202401");
     }
 }

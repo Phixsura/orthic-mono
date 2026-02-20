@@ -6,9 +6,14 @@ server:
   port: 3002
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
   max_connections: 10
   min_connections: 2
+
+# Redis for cache invalidation (Console → Gateway)
+# Required for configuration changes to take effect immediately
+redis:
+  url: "redis://localhost:6379"
 
 jwt:
   algorithm: hs256
@@ -25,3 +30,13 @@ cors:
     - "http://localhost:3000"
     - "http://localhost:3001"
     - "http://localhost:3002"
+
+# Provider API key encryption
+# For development only - DO NOT use this key in production!
+# Generate new key with: openssl rand -base64 32
+encryption:
+  enabled: true
+  dek_strategy: single
+  master_key_source: config
+  # Development-only key (44 chars base64 = 32 bytes)
+  master_key: "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk="

@@ -17,6 +17,9 @@ pub enum StorageError {
     #[error("invalid operation: {0}")]
     InvalidOperation(String),
 
+    #[error("conflict: {0}")]
+    Conflict(String),
+
     #[error("serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
 
@@ -37,6 +40,7 @@ impl From<StorageError> for OrthicError {
             StorageError::NotFound(s) => (ErrorCode::NOT_FOUND, s.clone()),
             StorageError::Invalid(s) => (ErrorCode::INVALID_PARAM, s.clone()),
             StorageError::InvalidOperation(s) => (ErrorCode::INVALID_PARAM, s.clone()),
+            StorageError::Conflict(s) => (ErrorCode::DUPLICATE, s.clone()),
             StorageError::Serialization(_) => (ErrorCode::SERIALIZATION, e.to_string()),
             StorageError::Pool(s) => (ErrorCode::POOL, s.clone()),
             StorageError::Config(s) => (ErrorCode::CONFIG, s.clone()),
@@ -46,32 +50,5 @@ impl From<StorageError> for OrthicError {
     }
 }
 
-impl StorageError {
-    /// HTTP status code for this error.
-    pub fn status_code(&self) -> u16 {
-        match self {
-            Self::Database(_) => 500,
-            Self::NotFound(_) => 404,
-            Self::Invalid(_) => 400,
-            Self::InvalidOperation(_) => 400,
-            Self::Serialization(_) => 500,
-            Self::Pool(_) => 503,
-            Self::Config(_) => 500,
-            Self::Redis(_) => 503,
-        }
-    }
-
-    /// Machine-readable error code.
-    pub fn error_code(&self) -> &'static str {
-        match self {
-            Self::Database(_) => "database_error",
-            Self::NotFound(_) => "not_found",
-            Self::Invalid(_) => "invalid_input",
-            Self::InvalidOperation(_) => "invalid_operation",
-            Self::Serialization(_) => "serialization_error",
-            Self::Pool(_) => "pool_error",
-            Self::Config(_) => "config_error",
-            Self::Redis(_) => "redis_error",
-        }
-    }
-}
+// Note: HTTP status codes and error codes are derived from OrthicError
+// via `From<StorageError> for OrthicError` conversion.

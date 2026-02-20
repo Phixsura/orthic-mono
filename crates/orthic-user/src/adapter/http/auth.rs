@@ -8,6 +8,7 @@
 //! - MFA (`POST /auth/mfa/verify`, `POST /auth/mfa/enable`, `POST /auth/mfa/disable`)
 
 use axum::{extract::State, routing::post, Json, Router};
+use orthic_telemetry::{debug_, error_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use super::error::ApiError;
@@ -240,8 +241,10 @@ async fn login_handler(
     UserAgent(ua): UserAgent,
     Json(request): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, ApiError> {
+    debug_!(email = %request.email, ip = ?ip, "Login attempt");
+
     let internal_request = InternalLoginRequest {
-        email: request.email,
+        email: request.email.clone(),
         password: request.password,
         organization_id: request.organization_id,
         ip_address: ip,
@@ -297,6 +300,18 @@ async fn login_handler(
         },
     };
 
+    match &http_response {
+        LoginResponse::Success { user, .. } => {
+            info_!(user_id = %user.id, email = %user.email, "Login successful");
+        }
+        LoginResponse::MfaRequired { .. } => {
+            debug_!(email = %request.email, "Login requires MFA");
+        }
+        LoginResponse::OrgSelectionRequired { organizations, .. } => {
+            debug_!(email = %request.email, org_count = organizations.len(), "Login requires org selection");
+        }
+    }
+
     Ok(Json(http_response))
 }
 
@@ -306,14 +321,17 @@ async fn logout_handler(
     AuthUser(claims): AuthUser,
     Json(request): Json<LogoutRequest>,
 ) -> Result<Json<LogoutResponse>, ApiError> {
+    info_!(user_id = %claims.sub, all_devices = request.all_devices, "Logout request");
+
     let dto = LogoutDto {
-        user_id: claims.sub,
+        user_id: claims.sub.clone(),
         session_id: claims.sid,
         all_devices: request.all_devices,
     };
 
     state.auth_flow_service.logout(dto).await?;
 
+    info_!(user_id = %claims.sub, "Logout successful");
     Ok(Json(LogoutResponse { success: true }))
 }
 
@@ -322,12 +340,15 @@ async fn refresh_handler(
     State(state): State<AppState>,
     Json(request): Json<RefreshRequest>,
 ) -> Result<Json<RefreshResponse>, ApiError> {
+    debug_!("Token refresh request");
+
     let dto = RefreshDto {
         refresh_token: request.refresh_token,
     };
 
     let result = state.auth_flow_service.refresh_token(dto).await?;
 
+    debug_!("Token refresh successful");
     Ok(Json(RefreshResponse {
         access_token: result.access_token,
         refresh_token: result.refresh_token,
@@ -340,6 +361,10 @@ async fn password_reset_request_handler(
     State(state): State<AppState>,
     Json(request): Json<PasswordResetRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    info_!(email = %request.email, "Password reset requested");
+
+    // Intentionally ignore: same response regardless of success/failure
+    // to prevent user enumeration attacks.
     let _ = state.reset_service.request_reset(request).await;
 
     Ok(Json(serde_json::json!({
@@ -352,8 +377,11 @@ async fn password_reset_confirm_handler(
     State(state): State<AppState>,
     Json(request): Json<PasswordResetConfirmRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    debug_!("Password reset confirmation");
+
     state.reset_service.confirm_reset(request).await?;
 
+    info_!("Password reset completed successfully");
     Ok(Json(serde_json::json!({
         "message": "Password has been reset successfully."
     })))
@@ -364,6 +392,8 @@ async fn mfa_verify_handler(
     State(state): State<AppState>,
     Json(request): Json<MfaVerifyRequestBody>,
 ) -> Result<Json<LoginResponse>, ApiError> {
+    debug_!("MFA verification attempt");
+
     let dto = MfaVerifyDto {
         mfa_token: request.mfa_token,
         code: request.code,
@@ -371,6 +401,7 @@ async fn mfa_verify_handler(
 
     let result = state.auth_flow_service.verify_mfa(dto).await?;
 
+    info_!(user_id = %result.user.id, "MFA verification successful");
     Ok(Json(LoginResponse::Success {
         access_token: result.tokens.access_token,
         refresh_token: result.tokens.refresh_token,
@@ -386,8 +417,11 @@ async fn mfa_enable_handler(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
 ) -> Result<Json<MfaEnableResponse>, ApiError> {
+    info_!(user_id = %claims.sub, "MFA setup initiated");
+
     let result = state.mfa_service.start_setup(&claims.sub).await?;
 
+    info_!(user_id = %claims.sub, "MFA setup completed");
     Ok(Json(MfaEnableResponse {
         secret: result.secret,
         qr_code_url: result.qr_uri,
@@ -401,8 +435,10 @@ async fn mfa_disable_handler(
     AuthUser(claims): AuthUser,
     Json(request): Json<MfaDisableRequestBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    info_!(user_id = %claims.sub, "MFA disable requested");
+
     let disable_request = crate::auth::MfaDisableRequest {
-        user_id: claims.sub,
+        user_id: claims.sub.clone(),
         password: request.password,
     };
 
@@ -411,6 +447,7 @@ async fn mfa_disable_handler(
         .disable_with_password(disable_request)
         .await?;
 
+    info_!(user_id = %claims.sub, "MFA disabled successfully");
     Ok(Json(serde_json::json!({
         "message": "MFA has been disabled."
     })))
@@ -423,11 +460,14 @@ async fn register_handler(
 ) -> Result<Json<RegisterResponse>, ApiError> {
     use crate::auth::PasswordHasher;
     use crate::types::CreateUser;
-
     use orthic_common::ErrorCode;
+    use orthic_storage::{WorkspaceChangeset, WorkspaceMemberChangeset};
+
+    info_!(email = %request.email, "Registration attempt");
 
     // Validate email format
     if !is_valid_email(&request.email) {
+        warn_!(email = %request.email, "Registration failed: invalid email format");
         return Err(ApiError::new(
             ErrorCode::INVALID_PARAM,
             "Invalid email format",
@@ -436,6 +476,7 @@ async fn register_handler(
 
     // Check if user already exists
     if let Ok(Some(_)) = state.user_store.get_by_email(&request.email).await {
+        warn_!(email = %request.email, "Registration failed: email already exists");
         return Err(ApiError::new(
             ErrorCode::USER_ALREADY_EXISTS,
             "User with this email already exists",
@@ -446,7 +487,10 @@ async fn register_handler(
     let hasher = PasswordHasher::new();
     let password_hash = hasher
         .hash(&request.password)
-        .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
+        .map_err(|e| {
+            error_!(error = %e, "Password hashing failed");
+            ApiError::new(ErrorCode::INTERNAL, e.to_string())
+        })?;
 
     // Create user
     let create = CreateUser {
@@ -461,17 +505,81 @@ async fn register_handler(
         .user_store
         .create(create)
         .await
-        .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
+        .map_err(|e| {
+            error_!(error = %e, email = %request.email, "User creation failed");
+            ApiError::new(ErrorCode::INTERNAL, e.to_string())
+        })?;
+
+    info_!(user_id = %user.id, email = %user.email, "User created");
 
     // Auto-verify email for now (in production, send verification email)
-    let _ = state.user_store.verify_email(&user.id).await;
+    if let Err(e) = state.user_store.verify_email(&user.id).await {
+        error_!(user_id = %user.id, error = %e, "Failed to verify email during registration");
+    }
 
     // Activate user
-    let _ = state
+    if let Err(e) = state
         .user_store
         .update_status(&user.id, crate::types::UserStatus::Active)
-        .await;
+        .await
+    {
+        error_!(user_id = %user.id, error = %e, "Failed to activate user during registration");
+    }
 
+    // === M2: Platform Organization + Personal Workspace ===
+
+    // 1. Find Platform Organization
+    let platform_org = state
+        .org_store
+        .get_platform_organization()
+        .await
+        .map_err(|e| {
+            error_!(error = %e, "Failed to get platform organization");
+            ApiError::new(ErrorCode::INTERNAL, format!("Failed to get platform org: {e}"))
+        })?;
+
+    if let Some(org) = platform_org {
+        debug_!(user_id = %user.id, org_id = %org.id, "Adding user to platform organization");
+
+        // 2. Add user to Platform Organization as member
+        if let Err(e) = state
+            .org_store
+            .add_member(&org.id, &user.id, "member", None)
+            .await
+        {
+            warn_!(user_id = %user.id, org_id = %org.id, error = %e, "Failed to add user to platform org");
+        }
+
+        // 3. Create personal workspace
+        let display_name = user.display_name.clone().unwrap_or_else(|| "User".to_string());
+        let workspace_name = format!("{}'s Workspace", display_name);
+        let workspace_slug = format!("personal-{}", user.id.replace("usr_", ""));
+
+        let workspace_changeset = WorkspaceChangeset::new()
+            .organization_id(&org.id)
+            .name(&workspace_name)
+            .slug(&workspace_slug)
+            .workspace_type("personal")
+            .environment("production")
+            .is_default(true)
+            .creator_id(&user.id);
+
+        if let Ok(workspace) = state.workspace_store.create_workspace(workspace_changeset).await {
+            info_!(user_id = %user.id, workspace_id = %workspace.id, "Personal workspace created");
+
+            // 4. Add user as workspace owner
+            let member_changeset = WorkspaceMemberChangeset::new()
+                .workspace_id(&workspace.id)
+                .user_id(&user.id)
+                .role_id("role_owner");
+
+            if let Err(e) = state.workspace_store.add_workspace_member(member_changeset).await {
+                warn_!(user_id = %user.id, workspace_id = %workspace.id, error = %e, "Failed to add user as workspace owner");
+            }
+        }
+    }
+
+    info_!(user_id = %user.id, email = %user.email, "Registration successful");
     Ok(Json(RegisterResponse {
         success: true,
         user_id: user.id,

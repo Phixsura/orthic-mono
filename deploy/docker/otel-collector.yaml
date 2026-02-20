@@ -1,0 +1,133 @@
+# OpenTelemetry Collector Configuration for Orthic
+#
+# This collector receives telemetry from Orthic Gateway and exports to:
+# - VictoriaMetrics (metrics) via Prometheus remote write
+# - Jaeger (traces)
+#
+# Metrics flow: Gateway -> OTLP -> Collector -> VictoriaMetrics
+# Traces flow:  Gateway -> OTLP -> Collector -> Jaeger
+
+receivers:
+  # OTLP receiver for metrics and traces from Gateway
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Prometheus receiver to scrape Gateway's /metrics endpoint
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: 'orthic-gateway'
+          scrape_interval: 15s
+          static_configs:
+            - targets: ['orthic-gateway:9090']
+          metric_relabel_configs:
+            # Rename orthic_* to orthic_gateway_* for consistency
+            - source_labels: [__name__]
+              regex: 'orthic_(.*)'
+              target_label: __name__
+              replacement: 'orthic_gateway_$1'
+            # Keep only orthic_gateway_* metrics
+            - source_labels: [__name__]
+              regex: 'orthic_gateway_.*'
+              action: keep
+
+processors:
+  # Batch processor for efficient export
+  batch:
+    timeout: 10s
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+
+  # Memory limiter to prevent OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  # Add resource attributes
+  resource:
+    attributes:
+      - key: service.namespace
+        value: orthic
+        action: upsert
+      - key: deployment.environment
+        value: ${ENVIRONMENT:-development}
+        action: upsert
+
+  # Transform metrics to add consistent labels
+  transform:
+    metric_statements:
+      - context: datapoint
+        statements:
+          # Ensure workspace_id label exists
+          - set(attributes["workspace_id"], "") where attributes["workspace_id"] == nil
+
+exporters:
+  # VictoriaMetrics via Prometheus remote write
+  prometheusremotewrite:
+    endpoint: http://victoriametrics:8428/api/v1/write
+    tls:
+      insecure: true
+    # Resource attributes to include as labels
+    resource_to_telemetry_conversion:
+      enabled: true
+
+  # Prometheus exporter for local scraping (optional, for debugging)
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    namespace: orthic_gateway
+    const_labels:
+      exporter: otel-collector
+    resource_to_telemetry_conversion:
+      enabled: true
+
+  # Jaeger exporter for traces
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+
+  # Debug exporter (for development)
+  debug:
+    verbosity: basic
+    sampling_initial: 5
+    sampling_thereafter: 200
+
+extensions:
+  # Health check endpoint
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+  # pprof for profiling
+  pprof:
+    endpoint: 0.0.0.0:1777
+
+  # zpages for debugging
+  zpages:
+    endpoint: 0.0.0.0:55679
+
+service:
+  extensions: [health_check, pprof, zpages]
+
+  pipelines:
+    # Metrics pipeline -> VictoriaMetrics
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, batch, resource, transform]
+      exporters: [prometheusremotewrite, prometheus]
+
+    # Traces pipeline -> Jaeger
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource]
+      exporters: [otlp/jaeger]
+
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      address: 0.0.0.0:8888

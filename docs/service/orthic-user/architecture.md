@@ -2,7 +2,7 @@
 
 ## 概述
 
-orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管理界面提供完整的身份管理能力。该服务**不参与** LLM 调用路径（LLM 请求使用 API Key 由 airlock-gateway 验证）。
+orthic-user 是 Orthic 平台的用户认证与授权服务，为 Dashboard 管理界面提供完整的身份管理能力。该服务**不参与** LLM 调用路径（LLM 请求使用 API Key 由 orthic-gateway 验证）。
 
 ### 核心职责
 
@@ -30,7 +30,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
         │ HTTP                  │ HTTP                  │ HTTP
         ▼                       ▼                       ▼
 ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────────┐
-│   orthic-user     │   │  orthic-console   │   │   airlock-gateway     │
+│   orthic-user     │   │  orthic-console   │   │   orthic-gateway     │
 │   (HTTP:3001)     │   │   (HTTP:3002)     │   │     (HTTP:8080)       │
 │                   │   │                   │   │                       │
 │  用户认证与授权     │   │  API 管理与计费     │   │     LLM 请求代理        │
@@ -53,7 +53,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 │  │   orgs      │  │  providers  │  │ usage_costs │  │   quotas    │     │
 │  │   roles     │  │  billing    │  │   credits   │  │             │     │
 │  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────┘     │
-│   orthic-user      orthic-console   共享 (写/读)     airlock-gateway     │
+│   orthic-user      orthic-console   共享 (写/读)     orthic-gateway     │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -63,7 +63,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 |------|------|----------|----------|
 | **orthic-user** | 用户认证、RBAC、SSO、组织管理 | HTTP (公网) + gRPC (内网) | `/auth/*`, `/users/*`, `/orgs/*`, `/rbac/*` |
 | **orthic-console** | API Key 管理、用量统计、计费账单 | HTTP (公网) | `/api-keys/*`, `/endpoints/*`, `/usage/*`, `/billing/*` |
-| **airlock-gateway** | LLM 请求代理、API Key 验证、配额计费 | HTTP (公网) | `/v1/*` |
+| **orthic-gateway** | LLM 请求代理、API Key 验证、配额计费 | HTTP (公网) | `/v1/*` |
 
 ### 服务间通信
 
@@ -71,7 +71,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 |--------|----------|------|------|
 | Dashboard | orthic-user | HTTP | 用户登录、个人信息、组织管理 |
 | Dashboard | orthic-console | HTTP | API Key、用量、计费 |
-| Dashboard | airlock-gateway | HTTP | LLM 请求 |
+| Dashboard | orthic-gateway | HTTP | LLM 请求 |
 | orthic-console | orthic-user | **gRPC** | 获取用户信息、验证权限 |
 
 ### 为什么这样设计？
@@ -79,7 +79,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 1. **职责分离**: 每个服务专注于自己的领域
    - orthic-user: 用户身份领域
    - orthic-console: API 管理领域
-   - airlock-gateway: LLM 代理领域
+   - orthic-gateway: LLM 代理领域
 
 2. **前端直连**: 前端直接访问各服务，无需聚合层，减少延迟
 
@@ -102,11 +102,11 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 **用户调用 LLM API**:
 
 ```
-1. Client → airlock-gateway: POST /v1/chat/completions (带 API Key)
-2. airlock-gateway → PostgreSQL: 验证 API Key、检查配额
-3. airlock-gateway → LLM Provider: 转发请求
-4. airlock-gateway → PostgreSQL: 记录用量
-5. airlock-gateway → Client: 返回响应
+1. Client → orthic-gateway: POST /v1/chat/completions (带 API Key)
+2. orthic-gateway → PostgreSQL: 验证 API Key、检查配额
+3. orthic-gateway → LLM Provider: 转发请求
+4. orthic-gateway → PostgreSQL: 记录用量
+5. orthic-gateway → Client: 返回响应
 ```
 
 ### 部署拓扑
@@ -117,7 +117,7 @@ Dashboard 前端直接访问三个后端服务，各服务职责清晰分离：
 # 启动所有服务
 orthic-user     --port 3001
 orthic-console  --port 3002
-airlock-gateway --port 8080
+orthic-gateway --port 8080
 ```
 
 **生产环境 (多域名)**:
@@ -125,7 +125,7 @@ airlock-gateway --port 8080
 ```
 user.orthic.io    → orthic-user (HTTP)
 console.orthic.io → orthic-console (HTTP)
-api.orthic.io     → airlock-gateway (HTTP)
+api.orthic.io     → orthic-gateway (HTTP)
 
 # 内网
 orthic-user:50051 → gRPC (仅 orthic-console 访问)
@@ -140,7 +140,7 @@ app.orthic.io/orgs/*      → orthic-user
 app.orthic.io/api-keys/*  → orthic-console
 app.orthic.io/usage/*     → orthic-console
 app.orthic.io/billing/*   → orthic-console
-api.orthic.io/v1/*        → airlock-gateway
+api.orthic.io/v1/*        → orthic-gateway
 ```
 
 ---
@@ -925,12 +925,12 @@ pub trait SsoProvider: Send + Sync {
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Dashboard (前端)                          │
 │  - 调用 orthic-user API 进行认证                                 │
-│  - 使用 Access Token 访问 airlock-gateway                        │
+│  - 使用 Access Token 访问 orthic-gateway                        │
 └─────────────────────────────────────────────────────────────────┘
                     │                       │
                     ▼                       ▼
         ┌───────────────────┐   ┌───────────────────┐
-        │    orthic-user    │   │  airlock-gateway  │
+        │    orthic-user    │   │  orthic-gateway  │
         │   (认证服务)       │   │   (API 网关)       │
         │                   │   │                   │
         │ - 用户登录/注册    │   │ - 验证 JWT        │
@@ -943,16 +943,16 @@ pub trait SsoProvider: Send + Sync {
         ┌───────────────────────────────────────────┐
         │              PostgreSQL                    │
         │  - orthic-user: 用户、会话、RBAC          │
-        │  - airlock-gateway: API Key、端点、配额   │
+        │  - orthic-gateway: API Key、端点、配额   │
         │  (共享数据库或独立数据库)                   │
         └───────────────────────────────────────────┘
 ```
 
 **JWT 验证选项**:
 
-1. **共享密钥**: orthic-user 和 airlock-gateway 使用相同的 JWT 密钥
-2. **JWKS 端点**: orthic-user 暴露 `/.well-known/jwks.json`，airlock-gateway 获取公钥验证
-3. **内部调用**: airlock-gateway 调用 orthic-user API 验证令牌
+1. **共享密钥**: orthic-user 和 orthic-gateway 使用相同的 JWT 密钥
+2. **JWKS 端点**: orthic-user 暴露 `/.well-known/jwks.json`，orthic-gateway 获取公钥验证
+3. **内部调用**: orthic-gateway 调用 orthic-user API 验证令牌
 
 ---
 

@@ -1,0 +1,47 @@
+# orthic-migrate - Database Schema Migration Tool
+# This is a lightweight image used as a Kubernetes Job for database migrations
+#
+# Uses cargo-chef for efficient dependency caching.
+
+FROM lukemathwalker/cargo-chef:latest-rust-1.91 AS chef
+WORKDIR /app
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+# Build dependencies (cached if Cargo.toml unchanged)
+RUN cargo chef cook --release --recipe-path recipe.json
+
+# Copy source and build
+COPY . .
+RUN cargo build --release --package orthic-storage --bin orthic-migrate
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy binary
+COPY --from=builder /app/target/release/orthic-migrate /usr/local/bin/
+
+# Create non-root user
+RUN useradd -r -s /bin/false orthic
+
+# Copy schema files with proper ownership
+COPY --from=builder --chown=orthic:orthic /app/crates/orthic-storage/schema /app/schema
+
+# Copy migrations directory with proper ownership
+COPY --from=builder --chown=orthic:orthic /app/crates/orthic-storage/migrations /app/migrations
+
+USER orthic
+
+WORKDIR /app
+
+ENV RUST_LOG=info
+ENV SCHEMA_DIR=/app
+
+ENTRYPOINT ["orthic-migrate"]

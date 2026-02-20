@@ -9,6 +9,8 @@ use axum::{
     Json,
 };
 use orthic_common::ErrorCode;
+use orthic_storage::StorageError;
+use orthic_telemetry::error_;
 use serde::Serialize;
 
 use crate::error::{AuthError, RbacError, UserError};
@@ -46,6 +48,21 @@ impl ApiError {
     pub fn with_details(mut self, details: serde_json::Value) -> Self {
         self.details = Some(details);
         self
+    }
+
+    /// Create a not found error.
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::NOT_FOUND, message)
+    }
+
+    /// Create a forbidden error.
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::FORBIDDEN, message)
+    }
+
+    /// Create an internal server error.
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::INTERNAL, message)
     }
 }
 
@@ -131,8 +148,9 @@ impl From<AuthError> for ApiError {
             AuthError::SocialLoginFailed(msg) => {
                 ApiError::new(error_code, format!("Social login failed: {}", msg))
             }
-            AuthError::UserNotFound(id) => {
-                ApiError::new(error_code, format!("User not found: {}", id))
+            AuthError::UserNotFound(_id) => {
+                // SECURITY: Don't expose user ID to prevent user enumeration
+                ApiError::new(error_code, "User not found")
             }
             AuthError::EmailAlreadyVerified => {
                 ApiError::new(error_code, "Email is already verified")
@@ -151,7 +169,7 @@ impl From<AuthError> for ApiError {
                 "Refresh token has been reused (potential security issue)",
             ),
             AuthError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
             }
         }
@@ -162,8 +180,9 @@ impl From<UserError> for ApiError {
     fn from(err: UserError) -> Self {
         let error_code = err.error_code();
         match err {
-            UserError::NotFound(id) => {
-                ApiError::new(error_code, format!("Resource not found: {}", id))
+            UserError::NotFound(_id) => {
+                // SECURITY: Don't expose resource ID to prevent enumeration
+                ApiError::new(error_code, "Resource not found")
             }
             UserError::AlreadyExists(msg) => ApiError::new(error_code, msg),
             UserError::NotAuthorized(msg) => ApiError::new(error_code, msg),
@@ -176,8 +195,9 @@ impl From<UserError> for ApiError {
             UserError::InvitationEmailMismatch { .. } => {
                 ApiError::new(error_code, "Email does not match invitation")
             }
-            UserError::OrganizationNotFound(id) => {
-                ApiError::new(error_code, format!("Organization not found: {}", id))
+            UserError::OrganizationNotFound(_id) => {
+                // SECURITY: Don't expose org ID to prevent enumeration
+                ApiError::new(error_code, "Organization not found")
             }
             UserError::OrganizationAlreadyExists(name) => {
                 ApiError::new(error_code, format!("Organization already exists: {}", name))
@@ -185,10 +205,10 @@ impl From<UserError> for ApiError {
             UserError::CannotDeletePersonalWorkspace => {
                 ApiError::new(error_code, "Cannot delete personal workspace")
             }
-            UserError::MemberNotFound { org_id, user_id } => ApiError::new(
-                error_code,
-                format!("Member {} not found in organization {}", user_id, org_id),
-            ),
+            UserError::MemberNotFound { .. } => {
+                // SECURITY: Don't expose IDs to prevent enumeration
+                ApiError::new(error_code, "Member not found in organization")
+            }
             UserError::AlreadyMember { org_id, user_id } => ApiError::new(
                 error_code,
                 format!(
@@ -220,11 +240,11 @@ impl From<UserError> for ApiError {
                 format!("Cannot transition from {} to {}", from, to),
             ),
             UserError::UpdateFailed(msg) | UserError::DeleteFailed(msg) => {
-                tracing::error!(error = %msg, "Operation failed");
+                error_!(error = %msg, "Operation failed");
                 ApiError::new(error_code, "An internal error occurred")
             }
             UserError::Database(msg) | UserError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
             }
         }
@@ -282,8 +302,28 @@ impl From<RbacError> for ApiError {
                 format!("Role {} is in use and cannot be deleted", role),
             ),
             RbacError::Database(msg) | RbacError::Internal(msg) => {
-                tracing::error!(error = %msg, "Internal error");
+                error_!(error = %msg, "Internal error");
                 ApiError::new(error_code, "An internal error occurred")
+            }
+        }
+    }
+}
+
+impl From<StorageError> for ApiError {
+    fn from(err: StorageError) -> Self {
+        match &err {
+            StorageError::NotFound(msg) => ApiError::new(ErrorCode::NOT_FOUND, msg.clone()),
+            StorageError::Invalid(msg) => ApiError::new(ErrorCode::INVALID_PARAM, msg.clone()),
+            StorageError::InvalidOperation(msg) => {
+                ApiError::new(ErrorCode::INVALID_PARAM, msg.clone())
+            }
+            StorageError::Database(_)
+            | StorageError::Serialization(_)
+            | StorageError::Pool(_)
+            | StorageError::Config(_)
+            | StorageError::Redis(_) => {
+                error_!(error = %err, "Storage error");
+                ApiError::new(ErrorCode::INTERNAL, "An internal error occurred")
             }
         }
     }

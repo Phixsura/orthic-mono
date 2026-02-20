@@ -1,4 +1,4 @@
-# Airlock v3 Changelog
+# Orthic Gateway v3 Changelog
 
 > 开发变更日志，按时间倒序
 
@@ -17,7 +17,7 @@
 - `orthic-pipeline/src/handler.rs`
 - `orthic-pipeline/src/step.rs`
 - `orthic-pipeline/src/phase.rs`
-- `airlock-gateway/src/pipeline/dag/context.rs`
+- `orthic-gateway/src/pipeline/dag/context.rs`
 - 所有 handler 文件
 
 **性能提升：**
@@ -42,21 +42,21 @@ http:
 
 **影响文件：**
 - `orthic-config/src/lib.rs`
-- `airlock-gateway/src/forwarder.rs`
-- `airlock-gateway/src/gateway.rs`
+- `orthic-gateway/src/forwarder.rs`
+- `orthic-gateway/src/gateway.rs`
 
 ---
 
-### test(airlock): add integration tests, benchmarks, and load tests
+### test(gateway): add integration tests, benchmarks, and load tests
 
 **新增内容：**
 
-1. **集成测试** (`crates/airlock-core/tests/`)
+1. **集成测试** (`crates/orthic-core/tests/`)
    - `chat_flow_test.rs`: 完整聊天流程测试
    - `trace_id_test.rs`: LogId 测试
    - `common/mod.rs`: 测试工具
 
-2. **基准测试** (`crates/airlock-core/benches/`)
+2. **基准测试** (`crates/orthic-core/benches/`)
    - `health_endpoint.rs`: Criterion 基准测试
 
 3. **负载测试** (`tests/load/`)
@@ -112,7 +112,7 @@ http:
 
 ## Earlier Changes
 
-### feat(airlock): integrate encryption service into gateway
+### feat(gateway): integrate encryption service into gateway
 
 - Provider API Key 加密存储
 - AES-256-GCM 加密
@@ -171,7 +171,7 @@ http:
 | 2024-12-20 | YAML 配置迁移 |
 | 2024-12-15 | DAG Pipeline 架构 |
 | 2024-12-10 | 企业模式基础 (PostgreSQL + Redis) |
-| 2024-12-01 | airlock-core 基础架构 |
+| 2024-12-01 | orthic-core 基础架构 |
 
 ---
 

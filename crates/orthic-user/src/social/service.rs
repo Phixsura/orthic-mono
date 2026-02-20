@@ -11,6 +11,8 @@ use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use orthic_telemetry::{debug_, info_, warn_};
+
 use super::{MergePolicy, SocialProfile};
 use crate::error::AuthError;
 use crate::store::{
@@ -143,12 +145,15 @@ where
         &self,
         profile: &SocialProfile,
     ) -> Result<AccountLinkResult, AuthError> {
+        debug_!(provider = %profile.provider.as_str(), provider_user_id = %profile.provider_user_id, "Processing social login callback");
+
         // 1. Check if this social account is already linked
         if let Some(social_account) = self
             .social_account_store
             .find_by_provider_id(profile.provider, &profile.provider_user_id)
             .await?
         {
+            debug_!(user_id = %social_account.user_id, "Found existing social account link");
             // Update last login time
             self.social_account_store
                 .update_last_login(&social_account.id)
@@ -164,6 +169,7 @@ where
                 )
                 .await?;
 
+            info_!(user_id = %social_account.user_id, provider = %profile.provider.as_str(), "Social login successful with existing link");
             return Ok(AccountLinkResult::LoggedIn {
                 user_id: social_account.user_id,
                 is_new_user: false,
@@ -178,11 +184,13 @@ where
                     .find_by_wechat_union_id(union_id)
                     .await?
                 {
+                    debug_!(user_id = %social_account.user_id, union_id = %union_id, "Found user via WeChat UnionID");
                     // Found via UnionID - link this new app's openid to same user
                     let new_account = self
                         .link_social_account(&social_account.user_id, profile)
                         .await?;
 
+                    info_!(user_id = %new_account.user_id, "WeChat login via UnionID successful");
                     return Ok(AccountLinkResult::LoggedIn {
                         user_id: new_account.user_id,
                         is_new_user: false,
@@ -194,12 +202,14 @@ where
         // 2. Check for existing user with same email
         if let Some(email) = &profile.email {
             if let Some(existing_user) = self.user_store.get_by_email(email).await? {
+                debug_!(email = %email, existing_user_id = %existing_user.id, "Found existing user with same email");
                 return self.handle_existing_user(existing_user, profile).await;
             }
         }
 
         // 3. No existing user found - create new account if allowed
         if !self.config.allow_registration {
+            warn_!(provider = %profile.provider.as_str(), "Social login failed: registration disabled");
             return Ok(AccountLinkResult::RegistrationDisabled);
         }
 
@@ -208,6 +218,7 @@ where
         // Link social account to newly created user
         self.link_social_account(&user.id, profile).await?;
 
+        info_!(user_id = %user.id, provider = %profile.provider.as_str(), "New user created via social login");
         Ok(AccountLinkResult::Created { user_id: user.id })
     }
 
@@ -217,12 +228,16 @@ where
         existing_user: User,
         profile: &SocialProfile,
     ) -> Result<AccountLinkResult, AuthError> {
+        debug_!(user_id = %existing_user.id, provider = %profile.provider.as_str(), merge_policy = ?self.config.merge_policy, "Handling existing user merge");
+
         // Check if user is active
         if !existing_user.can_authenticate() {
             // Return appropriate error based on user status
             if let Some(locked_until) = existing_user.locked_until {
+                warn_!(user_id = %existing_user.id, locked_until = ?locked_until, "Social login failed: account locked");
                 return Err(AuthError::AccountLocked(locked_until));
             }
+            warn_!(user_id = %existing_user.id, "Social login failed: account suspended");
             return Err(AuthError::AccountSuspended);
         }
 
@@ -239,6 +254,7 @@ where
                     // Link social account to existing user
                     self.link_social_account(&existing_user.id, profile).await?;
 
+                    info_!(user_id = %existing_user.id, provider = %profile.provider.as_str(), "Auto-linked social account to existing user");
                     return Ok(AccountLinkResult::LoggedIn {
                         user_id: existing_user.id,
                         is_new_user: false,
@@ -246,6 +262,7 @@ where
                 }
 
                 // Not trusted or email not verified - fall back to prompt
+                debug_!(user_id = %existing_user.id, "Falling back to merge prompt");
                 self.create_merge_token(&existing_user, profile).await
             }
 
@@ -263,12 +280,16 @@ where
                 let user = self.create_user_from_profile(&modified_profile).await?;
                 self.link_social_account(&user.id, profile).await?;
 
+                info_!(user_id = %user.id, provider = %profile.provider.as_str(), "Created new account despite email match (CreateNew policy)");
                 Ok(AccountLinkResult::Created { user_id: user.id })
             }
 
-            MergePolicy::Reject => Ok(AccountLinkResult::EmailConflict {
-                existing_email: existing_user.email,
-            }),
+            MergePolicy::Reject => {
+                warn_!(existing_email = %existing_user.email, provider = %profile.provider.as_str(), "Social login rejected due to email conflict");
+                Ok(AccountLinkResult::EmailConflict {
+                    existing_email: existing_user.email,
+                })
+            }
         }
     }
 
@@ -278,6 +299,7 @@ where
         existing_user: &User,
         profile: &SocialProfile,
     ) -> Result<AccountLinkResult, AuthError> {
+        debug_!(user_id = %existing_user.id, provider = %profile.provider.as_str(), "Creating merge token");
         // Generate a cryptographically secure token
         let token = generate_token();
         let token_hash = hash_token(&token);
@@ -300,6 +322,7 @@ where
             })
             .await?;
 
+        info_!(user_id = %existing_user.id, provider = %profile.provider.as_str(), "Merge token created");
         Ok(AccountLinkResult::MergeRequired {
             existing_user_id: existing_user.id.clone(),
             existing_email: existing_user.email.clone(),
@@ -395,6 +418,7 @@ where
     /// The profile is retrieved from the cached profile_json stored with the merge token,
     /// so the user doesn't need to re-authenticate with the social provider.
     pub async fn confirm_merge(&self, merge_token: &str) -> Result<AccountLinkResult, AuthError> {
+        debug_!("Processing merge confirmation");
         let token_hash = hash_token(merge_token);
 
         // Find and validate merge token
@@ -402,10 +426,14 @@ where
             .merge_token_store
             .find_by_hash(&token_hash)
             .await?
-            .ok_or_else(|| AuthError::SocialLoginFailed("Invalid or expired merge token".into()))?;
+            .ok_or_else(|| {
+                warn_!("Merge confirmation failed: invalid or expired token");
+                AuthError::SocialLoginFailed("Invalid or expired merge token".into())
+            })?;
 
         // Check expiration
         if stored_token.is_expired() {
+            warn_!(user_id = %stored_token.existing_user_id, "Merge confirmation failed: token expired");
             return Err(AuthError::SocialLoginFailed("Merge token expired".into()));
         }
 
@@ -422,6 +450,7 @@ where
         self.link_social_account(&stored_token.existing_user_id, &profile)
             .await?;
 
+        info_!(user_id = %stored_token.existing_user_id, provider = %profile.provider.as_str(), "Account merge confirmed");
         Ok(AccountLinkResult::LoggedIn {
             user_id: stored_token.existing_user_id,
             is_new_user: false,
@@ -444,6 +473,8 @@ where
         provider: SocialProvider,
         password: Option<&str>,
     ) -> Result<(), AuthError> {
+        debug_!(user_id = %user_id, provider = %provider.as_str(), "Unlinking social account");
+
         // Check that user has at least one other login method
         let social_accounts = self.social_account_store.find_by_user_id(user_id).await?;
 
@@ -452,7 +483,10 @@ where
             .user_store
             .get_by_id(user_id)
             .await?
-            .ok_or_else(|| AuthError::SocialLoginFailed("User not found".into()))?;
+            .ok_or_else(|| {
+                warn_!(user_id = %user_id, "Unlink failed: user not found");
+                AuthError::SocialLoginFailed("User not found".into())
+            })?;
 
         let password_hash = self.user_store.get_password_hash(user_id).await?;
         let has_password = password_hash.is_some();
@@ -462,6 +496,7 @@ where
             .count();
 
         if !has_password && other_social_accounts == 0 {
+            warn_!(user_id = %user_id, provider = %provider.as_str(), "Unlink failed: would remove last login method");
             return Err(AuthError::SocialLoginFailed(
                 "Cannot unlink last login method. Set a password first.".into(),
             ));
@@ -475,10 +510,12 @@ where
                     use crate::auth::PasswordHasher;
                     let hasher = PasswordHasher::new();
                     if !hasher.verify(pwd, &hash)? {
+                        warn_!(user_id = %user_id, "Unlink failed: invalid password");
                         return Err(AuthError::InvalidCredentials);
                     }
                 }
                 None => {
+                    warn_!(user_id = %user_id, "Unlink failed: password required");
                     return Err(AuthError::SocialLoginFailed(
                         "Password required to unlink social account".into(),
                     ));
@@ -487,7 +524,9 @@ where
         }
         // If user has no password, they're authenticated via session which is sufficient
 
-        self.social_account_store.unlink(user_id, provider).await
+        self.social_account_store.unlink(user_id, provider).await?;
+        info_!(user_id = %user_id, provider = %provider.as_str(), "Social account unlinked");
+        Ok(())
     }
 
     /// Get all linked social accounts for a user.
@@ -495,6 +534,7 @@ where
         &self,
         user_id: &str,
     ) -> Result<Vec<crate::types::SocialAccount>, AuthError> {
+        debug_!(user_id = %user_id, "Fetching linked social accounts");
         self.social_account_store.find_by_user_id(user_id).await
     }
 }

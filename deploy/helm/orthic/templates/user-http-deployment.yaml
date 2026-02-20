@@ -1,0 +1,76 @@
+{{- if and .Values.user.enabled .Values.user.http.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orthic.fullname" . }}-user-http
+  labels:
+    {{- include "orthic.labels" . | nindent 4 }}
+    app.kubernetes.io/component: user-http
+spec:
+  replicas: {{ .Values.user.http.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "orthic.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: user-http
+  template:
+    metadata:
+      labels:
+        {{- include "orthic.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: user-http
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "orthic.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgresql
+          image: busybox:1.36
+          command: ['sh', '-c', 'until nc -z {{ include "orthic.fullname" . }}-postgresql 5432; do echo "Waiting for PostgreSQL..."; sleep 2; done; echo "PostgreSQL is ready!"']
+      containers:
+        - name: user-http
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.user.http.image.repository }}:{{ .Values.user.http.image.tag }}"
+          imagePullPolicy: {{ .Values.user.http.image.pullPolicy }}
+          command: ["orthic-user-http"]
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.user.env.RUST_LOG | quote }}
+            - name: USER_ENV
+              value: "development"
+            - name: DATABASE_PASSWORD
+              {{- include "orthic.databasePassword" . | nindent 14 }}
+            - name: USER_DATABASE__URL
+              {{- include "orthic.databaseUrl" . | nindent 14 }}
+            - name: USER_JWT__SECRET
+              {{- include "orthic.jwtSecret" . | nindent 14 }}
+            - name: USER_JWT__ISSUER
+              value: "orthic-user"
+            - name: USER_JWT__AUDIENCE
+              value: "orthic"
+          livenessProbe:
+            {{- toYaml .Values.user.http.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.user.http.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.user.http.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

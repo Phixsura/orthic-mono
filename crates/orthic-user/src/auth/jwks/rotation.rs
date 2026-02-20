@@ -10,7 +10,7 @@ use rsa::traits::PublicKeyParts;
 use rsa::RsaPublicKey;
 use tokio::sync::RwLock;
 use tokio::time;
-use tracing::{error, info};
+use orthic_telemetry::{error_, info_};
 
 use super::{Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig};
 
@@ -146,21 +146,21 @@ impl KeyRotationService {
 
                 match service.rotate_keys().await {
                     Ok(kid) => {
-                        info!("Successfully rotated keys, new active key: {}", kid);
+                        info_!("Successfully rotated keys, new active key: {}", kid);
                     }
                     Err(e) => {
-                        error!("Failed to rotate keys: {}", e);
+                        error_!("Failed to rotate keys: {}", e);
                     }
                 }
 
                 // Also clean up expired keys
                 if let Err(e) = service.cleanup_expired_keys().await {
-                    error!("Failed to cleanup expired keys: {}", e);
+                    error_!("Failed to cleanup expired keys: {}", e);
                 }
             }
         });
 
-        info!(
+        info_!(
             "Started key rotation task (interval: {} days, grace period: {} days)",
             rotation_days, grace_days
         );
@@ -185,7 +185,7 @@ impl KeyRotationService {
         let old_key = std::mem::replace(&mut store.active_key, new_key);
         store.previous_keys.push(old_key);
 
-        info!(
+        info_!(
             "Rotated to new key: {} (previous keys: {})",
             new_kid,
             store.previous_keys.len()
@@ -203,7 +203,7 @@ impl KeyRotationService {
         let removed = before - store.previous_keys.len();
 
         if removed > 0 {
-            info!("Cleaned up {} expired keys", removed);
+            info_!("Cleaned up {} expired keys", removed);
         }
 
         Ok(removed)

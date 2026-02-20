@@ -1,6 +1,6 @@
 # Load Tests
 
-This directory contains k6 load tests for the Airlock gateway.
+This directory contains k6 load tests for the Orthic Gateway.
 
 ## Prerequisites
 
@@ -117,7 +117,7 @@ Add to your CI pipeline:
 load-test:
   script:
     - cargo build --release
-    - ./target/release/airlock &
+    - ./target/release/orthic-gateway &
     - sleep 5
     - k6 run --vus 20 --duration 30s tests/load/health.js
 ```

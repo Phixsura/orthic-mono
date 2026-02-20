@@ -5,6 +5,7 @@
 //! new access tokens.
 
 use chrono::{DateTime, Duration, Utc};
+use orthic_telemetry::{debug_, warn_};
 use jsonwebtoken::{
     decode, encode, Algorithm, DecodingKey, EncodingKey, Header, TokenData, Validation,
 };
@@ -72,6 +73,11 @@ pub struct Claims {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub org_id: Option<String>,
 
+    /// Current workspace ID (for resource scoping).
+    /// If not set, defaults to user's personal workspace (same as user_id).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+
     /// User roles in current organization.
     #[serde(default)]
     pub roles: Vec<String>,
@@ -79,6 +85,12 @@ pub struct Claims {
     /// Session ID (links to user_sessions table).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sid: Option<String>,
+
+    /// Claims version for staleness detection (HIGH-002 fix).
+    /// Tokens with version lower than current user version are rejected.
+    /// This enables immediate invalidation without short token lifetimes.
+    #[serde(default)]
+    pub claims_version: i64,
 }
 
 impl Claims {
@@ -88,8 +100,35 @@ impl Claims {
         email: &str,
         config: &JwtConfig,
         org_id: Option<&str>,
+        workspace_id: Option<&str>,
         roles: Vec<String>,
         session_id: Option<&str>,
+    ) -> Self {
+        Self::new_with_version(
+            user_id,
+            email,
+            config,
+            org_id,
+            workspace_id,
+            roles,
+            session_id,
+            0, // Default version for backward compatibility
+        )
+    }
+
+    /// Create new claims for a user with explicit claims version.
+    ///
+    /// The `claims_version` should be fetched from Redis via `ClaimsRefreshService`
+    /// to ensure the token reflects the current permission state.
+    pub fn new_with_version(
+        user_id: &str,
+        email: &str,
+        config: &JwtConfig,
+        org_id: Option<&str>,
+        workspace_id: Option<&str>,
+        roles: Vec<String>,
+        session_id: Option<&str>,
+        claims_version: i64,
     ) -> Self {
         let now = Utc::now();
         let exp = now + config.access_token_ttl;
@@ -105,8 +144,10 @@ impl Claims {
             jti,
             email: email.into(),
             org_id: org_id.map(Into::into),
+            workspace_id: workspace_id.map(Into::into),
             roles,
             sid: session_id.map(Into::into),
+            claims_version,
         }
     }
 
@@ -225,15 +266,19 @@ impl JwtService {
         user_id: &str,
         email: &str,
         org_id: Option<&str>,
+        workspace_id: Option<&str>,
         roles: Vec<String>,
         session_id: &str,
     ) -> Result<TokenPair, AuthError> {
+        debug_!(user_id = %user_id, org_id = ?org_id, session_id = %session_id, "Generating token pair");
+
         // Generate access token
         let claims = Claims::new(
             user_id,
             email,
             &self.config,
             org_id,
+            workspace_id,
             roles,
             Some(session_id),
         );
@@ -256,6 +301,7 @@ impl JwtService {
         user_id: &str,
         email: Option<&str>,
         org_id: &str,
+        workspace_id: Option<&str>,
         role: Option<&str>,
     ) -> Result<String, AuthError> {
         let roles = role.map(|r| vec![r.to_string()]).unwrap_or_default();
@@ -264,6 +310,7 @@ impl JwtService {
             email.unwrap_or(""),
             &self.config,
             Some(org_id),
+            workspace_id,
             roles,
             None,
         );
@@ -319,14 +366,18 @@ impl JwtService {
     /// Verify and decode an access token.
     pub fn verify_access_token(&self, token: &str) -> Result<Claims, AuthError> {
         let token_data: TokenData<Claims> = decode(token, &self.decoding_key, &self.validation)
-            .map_err(|e| match e.kind() {
-                jsonwebtoken::errors::ErrorKind::ExpiredSignature => AuthError::TokenExpired,
-                jsonwebtoken::errors::ErrorKind::InvalidSignature => {
-                    AuthError::TokenInvalid("invalid signature".into())
+            .map_err(|e| {
+                warn_!(error = %e, "Access token verification failed");
+                match e.kind() {
+                    jsonwebtoken::errors::ErrorKind::ExpiredSignature => AuthError::TokenExpired,
+                    jsonwebtoken::errors::ErrorKind::InvalidSignature => {
+                        AuthError::TokenInvalid("invalid signature".into())
+                    }
+                    _ => AuthError::TokenInvalid(e.to_string()),
                 }
-                _ => AuthError::TokenInvalid(e.to_string()),
             })?;
 
+        debug_!(user_id = %token_data.claims.sub, "Access token verified");
         Ok(token_data.claims)
     }
 
@@ -337,12 +388,15 @@ impl JwtService {
         validation.required_spec_claims.clear();
 
         let token_data: TokenData<serde_json::Value> =
-            decode(token, &self.decoding_key, &validation).map_err(|e| match e.kind() {
-                jsonwebtoken::errors::ErrorKind::ExpiredSignature => AuthError::TokenExpired,
-                jsonwebtoken::errors::ErrorKind::InvalidSignature => {
-                    AuthError::TokenInvalid("invalid signature".into())
+            decode(token, &self.decoding_key, &validation).map_err(|e| {
+                warn_!(error = %e, "Refresh token verification failed");
+                match e.kind() {
+                    jsonwebtoken::errors::ErrorKind::ExpiredSignature => AuthError::TokenExpired,
+                    jsonwebtoken::errors::ErrorKind::InvalidSignature => {
+                        AuthError::TokenInvalid("invalid signature".into())
+                    }
+                    _ => AuthError::TokenInvalid(e.to_string()),
                 }
-                _ => AuthError::TokenInvalid(e.to_string()),
             })?;
 
         let claims = token_data.claims;
@@ -424,6 +478,7 @@ mod tests {
                 "usr_123",
                 "test@example.com",
                 Some("org_456"),
+                Some("ws_123"),
                 vec!["member".into()],
                 "sess_789",
             )
@@ -446,6 +501,7 @@ mod tests {
             "test@example.com",
             &config,
             None,
+            None,
             vec![],
             Some("sess_123"),
         );
@@ -457,7 +513,7 @@ mod tests {
     fn test_refresh_token_generation() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_789")
+            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
             .unwrap();
 
         // Refresh token should have a family
@@ -476,6 +532,7 @@ mod tests {
                 "usr_123",
                 "test@example.com",
                 Some("org_456"),
+                Some("ws_456"),
                 vec!["admin".into()],
                 "sess_789",
             )
@@ -495,11 +552,11 @@ mod tests {
         let service = test_service();
 
         let pair1 = service
-            .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_1")
+            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_1")
             .unwrap();
 
         let pair2 = service
-            .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_2")
+            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_2")
             .unwrap();
 
         // Each token pair should have unique family
@@ -524,6 +581,7 @@ mod tests {
                 "usr_456",
                 "admin@example.com",
                 Some("org_789"),
+                Some("ws_789"),
                 roles.clone(),
                 "sess_abc",
             )
@@ -554,7 +612,7 @@ mod tests {
     fn test_token_with_no_organization() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_789")
+            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
             .unwrap();
 
         let claims = service
@@ -577,6 +635,7 @@ mod tests {
             "usr_123",
             "test@example.com",
             &config,
+            None,
             None,
             vec![],
             Some("sess_123"),
@@ -601,6 +660,7 @@ mod tests {
                 "test@example.com",
                 &config,
                 None,
+                None,
                 vec![],
                 Some("sess_123"),
             );
@@ -619,7 +679,7 @@ mod tests {
     fn test_invalid_token_signature() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, vec![], "sess_789")
+            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
             .unwrap();
 
         // Modify the token (corrupting signature)

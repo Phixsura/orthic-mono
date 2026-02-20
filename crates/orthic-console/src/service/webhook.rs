@@ -10,13 +10,17 @@ use hmac::{Hmac, Mac};
 use orthic_storage::{Store, Webhook, WebhookChangeset, WebhookDelivery, WebhookStore};
 use sha2::Sha256;
 
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult};
+use crate::pagination::Paginated;
 
 /// Webhook information for API responses.
 #[derive(Debug, Clone)]
 pub struct WebhookInfo {
     pub id: String,
-    pub owner_id: String,
+    pub workspace_id: String,
+    pub organization_id: String,
+    pub creator_id: String,
     pub name: String,
     pub url: String,
     pub secret: Option<String>,
@@ -37,7 +41,9 @@ impl From<Webhook> for WebhookInfo {
     fn from(w: Webhook) -> Self {
         Self {
             id: w.id,
-            owner_id: w.owner_id,
+            workspace_id: w.workspace_id,
+            organization_id: w.organization_id,
+            creator_id: w.creator_id,
             name: w.name,
             url: w.url,
             secret: w.secret,
@@ -93,39 +99,25 @@ impl From<WebhookDelivery> for DeliveryInfo {
 }
 
 /// Paginated webhook list.
-#[derive(Debug, Clone)]
-pub struct PaginatedWebhooks {
-    pub items: Vec<WebhookInfo>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
-}
+pub type PaginatedWebhooks = Paginated<WebhookInfo>;
 
 /// Paginated delivery list.
-#[derive(Debug, Clone)]
-pub struct PaginatedDeliveries {
-    pub items: Vec<DeliveryInfo>,
-    pub total: usize,
-    pub page: u32,
-    pub per_page: u32,
-    pub total_pages: u32,
-}
+pub type PaginatedDeliveries = Paginated<DeliveryInfo>;
 
 /// Query parameters for webhooks.
 #[derive(Debug, Clone, Default)]
 pub struct ListWebhooksQuery {
     pub enabled: Option<bool>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Query parameters for deliveries.
 #[derive(Debug, Clone, Default)]
 pub struct ListDeliveriesQuery {
     pub status: Option<String>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Parameters for creating a webhook.
@@ -176,20 +168,15 @@ impl WebhookService {
         Self { webhook_store }
     }
 
-    /// List webhooks for an owner.
+    /// List webhooks for a workspace.
     pub async fn list_webhooks(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         query: ListWebhooksQuery,
     ) -> ConsoleResult<PaginatedWebhooks> {
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
-        let all_webhooks = self
-            .webhook_store
-            .list_webhooks(owner_id)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        let all_webhooks = self.webhook_store.list_webhooks(workspace_id).await?;
 
         // Apply filters
         let filtered: Vec<WebhookInfo> = all_webhooks
@@ -205,8 +192,7 @@ impl WebhookService {
             .map(WebhookInfo::from)
             .collect();
 
-        let total = filtered.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<WebhookInfo> = filtered
@@ -215,19 +201,13 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedWebhooks {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a webhook by ID.
     pub async fn get_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
     ) -> ConsoleResult<WebhookInfo> {
         let webhook = self
@@ -241,8 +221,8 @@ impl WebhookService {
                 _ => ConsoleError::database_error(e.to_string()),
             })?;
 
-        // Verify ownership
-        if webhook.owner_id != owner_id {
+        // Verify workspace membership
+        if webhook.workspace_id != workspace_id {
             return Err(ConsoleError::not_found(&format!(
                 "Webhook not found: {}",
                 webhook_id
@@ -255,7 +235,9 @@ impl WebhookService {
     /// Create a new webhook.
     pub async fn create_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
+        organization_id: &str,
+        creator_id: &str,
         params: CreateWebhookParams,
     ) -> ConsoleResult<WebhookInfo> {
         // Validate URL
@@ -276,8 +258,9 @@ impl WebhookService {
         let secret = params.secret.or_else(|| Some(generate_secret()));
 
         let changeset = WebhookChangeset::new()
-            .owner_id(owner_id)
-            .owner_type("user")
+            .workspace_id(workspace_id)
+            .organization_id(organization_id)
+            .creator_id(creator_id)
             .name(&params.name)
             .url(&params.url)
             .secret(secret)
@@ -286,11 +269,7 @@ impl WebhookService {
             .timeout_seconds(params.timeout_seconds.unwrap_or(30))
             .headers(params.headers);
 
-        let webhook = self
-            .webhook_store
-            .create_webhook(changeset)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        let webhook = self.webhook_store.create_webhook(changeset).await?;
 
         Ok(WebhookInfo::from(webhook))
     }
@@ -298,12 +277,12 @@ impl WebhookService {
     /// Update a webhook.
     pub async fn update_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         params: UpdateWebhookParams,
     ) -> ConsoleResult<WebhookInfo> {
-        // Verify ownership first
-        let existing = self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership first
+        let existing = self.get_webhook(workspace_id, webhook_id).await?;
 
         // Validate URL if provided
         if let Some(ref url) = params.url {
@@ -336,21 +315,17 @@ impl WebhookService {
                 params.timeout_seconds,
                 params.headers,
             )
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            .await?;
 
         Ok(WebhookInfo::from(webhook))
     }
 
     /// Delete a webhook.
-    pub async fn delete_webhook(&self, owner_id: &str, webhook_id: &str) -> ConsoleResult<()> {
-        // Verify ownership first
-        self.get_webhook(owner_id, webhook_id).await?;
+    pub async fn delete_webhook(&self, workspace_id: &str, webhook_id: &str) -> ConsoleResult<()> {
+        // Verify workspace membership first
+        self.get_webhook(workspace_id, webhook_id).await?;
 
-        self.webhook_store
-            .delete_webhook(webhook_id)
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+        self.webhook_store.delete_webhook(webhook_id).await?;
 
         Ok(())
     }
@@ -358,10 +333,10 @@ impl WebhookService {
     /// Test a webhook by sending a test event.
     pub async fn test_webhook(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
     ) -> ConsoleResult<TestWebhookResult> {
-        let webhook = self.get_webhook(owner_id, webhook_id).await?;
+        let webhook = self.get_webhook(workspace_id, webhook_id).await?;
 
         // Create test payload
         let payload = serde_json::json!({
@@ -410,21 +385,19 @@ impl WebhookService {
     /// List deliveries for a webhook.
     pub async fn list_deliveries(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         query: ListDeliveriesQuery,
     ) -> ConsoleResult<PaginatedDeliveries> {
-        // Verify ownership
-        self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership
+        self.get_webhook(workspace_id, webhook_id).await?;
 
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
         let all_deliveries = self
             .webhook_store
             .list_deliveries(webhook_id, Some(1000))
-            .await
-            .map_err(|e| ConsoleError::database_error(e.to_string()))?;
+            .await?;
 
         // Apply filters
         let filtered: Vec<DeliveryInfo> = all_deliveries
@@ -440,8 +413,7 @@ impl WebhookService {
             .map(DeliveryInfo::from)
             .collect();
 
-        let total = filtered.len();
-        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+        let total = filtered.len() as i64;
 
         let start = ((page - 1) * per_page) as usize;
         let items: Vec<DeliveryInfo> = filtered
@@ -450,24 +422,18 @@ impl WebhookService {
             .take(per_page as usize)
             .collect();
 
-        Ok(PaginatedDeliveries {
-            items,
-            total,
-            page,
-            per_page,
-            total_pages,
-        })
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a delivery by ID.
     pub async fn get_delivery(
         &self,
-        owner_id: &str,
+        workspace_id: &str,
         webhook_id: &str,
         delivery_id: i64,
     ) -> ConsoleResult<DeliveryInfo> {
-        // Verify ownership
-        self.get_webhook(owner_id, webhook_id).await?;
+        // Verify workspace membership
+        self.get_webhook(workspace_id, webhook_id).await?;
 
         let delivery = self
             .webhook_store
@@ -493,9 +459,13 @@ impl WebhookService {
 }
 
 /// Generate a random webhook secret.
+///
+/// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for security-sensitive random values.
+/// Required for SOC2, GDPR, and 等保 compliance.
 fn generate_secret() -> String {
+    use rand::rngs::OsRng;
     use rand::Rng;
-    let mut rng = rand::thread_rng();
+    let mut rng = OsRng;
     let bytes: Vec<u8> = (0..32).map(|_| rng.gen()).collect();
     format!("whsec_{}", hex::encode(bytes))
 }

@@ -2,30 +2,25 @@
 
 ## 概述
 
-Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
+Orthic 是一个企业级 LLM 网关，提供高性能代理、安全、可观测性和多租户功能。
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Orthic 平台                              │
-├─────────────────┬─────────────────────┬─────────────────────────┤
-│    Airlock      │       Nexus         │        Helix            │
-│   LLM 网关      │    Agent 操作系统    │    Agent 框架           │
-│                 │                     │                         │
-│  • 路由         │  • 工作流           │  • Agent 定义           │
-│  • 缓存         │  • 编排             │  • 记忆系统             │
-│  • 安全         │  • 集成             │  • 工具生态             │
-│  • 可观测性     │  • 多租户           │  • 多 Agent             │
-└─────────────────┴─────────────────────┴─────────────────────────┘
-         ▲                  ▲                      ▲
-         │                  │                      │
-         └──────────────────┴──────────────────────┘
-                            │
-              ┌─────────────┴─────────────┐
-              │        共享基础层          │
-              │  orthic-common            │
-              │  orthic-config            │
-              │  orthic-telemetry         │
-              └───────────────────────────┘
+├─────────────────────────────────────────────────────────────────┤
+│                         Orthic Gateway                                 │
+│                        LLM 网关                                 │
+│                                                                 │
+│  • 路由            • 安全            • 多租户                   │
+│  • 缓存            • 可观测性        • 计费                     │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                ┌─────────────┴─────────────┐
+                │         共享基础层         │
+                │  orthic-common            │
+                │  orthic-storage           │
+                │  orthic-telemetry         │
+                └───────────────────────────┘
 ```
 
 ## Crate 依赖图
@@ -38,49 +33,33 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
               ┌──────────────┼──────────────┐
               ▼              ▼              ▼
     ┌─────────────────┐ ┌─────────────┐ ┌─────────────────┐
-    │ orthic-config   │ │orthic-telem │ │                 │
-    └────────┬────────┘ └──────┬──────┘ │                 │
-             │                 │        │                 │
-             └────────┬────────┘        │                 │
-                      │                 │                 │
-        ┌─────────────┼─────────────────┤                 │
-        ▼             ▼                 ▼                 │
-  ┌───────────┐ ┌───────────┐    ┌───────────┐           │
-  │ airlock-  │ │ airlock-  │    │  nexus-   │           │
-  │ providers │ │   core    │    │   core    │           │
-  └─────┬─────┘ └─────┬─────┘    └─────┬─────┘           │
-        │             │                │                 │
-        └──────┬──────┘                │                 │
-               ▼                       ▼                 │
-        ┌───────────┐           ┌───────────┐           │
-        │ airlock-  │           │  nexus-   │           │
-        │  gateway  │           │ adapters  │           │
-        └───────────┘           └─────┬─────┘           │
-                                      │                 │
-                                      ▼                 │
-                                ┌───────────┐           │
-                                │  nexus-   │           │
-                                │ platform  │           │
-                                └───────────┘           │
-                                                        │
-                              ┌─────────────────────────┘
-                              ▼
-                        ┌───────────┐
-                        │  helix-   │
-                        │   core    │
-                        └─────┬─────┘
-                              │
-                    ┌─────────┴─────────┐
-                    ▼                   ▼
-              ┌───────────┐       ┌───────────┐
-              │  helix-   │       │  helix-   │
-              │   tools   │       │  python   │
-              └───────────┘       └───────────┘
+    │ orthic-storage  │ │orthic-telem │ │ orthic-pipeline │
+    └────────┬────────┘ └──────┬──────┘ └────────┬────────┘
+             │                 │                 │
+             └────────┬────────┴─────────────────┘
+                      │
+        ┌─────────────┼─────────────────┐
+        ▼             ▼                 ▼
+  ┌───────────┐ ┌───────────┐    ┌───────────┐
+  │ orthic-   │ │ orthic-   │    │  orthic-  │
+  │ providers │ │   core    │    │   user    │
+  └─────┬─────┘ └─────┬─────┘    └───────────┘
+        │             │
+        └──────┬──────┘
+               ▼
+        ┌───────────┐
+        │ orthic-   │
+        │  gateway  │
+        └───────────┘
+               │
+               ▼
+        ┌───────────┐
+        │  orthic-  │
+        │  console  │
+        └───────────┘
 ```
 
-## Airlock 架构
-
-### 请求流程
+## 请求流程
 
 ```
 客户端请求
@@ -88,7 +67,7 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
       ▼
 ┌─────────────────────────────────────────────────────────┐
 │                    HTTP 服务器 (Hyper)                   │
-│                   airlock-core/server                   │
+│                   orthic-core/server                   │
 └──────────────────────────┬──────────────────────────────┘
                            │
       ┌────────────────────┼────────────────────┐
@@ -124,7 +103,7 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
 └───────────┘   └───────────┘   └───────────┘
 ```
 
-### Provider 三种模式
+## Provider 三种模式
 
 | 模式 | 使用场景 | 协议 |
 |------|----------|------|
@@ -132,61 +111,13 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
 | **Compatible** | OpenAI 兼容 API | OpenAI 格式 |
 | **Proxy** | 原始转发或自定义转换 | 透传 |
 
-### 核心组件
+## 核心组件
 
 - **ProxyService** (`server/service.rs`): 主请求处理器
-- **Pipeline** (`proxy/pipeline.rs`): 可组合的处理阶段
+- **Pipeline** (`pipeline/pipeline_processor.rs`): DAG 处理管道
 - **Router** (`routing/router.rs`): 模型 → 提供商映射
 - **LoadBalancer** (`routing/balancer.rs`): 轮询、加权
 - **ProviderRegistry** (`providers/registry.rs`): 提供商管理
-
-## Nexus 架构
-
-### 工作流引擎
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                      工作流定义                          │
-│                                                         │
-│  ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐    ┌─────┐  │
-│  │开始 │───▶│ LLM │───▶│工具 │───▶│条件 │───▶│结束 │  │
-│  └─────┘    └─────┘    └─────┘    └──┬──┘    └─────┘  │
-│                                      │                 │
-│                                      ▼                 │
-│                                 ┌─────────┐            │
-│                                 │  审批   │            │
-│                                 └─────────┘            │
-└─────────────────────────────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────┐
-│                      执行引擎                            │
-│                                                         │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐ │
-│  │   调度器    │───▶│   工作者    │───▶│   运行时    │ │
-│  │   (队列)    │    │   (池)      │    │   (执行)    │ │
-│  └─────────────┘    └─────────────┘    └─────────────┘ │
-└─────────────────────────────────────────────────────────┘
-```
-
-### 节点类型
-
-| 类型 | 描述 |
-|------|------|
-| Start/End | 流程控制 |
-| LLM | 调用语言模型 |
-| Tool | 执行外部工具 |
-| Condition | 基于表达式分支 |
-| Loop | 遍历数据 |
-| Parallel | 并发执行 |
-| Approval | 人工审批 |
-
-### 平台功能
-
-- **多租户** (`nexus-platform/tenant`): 工作区隔离
-- **市场** (`nexus-platform/marketplace`): 共享工作流
-- **版本管理** (`nexus-platform/versioning`): 灰度发布
-- **计费** (`nexus-platform/billing`): 成本追踪
 
 ## 数据流
 
@@ -204,31 +135,15 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
 9. 审计日志记录请求
 ```
 
-### 工作流执行
-
-```
-1. API 接收工作流运行请求
-2. 调度器将任务入队
-3. 工作者获取任务
-4. 运行时加载工作流定义
-5. 引擎按拓扑顺序执行节点
-6. 每个节点:
-   - 接收上游节点的输入
-   - 执行 (LLM 调用、工具等)
-   - 输出到下游节点
-7. 审批节点暂停等待人工输入
-8. 存储结果，触发 webhook
-```
-
 ## 配置
 
 ### 分层配置 (figment)
 
 ```
 ┌─────────────────┐
-│    环境变量     │  AIRLOCK__SERVER__PORT=9090
+│    环境变量     │  ORTHIC__SERVER__PORT=9090
 ├─────────────────┤
-│  config/*.toml  │  [server] port = 8080
+│  config/*.yaml  │  server.port: 8080
 ├─────────────────┤
 │    默认值       │  内置默认值
 └─────────────────┘
@@ -238,24 +153,25 @@ Orthic 是一个企业级 AI 基础设施平台，包含三个产品：
 
 ### 示例
 
-```toml
-# config/airlock.toml
-[server]
-host = "0.0.0.0"
-port = 8080
+```yaml
+# config/orthic.yaml
+server:
+  host: "0.0.0.0"
+  port: 8080
 
-[providers.openai]
-base_url = "https://api.openai.com/v1"
-api_key = "${OPENAI_API_KEY}"
-timeout_ms = 30000
+database:
+  url: "postgres://user:pass@localhost/orthic"
 
-[ratelimit]
-requests_per_second = 100
-burst = 200
+redis:
+  url: "redis://localhost:6379"
 
-[filter]
-pii_enabled = true
-injection_detection = true
+ratelimit:
+  requests_per_second: 100
+  burst: 200
+
+filter:
+  pii_enabled: true
+  injection_detection: true
 ```
 
 ## 错误处理
@@ -263,7 +179,7 @@ injection_detection = true
 ### 错误类型
 
 ```rust
-pub enum Error {
+pub enum OrthicError {
     Auth(String),      // 401
     RateLimited,       // 429
     Blocked(String),   // 403
@@ -279,9 +195,9 @@ pub enum Error {
 ```json
 {
   "error": {
-    "type": "rate_limited",
-    "message": "请求过多",
-    "retry_after": 1000
+    "code": 1010001,
+    "type": "unauthorized",
+    "message": "无效的 API Key"
   }
 }
 ```
@@ -291,7 +207,9 @@ pub enum Error {
 ### 追踪
 
 ```rust
-tracing::info!(
+use orthic_telemetry::info_;
+
+info_!(
     request_id = %ctx.request_id,
     model = %req.model,
     provider = %provider.name(),
@@ -302,11 +220,9 @@ tracing::info!(
 
 ### 指标
 
-- `airlock_requests_total` - 按状态、提供商计数
-- `airlock_latency_seconds` - 按提供商的延迟直方图
-- `airlock_tokens_total` - 按方向 (in/out) 计数
-- `nexus_workflow_runs_total` - 按状态计数
-- `nexus_node_executions_total` - 按类型计数
+- `orthic_gateway_requests_total` - 按状态、提供商计数
+- `orthic_latency_seconds` - 按提供商的延迟直方图
+- `orthic_tokens_total` - 按方向 (in/out) 计数
 
 ### 审计日志
 

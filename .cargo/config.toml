@@ -1,0 +1,116 @@
+# Orthic Cross-Compilation Configuration
+#
+# Supported Targets:
+# - x86_64-unknown-linux-gnu     (glibc, most cloud servers)
+# - x86_64-unknown-linux-musl    (Alpine, static binary)
+# - aarch64-unknown-linux-gnu    (AWS Graviton, Huawei Kunpeng, Raspberry Pi)
+# - aarch64-unknown-linux-musl   (ARM64 Alpine)
+# - x86_64-apple-darwin          (Intel Mac)
+# - aarch64-apple-darwin         (Apple Silicon Mac)
+# - x86_64-pc-windows-msvc       (Windows Server)
+
+# =============================================================================
+# Linux GNU (glibc) Targets
+# =============================================================================
+
+[target.x86_64-unknown-linux-gnu]
+# Use cross-rs or zig for cross-compilation
+# linker = "x86_64-linux-gnu-gcc"
+# Or use zig as a universal cross-compiler:
+# linker = "zig-cc"
+
+[target.aarch64-unknown-linux-gnu]
+# linker = "aarch64-linux-gnu-gcc"
+
+# =============================================================================
+# Linux musl (static) Targets
+# =============================================================================
+
+[target.x86_64-unknown-linux-musl]
+# For fully static binaries (Alpine-compatible)
+# linker = "x86_64-linux-musl-gcc"
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-unknown-linux-musl]
+# linker = "aarch64-linux-musl-gcc"
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# =============================================================================
+# macOS Targets
+# =============================================================================
+
+[target.x86_64-apple-darwin]
+# Cross-compile from ARM Mac to Intel Mac
+# Requires: rustup target add x86_64-apple-darwin
+
+[target.aarch64-apple-darwin]
+# Native on M1/M2 Macs
+
+# =============================================================================
+# Windows Target
+# =============================================================================
+
+[target.x86_64-pc-windows-msvc]
+# Cross-compile from Unix to Windows
+# Requires: cargo-xwin or wine + msvc
+# linker = "lld-link"
+
+[target.x86_64-pc-windows-gnu]
+# Alternative: use MinGW
+# linker = "x86_64-w64-mingw32-gcc"
+
+# =============================================================================
+# Build Settings
+# =============================================================================
+
+[build]
+# Uncomment to set a default target
+# target = "x86_64-unknown-linux-gnu"
+
+# Enable incremental compilation for dev builds
+[profile.dev]
+incremental = true
+
+# Optimize for size in release builds
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+# Smaller binaries for distribution
+[profile.release-small]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"
+
+# =============================================================================
+# Environment Variables
+# =============================================================================
+
+[env]
+# OpenSSL configuration for static linking (Linux musl)
+# OPENSSL_STATIC = "1"
+# OPENSSL_DIR = "/usr/local/musl"
+
+# =============================================================================
+# Registries
+# =============================================================================
+
+[registries]
+# Add private registry if needed
+# orthic = { index = "https://registry.example.com/git/index" }
+
+# =============================================================================
+# Aliases for common cross-compilation commands
+# =============================================================================
+
+[alias]
+# Build for all Linux targets
+build-linux = "build --release --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu"
+
+# Build static binaries (musl)
+build-static = "build --release --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl"
+
+# Build for current platform
+build-release = "build --release"

@@ -44,7 +44,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -63,7 +63,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -82,7 +82,7 @@ impl UserStore for PgUserStore {
         let row = sqlx::query(
             r#"
             SELECT id, email, email_verified, display_name, avatar_url, locale,
-                   phone, phone_verified, mfa_enabled, status,
+                   phone, phone_verified, mfa_enabled, mfa_secret, status,
                    failed_login_count, locked_until, last_login_at, last_login_ip,
                    created_at, updated_at, deleted_at
             FROM users
@@ -200,7 +200,7 @@ impl UserStore for PgUserStore {
         let mut query = String::from(
             r#"
             SELECT u.id, u.email, u.email_verified, u.display_name, u.avatar_url, u.locale,
-                   u.phone, u.phone_verified, u.mfa_enabled, u.status,
+                   u.phone, u.phone_verified, u.mfa_enabled, u.mfa_secret, u.status,
                    u.failed_login_count, u.locked_until, u.last_login_at, u.last_login_ip,
                    u.created_at, u.updated_at, u.deleted_at
             FROM users u
@@ -250,7 +250,7 @@ impl UserStore for PgUserStore {
         }
         let sanitized_limit = crate::store::sanitize_limit(options.limit);
         let sanitized_offset = crate::store::sanitize_offset(options.offset);
-        q = q.bind(sanitized_offset as i64).bind(sanitized_limit as i64);
+        q = q.bind(sanitized_offset).bind(sanitized_limit);
 
         let rows = q
             .fetch_all(&self.pool)
@@ -260,7 +260,7 @@ impl UserStore for PgUserStore {
         Ok(rows.iter().map(row_to_user).collect())
     }
 
-    async fn count(&self, options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, options: ListUsersOptions) -> Result<i64, UserError> {
         let mut query =
             String::from("SELECT COUNT(*) as count FROM users u WHERE u.deleted_at IS NULL");
         let mut bindings: Vec<String> = vec![];
@@ -303,7 +303,7 @@ impl UserStore for PgUserStore {
             .map_err(|e| UserError::Internal(e.to_string()))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
     async fn get_password_hash(&self, id: &str) -> Result<Option<String>, UserError> {

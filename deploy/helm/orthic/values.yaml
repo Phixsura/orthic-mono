@@ -1,0 +1,431 @@
+# =============================================================================
+# Orthic Platform Helm Values
+# =============================================================================
+
+# Global settings
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# -----------------------------------------------------------------------------
+# Unified Ingress (recommended for private deployment)
+# -----------------------------------------------------------------------------
+# Routes all traffic through a single entry point:
+# - /v1/*        -> gateway (LLM API)
+# - /api/iam/*   -> user-http (IAM)
+# - /api/admin/* -> console (Admin)
+ingress:
+  enabled: true
+  className: nginx
+  host: api.orthic.local
+  annotations: {}
+  tls: []
+  # tls:
+  #   - secretName: orthic-tls
+  #     hosts:
+  #       - api.orthic.local
+
+# -----------------------------------------------------------------------------
+# Gateway Service (orthic-gateway)
+# -----------------------------------------------------------------------------
+gateway:
+  enabled: true
+  replicaCount: 2
+
+  image:
+    repository: orthic/gateway
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8080
+
+  # Per-service ingress (disabled when using unified ingress)
+  ingress:
+    enabled: false
+    className: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    hosts:
+      - host: api.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+  env:
+    RUST_LOG: info
+
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 10
+    periodSeconds: 30
+
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+  # Decryption Sidecar (secure key handling)
+  sidecar:
+    enabled: true
+    image:
+      repository: orthic/decryption-sidecar
+      tag: latest
+      pullPolicy: IfNotPresent
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+    # Socket path for gateway-sidecar communication
+    socketPath: /var/run/sidecar/decryption-sidecar.sock
+
+# -----------------------------------------------------------------------------
+# User Service (orthic-user)
+# -----------------------------------------------------------------------------
+user:
+  enabled: true
+
+  http:
+    enabled: true
+    replicaCount: 2
+
+    image:
+      repository: orthic/user
+      tag: latest
+      pullPolicy: IfNotPresent
+
+    service:
+      type: ClusterIP
+      port: 3000
+
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: 3000
+      initialDelaySeconds: 30
+      periodSeconds: 30
+      failureThreshold: 5
+
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: 3000
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      failureThreshold: 6
+
+  grpc:
+    enabled: true
+    replicaCount: 2
+
+    image:
+      repository: orthic/user
+      tag: latest
+      pullPolicy: IfNotPresent
+
+    service:
+      type: ClusterIP
+      port: 50051
+
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+  env:
+    RUST_LOG: info
+
+# -----------------------------------------------------------------------------
+# Console Service (orthic-console)
+# -----------------------------------------------------------------------------
+console:
+  enabled: true
+  replicaCount: 2
+
+  image:
+    repository: orthic/console
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 3002
+
+  # Per-service ingress (disabled when using unified ingress)
+  ingress:
+    enabled: false
+    className: nginx
+    annotations: {}
+    hosts:
+      - host: console-api.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+  env:
+    RUST_LOG: info
+
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 3002
+    initialDelaySeconds: 10
+    periodSeconds: 30
+
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 3002
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+# -----------------------------------------------------------------------------
+# Dashboard (orthic-dashboard - React frontend)
+# -----------------------------------------------------------------------------
+dashboard:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    repository: orthic/dashboard
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  resources:
+    limits:
+      cpu: 200m
+      memory: 128Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+  env:
+    VITE_API_BASE_URL: "http://orthic.local/api"
+
+# -----------------------------------------------------------------------------
+# Migration Job (orthic-migrate from orthic-storage)
+# -----------------------------------------------------------------------------
+migration:
+  image:
+    repository: orthic/migrate
+    tag: latest
+    pullPolicy: IfNotPresent
+
+# -----------------------------------------------------------------------------
+# Synthetic Traffic Worker (CronJob)
+# -----------------------------------------------------------------------------
+# When enabled, runs as a CronJob instead of embedded in console process.
+# Console automatically detects K8s and disables embedded worker.
+syntheticWorker:
+  enabled: true
+  # Cron schedule (every 5 seconds not supported, use "*/1 * * * *" for every minute)
+  schedule: "*/1 * * * *"
+  # Number of successful/failed jobs to keep
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  # Job retry configuration
+  backoffLimit: 2
+  activeDeadlineSeconds: 55
+  # Log level
+  logLevel: info
+  # Resource limits
+  resources:
+    limits:
+      cpu: 200m
+      memory: 128Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  # Node scheduling
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Secrets
+# -----------------------------------------------------------------------------
+secrets:
+  # JWT secret for user authentication
+  jwt:
+    # Existing secret name (if you want to use an existing secret)
+    existingSecret: ""
+    # Key name in the secret
+    secretKey: "jwt-secret"
+    # Value (only used if existingSecret is empty)
+    # Generate with: openssl rand -base64 32
+    value: ""
+
+  # Database connection
+  database:
+    existingSecret: ""
+    urlKey: "database-url"
+    # Format: postgres://user:password@host:5432/dbname
+    url: ""
+
+  # Encryption master key (required for enterprise mode)
+  encryption:
+    existingSecret: ""
+    masterKeyKey: "master-key"
+    # Base64-encoded 32-byte key. Generate with: openssl rand -base64 32
+    masterKey: ""
+
+# -----------------------------------------------------------------------------
+# PostgreSQL (Bitnami subchart)
+# -----------------------------------------------------------------------------
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: ""  # Set via --set or secrets
+    username: orthic
+    password: ""  # Set via --set or secrets
+    database: orthic
+  primary:
+    persistence:
+      size: 10Gi
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Redis (Bitnami subchart)
+# -----------------------------------------------------------------------------
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      size: 1Gi
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+# -----------------------------------------------------------------------------
+# Service Account
+# -----------------------------------------------------------------------------
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# -----------------------------------------------------------------------------
+# Pod Security
+# -----------------------------------------------------------------------------
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  # Use Kubernetes RuntimeDefault seccomp profile (recommended)
+  # This is battle-tested and maintained by the community
+  seccompProfile:
+    type: RuntimeDefault
+
+# -----------------------------------------------------------------------------
+# Observability (OTLP, Prometheus, Jaeger)
+# -----------------------------------------------------------------------------
+observability:
+  # Enable observability stack
+  enabled: true
+
+  # OpenTelemetry configuration
+  otlp:
+    # OTLP endpoint for traces and metrics export
+    endpoint: "http://otel-collector:4317"
+    # Service name for OTLP
+    serviceName: "orthic-gateway"
+    # Additional resource attributes
+    resourceAttributes: {}
+
+  # VictoriaMetrics configuration (replaced Prometheus)
+  victoriametrics:
+    # Enable VictoriaMetrics for metrics storage and queries
+    enabled: true
+    # VictoriaMetrics URL for orthic-console to query metrics
+    url: "http://victoriametrics-victoria-metrics-single-server:8428"
+
+  # Prometheus configuration (deprecated, use victoriametrics instead)
+  prometheus:
+    # Enable Prometheus metrics scraping
+    enabled: false
+    # Prometheus URL for orthic-console to query realtime metrics
+    url: "http://prometheus:9090"
+    # Metrics port on Gateway
+    metricsPort: 9090
+    # ServiceMonitor for Prometheus Operator
+    serviceMonitor:
+      enabled: false
+      namespace: ""
+      interval: 15s
+      scrapeTimeout: 10s
+      labels: {}
+
+  # Jaeger configuration (tracing)
+  jaeger:
+    enabled: false
+    # Jaeger collector endpoint
+    endpoint: "http://jaeger-collector:14268/api/traces"
+
+# -----------------------------------------------------------------------------
+# Node Affinity
+# -----------------------------------------------------------------------------
+nodeSelector: {}
+tolerations: []
+affinity: {}

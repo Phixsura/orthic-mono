@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Providers - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="30+ LLM providers supported. OpenAI, Anthropic, Google, Azure, AWS Bedrock, and more.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+  <style>
+    .provider-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+    .provider-card-lg {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      transition: all 0.3s;
+    }
+    .provider-card-lg:hover {
+      transform: translateY(-4px);
+      border-color: var(--primary);
+      box-shadow: var(--shadow-md);
+    }
+    .provider-card-lg h3 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--fg);
+    }
+    .provider-card-lg p {
+      font-size: 14px;
+      color: var(--fg-secondary);
+      line-height: 1.5;
+    }
+    .provider-card-lg .models {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .provider-card-lg .models span {
+      display: inline-block;
+      font-size: 12px;
+      background: var(--bg-secondary);
+      padding: 4px 10px;
+      border-radius: 100px;
+      margin: 4px 4px 0 0;
+      color: var(--fg-secondary);
+    }
+    @media (max-width: 1024px) {
+      .provider-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 640px) {
+      .provider-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link active">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+              <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+              <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+              <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+              <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+              <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+              <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+              <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+              <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+              <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+              <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Hero -->
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 700px; margin: 0 auto;">
+          <span class="section-tag">LLM Providers</span>
+          <h1 class="page-title">One Gateway, <span class="gradient-text">30+ Providers</span></h1>
+          <p class="page-subtitle" style="margin: 0 auto;">Route to any LLM provider through a unified API. Switch providers without changing your code.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Provider Grid -->
+    <section class="section" style="padding-top: 40px;">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title">Supported Providers</h2>
+          <p class="section-desc">All major LLM providers, one integration.</p>
+        </div>
+
+        <div class="provider-grid">
+          <div class="provider-card-lg reveal">
+            <h3>OpenAI</h3>
+            <p>Industry-leading language models with broad capabilities.</p>
+            <div class="models">
+              <span>GPT-4o</span>
+              <span>GPT-4</span>
+              <span>GPT-4 Turbo</span>
+              <span>o1</span>
+              <span>o1-mini</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Anthropic</h3>
+            <p>Safety-focused AI with excellent reasoning capabilities.</p>
+            <div class="models">
+              <span>Claude 3.5 Sonnet</span>
+              <span>Claude 3 Opus</span>
+              <span>Claude 3 Haiku</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Google AI</h3>
+            <p>Multimodal models with strong performance.</p>
+            <div class="models">
+              <span>Gemini 2.0</span>
+              <span>Gemini Pro</span>
+              <span>Gemini Ultra</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Azure OpenAI</h3>
+            <p>OpenAI models with Azure enterprise features.</p>
+            <div class="models">
+              <span>GPT-4</span>
+              <span>GPT-4o</span>
+              <span>GPT-3.5 Turbo</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>AWS Bedrock</h3>
+            <p>Multiple models through AWS infrastructure.</p>
+            <div class="models">
+              <span>Claude</span>
+              <span>Titan</span>
+              <span>Llama</span>
+              <span>Mistral</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Mistral</h3>
+            <p>Efficient European AI with strong performance.</p>
+            <div class="models">
+              <span>Mistral Large</span>
+              <span>Mistral Medium</span>
+              <span>Mistral Small</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Cohere</h3>
+            <p>Enterprise-focused models for search and generation.</p>
+            <div class="models">
+              <span>Command R+</span>
+              <span>Command R</span>
+              <span>Embed</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>DeepSeek</h3>
+            <p>High-performance Chinese AI models.</p>
+            <div class="models">
+              <span>DeepSeek V3</span>
+              <span>DeepSeek Coder</span>
+              <span>DeepSeek Chat</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Qwen</h3>
+            <p>Alibaba's powerful multilingual models.</p>
+            <div class="models">
+              <span>Qwen 2.5</span>
+              <span>Qwen 2</span>
+              <span>Qwen-VL</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Meta Llama</h3>
+            <p>Open-weight models with broad deployment options.</p>
+            <div class="models">
+              <span>Llama 3.1</span>
+              <span>Llama 3</span>
+              <span>Code Llama</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Groq</h3>
+            <p>Ultra-fast inference for real-time applications.</p>
+            <div class="models">
+              <span>Llama 3</span>
+              <span>Mixtral</span>
+              <span>Gemma</span>
+            </div>
+          </div>
+
+          <div class="provider-card-lg reveal">
+            <h3>Together AI</h3>
+            <p>Open models with competitive pricing.</p>
+            <div class="models">
+              <span>Llama</span>
+              <span>Mistral</span>
+              <span>Code Models</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-center mt-16 reveal">
+          <p style="color: var(--fg-secondary); font-size: 16px; margin-bottom: 24px;">
+            Don't see your provider? We're adding new integrations regularly.
+          </p>
+          <a href="contact.html" class="btn btn-md btn-secondary">
+            Request a Provider
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works -->
+    <section class="section section-dark">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag" style="color: var(--accent);">How It Works</span>
+          <h2 class="section-title">Unified API, Any Provider</h2>
+          <p class="section-desc">Use the same API regardless of which provider you're calling.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">1</div>
+            <h3 style="color: white;">OpenAI-Compatible API</h3>
+            <p style="color: rgba(255,255,255,0.6);">Use the same SDK and API format for all providers. No code changes needed.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">2</div>
+            <h3 style="color: white;">Automatic Failover</h3>
+            <p style="color: rgba(255,255,255,0.6);">If a provider goes down, automatically route to your backup provider.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">3</div>
+            <h3 style="color: white;">Smart Routing</h3>
+            <p style="color: rgba(255,255,255,0.6);">Route based on cost, latency, or availability. A/B test between providers.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section" style="padding: 120px 0; text-align: center;">
+      <div class="container">
+        <div class="reveal">
+          <h2 style="font-size: clamp(32px, 4vw, 44px); font-weight: 800; margin-bottom: 20px;">
+            One Integration. All Providers.
+          </h2>
+          <p style="font-size: 18px; color: var(--fg-secondary); margin-bottom: 32px; max-width: 480px; margin-left: auto; margin-right: auto;">
+            Start routing to any LLM provider in minutes.
+          </p>
+          <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+            Start Free Trial
+            <span class="btn-arrow">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="security.html">Security</a>
+          <a href="observability.html">Observability</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="api-reference.html">API Reference</a>
+          <a href="quickstart.html">Quick Start</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="careers.html">Careers</a>
+          <a href="contact.html">Contact</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

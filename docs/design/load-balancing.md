@@ -213,7 +213,7 @@ load_balancing:
 
 ### 3.6 实现步骤
 
-#### Phase 1: 核心模块 (airlock-gateway/src/lb/)
+#### Phase 1: 核心模块 (orthic-gateway/src/lb/)
 1. `mod.rs` - 模块导出
 2. `strategy.rs` - 负载均衡策略实现
 3. `pool.rs` - ProviderPool 实现
@@ -245,10 +245,10 @@ load_balancing:
 
 | 指标 | 类型 | 标签 | 说明 |
 |-----|------|------|------|
-| `airlock_lb_provider_selected_total` | Counter | endpoint_id, provider_id, strategy | Provider 被选中次数 |
-| `airlock_lb_provider_healthy` | Gauge | endpoint_id, provider_id | Provider 健康状态 (1=健康, 0=不健康) |
-| `airlock_lb_failover_total` | Counter | endpoint_id, from_provider, to_provider | 故障转移次数 |
-| `airlock_lb_all_providers_exhausted_total` | Counter | endpoint_id | 所有 Provider 都失败的次数 |
+| `orthic_lb_provider_selected_total` | Counter | endpoint_id, provider_id, strategy | Provider 被选中次数 |
+| `orthic_lb_provider_healthy` | Gauge | endpoint_id, provider_id | Provider 健康状态 (1=健康, 0=不健康) |
+| `orthic_lb_failover_total` | Counter | endpoint_id, from_provider, to_provider | 故障转移次数 |
+| `orthic_lb_all_providers_exhausted_total` | Counter | endpoint_id | 所有 Provider 都失败的次数 |
 
 ### 3.9 与现有功能的关系
 
@@ -300,7 +300,7 @@ load_balancing:
 ### 5.1 YAML 配置 (全局默认)
 
 ```yaml
-# airlock.yaml
+# orthic.yaml
 load_balancing:
   default_strategy: round_robin
   health_check:

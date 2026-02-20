@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact - Orthic LLM Gateway</title>
+  <meta name="description" content="Get in touch with Orthic. Sales, support, and partnership inquiries.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+  <style>
+    .contact-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+    .contact-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; padding: 40px; text-align: center; transition: all 0.3s; }
+    .contact-card:hover { transform: translateY(-4px); border-color: var(--primary); }
+    .contact-card .icon { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%); border-radius: 16px; margin: 0 auto 20px; color: var(--primary); }
+    .contact-card h3 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .contact-card p { font-size: 14px; color: var(--fg-secondary); margin-bottom: 20px; line-height: 1.6; }
+    .contact-card a.email { font-size: 16px; color: var(--primary); font-weight: 600; }
+    @media (max-width: 768px) { .contact-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link active">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 600px; margin: 0 auto;">
+          <span class="section-tag">Contact</span>
+          <h1 class="page-title">Get in <span class="gradient-text">Touch</span></h1>
+          <p class="page-subtitle" style="margin: 0 auto;">We'd love to hear from you. Reach out for sales, support, or just to say hello.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 40px;">
+      <div class="container">
+        <div class="contact-grid">
+          <div class="contact-card reveal">
+            <div class="icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+              </svg>
+            </div>
+            <h3>Sales</h3>
+            <p>Talk to our sales team about enterprise solutions, custom pricing, and deployment options.</p>
+            <a href="mailto:sales@orthic.dev" class="email">sales@orthic.dev</a>
+          </div>
+
+          <div class="contact-card reveal">
+            <div class="icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>
+              </svg>
+            </div>
+            <h3>Support</h3>
+            <p>Get help with technical issues, API questions, or troubleshooting.</p>
+            <a href="mailto:support@orthic.dev" class="email">support@orthic.dev</a>
+          </div>
+
+          <div class="contact-card reveal">
+            <div class="icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                <path d="M16 3.13a4 4 0 010 7.75"/>
+              </svg>
+            </div>
+            <h3>Partnerships</h3>
+            <p>Interested in partnering with Orthic? Let's explore opportunities together.</p>
+            <a href="mailto:partnerships@orthic.dev" class="email">partnerships@orthic.dev</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container" style="max-width: 600px;">
+        <div class="section-header center reveal">
+          <h2 class="section-title">Other Ways to Reach Us</h2>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: 1fr 1fr; gap: 20px;">
+          <div class="card card-gradient reveal" style="text-align: center;">
+            <h3>Discord Community</h3>
+            <p style="color: var(--fg-secondary); font-size: 14px; margin-bottom: 16px;">Join our developer community for discussions and help.</p>
+            <a href="#" class="btn btn-sm btn-secondary">Join Discord</a>
+          </div>
+
+          <div class="card card-gradient reveal" style="text-align: center;">
+            <h3>GitHub</h3>
+            <p style="color: var(--fg-secondary); font-size: 14px; margin-bottom: 16px;">Report issues or contribute to our open-source projects.</p>
+            <a href="https://github.com/orthic-dev" class="btn btn-sm btn-secondary">View GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-dark" style="padding: 100px 0;">
+      <div class="container">
+        <div class="reveal text-center">
+          <h2 style="font-size: clamp(28px, 4vw, 36px); font-weight: 800; margin-bottom: 16px; color: white;">
+            Ready to Get Started?
+          </h2>
+          <p style="font-size: 16px; color: rgba(255,255,255,0.6); margin-bottom: 24px;">
+            Start with our free tier. No credit card required.
+          </p>
+          <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+            Start Free Trial
+            <span class="btn-arrow">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand"><a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a><p>Enterprise LLM Gateway.</p></div>
+        <div><h4>Product</h4><a href="features.html">Features</a><a href="security.html">Security</a><a href="pricing.html">Pricing</a></div>
+        <div><h4>Resources</h4><a href="docs.html">Documentation</a><a href="api-reference.html">API Reference</a></div>
+        <div><h4>Company</h4><a href="about.html">About</a><a href="careers.html">Careers</a><a href="contact.html">Contact</a></div>
+      </div>
+      <div class="footer-bottom"><span>&copy; 2025 Orthic. All rights reserved.</span></div>
+    </div>
+  </footer>
+  <script src="js/components.js"></script>
+</body>
+</html>

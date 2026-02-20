@@ -13,7 +13,7 @@ use crate::dto::pii_rule::{
     ReloadResponse, UpdatePiiRuleRequest,
 };
 use crate::middleware::UserContext;
-use crate::service::{CreatePiiRuleParams, ListPiiRulesQuery, PiiRuleService, UpdatePiiRuleParams};
+use crate::service::{CreatePiiRuleParams, ListPiiRulesQuery, UpdatePiiRuleParams};
 use crate::AppState;
 use axum::{
     extract::{Path, Query, State},
@@ -42,7 +42,7 @@ async fn list_pii_rules(
     Extension(_user): Extension<UserContext>,
     Query(params): Query<ListPiiRulesParams>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     let query = ListPiiRulesQuery {
         category: params.category,
@@ -61,7 +61,7 @@ async fn create_pii_rule(
     Extension(_user): Extension<UserContext>,
     Json(req): Json<CreatePiiRuleRequest>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     let params = CreatePiiRuleParams {
         name: req.name,
@@ -95,7 +95,7 @@ async fn get_pii_rule(
     Extension(_user): Extension<UserContext>,
     Path(id): Path<i32>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     match service.get_rule(id).await {
         Ok(rule) => Json(PiiRuleResponse::from(rule)).into_response(),
@@ -110,7 +110,7 @@ async fn update_pii_rule(
     Path(id): Path<i32>,
     Json(req): Json<UpdatePiiRuleRequest>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     let params = UpdatePiiRuleParams {
         name: req.name,
@@ -140,7 +140,7 @@ async fn delete_pii_rule(
     Extension(_user): Extension<UserContext>,
     Path(id): Path<i32>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     match service.delete_rule(id).await {
         Ok(()) => axum::http::StatusCode::NO_CONTENT.into_response(),
@@ -153,7 +153,7 @@ async fn reload_pii_rules(
     State(state): State<Arc<AppState>>,
     Extension(_user): Extension<UserContext>,
 ) -> impl IntoResponse {
-    let service = PiiRuleService::new(state.store.clone());
+    let service = state.pii_rule_service.clone();
 
     match service.reload_rules().await {
         Ok(()) => Json(ReloadResponse {

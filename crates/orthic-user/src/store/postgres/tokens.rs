@@ -86,7 +86,7 @@ impl ResetTokenStore for PgResetTokenStore {
         Ok(())
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             DELETE FROM password_reset_tokens
@@ -97,7 +97,7 @@ impl ResetTokenStore for PgResetTokenStore {
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to cleanup tokens: {}", e)))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 }
 
@@ -201,7 +201,7 @@ impl PhoneCodeStore for PgPhoneCodeStore {
         Ok(())
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             DELETE FROM phone_verification_codes
@@ -212,6 +212,6 @@ impl PhoneCodeStore for PgPhoneCodeStore {
         .await
         .map_err(|e| AuthError::Internal(format!("Failed to cleanup codes: {}", e)))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 }

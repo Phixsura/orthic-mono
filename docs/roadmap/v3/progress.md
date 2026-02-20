@@ -1,4 +1,4 @@
-# Airlock v3 Detailed Progress
+# Orthic Gateway v3 Detailed Progress
 
 > 按路线图模块的详细实现进度
 
@@ -91,11 +91,11 @@ EOF
 
 | 功能 | 验收标准 | 状态 | 实现位置 |
 |------|----------|------|----------|
-| OpenAI 兼容 API | SDK 无需修改 | ✅ | `airlock-core/src/server/` |
-| 多 Provider 路由 | OpenAI/Anthropic/Azure | ✅ | `airlock-providers/` |
-| 流式响应 | 延迟 < 50ms | ✅ | `airlock-core/src/server/stream.rs` |
-| 基础认证 | 无效 Key 返回 401 | ✅ | `airlock-gateway/src/auth/` |
-| 请求日志 | 可查询 7 天 | 🔸 | `airlock-gateway/src/audit/` |
+| OpenAI 兼容 API | SDK 无需修改 | ✅ | `orthic-core/src/server/` |
+| 多 Provider 路由 | OpenAI/Anthropic/Azure | ✅ | `orthic-providers/` |
+| 流式响应 | 延迟 < 50ms | ✅ | `orthic-core/src/server/stream.rs` |
+| 基础认证 | 无效 Key 返回 401 | ✅ | `orthic-gateway/src/auth/` |
+| 请求日志 | 可查询 7 天 | 🔸 | `orthic-gateway/src/audit/` |
 
 **请求日志差距分析：**
 
@@ -178,20 +178,6 @@ EOF
 | 预算设置 | 日/月限制 | ✅ | `quota/` | 已实现 RPM/TPM/RPD/TPD |
 | 成本仪表盘 | 实时更新 | ❌ | - | 无管理界面 |
 | 成本告警 | 邮件/Webhook | ❌ | - | 未实现 |
-| **Settings 系统** | 配置热更新 | ✅ | `orthic-settings/` | **核心开发完成** |
-
-**Settings 系统进度：**
-
-| 子功能 | 状态 | 说明 |
-|--------|------|------|
-| 核心类型 | ✅ | Scope, SettingValue, SettingDefinition |
-| PostgreSQL Store | ✅ | CRUD + 分层合并 (Tenant → Global) |
-| 内存缓存 | ✅ | CachedSettingsStore + CacheStats |
-| 热更新订阅 | ✅ | Polling + Redis Pub/Sub (可选) |
-| 数据库迁移 | ✅ | 005_settings.sql (3 表 + 17 配置项) |
-| 单元测试 | ✅ | 19 passed + 5 doc tests |
-| Gateway 集成 | ✅ | EnterpriseHooks + 动态 PII 配置 |
-| API 端点 | ✅ | /api/v1/settings/* CRUD |
 
 **待完成任务：**
 

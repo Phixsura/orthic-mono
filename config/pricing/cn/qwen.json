@@ -1,0 +1,57 @@
+{
+  "provider": "qwen",
+  "currency": "CNY",
+  "description": "Alibaba Qwen (通义千问)",
+  "models": {
+    "qwen-turbo": {
+      "display_name": "Qwen Turbo",
+      "input_price_per_million": 300000,
+      "output_price_per_million": 600000,
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "qwen-plus": {
+      "display_name": "Qwen Plus",
+      "input_price_per_million": 800000,
+      "output_price_per_million": 2000000,
+      "context_window": 131072,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "qwen-max": {
+      "display_name": "Qwen Max",
+      "input_price_per_million": 20000000,
+      "output_price_per_million": 60000000,
+      "context_window": 32768,
+      "max_output_tokens": 8192,
+      "supports_vision": false,
+      "supports_function_calling": true,
+      "supports_streaming": true
+    },
+    "qwen-vl-plus": {
+      "display_name": "Qwen VL Plus (Vision)",
+      "input_price_per_million": 8000000,
+      "output_price_per_million": 8000000,
+      "context_window": 8192,
+      "max_output_tokens": 2048,
+      "supports_vision": true,
+      "supports_function_calling": false,
+      "supports_streaming": true
+    },
+    "qwen-vl-max": {
+      "display_name": "Qwen VL Max (Vision)",
+      "input_price_per_million": 20000000,
+      "output_price_per_million": 20000000,
+      "context_window": 32768,
+      "max_output_tokens": 2048,
+      "supports_vision": true,
+      "supports_function_calling": false,
+      "supports_streaming": true
+    }
+  }
+}

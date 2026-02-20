@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-本指南帮助你快速启动 Airlock Gateway。
+本指南帮助你快速启动 Orthic Gateway。
 
 ## 前置要求
 
@@ -10,7 +10,7 @@
 
 ## 运行模式
 
-Airlock 支持两种运行模式：
+Orthic Gateway 支持两种运行模式：
 
 | 模式 | 描述 | 依赖 | 适用场景 |
 |------|------|------|----------|
@@ -29,7 +29,7 @@ cargo build --release
 export OPENAI_API_KEY="sk-xxx"
 
 # 3. 运行
-AIRLOCK_MODE=simple ./target/release/airlock
+ORTHIC_MODE=simple ./target/release/orthic-gateway
 ```
 
 测试请求：
@@ -49,10 +49,10 @@ curl http://localhost:8080/v1/chat/completions \
 
 ```bash
 # 创建数据库
-createdb airlock
+createdb orthic
 
 # 运行迁移（自动执行，或手动）
-psql -d airlock -f migrations/init.sql
+psql -d orthic -f migrations/init.sql
 ```
 
 ### 2. 准备 Redis
@@ -67,7 +67,7 @@ docker run -d -p 6379:6379 redis:7-alpine
 
 ### 3. 配置文件
 
-创建 `config/airlock.yaml`：
+创建 `config/orthic.yaml`：
 
 ```yaml
 env: production
@@ -78,7 +78,7 @@ server:
   port: 8080
 
 database:
-  url: "postgres://localhost:5432/airlock"
+  url: "postgres://localhost:5432/orthic"
 
 redis:
   url: "redis://localhost:6379"
@@ -87,7 +87,7 @@ redis:
 ### 4. 运行
 
 ```bash
-./target/release/airlock --config config/airlock.yaml
+./target/release/orthic-gateway --config config/orthic.yaml
 ```
 
 ### 5. 创建 API Key
@@ -119,21 +119,21 @@ curl http://localhost:8080/v1/chat/completions \
 
 配置按以下优先级加载（高到低）：
 
-1. **环境变量**：`AIRLOCK__<SECTION>__<KEY>`
-2. **配置文件**：`--config` 或 `AIRLOCK_CONFIG`
+1. **环境变量**：`ORTHIC__<SECTION>__<KEY>`
+2. **配置文件**：`--config` 或 `ORTHIC_CONFIG`
 3. **嵌入默认值**：编译时嵌入
 
 示例：
 
 ```bash
 # 覆盖端口
-AIRLOCK__SERVER__PORT=9090 ./target/release/airlock
+ORTHIC__SERVER__PORT=9090 ./target/release/orthic-gateway
 
 # 覆盖模式
-AIRLOCK__MODE=simple ./target/release/airlock
+ORTHIC__MODE=simple ./target/release/orthic-gateway
 
 # 覆盖数据库
-AIRLOCK__DATABASE__URL="postgres://user:pass@host:5432/db" ./target/release/airlock
+ORTHIC__DATABASE__URL="postgres://user:pass@host:5432/db" ./target/release/orthic-gateway
 ```
 
 ## 健康检查

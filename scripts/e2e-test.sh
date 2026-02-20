@@ -1,5 +1,5 @@
 #!/bin/bash
-# End-to-end test script for Airlock Enterprise mode
+# End-to-end test script for Orthic Gateway Enterprise mode
 # Tests the full flow: Provider -> Endpoint -> API Key -> Chat
 
 set -e
@@ -11,12 +11,12 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # Configuration
-AIRLOCK_URL="${AIRLOCK_URL:-http://localhost:8080}"
+ORTHIC_URL="${ORTHIC_URL:-http://localhost:8080}"
 OWNER_ID="${OWNER_ID:-test-user-1}"
 DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-sk-ed714c0b2b7d437dafecff43ab872267}"
 
 echo -e "${YELLOW}========================================${NC}"
-echo -e "${YELLOW}Airlock E2E Test - DeepSeek Integration${NC}"
+echo -e "${YELLOW}Orthic Gateway E2E Test - DeepSeek Integration${NC}"
 echo -e "${YELLOW}========================================${NC}"
 echo ""
 
@@ -27,12 +27,12 @@ api_call() {
     local data=$3
 
     if [ -n "$data" ]; then
-        curl -s -X "$method" "$AIRLOCK_URL$path" \
+        curl -s -X "$method" "$ORTHIC_URL$path" \
             -H "Content-Type: application/json" \
             -H "X-Owner-Id: $OWNER_ID" \
             -d "$data"
     else
-        curl -s -X "$method" "$AIRLOCK_URL$path" \
+        curl -s -X "$method" "$ORTHIC_URL$path" \
             -H "Content-Type: application/json" \
             -H "X-Owner-Id: $OWNER_ID"
     fi
@@ -60,13 +60,13 @@ extract_field() {
 }
 
 # Step 0: Check health
-echo -e "${YELLOW}[Step 0] Checking Airlock health...${NC}"
-health=$(curl -s "$AIRLOCK_URL/health")
+echo -e "${YELLOW}[Step 0] Checking Orthic Gateway health...${NC}"
+health=$(curl -s "$ORTHIC_URL/health")
 echo "Response: $health"
 if echo "$health" | jq -e '.status == "ok"' > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ Airlock is healthy${NC}"
+    echo -e "${GREEN}✓ Orthic Gateway is healthy${NC}"
 else
-    echo -e "${RED}✗ Airlock is not healthy${NC}"
+    echo -e "${RED}✗ Orthic Gateway is not healthy${NC}"
     exit 1
 fi
 echo ""
@@ -151,7 +151,7 @@ echo -e "${YELLOW}[Step 5] Testing Chat API with DeepSeek...${NC}"
 echo "Using endpoint: $ENDPOINT_ID"
 echo "Sending request..."
 
-chat_response=$(curl -s -X POST "$AIRLOCK_URL/v1/chat/completions" \
+chat_response=$(curl -s -X POST "$ORTHIC_URL/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer $API_KEY" \
     -d "{

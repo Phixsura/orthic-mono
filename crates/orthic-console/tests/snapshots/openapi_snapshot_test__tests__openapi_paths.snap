@@ -1,0 +1,4770 @@
+---
+source: crates/orthic-console/tests/openapi_snapshot_test.rs
+expression: paths
+---
+{
+  "/alerts/history": {
+    "get": {
+      "operationId": "list_alert_history",
+      "parameters": [
+        {
+          "description": "Filter by rule ID",
+          "in": "query",
+          "name": "rule_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertHistoryListResponse"
+              }
+            }
+          },
+          "description": "Alert history"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List alert history",
+      "tags": [
+        "alerts"
+      ]
+    }
+  },
+  "/alerts/rules": {
+    "get": {
+      "operationId": "list_alert_rules",
+      "parameters": [
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleListResponse"
+              }
+            }
+          },
+          "description": "List of alert rules"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List alert rules",
+      "tags": [
+        "alerts"
+      ]
+    },
+    "post": {
+      "operationId": "create_alert_rule",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateAlertRuleRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleResponse"
+              }
+            }
+          },
+          "description": "Alert rule created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create alert rule",
+      "tags": [
+        "alerts"
+      ]
+    }
+  },
+  "/alerts/rules/{id}": {
+    "delete": {
+      "operationId": "delete_alert_rule",
+      "parameters": [
+        {
+          "description": "Alert rule ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Alert rule deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete alert rule",
+      "tags": [
+        "alerts"
+      ]
+    },
+    "patch": {
+      "operationId": "update_alert_rule",
+      "parameters": [
+        {
+          "description": "Alert rule ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateAlertRuleRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRuleResponse"
+              }
+            }
+          },
+          "description": "Alert rule updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update alert rule",
+      "tags": [
+        "alerts"
+      ]
+    }
+  },
+  "/billing/budget": {
+    "get": {
+      "operationId": "get_budget_status",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetStatusResponse"
+              }
+            }
+          },
+          "description": "Budget status"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get budget status",
+      "tags": [
+        "alerts"
+      ]
+    }
+  },
+  "/billing/credits": {
+    "get": {
+      "operationId": "get_credit_account",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditAccountResponse"
+              }
+            }
+          },
+          "description": "Credit account details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get credit account",
+      "tags": [
+        "billing"
+      ]
+    }
+  },
+  "/billing/credits/topup": {
+    "post": {
+      "operationId": "topup_credits",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TopupRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionResponse"
+              }
+            }
+          },
+          "description": "Credits topped up"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Top up credits",
+      "tags": [
+        "billing"
+      ]
+    }
+  },
+  "/billing/invoices": {
+    "get": {
+      "operationId": "list_invoices",
+      "parameters": [
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceListResponse"
+              }
+            }
+          },
+          "description": "List of invoices"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List invoices",
+      "tags": [
+        "billing"
+      ]
+    }
+  },
+  "/billing/transactions": {
+    "get": {
+      "operationId": "list_transactions",
+      "parameters": [
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionListResponse"
+              }
+            }
+          },
+          "description": "List of transactions"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List transactions",
+      "tags": [
+        "billing"
+      ]
+    }
+  },
+  "/chat-logs": {
+    "get": {
+      "operationId": "list_chat_logs",
+      "parameters": [
+        {
+          "description": "Filter by API key ID",
+          "in": "query",
+          "name": "api_key_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Filter by route ID",
+          "in": "query",
+          "name": "route_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Start date (ISO 8601)",
+          "in": "query",
+          "name": "start_date",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "End date (ISO 8601)",
+          "in": "query",
+          "name": "end_date",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListChatLogsResponse"
+              }
+            }
+          },
+          "description": "List of chat logs"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List chat logs",
+      "tags": [
+        "chat-logs"
+      ]
+    }
+  },
+  "/chat-logs/{id}": {
+    "get": {
+      "operationId": "get_chat_log",
+      "parameters": [
+        {
+          "description": "Chat log ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatLogResponse"
+              }
+            }
+          },
+          "description": "Chat log details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get chat log by ID",
+      "tags": [
+        "chat-logs"
+      ]
+    }
+  },
+  "/dashboard-projects": {
+    "get": {
+      "operationId": "list_dashboard_projects",
+      "parameters": [
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardProjectListResponse"
+              }
+            }
+          },
+          "description": "List of dashboard projects"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List dashboard projects",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "post": {
+      "operationId": "create_dashboard_project",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateDashboardProjectRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardProjectResponse"
+              }
+            }
+          },
+          "description": "Project created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create dashboard project",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboard-projects/{id}": {
+    "delete": {
+      "operationId": "delete_dashboard_project",
+      "parameters": [
+        {
+          "description": "Project ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Project deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete dashboard project",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "get": {
+      "operationId": "get_dashboard_project",
+      "parameters": [
+        {
+          "description": "Project ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardProjectResponse"
+              }
+            }
+          },
+          "description": "Project details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get dashboard project",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "patch": {
+      "operationId": "update_dashboard_project",
+      "parameters": [
+        {
+          "description": "Project ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateDashboardProjectRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardProjectResponse"
+              }
+            }
+          },
+          "description": "Project updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update dashboard project",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards": {
+    "get": {
+      "operationId": "list_dashboards",
+      "parameters": [
+        {
+          "description": "Filter by project ID",
+          "in": "query",
+          "name": "project_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardListResponse"
+              }
+            }
+          },
+          "description": "List of dashboards"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List dashboards",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "post": {
+      "operationId": "create_dashboard",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateDashboardRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/import": {
+    "post": {
+      "operationId": "import_dashboard",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ImportGrafanaDashboardRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard imported"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Import dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}": {
+    "delete": {
+      "operationId": "delete_dashboard",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Dashboard deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "get": {
+      "operationId": "get_dashboard",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "patch": {
+      "operationId": "update_dashboard",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateDashboardRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}/duplicate": {
+    "post": {
+      "operationId": "duplicate_dashboard",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DuplicateDashboardRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard duplicated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Duplicate dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}/export": {
+    "get": {
+      "operationId": "export_dashboard",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportDashboardResponse"
+              }
+            }
+          },
+          "description": "Dashboard exported"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Export dashboard",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}/restore": {
+    "post": {
+      "operationId": "restore_dashboard_version",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RestoreVersionRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardResponse"
+              }
+            }
+          },
+          "description": "Version restored"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Restore dashboard version",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}/versions": {
+    "get": {
+      "operationId": "list_dashboard_versions",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardVersionListResponse"
+              }
+            }
+          },
+          "description": "List of versions"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Dashboard not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List dashboard versions",
+      "tags": [
+        "dashboards"
+      ]
+    },
+    "post": {
+      "operationId": "create_dashboard_version",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateVersionRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardVersionResponse"
+              }
+            }
+          },
+          "description": "Version created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Dashboard not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create dashboard version",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/dashboards/{id}/versions/{version}": {
+    "get": {
+      "operationId": "get_dashboard_version",
+      "parameters": [
+        {
+          "description": "Dashboard ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Version number",
+          "in": "path",
+          "name": "version",
+          "required": true,
+          "schema": {
+            "format": "int32",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardVersionResponse"
+              }
+            }
+          },
+          "description": "Version details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get dashboard version",
+      "tags": [
+        "dashboards"
+      ]
+    }
+  },
+  "/feedback": {
+    "get": {
+      "operationId": "list_feedback",
+      "parameters": [
+        {
+          "description": "Filter by rating",
+          "in": "query",
+          "name": "rating",
+          "required": false,
+          "schema": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Filter by model",
+          "in": "query",
+          "name": "model",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Filter by route ID",
+          "in": "query",
+          "name": "route_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackListResponse"
+              }
+            }
+          },
+          "description": "List of feedback"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List feedback",
+      "tags": [
+        "feedback"
+      ]
+    },
+    "post": {
+      "operationId": "submit_feedback",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SubmitFeedbackRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackResponse"
+              }
+            }
+          },
+          "description": "Feedback submitted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Submit feedback",
+      "tags": [
+        "feedback"
+      ]
+    }
+  },
+  "/feedback/stats": {
+    "get": {
+      "operationId": "get_feedback_stats",
+      "parameters": [
+        {
+          "description": "Start time (ISO 8601)",
+          "in": "query",
+          "name": "start_time",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "End time (ISO 8601)",
+          "in": "query",
+          "name": "end_time",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Group by: model, route, day, hour",
+          "in": "query",
+          "name": "group_by",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackSummaryResponse"
+              }
+            }
+          },
+          "description": "Feedback statistics"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get feedback stats",
+      "tags": [
+        "feedback"
+      ]
+    }
+  },
+  "/feedback/{request_id}": {
+    "delete": {
+      "operationId": "delete_feedback",
+      "parameters": [
+        {
+          "description": "Request ID",
+          "in": "path",
+          "name": "request_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Feedback deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete feedback",
+      "tags": [
+        "feedback"
+      ]
+    },
+    "get": {
+      "operationId": "get_feedback",
+      "parameters": [
+        {
+          "description": "Request ID",
+          "in": "path",
+          "name": "request_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackResponse"
+              }
+            }
+          },
+          "description": "Feedback details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get feedback by request ID",
+      "tags": [
+        "feedback"
+      ]
+    }
+  },
+  "/health": {
+    "get": {
+      "description": "Returns 200 OK if the service is running.\nDoes not check dependencies.",
+      "operationId": "health_check",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthResponse"
+              }
+            }
+          },
+          "description": "Service is healthy"
+        }
+      },
+      "summary": "Simple health check handler.",
+      "tags": [
+        "health"
+      ]
+    }
+  },
+  "/keys": {
+    "get": {
+      "operationId": "list_api_keys",
+      "parameters": [
+        {
+          "description": "Filter by enabled status",
+          "in": "query",
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Filter by name",
+          "in": "query",
+          "name": "name",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyListResponse"
+              }
+            }
+          },
+          "description": "List of API keys"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List API keys",
+      "tags": [
+        "api-keys"
+      ]
+    },
+    "post": {
+      "operationId": "create_api_key",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateApiKeyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyWithSecretResponse"
+              }
+            }
+          },
+          "description": "API key created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create a new API key",
+      "tags": [
+        "api-keys"
+      ]
+    }
+  },
+  "/keys/{id}": {
+    "delete": {
+      "operationId": "delete_api_key",
+      "parameters": [
+        {
+          "description": "API key ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "API key deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete API key",
+      "tags": [
+        "api-keys"
+      ]
+    },
+    "get": {
+      "operationId": "get_api_key",
+      "parameters": [
+        {
+          "description": "API key ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyResponse"
+              }
+            }
+          },
+          "description": "API key details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get API key by ID",
+      "tags": [
+        "api-keys"
+      ]
+    },
+    "patch": {
+      "operationId": "update_api_key",
+      "parameters": [
+        {
+          "description": "API key ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateApiKeyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyResponse"
+              }
+            }
+          },
+          "description": "API key updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update API key",
+      "tags": [
+        "api-keys"
+      ]
+    }
+  },
+  "/keys/{id}/rotate": {
+    "post": {
+      "operationId": "rotate_api_key",
+      "parameters": [
+        {
+          "description": "API key ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiKeyWithSecretResponse"
+              }
+            }
+          },
+          "description": "API key rotated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Rotate API key secret",
+      "tags": [
+        "api-keys"
+      ]
+    }
+  },
+  "/metrics/batch": {
+    "post": {
+      "operationId": "batch_query_metrics",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/BatchMetricsQueryRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchMetricsQueryResponse"
+              }
+            }
+          },
+          "description": "Batch metrics result"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Batch query metrics",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/metrics/label/{label_name}/values": {
+    "get": {
+      "operationId": "list_label_values",
+      "parameters": [
+        {
+          "description": "Label name",
+          "in": "path",
+          "name": "label_name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Label values"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List label values",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/metrics/labels": {
+    "get": {
+      "operationId": "list_labels",
+      "responses": {
+        "200": {
+          "description": "Available labels"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List metric labels",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/metrics/query": {
+    "post": {
+      "operationId": "query_metrics",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MetricsQueryRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsQueryResponse"
+              }
+            }
+          },
+          "description": "Metrics query result"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Query metrics",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/metrics/query_range": {
+    "post": {
+      "operationId": "query_range_metrics",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MetricsQueryRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsQueryResponse"
+              }
+            }
+          },
+          "description": "Range query result"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Query range metrics",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/metrics/registry": {
+    "get": {
+      "operationId": "get_metrics_registry",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricsRegistryResponse"
+              }
+            }
+          },
+          "description": "Metrics registry"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get metrics registry",
+      "tags": [
+        "metrics"
+      ]
+    }
+  },
+  "/pii-rules": {
+    "get": {
+      "operationId": "list_pii_rules",
+      "parameters": [
+        {
+          "description": "Filter by enabled status",
+          "in": "query",
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "List of PII rules"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List PII rules",
+      "tags": [
+        "pii-rules"
+      ]
+    },
+    "post": {
+      "operationId": "create_pii_rule",
+      "responses": {
+        "201": {
+          "description": "PII rule created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create PII rule",
+      "tags": [
+        "pii-rules"
+      ]
+    }
+  },
+  "/pii-rules/{id}": {
+    "delete": {
+      "operationId": "delete_pii_rule",
+      "parameters": [
+        {
+          "description": "PII rule ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "PII rule deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete PII rule",
+      "tags": [
+        "pii-rules"
+      ]
+    },
+    "get": {
+      "operationId": "get_pii_rule",
+      "parameters": [
+        {
+          "description": "PII rule ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "PII rule details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get PII rule by ID",
+      "tags": [
+        "pii-rules"
+      ]
+    },
+    "patch": {
+      "operationId": "update_pii_rule",
+      "parameters": [
+        {
+          "description": "PII rule ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "PII rule updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update PII rule",
+      "tags": [
+        "pii-rules"
+      ]
+    }
+  },
+  "/providers": {
+    "get": {
+      "operationId": "list_providers",
+      "parameters": [
+        {
+          "description": "Filter by source (platform/byok)",
+          "in": "query",
+          "name": "source",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Filter by provider type",
+          "in": "query",
+          "name": "provider_type",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Filter by enabled status",
+          "in": "query",
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderListResponse"
+              }
+            }
+          },
+          "description": "List of providers"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List providers",
+      "tags": [
+        "providers"
+      ]
+    },
+    "post": {
+      "operationId": "create_provider",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateProviderRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderResponse"
+              }
+            }
+          },
+          "description": "Provider created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create a new BYOK provider",
+      "tags": [
+        "providers"
+      ]
+    }
+  },
+  "/providers/{id}": {
+    "delete": {
+      "operationId": "delete_provider",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Provider deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Cannot delete platform provider"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete provider",
+      "tags": [
+        "providers"
+      ]
+    },
+    "get": {
+      "operationId": "get_provider",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderResponse"
+              }
+            }
+          },
+          "description": "Provider details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get provider by ID",
+      "tags": [
+        "providers"
+      ]
+    },
+    "patch": {
+      "operationId": "update_provider",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateProviderRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderResponse"
+              }
+            }
+          },
+          "description": "Provider updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Cannot modify platform provider"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update provider",
+      "tags": [
+        "providers"
+      ]
+    }
+  },
+  "/providers/{id}/key-selection": {
+    "patch": {
+      "operationId": "update_key_selection",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateKeySelectionRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "description": "Key selection mode updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Provider not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update key selection mode",
+      "tags": [
+        "provider-keys"
+      ]
+    }
+  },
+  "/providers/{id}/keys": {
+    "get": {
+      "operationId": "list_provider_keys",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeyListResponse"
+              }
+            }
+          },
+          "description": "List of provider keys"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Provider not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List provider keys",
+      "tags": [
+        "provider-keys"
+      ]
+    },
+    "post": {
+      "operationId": "create_provider_key",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateProviderKeyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeyWithSecretResponse"
+              }
+            }
+          },
+          "description": "Provider key created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Provider not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create provider key",
+      "tags": [
+        "provider-keys"
+      ]
+    }
+  },
+  "/providers/{id}/keys/{key_id}": {
+    "delete": {
+      "operationId": "delete_provider_key",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Provider key ID",
+          "in": "path",
+          "name": "key_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Provider key deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete provider key",
+      "tags": [
+        "provider-keys"
+      ]
+    },
+    "get": {
+      "operationId": "get_provider_key",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Provider key ID",
+          "in": "path",
+          "name": "key_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeyResponse"
+              }
+            }
+          },
+          "description": "Provider key details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get provider key",
+      "tags": [
+        "provider-keys"
+      ]
+    },
+    "patch": {
+      "operationId": "update_provider_key",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Provider key ID",
+          "in": "path",
+          "name": "key_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateProviderKeyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeyResponse"
+              }
+            }
+          },
+          "description": "Provider key updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update provider key",
+      "tags": [
+        "provider-keys"
+      ]
+    }
+  },
+  "/providers/{id}/keys/{key_id}/rotate": {
+    "post": {
+      "operationId": "rotate_provider_key",
+      "parameters": [
+        {
+          "description": "Provider ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Provider key ID",
+          "in": "path",
+          "name": "key_id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RotateProviderKeyRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKeyWithSecretResponse"
+              }
+            }
+          },
+          "description": "Provider key rotated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Rotate provider key",
+      "tags": [
+        "provider-keys"
+      ]
+    }
+  },
+  "/ready": {
+    "get": {
+      "description": "Returns 200 OK if the service is ready to accept requests.\nChecks database and Redis connectivity.\n\nService is considered ready only when ALL dependencies are healthy:\n- PostgreSQL: required\n- Redis: required (for Console → Gateway cache invalidation)",
+      "operationId": "ready_check",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadyResponse"
+              }
+            }
+          },
+          "description": "Service is ready"
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadyResponse"
+              }
+            }
+          },
+          "description": "Service is not ready"
+        }
+      },
+      "summary": "Readiness check handler (readiness probe).",
+      "tags": [
+        "health"
+      ]
+    }
+  },
+  "/routes": {
+    "get": {
+      "operationId": "list_routes",
+      "parameters": [
+        {
+          "description": "Filter by provider ID",
+          "in": "query",
+          "name": "provider_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Filter by enabled status",
+          "in": "query",
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteListResponse"
+              }
+            }
+          },
+          "description": "List of routes"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List routes",
+      "tags": [
+        "routes"
+      ]
+    },
+    "post": {
+      "operationId": "create_route",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateRouteRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteWithConfigsResponse"
+              }
+            }
+          },
+          "description": "Route created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create a new route",
+      "tags": [
+        "routes"
+      ]
+    }
+  },
+  "/routes/{id}": {
+    "delete": {
+      "operationId": "delete_route",
+      "parameters": [
+        {
+          "description": "Route ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Route deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete route",
+      "tags": [
+        "routes"
+      ]
+    },
+    "get": {
+      "operationId": "get_route",
+      "parameters": [
+        {
+          "description": "Route ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteWithConfigsResponse"
+              }
+            }
+          },
+          "description": "Route details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get route by ID",
+      "tags": [
+        "routes"
+      ]
+    },
+    "patch": {
+      "operationId": "update_route",
+      "parameters": [
+        {
+          "description": "Route ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateRouteRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteWithConfigsResponse"
+              }
+            }
+          },
+          "description": "Route updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update route",
+      "tags": [
+        "routes"
+      ]
+    }
+  },
+  "/synthetic/config": {
+    "put": {
+      "operationId": "update_synthetic_config",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SyntheticConfigResponse"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticConfigResponse"
+              }
+            }
+          },
+          "description": "Config updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update synthetic config",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/synthetic/scenarios": {
+    "get": {
+      "operationId": "list_scenarios",
+      "responses": {
+        "200": {
+          "description": "List of scenarios"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List synthetic scenarios",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/synthetic/start": {
+    "post": {
+      "operationId": "start_synthetic",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StartSyntheticRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticActionResponse"
+              }
+            }
+          },
+          "description": "Synthetic traffic started"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Start synthetic traffic",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/synthetic/status": {
+    "get": {
+      "operationId": "get_synthetic_status",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticStatusResponse"
+              }
+            }
+          },
+          "description": "Synthetic traffic status"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get synthetic traffic status",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/synthetic/stop": {
+    "post": {
+      "operationId": "stop_synthetic",
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticActionResponse"
+              }
+            }
+          },
+          "description": "Synthetic traffic stopped"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Stop synthetic traffic",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/synthetic/test": {
+    "post": {
+      "operationId": "test_synthetic",
+      "responses": {
+        "200": {
+          "description": "Test result"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Test synthetic request",
+      "tags": [
+        "synthetic"
+      ]
+    }
+  },
+  "/users": {
+    "get": {
+      "operationId": "list_users",
+      "parameters": [
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserListResponse"
+              }
+            }
+          },
+          "description": "List of users"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List users",
+      "tags": [
+        "users"
+      ]
+    }
+  },
+  "/users/invite": {
+    "post": {
+      "operationId": "invite_user",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InviteUserRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteUserResponse"
+              }
+            }
+          },
+          "description": "User invited"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Invite user",
+      "tags": [
+        "users"
+      ]
+    }
+  },
+  "/users/{id}/role": {
+    "patch": {
+      "operationId": "update_user_role",
+      "parameters": [
+        {
+          "description": "User ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateUserRoleRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserActionResponse"
+              }
+            }
+          },
+          "description": "Role updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update user role",
+      "tags": [
+        "users"
+      ]
+    }
+  },
+  "/users/{id}/status": {
+    "patch": {
+      "operationId": "update_user_status",
+      "parameters": [
+        {
+          "description": "User ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateUserStatusRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserActionResponse"
+              }
+            }
+          },
+          "description": "Status updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update user status",
+      "tags": [
+        "users"
+      ]
+    }
+  },
+  "/webhooks": {
+    "get": {
+      "operationId": "list_webhooks",
+      "parameters": [
+        {
+          "description": "Filter by enabled status",
+          "in": "query",
+          "name": "enabled",
+          "required": false,
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookListResponse"
+              }
+            }
+          },
+          "description": "List of webhooks"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List webhooks",
+      "tags": [
+        "webhooks"
+      ]
+    },
+    "post": {
+      "operationId": "create_webhook",
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CreateWebhookRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "201": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookWithSecretResponse"
+              }
+            }
+          },
+          "description": "Webhook created"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Create a new webhook",
+      "tags": [
+        "webhooks"
+      ]
+    }
+  },
+  "/webhooks/{id}": {
+    "delete": {
+      "operationId": "delete_webhook",
+      "parameters": [
+        {
+          "description": "Webhook ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "204": {
+          "description": "Webhook deleted"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Delete webhook",
+      "tags": [
+        "webhooks"
+      ]
+    },
+    "get": {
+      "operationId": "get_webhook",
+      "parameters": [
+        {
+          "description": "Webhook ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookResponse"
+              }
+            }
+          },
+          "description": "Webhook details"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Get webhook by ID",
+      "tags": [
+        "webhooks"
+      ]
+    },
+    "patch": {
+      "operationId": "update_webhook",
+      "parameters": [
+        {
+          "description": "Webhook ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UpdateWebhookRequest"
+            }
+          }
+        },
+        "required": true
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookResponse"
+              }
+            }
+          },
+          "description": "Webhook updated"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Update webhook",
+      "tags": [
+        "webhooks"
+      ]
+    }
+  },
+  "/webhooks/{id}/deliveries": {
+    "get": {
+      "operationId": "list_webhook_deliveries",
+      "parameters": [
+        {
+          "description": "Webhook ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Page number",
+          "in": "query",
+          "name": "page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "description": "Items per page",
+          "in": "query",
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryListResponse"
+              }
+            }
+          },
+          "description": "List of deliveries"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Webhook not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "List webhook deliveries",
+      "tags": [
+        "webhooks"
+      ]
+    }
+  },
+  "/webhooks/{id}/test": {
+    "post": {
+      "operationId": "test_webhook",
+      "parameters": [
+        {
+          "description": "Webhook ID",
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestWebhookResponse"
+              }
+            }
+          },
+          "description": "Test result"
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Unauthorized"
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorResponse"
+              }
+            }
+          },
+          "description": "Not found"
+        }
+      },
+      "security": [
+        {
+          "bearer_auth": []
+        }
+      ],
+      "summary": "Test webhook",
+      "tags": [
+        "webhooks"
+      ]
+    }
+  }
+}

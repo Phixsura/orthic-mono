@@ -7,6 +7,7 @@
 //! - Recovery codes for backup authentication
 
 use chrono::Utc;
+use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use totp_lite::{totp_custom, Sha1, DEFAULT_STEP};
@@ -147,6 +148,8 @@ impl MfaService {
     /// - QR code URI for scanning
     /// - Recovery codes (store these securely!)
     pub async fn start_setup(&self, user_id: &str) -> Result<MfaSetupResponse, AuthError> {
+        debug_!(user_id = %user_id, "Starting MFA setup");
+
         // Verify user exists
         let user = self
             .user_store
@@ -157,6 +160,7 @@ impl MfaService {
 
         // Check if MFA is already enabled
         if user.mfa_enabled {
+            warn_!(user_id = %user_id, "MFA setup failed: already enabled");
             return Err(AuthError::MfaAlreadyEnabled);
         }
 
@@ -170,6 +174,7 @@ impl MfaService {
         // Generate recovery codes
         let recovery_codes = self.generate_recovery_codes();
 
+        debug_!(user_id = %user_id, "MFA setup info generated");
         Ok(MfaSetupResponse {
             secret: secret_base32,
             qr_uri,
@@ -189,6 +194,8 @@ impl MfaService {
         request: MfaEnableRequest,
         recovery_codes: &[String],
     ) -> Result<(), AuthError> {
+        debug_!(user_id = %request.user_id, "Enabling MFA");
+
         // Verify user exists and MFA is not already enabled
         let user = self
             .user_store
@@ -206,6 +213,7 @@ impl MfaService {
 
         // Verify the provided code
         if !self.verify_totp(&secret, &request.code) {
+            warn_!(user_id = %request.user_id, "MFA enable failed: invalid TOTP code");
             return Err(AuthError::MfaInvalidCode);
         }
 
@@ -221,6 +229,7 @@ impl MfaService {
             .await
             .map_err(|_| AuthError::Internal("Failed to enable MFA".into()))?;
 
+        info_!(user_id = %request.user_id, "MFA enabled successfully");
         Ok(())
     }
 
@@ -230,6 +239,8 @@ impl MfaService {
     /// - TOTP code from authenticator app
     /// - Recovery code (one-time use)
     pub async fn verify(&self, request: MfaVerifyRequest) -> Result<bool, AuthError> {
+        debug_!(user_id = %request.user_id, "Verifying MFA code");
+
         // Get user with MFA secret
         let user = self
             .user_store
@@ -254,6 +265,7 @@ impl MfaService {
 
         // Try TOTP verification first
         if self.verify_totp(&secret, &request.code) {
+            debug_!(user_id = %request.user_id, method = "totp", "MFA verified successfully");
             return Ok(true);
         }
 
@@ -265,9 +277,11 @@ impl MfaService {
             .await
             .map_err(|_| AuthError::Internal("Database error".into()))?
         {
+            info_!(user_id = %request.user_id, method = "recovery_code", "MFA verified with recovery code");
             return Ok(true);
         }
 
+        warn_!(user_id = %request.user_id, "MFA verification failed: invalid code");
         Err(AuthError::MfaInvalidCode)
     }
 
@@ -275,6 +289,8 @@ impl MfaService {
     ///
     /// For user-facing API, use `disable_with_password` instead.
     pub async fn disable(&self, user_id: &str) -> Result<(), AuthError> {
+        debug_!(user_id = %user_id, "Disabling MFA (internal)");
+
         // Verify user exists and MFA is enabled
         let user = self
             .user_store
@@ -293,6 +309,7 @@ impl MfaService {
             .await
             .map_err(|_| AuthError::Internal("Failed to disable MFA".into()))?;
 
+        info_!(user_id = %user_id, "MFA disabled successfully");
         Ok(())
     }
 
@@ -312,6 +329,8 @@ impl MfaService {
         &self,
         request: MfaDisableRequest,
     ) -> Result<MfaDisableResponse, AuthError> {
+        debug_!(user_id = %request.user_id, "Disabling MFA with password verification");
+
         // Verify password hasher is configured
         let password_hasher = self
             .password_hasher
@@ -343,6 +362,7 @@ impl MfaService {
             .map_err(|_| AuthError::InvalidCredentials)?;
 
         if !password_valid {
+            warn_!(user_id = %request.user_id, "MFA disable failed: invalid password");
             return Err(AuthError::InvalidCredentials);
         }
 
@@ -352,6 +372,7 @@ impl MfaService {
             .await
             .map_err(|_| AuthError::Internal("Failed to disable MFA".into()))?;
 
+        info_!(user_id = %request.user_id, "MFA disabled with password verification");
         Ok(MfaDisableResponse {
             success: true,
             message: "MFA has been disabled successfully".to_string(),

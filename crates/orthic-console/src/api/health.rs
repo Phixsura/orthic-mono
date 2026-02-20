@@ -1,8 +1,8 @@
 //! Health check endpoints.
 //!
 //! Provides endpoints for service health monitoring:
-//! - `/health` - Simple health check
-//! - `/ready` - Readiness check (includes database connectivity)
+//! - `/health` - Simple health check (liveness probe)
+//! - `/ready` - Readiness check (includes database and Redis connectivity)
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde::Serialize;
@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use crate::state::AppState;
 
-/// Health check response.
+/// Health check response (liveness probe).
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct HealthResponse {
     pub status: &'static str,
     pub version: &'static str,
@@ -20,14 +21,17 @@ pub struct HealthResponse {
 
 /// Readiness check response.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ReadyResponse {
     pub status: &'static str,
-    pub database: DatabaseStatus,
+    pub database: DependencyStatus,
+    pub redis: DependencyStatus,
 }
 
-/// Database connectivity status.
+/// Dependency connectivity status.
 #[derive(Debug, Serialize)]
-pub struct DatabaseStatus {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DependencyStatus {
     pub connected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -37,7 +41,15 @@ pub struct DatabaseStatus {
 ///
 /// Returns 200 OK if the service is running.
 /// Does not check dependencies.
-pub async fn health() -> impl IntoResponse {
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/health",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service is healthy", body = HealthResponse)
+    )
+))]
+pub async fn health_check() -> impl IntoResponse {
     Json(HealthResponse {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
@@ -45,28 +57,56 @@ pub async fn health() -> impl IntoResponse {
     })
 }
 
-/// Readiness check handler.
+/// Readiness check handler (readiness probe).
 ///
 /// Returns 200 OK if the service is ready to accept requests.
-/// Checks database connectivity.
-pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+/// Checks database and Redis connectivity.
+///
+/// Service is considered ready only when ALL dependencies are healthy:
+/// - PostgreSQL: required
+/// - Redis: required (for Console → Gateway cache invalidation)
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/ready",
+    tag = "health",
+    responses(
+        (status = 200, description = "Service is ready", body = ReadyResponse),
+        (status = 503, description = "Service is not ready", body = ReadyResponse)
+    )
+))]
+pub async fn ready_check(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    // Check database connectivity
     let db_status = match sqlx::query("SELECT 1").execute(&state.pool).await {
-        Ok(_) => DatabaseStatus {
+        Ok(_) => DependencyStatus {
             connected: true,
             error: None,
         },
-        Err(e) => DatabaseStatus {
+        Err(e) => DependencyStatus {
             connected: false,
             error: Some(e.to_string()),
         },
     };
 
-    let status = if db_status.connected {
+    // Check Redis connectivity via cache invalidator
+    let redis_status = match state.cache_invalidator.ping().await {
+        Ok(()) => DependencyStatus {
+            connected: true,
+            error: None,
+        },
+        Err(e) => DependencyStatus {
+            connected: false,
+            error: Some(e),
+        },
+    };
+
+    // Service is ready only when all dependencies are healthy
+    let all_healthy = db_status.connected && redis_status.connected;
+    let status = if all_healthy {
         "ok"
     } else {
         "degraded"
     };
-    let status_code = if db_status.connected {
+    let status_code = if all_healthy {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
@@ -77,6 +117,7 @@ pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         Json(ReadyResponse {
             status,
             database: db_status,
+            redis: redis_status,
         }),
     )
 }
@@ -84,8 +125,8 @@ pub async fn ready(State(state): State<Arc<AppState>>) -> impl IntoResponse {
 /// Build health check routes.
 pub fn health_routes() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/health", get(health))
-        .route("/ready", get(ready))
+        .route("/health", get(health_check))
+        .route("/ready", get(ready_check))
 }
 
 #[cfg(test)]
@@ -96,7 +137,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_health_endpoint() {
-        let app = Router::new().route("/health", get(health));
+        let app = Router::new().route("/health", get(health_check));
 
         let response = app
             .oneshot(

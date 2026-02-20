@@ -1,0 +1,4469 @@
+---
+source: crates/orthic-console/tests/openapi_snapshot_test.rs
+expression: schemas
+---
+{
+  "AggregationOption": {
+    "description": "Single aggregation option",
+    "properties": {
+      "description": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "value": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "value",
+      "label",
+      "description"
+    ],
+    "type": "object"
+  },
+  "AggregationsInfo": {
+    "description": "Available aggregations per metric type",
+    "properties": {
+      "counter": {
+        "items": {
+          "$ref": "#/components/schemas/AggregationOption"
+        },
+        "type": "array"
+      },
+      "gauge": {
+        "items": {
+          "$ref": "#/components/schemas/AggregationOption"
+        },
+        "type": "array"
+      },
+      "histogram": {
+        "items": {
+          "$ref": "#/components/schemas/AggregationOption"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "counter",
+      "gauge",
+      "histogram"
+    ],
+    "type": "object"
+  },
+  "AlertHistoryListResponse": {
+    "description": "Alert history list response.",
+    "properties": {
+      "items": {
+        "description": "List of alert history entries.",
+        "items": {
+          "$ref": "#/components/schemas/AlertHistoryResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "description": "Current page number.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "description": "Items per page.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "description": "Total number of history entries.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "description": "Total number of pages.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "AlertHistoryResponse": {
+    "description": "Alert history entry response.",
+    "properties": {
+      "id": {
+        "description": "Entry ID.",
+        "type": "string"
+      },
+      "metric": {
+        "description": "Metric that triggered the alert.",
+        "type": "string"
+      },
+      "resolved_at": {
+        "description": "When the alert was resolved (null if not yet resolved).",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rule_id": {
+        "description": "Rule ID that triggered.",
+        "type": "string"
+      },
+      "rule_name": {
+        "description": "Rule name at time of trigger.",
+        "type": "string"
+      },
+      "status": {
+        "description": "Alert status (triggered, resolved, acknowledged).",
+        "type": "string"
+      },
+      "threshold": {
+        "description": "Threshold that was crossed.",
+        "format": "double",
+        "type": "number"
+      },
+      "triggered_at": {
+        "description": "When the alert was triggered.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "value": {
+        "description": "Actual value that crossed the threshold.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "rule_id",
+      "rule_name",
+      "metric",
+      "value",
+      "threshold",
+      "status",
+      "triggered_at"
+    ],
+    "type": "object"
+  },
+  "AlertRuleListResponse": {
+    "description": "Alert rules list response.",
+    "properties": {
+      "items": {
+        "description": "List of alert rules.",
+        "items": {
+          "$ref": "#/components/schemas/AlertRuleResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "description": "Current page number.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "description": "Items per page.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "description": "Total number of rules.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "description": "Total number of pages.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "AlertRuleResponse": {
+    "description": "Alert rule response.",
+    "properties": {
+      "channels": {
+        "description": "Notification channels.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "condition": {
+        "description": "Condition operator (gt, lt, gte, lte).",
+        "type": "string"
+      },
+      "created_at": {
+        "description": "Created timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "enabled": {
+        "description": "Whether the rule is enabled.",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "Rule ID.",
+        "type": "string"
+      },
+      "last_triggered_at": {
+        "description": "Last time this rule triggered (null if never).",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "metric": {
+        "description": "Metric to monitor (e.g., \"cost.daily\", \"errors.rate\").",
+        "type": "string"
+      },
+      "name": {
+        "description": "Rule name.",
+        "type": "string"
+      },
+      "period": {
+        "description": "Evaluation period (e.g., \"5m\", \"1h\").",
+        "type": "string"
+      },
+      "threshold": {
+        "description": "Threshold value.",
+        "format": "double",
+        "type": "number"
+      },
+      "updated_at": {
+        "description": "Last updated timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "webhook_url": {
+        "description": "Webhook URL for notifications (null if not configured).",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "metric",
+      "condition",
+      "threshold",
+      "period",
+      "channels",
+      "enabled",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "ApiKeyListResponse": {
+    "description": "Paginated API keys response.",
+    "properties": {
+      "keys": {
+        "items": {
+          "$ref": "#/components/schemas/ApiKeyResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "keys",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "ApiKeyResponse": {
+    "description": "API Key response (without secret).",
+    "properties": {
+      "allowed_route_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "expires_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "key_prefix": {
+        "type": "string"
+      },
+      "last_used_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "metadata": {},
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "organization_id": {
+        "type": "string"
+      },
+      "rpd_limit": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rpm_limit": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tpd_limit": {
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tpm_limit": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "key_prefix",
+      "workspace_id",
+      "organization_id",
+      "creator_id",
+      "enabled",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "ApiKeyWithSecretResponse": {
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/ApiKeyResponse"
+      },
+      {
+        "properties": {
+          "secret": {
+            "description": "The secret key value (only shown once).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "type": "object"
+      }
+    ],
+    "description": "API Key response with secret (only returned on creation)."
+  },
+  "BatchMetricsMeta": {
+    "properties": {
+      "failed": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "successful": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "total_duration_ms": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "total_queries": {
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "total_queries",
+      "successful",
+      "failed",
+      "total_duration_ms"
+    ],
+    "type": "object"
+  },
+  "BatchMetricsQueryRequest": {
+    "properties": {
+      "default_time_range": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/TimeRange"
+          }
+        ]
+      },
+      "queries": {
+        "items": {
+          "$ref": "#/components/schemas/BatchQueryItem"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "queries"
+    ],
+    "type": "object"
+  },
+  "BatchMetricsQueryResponse": {
+    "properties": {
+      "meta": {
+        "$ref": "#/components/schemas/BatchMetricsMeta"
+      },
+      "results": {
+        "items": {
+          "$ref": "#/components/schemas/BatchQueryResult"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "results",
+      "meta"
+    ],
+    "type": "object"
+  },
+  "BatchQueryItem": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "query": {
+        "$ref": "#/components/schemas/MetricsQueryRequest"
+      }
+    },
+    "required": [
+      "id",
+      "query"
+    ],
+    "type": "object"
+  },
+  "BatchQueryResult": {
+    "properties": {
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "response": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/MetricsQueryResponse"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "type": "object"
+  },
+  "BudgetStatusResponse": {
+    "description": "Budget status response.",
+    "properties": {
+      "daily_limit": {
+        "description": "Daily spending limit in microcents (null if no limit).",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "daily_used": {
+        "description": "Daily amount used in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "monthly_limit": {
+        "description": "Monthly spending limit in microcents (null if no limit).",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "monthly_used": {
+        "description": "Monthly amount used in microcents.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "daily_used",
+      "monthly_used"
+    ],
+    "type": "object"
+  },
+  "CategoryInfo": {
+    "description": "Category info for UI grouping",
+    "properties": {
+      "count": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "id": {
+        "$ref": "#/components/schemas/MetricCategory"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "count"
+    ],
+    "type": "object"
+  },
+  "ChatLogResponse": {
+    "description": "Chat log response (matches orthic-gateway format).",
+    "properties": {
+      "api_key_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cost_usd": {
+        "description": "Cost in USD (converted from microcents).",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "error_message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "fallback_from_route_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "fallback_used": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "is_streaming": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "latency_ms": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "logid": {
+        "type": "string"
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "organization_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "prompt_content": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "provider": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "provider_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "response_content": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "risk_level": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "risk_types": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "route_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "status": {
+        "type": "string"
+      },
+      "status_code": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tokens_in": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tokens_out": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tokens_total": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tools_used": {
+        "items": {
+          "$ref": "#/components/schemas/ToolUsageResponse"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "ttft_ms": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "workspace_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "logid",
+      "status",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "CopyRouteConfigRequest": {
+    "description": "Request to copy a config with a new tag.",
+    "properties": {
+      "new_tag": {
+        "description": "New tag for the copied config.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "new_tag"
+    ],
+    "type": "object"
+  },
+  "CreateAlertRuleRequest": {
+    "description": "Create alert rule request.",
+    "properties": {
+      "channels": {
+        "description": "Notification channels (e.g., [\"webhook\", \"slack\"]).",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "condition": {
+        "description": "Condition operator (gt, lt, gte, lte).",
+        "type": "string"
+      },
+      "metric": {
+        "description": "Metric to monitor.",
+        "type": "string"
+      },
+      "name": {
+        "description": "Rule name.",
+        "type": "string"
+      },
+      "period": {
+        "description": "Evaluation period (e.g., \"5m\", \"1h\"). Defaults to \"5m\".",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "threshold": {
+        "description": "Threshold value.",
+        "format": "double",
+        "type": "number"
+      },
+      "webhook_url": {
+        "description": "Webhook URL for notifications.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "metric",
+      "condition",
+      "threshold"
+    ],
+    "type": "object"
+  },
+  "CreateApiKeyRequest": {
+    "description": "Request to create a new API key.",
+    "properties": {
+      "allowed_route_ids": {
+        "description": "Allowed route IDs (None = all routes).",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "expires_at": {
+        "description": "Expiration time (ISO 8601).",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "metadata": {
+        "description": "Custom metadata."
+      },
+      "name": {
+        "description": "Display name for the key.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rpd_limit": {
+        "description": "Requests per day limit.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rpm_limit": {
+        "description": "Requests per minute limit.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tpd_limit": {
+        "description": "Tokens per day limit.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tpm_limit": {
+        "description": "Tokens per minute limit.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "CreateDashboardProjectRequest": {
+    "description": "Request to create a new dashboard project.",
+    "properties": {
+      "description": {
+        "description": "Project description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "Project name.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "CreateDashboardRequest": {
+    "description": "Request to create a new dashboard.",
+    "properties": {
+      "content": {
+        "description": "Dashboard content (time settings, elements, variables)."
+      },
+      "description": {
+        "description": "Dashboard description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "project_id": {
+        "description": "Project ID (optional - NULL for standalone dashboard).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "description": "Tags for filtering and categorization.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "title": {
+        "description": "Dashboard title.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "content"
+    ],
+    "type": "object"
+  },
+  "CreateProviderKeyRequest": {
+    "description": "Request to create a new provider key.",
+    "properties": {
+      "api_key": {
+        "description": "The API key (plain text, will be encrypted).",
+        "type": "string"
+      },
+      "description": {
+        "description": "Optional description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Whether the key is enabled for selection.",
+        "type": "boolean"
+      },
+      "max_cost_usd": {
+        "description": "Maximum monthly cost in USD.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "Display name for the key.",
+        "type": "string"
+      },
+      "priority": {
+        "description": "Priority for fallback selection (lower = higher priority).",
+        "format": "int32",
+        "type": "integer"
+      },
+      "rate_limit_rpd": {
+        "description": "Rate limit: requests per day.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_rpm": {
+        "description": "Rate limit: requests per minute.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpd": {
+        "description": "Rate limit: tokens per day.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpm": {
+        "description": "Rate limit: tokens per minute.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "weight": {
+        "description": "Weight for weighted selection (higher = more traffic).",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "name",
+      "api_key"
+    ],
+    "type": "object"
+  },
+  "CreateProviderRequest": {
+    "description": "Request to create a new BYOK provider.",
+    "properties": {
+      "api_key": {
+        "description": "API key (plain text).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "base_url": {
+        "description": "Base URL for API calls.",
+        "type": "string"
+      },
+      "custom_headers": {
+        "description": "Custom HTTP headers for authentication (for Azure, enterprise gateways, etc.).",
+        "items": {
+          "$ref": "#/components/schemas/CustomHeader"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "metadata": {
+        "description": "Custom metadata."
+      },
+      "mode": {
+        "description": "Mode (\"openai\" for OpenAI-compatible, \"anthropic\" for native Anthropic).",
+        "type": "string"
+      },
+      "name": {
+        "description": "Display name.",
+        "type": "string"
+      },
+      "provider_type": {
+        "description": "Provider type (e.g., \"openai\", \"anthropic\", \"deepseek\").",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "provider_type",
+      "base_url"
+    ],
+    "type": "object"
+  },
+  "CreateRouteConfigRequest": {
+    "description": "Request to create a route config.",
+    "properties": {
+      "config_yaml": {
+        "description": "YAML configuration defining targets.",
+        "type": "string"
+      },
+      "metadata": {
+        "description": "Custom metadata."
+      },
+      "strategy": {
+        "description": "Routing strategy: single, fallback, weighted, round_robin.",
+        "type": "string"
+      },
+      "tag": {
+        "description": "Version tag (default: \"latest\").",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "strategy",
+      "config_yaml"
+    ],
+    "type": "object"
+  },
+  "CreateRouteRequest": {
+    "description": "Request to create a new route.",
+    "properties": {
+      "description": {
+        "description": "Human-readable description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "initial_config": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/CreateRouteConfigRequest",
+            "description": "Initial config (optional - creates 'latest' tag)."
+          }
+        ]
+      },
+      "metadata": {
+        "description": "Custom metadata."
+      },
+      "name": {
+        "description": "Display name (used in API calls: model=\"finance-bot\").",
+        "type": "string"
+      },
+      "tags": {
+        "description": "Tags for categorization (e.g., [\"production\", \"internal\"]).",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "CreateVersionRequest": {
+    "description": "Request to create a version snapshot.",
+    "properties": {
+      "message": {
+        "description": "Optional commit message describing changes.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "CreateWebhookRequest": {
+    "description": "Create webhook request.",
+    "properties": {
+      "events": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "headers": {},
+      "name": {
+        "type": "string"
+      },
+      "retry_count": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "secret": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "timeout_seconds": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "url": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "url",
+      "events"
+    ],
+    "type": "object"
+  },
+  "CreditAccountResponse": {
+    "description": "Credit account response.",
+    "properties": {
+      "available": {
+        "description": "Available balance (balance + credit_limit) in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "available_formatted": {
+        "description": "Available balance formatted as currency string.",
+        "type": "string"
+      },
+      "balance": {
+        "description": "Current balance in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "balance_formatted": {
+        "description": "Balance formatted as currency string (e.g., \"$10.0000\").",
+        "type": "string"
+      },
+      "created_at": {
+        "description": "Created timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "credit_limit": {
+        "description": "Credit limit in microcents.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "credit_limit_formatted": {
+        "description": "Credit limit formatted as currency string.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "currency": {
+        "description": "Currency code (e.g., \"USD\").",
+        "type": "string"
+      },
+      "id": {
+        "description": "Account ID.",
+        "type": "string"
+      },
+      "status": {
+        "description": "Account status (\"active\", \"suspended\", etc.).",
+        "type": "string"
+      },
+      "updated_at": {
+        "description": "Last updated timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "workspace_id": {
+        "description": "Workspace ID.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "balance",
+      "balance_formatted",
+      "currency",
+      "status",
+      "available",
+      "available_formatted",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "CustomHeader": {
+    "description": "Custom header for provider authentication.",
+    "properties": {
+      "name": {
+        "description": "Header name (e.g., \"Authorization\", \"X-Api-Key\").",
+        "type": "string"
+      },
+      "value": {
+        "description": "Header value.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "value"
+    ],
+    "type": "object"
+  },
+  "DashboardListResponse": {
+    "description": "List of dashboards response.",
+    "properties": {
+      "dashboards": {
+        "items": {
+          "$ref": "#/components/schemas/DashboardSummaryResponse"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "dashboards"
+    ],
+    "type": "object"
+  },
+  "DashboardProjectListResponse": {
+    "description": "List of dashboard projects response.",
+    "properties": {
+      "projects": {
+        "items": {
+          "$ref": "#/components/schemas/DashboardProjectResponse"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "projects"
+    ],
+    "type": "object"
+  },
+  "DashboardProjectResponse": {
+    "description": "Dashboard project response.",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": "string"
+      },
+      "dashboard_count": {
+        "description": "Number of dashboards in this project.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "organization_id": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "workspace_id",
+      "organization_id",
+      "creator_id",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "DashboardResponse": {
+    "description": "Dashboard response (full content).",
+    "properties": {
+      "content": {
+        "description": "Full dashboard content (time settings, elements, variables)."
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "organization_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "updated_by": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "description": "Version for optimistic locking.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "organization_id",
+      "title",
+      "content",
+      "version",
+      "creator_id",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "DashboardSummaryResponse": {
+    "description": "Dashboard summary response (for list view - without full content).",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "panel_count": {
+        "description": "Number of panels in the dashboard.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "project_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "version": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "title",
+      "panel_count",
+      "version",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "DashboardVersionListItem": {
+    "description": "Dashboard version list item (without full content).",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "created_by": {
+        "type": "string"
+      },
+      "dashboard_id": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "dashboard_id",
+      "version",
+      "created_by",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "DashboardVersionListResponse": {
+    "description": "List of dashboard versions response.",
+    "properties": {
+      "versions": {
+        "items": {
+          "$ref": "#/components/schemas/DashboardVersionListItem"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "versions"
+    ],
+    "type": "object"
+  },
+  "DashboardVersionResponse": {
+    "description": "Dashboard version response.",
+    "properties": {
+      "content": {
+        "description": "Full content at this version."
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "created_by": {
+        "type": "string"
+      },
+      "dashboard_id": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "message": {
+        "description": "Commit message.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "dashboard_id",
+      "version",
+      "content",
+      "created_by",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "DeliveryListResponse": {
+    "description": "Paginated delivery list response.",
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/DeliveryResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "DeliveryResponse": {
+    "description": "Delivery response.",
+    "properties": {
+      "attempt": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "delivered_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "error_message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "event_type": {
+        "type": "string"
+      },
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "payload": {},
+      "response_body": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "response_time_ms": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "status": {
+        "type": "string"
+      },
+      "status_code": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "webhook_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "webhook_id",
+      "event_type",
+      "payload",
+      "attempt",
+      "status",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "DependencyStatus": {
+    "description": "Dependency connectivity status.",
+    "properties": {
+      "connected": {
+        "type": "boolean"
+      },
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "connected"
+    ],
+    "type": "object"
+  },
+  "DuplicateDashboardRequest": {
+    "description": "Request to duplicate a dashboard.",
+    "properties": {
+      "new_title": {
+        "description": "New title for the duplicated dashboard.",
+        "type": "string"
+      },
+      "project_id": {
+        "description": "Target project ID (optional - uses source project if not specified).",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "new_title"
+    ],
+    "type": "object"
+  },
+  "ErrorDetail": {
+    "description": "Error detail.",
+    "properties": {
+      "code": {
+        "description": "Error code.",
+        "format": "int32",
+        "type": "integer"
+      },
+      "message": {
+        "description": "Error message.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "code",
+      "message"
+    ],
+    "type": "object"
+  },
+  "ErrorResponse": {
+    "description": "Error response.",
+    "example": {
+      "error": {
+        "code": 4010001,
+        "message": "Unauthorized"
+      }
+    },
+    "properties": {
+      "error": {
+        "$ref": "#/components/schemas/ErrorDetail"
+      }
+    },
+    "required": [
+      "error"
+    ],
+    "type": "object"
+  },
+  "ExportDashboardResponse": {
+    "description": "Export dashboard response (Grafana JSON format).",
+    "properties": {
+      "grafana_json": {
+        "description": "Grafana-compatible dashboard JSON."
+      }
+    },
+    "required": [
+      "grafana_json"
+    ],
+    "type": "object"
+  },
+  "FeedbackListResponse": {
+    "description": "Feedback list response.",
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/FeedbackResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "FeedbackResponse": {
+    "description": "Feedback response.",
+    "properties": {
+      "comment": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "provider_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rating": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "rating_label": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "route_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "request_id",
+      "rating",
+      "rating_label",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "FeedbackStatsItemResponse": {
+    "description": "Feedback stats item response.",
+    "properties": {
+      "group_value": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "negative_count": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "positive_count": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "satisfaction_rate": {
+        "format": "double",
+        "type": "number"
+      },
+      "total_count": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "total_count",
+      "positive_count",
+      "negative_count",
+      "satisfaction_rate"
+    ],
+    "type": "object"
+  },
+  "FeedbackSummaryResponse": {
+    "description": "Feedback summary response.",
+    "properties": {
+      "breakdown": {
+        "items": {
+          "$ref": "#/components/schemas/FeedbackStatsItemResponse"
+        },
+        "type": "array"
+      },
+      "negative_count": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "positive_count": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "satisfaction_rate": {
+        "format": "double",
+        "type": "number"
+      },
+      "total_count": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "total_count",
+      "positive_count",
+      "negative_count",
+      "satisfaction_rate",
+      "breakdown"
+    ],
+    "type": "object"
+  },
+  "FilterValue": {
+    "oneOf": [
+      {
+        "type": "string"
+      },
+      {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    ]
+  },
+  "HealthResponse": {
+    "description": "Health check response (liveness probe).",
+    "properties": {
+      "service": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "version",
+      "service"
+    ],
+    "type": "object"
+  },
+  "HealthStatusDto": {
+    "description": "Health status DTO.",
+    "enum": [
+      "healthy",
+      "degraded",
+      "unhealthy"
+    ],
+    "type": "string"
+  },
+  "ImportGrafanaDashboardRequest": {
+    "description": "Request to import a Grafana dashboard.",
+    "properties": {
+      "grafana_json": {
+        "description": "Grafana dashboard JSON."
+      },
+      "project_id": {
+        "description": "Project ID to import into.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "title": {
+        "description": "Override title (optional - uses Grafana dashboard title if not specified).",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "grafana_json"
+    ],
+    "type": "object"
+  },
+  "InviteUserRequest": {
+    "description": "Invite user request.",
+    "properties": {
+      "email": {
+        "description": "Email address to invite.",
+        "type": "string"
+      },
+      "role": {
+        "description": "Role to assign (admin, editor, viewer).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "email",
+      "role"
+    ],
+    "type": "object"
+  },
+  "InviteUserResponse": {
+    "description": "Invite user response.",
+    "properties": {
+      "invite_id": {
+        "description": "Invite ID for tracking.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "message": {
+        "description": "Status message.",
+        "type": "string"
+      },
+      "success": {
+        "description": "Whether the invitation was sent.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "success",
+      "message"
+    ],
+    "type": "object"
+  },
+  "InvoiceListResponse": {
+    "description": "Paginated invoice list response.",
+    "properties": {
+      "items": {
+        "description": "List of invoices.",
+        "items": {
+          "$ref": "#/components/schemas/InvoiceResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "description": "Current page (1-based).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "description": "Items per page.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "description": "Total number of items.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "description": "Total number of pages.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "InvoiceResponse": {
+    "description": "Invoice summary response.",
+    "properties": {
+      "created_at": {
+        "description": "Created timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "description": "Invoice ID.",
+        "type": "string"
+      },
+      "period_end": {
+        "description": "Billing period end.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "period_start": {
+        "description": "Billing period start.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "request_count": {
+        "description": "Total request count.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "status": {
+        "description": "Invoice status (\"draft\", \"issued\", \"paid\").",
+        "type": "string"
+      },
+      "total_cost": {
+        "description": "Total usage cost in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_cost_formatted": {
+        "description": "Total cost formatted as currency string.",
+        "type": "string"
+      },
+      "total_input_tokens": {
+        "description": "Total input tokens.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_output_tokens": {
+        "description": "Total output tokens.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_service_fee": {
+        "description": "Total service fees in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_service_fee_formatted": {
+        "description": "Total service fee formatted as currency string.",
+        "type": "string"
+      },
+      "total_tokens": {
+        "description": "Total tokens.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "workspace_id": {
+        "description": "Owner ID.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "period_start",
+      "period_end",
+      "total_cost",
+      "total_cost_formatted",
+      "total_service_fee",
+      "total_service_fee_formatted",
+      "request_count",
+      "total_input_tokens",
+      "total_output_tokens",
+      "total_tokens",
+      "status",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "KeySelectionModeDto": {
+    "description": "Key selection mode DTO.",
+    "enum": [
+      "weighted",
+      "round_robin",
+      "random",
+      "fallback",
+      "least_cost"
+    ],
+    "type": "string"
+  },
+  "ListChatLogsResponse": {
+    "description": "Paginated chat logs response (matches orthic-gateway format).",
+    "properties": {
+      "data": {
+        "items": {
+          "$ref": "#/components/schemas/ChatLogResponse"
+        },
+        "type": "array"
+      },
+      "pagination": {
+        "$ref": "#/components/schemas/PaginationResponse"
+      }
+    },
+    "required": [
+      "data",
+      "pagination"
+    ],
+    "type": "object"
+  },
+  "MetricCategory": {
+    "description": "Category for grouping metrics in UI",
+    "enum": [
+      "core",
+      "api_key",
+      "security",
+      "guardrails",
+      "prompt",
+      "transform",
+      "cache",
+      "quota",
+      "routing",
+      "provider",
+      "logging",
+      "system"
+    ],
+    "type": "string"
+  },
+  "MetricInfo": {
+    "description": "Metric info for frontend registry API",
+    "properties": {
+      "buckets": {
+        "items": {
+          "format": "double",
+          "type": "number"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "category": {
+        "$ref": "#/components/schemas/MetricCategory"
+      },
+      "description": {
+        "type": "string"
+      },
+      "display_name": {
+        "type": "string"
+      },
+      "labels": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "metric_type": {
+        "$ref": "#/components/schemas/MetricType"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "display_name",
+      "metric_type",
+      "description",
+      "labels",
+      "category"
+    ],
+    "type": "object"
+  },
+  "MetricResult": {
+    "properties": {
+      "labels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "value": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "labels",
+      "value"
+    ],
+    "type": "object"
+  },
+  "MetricSeries": {
+    "properties": {
+      "labels": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "values": {
+        "items": {
+          "items": false,
+          "prefixItems": [
+            {
+              "format": "int64",
+              "type": "integer"
+            },
+            {
+              "format": "double",
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "labels",
+      "values"
+    ],
+    "type": "object"
+  },
+  "MetricType": {
+    "description": "Prometheus metric types",
+    "enum": [
+      "counter",
+      "gauge",
+      "histogram",
+      "summary"
+    ],
+    "type": "string"
+  },
+  "MetricsQueryRequest": {
+    "properties": {
+      "aggregation": {
+        "type": "string"
+      },
+      "distinct_by": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "filters": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/FilterValue"
+        },
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "group_by": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "limit": {
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "metric": {
+        "type": "string"
+      },
+      "order_by": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "step": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "time_range": {
+        "$ref": "#/components/schemas/TimeRange"
+      }
+    },
+    "required": [
+      "metric",
+      "aggregation",
+      "time_range"
+    ],
+    "type": "object"
+  },
+  "MetricsQueryResponse": {
+    "properties": {
+      "meta": {
+        "$ref": "#/components/schemas/QueryMeta"
+      },
+      "result": {
+        "items": {
+          "$ref": "#/components/schemas/MetricResult"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "series": {
+        "items": {
+          "$ref": "#/components/schemas/MetricSeries"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "meta"
+    ],
+    "type": "object"
+  },
+  "MetricsRegistryResponse": {
+    "description": "Response for GET /metrics/registry",
+    "properties": {
+      "aggregations": {
+        "$ref": "#/components/schemas/AggregationsInfo",
+        "description": "Available aggregations per metric type"
+      },
+      "categories": {
+        "description": "Available categories",
+        "items": {
+          "$ref": "#/components/schemas/CategoryInfo"
+        },
+        "type": "array"
+      },
+      "metrics": {
+        "description": "All registered metrics with metadata",
+        "items": {
+          "$ref": "#/components/schemas/MetricInfo"
+        },
+        "type": "array"
+      },
+      "total": {
+        "description": "Total number of metrics",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "total",
+      "metrics",
+      "categories",
+      "aggregations"
+    ],
+    "type": "object"
+  },
+  "PaginationResponse": {
+    "description": "Pagination info (matches orthic-gateway format).",
+    "properties": {
+      "has_more": {
+        "type": "boolean"
+      },
+      "limit": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "offset": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "total",
+      "limit",
+      "offset",
+      "has_more"
+    ],
+    "type": "object"
+  },
+  "ProviderKeyListResponse": {
+    "description": "Provider key list response.",
+    "properties": {
+      "keys": {
+        "items": {
+          "$ref": "#/components/schemas/ProviderKeyResponse"
+        },
+        "type": "array"
+      },
+      "selection_mode": {
+        "$ref": "#/components/schemas/KeySelectionModeDto",
+        "description": "Current key selection mode for the provider."
+      }
+    },
+    "required": [
+      "keys",
+      "selection_mode"
+    ],
+    "type": "object"
+  },
+  "ProviderKeyResponse": {
+    "description": "Provider key response (summary, without sensitive data).",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "current_cost_usd": {
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "error_count": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "health_status": {
+        "$ref": "#/components/schemas/HealthStatusDto"
+      },
+      "id": {
+        "type": "string"
+      },
+      "key_prefix": {
+        "description": "Key prefix for identification (e.g., \"sk-proj-abc...\").",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "last_used_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "max_cost_usd": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": "string"
+      },
+      "priority": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "provider_id": {
+        "type": "string"
+      },
+      "rate_limit_rpd": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_rpm": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpd": {
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpm": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rotated_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "weight": {
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "id",
+      "provider_id",
+      "name",
+      "enabled",
+      "weight",
+      "priority",
+      "health_status",
+      "error_count",
+      "current_cost_usd",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "ProviderKeyWithSecretResponse": {
+    "allOf": [
+      {
+        "$ref": "#/components/schemas/ProviderKeyResponse"
+      },
+      {
+        "properties": {
+          "api_key": {
+            "description": "The full API key (only shown once on create/rotate).\nStore this securely - it cannot be retrieved again.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "api_key"
+        ],
+        "type": "object"
+      }
+    ],
+    "description": "Provider key with API key response (returned only on create/rotate)."
+  },
+  "ProviderListResponse": {
+    "description": "Paginated providers response.",
+    "properties": {
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "providers": {
+        "items": {
+          "$ref": "#/components/schemas/ProviderResponse"
+        },
+        "type": "array"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "providers",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "ProviderResponse": {
+    "description": "Provider response.\n\nNote: API key and custom headers are never exposed in responses.",
+    "properties": {
+      "base_url": {
+        "type": "string"
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "has_api_key": {
+        "description": "Indicates if an API key is configured (never exposes the actual key).",
+        "type": "boolean"
+      },
+      "has_custom_headers": {
+        "description": "Indicates if custom headers are configured (never exposes actual values).",
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string"
+      },
+      "metadata": {},
+      "mode": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "organization_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "provider_type": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "provider_type",
+      "mode",
+      "base_url",
+      "has_api_key",
+      "has_custom_headers",
+      "source",
+      "enabled",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "QueryMeta": {
+    "properties": {
+      "aggregation": {
+        "type": "string"
+      },
+      "duration_ms": {
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "executed_at": {
+        "type": "string"
+      },
+      "group_by": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "metric": {
+        "type": "string"
+      },
+      "step": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "time_range": {
+        "$ref": "#/components/schemas/TimeRange"
+      }
+    },
+    "required": [
+      "metric",
+      "aggregation",
+      "group_by",
+      "time_range",
+      "executed_at",
+      "duration_ms"
+    ],
+    "type": "object"
+  },
+  "ReadyResponse": {
+    "description": "Readiness check response.",
+    "properties": {
+      "database": {
+        "$ref": "#/components/schemas/DependencyStatus"
+      },
+      "redis": {
+        "$ref": "#/components/schemas/DependencyStatus"
+      },
+      "status": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "status",
+      "database",
+      "redis"
+    ],
+    "type": "object"
+  },
+  "RestoreVersionRequest": {
+    "description": "Request to restore a version.",
+    "properties": {
+      "version": {
+        "description": "Version number to restore.",
+        "format": "int32",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "version"
+    ],
+    "type": "object"
+  },
+  "RotateProviderKeyRequest": {
+    "description": "Request to rotate a provider key.",
+    "properties": {
+      "api_key": {
+        "description": "The new API key (plain text, will be encrypted).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "api_key"
+    ],
+    "type": "object"
+  },
+  "RouteConfigResponse": {
+    "description": "RouteConfig response.",
+    "properties": {
+      "config_yaml": {
+        "type": "string"
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "is_active": {
+        "type": "boolean"
+      },
+      "metadata": {},
+      "primary_model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "primary_provider_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "route_id": {
+        "type": "string"
+      },
+      "strategy": {
+        "type": "string"
+      },
+      "tag": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "route_id",
+      "tag",
+      "strategy",
+      "config_yaml",
+      "is_active",
+      "creator_id",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "RouteFeatures": {
+    "description": "Features parsed from the active route config YAML.\nUsed to show feature badges in the UI without sending full YAML.",
+    "properties": {
+      "has_cache": {
+        "description": "Cache enabled (exact or semantic)",
+        "type": "boolean"
+      },
+      "has_guardrails": {
+        "description": "Guardrails section exists (PII, injection, content filter)",
+        "type": "boolean"
+      },
+      "has_logging": {
+        "description": "Logging is enabled",
+        "type": "boolean"
+      },
+      "has_prompt": {
+        "description": "Prompt section exists (system prompt template)",
+        "type": "boolean"
+      },
+      "has_quota": {
+        "description": "Quota section exists (rpm, tpm, budget)",
+        "type": "boolean"
+      },
+      "has_retry": {
+        "description": "Retry config exists",
+        "type": "boolean"
+      },
+      "has_transform": {
+        "description": "Transform section exists",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "has_guardrails",
+      "has_cache",
+      "has_quota",
+      "has_prompt",
+      "has_transform",
+      "has_logging",
+      "has_retry"
+    ],
+    "type": "object"
+  },
+  "RouteListResponse": {
+    "description": "Paginated routes response.",
+    "properties": {
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "routes": {
+        "items": {
+          "$ref": "#/components/schemas/RouteSummaryResponse"
+        },
+        "type": "array"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "routes",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "RouteResponse": {
+    "description": "Route response.",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "creator_id": {
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string"
+      },
+      "metadata": {},
+      "name": {
+        "type": "string"
+      },
+      "organization_id": {
+        "type": "string"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "workspace_id",
+      "organization_id",
+      "creator_id",
+      "enabled",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "RouteSummaryResponse": {
+    "description": "Route summary with default config (for list view).",
+    "properties": {
+      "config_id": {
+        "description": "Default config ID (null if no config).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "features": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/RouteFeatures",
+            "description": "Features parsed from active config YAML."
+          }
+        ]
+      },
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "primary_model": {
+        "description": "Primary model from default config.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "primary_provider_id": {
+        "description": "Primary provider ID from default config.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "strategy": {
+        "description": "Default config strategy (null if no config).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "description": "Tags for categorization (stored in metadata.tags).",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "enabled",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "RouteWithConfigsResponse": {
+    "description": "Route with all its configs response.",
+    "properties": {
+      "configs": {
+        "items": {
+          "$ref": "#/components/schemas/RouteConfigResponse"
+        },
+        "type": "array"
+      },
+      "route": {
+        "$ref": "#/components/schemas/RouteResponse"
+      }
+    },
+    "required": [
+      "route",
+      "configs"
+    ],
+    "type": "object"
+  },
+  "ScenarioConfigDto": {
+    "description": "Scenario configuration for synthetic traffic.",
+    "properties": {
+      "overrides": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/ScenarioOverridesDto",
+            "description": "Optional config overrides."
+          }
+        ]
+      },
+      "scenario_id": {
+        "description": "Scenario ID (e.g., \"scn_success_fast\").",
+        "type": "string"
+      },
+      "weight": {
+        "description": "Weight (0.0 - 1.0) for scenario selection.",
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "scenario_id",
+      "weight"
+    ],
+    "type": "object"
+  },
+  "ScenarioOverridesDto": {
+    "description": "Scenario config overrides.",
+    "properties": {
+      "error_rate": {
+        "description": "Error rate (0.0 - 1.0).",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "error_type": {
+        "description": "Error type to simulate.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "latency_ms": {
+        "description": "Latency range in milliseconds [min, max].",
+        "items": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "tokens": {
+        "description": "Token count range [min, max].",
+        "items": {
+          "format": "int32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "StartSyntheticRequest": {
+    "description": "Request to start synthetic traffic.",
+    "properties": {
+      "api_key_id": {
+        "description": "API Key ID to use for requests (optional).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "requests_per_minute": {
+        "description": "Requests per minute (1-1000).",
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "route_id": {
+        "description": "Route ID to use for requests (optional).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "scenarios": {
+        "description": "Scenarios with weights.",
+        "items": {
+          "$ref": "#/components/schemas/ScenarioConfigDto"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "requests_per_minute",
+      "scenarios"
+    ],
+    "type": "object"
+  },
+  "SubmitFeedbackRequest": {
+    "description": "Request to submit feedback.",
+    "properties": {
+      "comment": {
+        "description": "Optional comment from the user.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rating": {
+        "description": "Feedback rating: 1 = positive (thumbs up), -1 = negative (thumbs down).",
+        "format": "int32",
+        "type": "integer"
+      },
+      "request_id": {
+        "description": "The logid of the request to provide feedback for.",
+        "type": "string"
+      },
+      "tags": {
+        "description": "Optional tags like \"accurate\", \"helpful\", \"incorrect\".",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "request_id",
+      "rating"
+    ],
+    "type": "object"
+  },
+  "SyntheticActionResponse": {
+    "description": "Simple success response.",
+    "properties": {
+      "message": {
+        "description": "Action message.",
+        "type": "string"
+      },
+      "success": {
+        "description": "Success status.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "success",
+      "message"
+    ],
+    "type": "object"
+  },
+  "SyntheticConfigResponse": {
+    "description": "Synthetic traffic configuration response.",
+    "properties": {
+      "api_key_id": {
+        "description": "API Key ID being used.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Whether synthetic traffic is enabled.",
+        "type": "boolean"
+      },
+      "id": {
+        "description": "Configuration ID.",
+        "type": "string"
+      },
+      "is_running": {
+        "description": "Whether currently running.",
+        "type": "boolean"
+      },
+      "requests_per_minute": {
+        "description": "Requests per minute.",
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "requests_sent": {
+        "description": "Total requests sent.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "route_id": {
+        "description": "Route ID being used.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "scenarios": {
+        "description": "Scenarios with weights.",
+        "items": {
+          "$ref": "#/components/schemas/ScenarioConfigDto"
+        },
+        "type": "array"
+      },
+      "started_at": {
+        "description": "When traffic was started.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "stats": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/SyntheticStatsDto",
+            "description": "Statistics."
+          }
+        ]
+      },
+      "stopped_at": {
+        "description": "When traffic was stopped.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "workspace_id": {
+        "description": "Workspace ID.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "enabled",
+      "requests_per_minute",
+      "scenarios",
+      "is_running",
+      "requests_sent"
+    ],
+    "type": "object"
+  },
+  "SyntheticStatsDto": {
+    "description": "Synthetic traffic statistics.",
+    "properties": {
+      "avg_latency_ms": {
+        "description": "Average latency in milliseconds.",
+        "format": "double",
+        "type": "number"
+      },
+      "error_count": {
+        "description": "Total error requests.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "success_count": {
+        "description": "Total successful requests.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_tokens": {
+        "description": "Total tokens generated.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "success_count",
+      "error_count",
+      "total_tokens",
+      "avg_latency_ms"
+    ],
+    "type": "object"
+  },
+  "SyntheticStatusResponse": {
+    "description": "Synthetic traffic status response.",
+    "properties": {
+      "config": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/SyntheticConfigResponse",
+            "description": "Current configuration (if enabled)."
+          }
+        ]
+      },
+      "enabled": {
+        "description": "Whether synthetic traffic is enabled.",
+        "type": "boolean"
+      },
+      "is_running": {
+        "description": "Whether currently running.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "enabled",
+      "is_running"
+    ],
+    "type": "object"
+  },
+  "TestWebhookResponse": {
+    "description": "Test webhook response.",
+    "properties": {
+      "error_message": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "response_body": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "response_time_ms": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "status_code": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "success": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "success",
+      "response_time_ms"
+    ],
+    "type": "object"
+  },
+  "TimeRange": {
+    "properties": {
+      "end": {
+        "type": "string"
+      },
+      "start": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "start",
+      "end"
+    ],
+    "type": "object"
+  },
+  "ToolUsageResponse": {
+    "description": "Tool usage information in response.",
+    "properties": {
+      "arguments": {},
+      "name": {
+        "type": "string"
+      },
+      "result": {}
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "TopupRequest": {
+    "description": "Topup request.",
+    "properties": {
+      "amount": {
+        "description": "Amount in microcents (must be positive).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "description": {
+        "description": "Description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reference_id": {
+        "description": "Payment reference ID (e.g., Stripe payment ID).",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "amount"
+    ],
+    "type": "object"
+  },
+  "TransactionListResponse": {
+    "description": "Paginated transaction list response.",
+    "properties": {
+      "items": {
+        "description": "List of transactions.",
+        "items": {
+          "$ref": "#/components/schemas/TransactionResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "description": "Current page (1-based).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "description": "Items per page.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "description": "Total number of items.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "description": "Total number of pages.",
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "TransactionResponse": {
+    "description": "Transaction response.",
+    "properties": {
+      "account_id": {
+        "description": "Account ID.",
+        "type": "string"
+      },
+      "amount": {
+        "description": "Amount in microcents (positive for credit, negative for debit).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "amount_formatted": {
+        "description": "Amount formatted as currency string.",
+        "type": "string"
+      },
+      "balance_after": {
+        "description": "Balance after this transaction in microcents.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "balance_after_formatted": {
+        "description": "Balance after formatted as currency string.",
+        "type": "string"
+      },
+      "created_at": {
+        "description": "Created timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "description": {
+        "description": "Description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "Transaction ID.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "reference_id": {
+        "description": "Reference ID (e.g., payment ID, usage record ID).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "txn_type": {
+        "description": "Transaction type (topup, usage, refund, adjustment).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "account_id",
+      "txn_type",
+      "amount",
+      "amount_formatted",
+      "balance_after",
+      "balance_after_formatted",
+      "created_at"
+    ],
+    "type": "object"
+  },
+  "UpdateAlertRuleRequest": {
+    "description": "Update alert rule request.",
+    "properties": {
+      "channels": {
+        "description": "Notification channels.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "condition": {
+        "description": "Condition operator.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Whether the rule is enabled.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "metric": {
+        "description": "Metric to monitor.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "Rule name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "period": {
+        "description": "Evaluation period (e.g., \"5m\", \"1h\").",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "threshold": {
+        "description": "Threshold value.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "webhook_url": {
+        "description": "Webhook URL.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateApiKeyRequest": {
+    "description": "Request to update an API key.",
+    "properties": {
+      "allowed_route_ids": {
+        "description": "New allowed route IDs.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Enable or disable the key.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "New display name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rpm_limit": {
+        "description": "New RPM limit.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "tpm_limit": {
+        "description": "New TPM limit.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateDashboardProjectRequest": {
+    "description": "Request to update a dashboard project.",
+    "properties": {
+      "description": {
+        "description": "New description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "New project name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateDashboardRequest": {
+    "description": "Request to update a dashboard.",
+    "properties": {
+      "content": {
+        "description": "New content."
+      },
+      "description": {
+        "description": "New description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "expected_version": {
+        "description": "Expected version for optimistic locking (optional).",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "project_id": {
+        "description": "New project ID (can move dashboard to different project).",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "description": "New tags.",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "title": {
+        "description": "New title.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateKeySelectionRequest": {
+    "description": "Request to update provider's key selection mode.",
+    "properties": {
+      "mode": {
+        "$ref": "#/components/schemas/KeySelectionModeDto",
+        "description": "Key selection mode."
+      }
+    },
+    "required": [
+      "mode"
+    ],
+    "type": "object"
+  },
+  "UpdateProviderKeyRequest": {
+    "description": "Request to update a provider key.",
+    "properties": {
+      "description": {
+        "description": "New description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Enable or disable the key.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "max_cost_usd": {
+        "description": "New maximum monthly cost in USD.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "New display name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "priority": {
+        "description": "New priority for fallback selection.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_rpd": {
+        "description": "New rate limit: requests per day.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_rpm": {
+        "description": "New rate limit: requests per minute.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpd": {
+        "description": "New rate limit: tokens per day.",
+        "format": "int64",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "rate_limit_tpm": {
+        "description": "New rate limit: tokens per minute.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "weight": {
+        "description": "New weight for weighted selection.",
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateProviderRequest": {
+    "description": "Request to update a provider.",
+    "properties": {
+      "api_key": {
+        "description": "New API key.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "custom_headers": {
+        "description": "New custom HTTP headers (replaces existing headers if provided).",
+        "items": {
+          "$ref": "#/components/schemas/CustomHeader"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Enable or disable the provider.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "New display name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateRouteConfigRequest": {
+    "description": "Request to update a route config.",
+    "properties": {
+      "config_yaml": {
+        "description": "New YAML configuration.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "is_active": {
+        "description": "Activate or deactivate the config.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "metadata": {
+        "description": "New metadata."
+      },
+      "strategy": {
+        "description": "New strategy.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tag": {
+        "description": "New tag.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateRouteRequest": {
+    "description": "Request to update a route.",
+    "properties": {
+      "description": {
+        "description": "New description.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enabled": {
+        "description": "Enable or disable the route.",
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "metadata": {
+        "description": "New metadata."
+      },
+      "name": {
+        "description": "New display name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "tags": {
+        "description": "Tags for categorization (e.g., [\"production\", \"internal\"]).",
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UpdateUserRoleRequest": {
+    "description": "Update user role request.",
+    "properties": {
+      "role": {
+        "description": "New role (admin, editor, viewer).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "role"
+    ],
+    "type": "object"
+  },
+  "UpdateUserStatusRequest": {
+    "description": "Update user status request.",
+    "properties": {
+      "status": {
+        "description": "New status (active, inactive).",
+        "type": "string"
+      }
+    },
+    "required": [
+      "status"
+    ],
+    "type": "object"
+  },
+  "UpdateWebhookRequest": {
+    "description": "Update webhook request.",
+    "properties": {
+      "enabled": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "events": {
+        "items": {
+          "type": "string"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
+      "headers": {},
+      "name": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "retry_count": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "secret": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "timeout_seconds": {
+        "format": "int32",
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "url": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "type": "object"
+  },
+  "UserActionResponse": {
+    "description": "Generic user action response.",
+    "properties": {
+      "message": {
+        "description": "Status message.",
+        "type": "string"
+      },
+      "success": {
+        "description": "Whether the action succeeded.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "success",
+      "message"
+    ],
+    "type": "object"
+  },
+  "UserListResponse": {
+    "description": "Paginated user list response.",
+    "properties": {
+      "page": {
+        "description": "Current page (1-based).",
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "description": "Items per page.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "description": "Total number of users.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "description": "Total number of pages.",
+        "format": "int64",
+        "type": "integer"
+      },
+      "users": {
+        "description": "List of users.",
+        "items": {
+          "$ref": "#/components/schemas/UserResponse"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "users",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "UserResponse": {
+    "description": "User response.",
+    "properties": {
+      "avatar_url": {
+        "description": "Avatar URL.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "created_at": {
+        "description": "Created timestamp.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "email": {
+        "description": "User email.",
+        "type": "string"
+      },
+      "id": {
+        "description": "User ID.",
+        "type": "string"
+      },
+      "last_login_at": {
+        "description": "Last login timestamp.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "description": "Display name.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "role": {
+        "description": "User role (admin, editor, viewer).",
+        "type": "string"
+      },
+      "status": {
+        "description": "User status (active, inactive, invited).",
+        "type": "string"
+      },
+      "updated_at": {
+        "description": "Last updated timestamp.",
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "email",
+      "role",
+      "status",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "WebhookListResponse": {
+    "description": "Paginated webhook list response.",
+    "properties": {
+      "items": {
+        "items": {
+          "$ref": "#/components/schemas/WebhookResponse"
+        },
+        "type": "array"
+      },
+      "page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "per_page": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "total_pages": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "items",
+      "total",
+      "page",
+      "per_page",
+      "total_pages"
+    ],
+    "type": "object"
+  },
+  "WebhookResponse": {
+    "description": "Webhook response.",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "events": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "failure_count": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "headers": {},
+      "id": {
+        "type": "string"
+      },
+      "last_failure_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "last_success_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "last_triggered_at": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "name": {
+        "type": "string"
+      },
+      "retry_count": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "secret": {
+        "description": "Secret is only returned on create",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "timeout_seconds": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "url": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "name",
+      "url",
+      "events",
+      "enabled",
+      "retry_count",
+      "timeout_seconds",
+      "failure_count",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  },
+  "WebhookWithSecretResponse": {
+    "description": "Webhook response with secret (only for create).",
+    "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "events": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "headers": {},
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "retry_count": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "secret": {
+        "description": "Secret is returned on create",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "timeout_seconds": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "updated_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "url": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "workspace_id",
+      "name",
+      "url",
+      "events",
+      "enabled",
+      "retry_count",
+      "timeout_seconds",
+      "created_at",
+      "updated_at"
+    ],
+    "type": "object"
+  }
+}
