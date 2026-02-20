@@ -9,18 +9,15 @@
 //! - List available models from provider
 
 use orthic_common::OrthicError;
-use orthic_storage::{
-    EncryptedData, EncryptionService, Provider, ProviderChangeset, ProviderModel,
-    ProviderModelChangeset, Store,
-};
+use orthic_storage::{EncryptionService, Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset, Store};
 use orthic_telemetry::{debug_, info_, warn_};
 use reqwest::Client;
-use secrecy::ExposeSecret;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::dto::{ModelInfo, TestConnectionResponse};
+use super::cache_invalidator::CacheInvalidator;
+use crate::dto::{normalize_pagination, ModelInfo, TestConnectionResponse};
 use crate::error::{ConsoleError, ConsoleResult};
 use crate::pagination::Paginated;
 
@@ -34,9 +31,9 @@ pub struct ListProvidersQuery {
     /// Filter by enabled status.
     pub enabled: Option<bool>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 /// Paginated response for provider listing.
@@ -87,75 +84,16 @@ pub struct UpdateProviderParams {
 pub struct ProviderService {
     store: Store,
     encryption: Option<Arc<EncryptionService>>,
+    cache: CacheInvalidator,
 }
 
 impl ProviderService {
     /// Create a new Provider service.
-    pub fn new(store: Store, encryption: Option<Arc<EncryptionService>>) -> Self {
-        Self { store, encryption }
+    pub fn new(store: Store, encryption: Option<Arc<EncryptionService>>, cache: CacheInvalidator) -> Self {
+        Self { store, encryption, cache }
     }
 
-    /// Encrypt API key if encryption is enabled, otherwise base64 encode.
-    async fn encrypt_api_key(
-        &self,
-        org_id: Option<&str>,
-        api_key: &str,
-    ) -> ConsoleResult<(String, Option<String>)> {
-        if let Some(ref encryption) = self.encryption {
-            let encrypted = encryption
-                .encrypt_api_key(org_id, api_key)
-                .await
-                .map_err(|e| ConsoleError::internal(format!("encryption error: {}", e)))?;
-            // Store ciphertext as hex, nonce as base64
-            let ciphertext_hex = hex::encode(&encrypted.ciphertext);
-            let nonce_b64 = {
-                use base64::{engine::general_purpose::STANDARD, Engine};
-                STANDARD.encode(encrypted.nonce)
-            };
-            Ok((ciphertext_hex, Some(nonce_b64)))
-        } else {
-            // Fallback to base64 encoding (no encryption)
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let encoded = STANDARD.encode(api_key.as_bytes());
-            Ok((encoded, None))
-        }
-    }
-
-    /// Decrypt API key if encryption is enabled, otherwise base64 decode.
-    async fn decrypt_api_key(
-        &self,
-        org_id: Option<&str>,
-        encrypted_key: &str,
-        nonce: Option<&str>,
-    ) -> ConsoleResult<String> {
-        if let (Some(ref encryption), Some(nonce_b64)) = (&self.encryption, nonce) {
-            // Decrypt using EncryptionService
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let ciphertext = hex::decode(encrypted_key)
-                .map_err(|e| ConsoleError::internal(format!("invalid ciphertext: {}", e)))?;
-            let nonce_vec = STANDARD
-                .decode(nonce_b64)
-                .map_err(|e| ConsoleError::internal(format!("invalid nonce: {}", e)))?;
-            let nonce: [u8; 12] = nonce_vec
-                .try_into()
-                .map_err(|_| ConsoleError::internal("invalid nonce length"))?;
-
-            let encrypted_data = EncryptedData { ciphertext, nonce };
-            let decrypted = encryption
-                .decrypt_api_key(org_id, &encrypted_data)
-                .await
-                .map_err(|e| ConsoleError::internal(format!("decryption error: {}", e)))?;
-            Ok(decrypted.expose_secret().to_string())
-        } else {
-            // Fallback to base64 decoding
-            use base64::{engine::general_purpose::STANDARD, Engine};
-            let decoded = STANDARD
-                .decode(encrypted_key)
-                .map_err(|e| ConsoleError::internal(format!("invalid base64: {}", e)))?;
-            String::from_utf8(decoded)
-                .map_err(|e| ConsoleError::internal(format!("invalid UTF-8: {}", e)))
-        }
-    }
+    // Encryption/decryption delegated to encryption_helper module.
 
     /// Create a new BYOK provider.
     ///
@@ -179,12 +117,11 @@ impl ProviderService {
             return Err(OrthicError::provider_name_exists(&params.name).into());
         }
 
-        // Encrypt API key using EncryptionService (or base64 fallback)
         let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
             Some(key) => {
-                let (encrypted, nonce) = self
-                    .encrypt_api_key(Some(&params.organization_id), key)
-                    .await?;
+                let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
+                    &self.encryption, Some(&params.organization_id), key,
+                ).await?;
                 (Some(encrypted), nonce)
             }
             None => (None, None),
@@ -221,6 +158,9 @@ impl ProviderService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache
+        self.cache.invalidate_provider(&provider.id).await;
+
         info_!(provider_id = %provider.id, name = %provider.name, "Provider created successfully");
         Ok(provider)
     }
@@ -236,8 +176,7 @@ impl ProviderService {
     ) -> ConsoleResult<PaginatedProviders> {
         debug_!(workspace_id = %workspace_id, source = ?query.source, provider_type = ?query.provider_type, "Listing providers");
 
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
         // Use SQL-level filtering and pagination
         let (items, total) = self
@@ -254,7 +193,7 @@ impl ProviderService {
             .map_err(ConsoleError::from)?;
 
         debug_!(workspace_id = %workspace_id, count = items.len(), total = total, "Providers listed");
-        Ok(Paginated::new(items, total, page as i64, per_page as i64))
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a single provider by ID.
@@ -305,11 +244,12 @@ impl ProviderService {
             ));
         }
 
-        // Encrypt API key using EncryptionService (or base64 fallback)
         let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
             Some(key) => {
                 let org_id = provider.organization_id.as_deref();
-                let (encrypted, nonce) = self.encrypt_api_key(org_id, key).await?;
+                let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
+                    &self.encryption, org_id, key,
+                ).await?;
                 (Some(encrypted), nonce)
             }
             None => (None, None),
@@ -336,6 +276,9 @@ impl ProviderService {
             )
             .await
             .map_err(ConsoleError::from)?;
+
+        // Invalidate cache
+        self.cache.invalidate_provider(provider_id).await;
 
         info_!(provider_id = %provider_id, "Provider updated successfully");
         Ok(updated)
@@ -376,6 +319,9 @@ impl ProviderService {
             .await
             .map_err(ConsoleError::from)?;
 
+        // Invalidate cache
+        self.cache.invalidate_provider(provider_id).await;
+
         info_!(provider_id = %provider_id, "Provider deleted successfully");
         Ok(())
     }
@@ -391,10 +337,20 @@ impl ProviderService {
     ) -> TestConnectionResponse {
         debug_!(base_url = %base_url, "Testing provider connection");
 
-        let client = Client::builder()
+        let client = match Client::builder()
             .timeout(Duration::from_secs(10))
             .build()
-            .unwrap();
+        {
+            Ok(c) => c,
+            Err(e) => {
+                warn_!(error = %e, "Failed to build HTTP client for provider test");
+                return TestConnectionResponse {
+                    success: false,
+                    models: None,
+                    error: Some(format!("http client error: {e}")),
+                };
+            }
+        };
 
         let response = self.test_openai_connection(&client, base_url, api_key).await;
 
@@ -476,19 +432,17 @@ impl ProviderService {
 
         let provider = self.get(workspace_id, provider_id).await?;
 
-        // Decrypt API key using EncryptionService (or base64 fallback)
         let encrypted_key = provider.api_key_encrypted.as_ref().ok_or_else(|| {
             warn_!(provider_id = %provider_id, "Provider has no API key configured");
             ConsoleError::from(OrthicError::provider_connection_failed("Provider has no API key configured"))
         })?;
 
-        let api_key = self
-            .decrypt_api_key(
-                provider.organization_id.as_deref(),
-                encrypted_key,
-                provider.api_key_nonce.as_deref(),
-            )
-            .await?;
+        let api_key = super::encryption_helper::decrypt_api_key(
+            &self.encryption,
+            provider.organization_id.as_deref(),
+            encrypted_key,
+            provider.api_key_nonce.as_deref(),
+        ).await?;
 
         let response = self
             .test_connection(&provider.mode, &provider.base_url, &api_key)

@@ -23,10 +23,9 @@ use crate::dto::{
     WebhookResponse, WebhookWithSecretResponse,
 };
 use crate::error::ConsoleResult;
-use crate::middleware::UserContext;
+use crate::middleware::{FallbackWorkspaceId, UserContext};
 use crate::service::{
     CreateWebhookParams, ListDeliveriesQuery, ListWebhooksQuery, UpdateWebhookParams,
-    WebhookService,
 };
 use crate::state::AppState;
 
@@ -50,11 +49,12 @@ pub fn webhook_routes() -> Router<Arc<AppState>> {
 ///
 /// Create a new webhook.
 async fn create_webhook(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Json(req): Json<CreateWebhookRequest>,
 ) -> ConsoleResult<Json<WebhookWithSecretResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
 
     let params = CreateWebhookParams {
         name: req.name,
@@ -66,13 +66,6 @@ async fn create_webhook(
         headers: req.headers,
     };
 
-    // Use workspace_id from JWT claims with fallback chain:
-    // workspace_id -> org_id -> user_id (personal workspace)
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let organization_id = user.org_id.clone().unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
@@ -91,7 +84,7 @@ async fn list_webhooks(
     Extension(user): Extension<UserContext>,
     Query(params): Query<ListWebhooksParams>,
 ) -> ConsoleResult<Json<WebhookListResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
 
     let query = ListWebhooksQuery {
         enabled: params.enabled,
@@ -112,7 +105,7 @@ async fn get_webhook(
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<Json<WebhookResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
     let webhook = service.get_webhook(&user.user_id, &id).await?;
     Ok(Json(WebhookResponse::from(webhook)))
 }
@@ -126,7 +119,7 @@ async fn update_webhook(
     Path(id): Path<String>,
     Json(req): Json<UpdateWebhookRequest>,
 ) -> ConsoleResult<Json<WebhookResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
 
     let params = UpdateWebhookParams {
         name: req.name,
@@ -152,7 +145,7 @@ async fn delete_webhook(
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<()> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
     service.delete_webhook(&user.user_id, &id).await?;
     Ok(())
 }
@@ -165,7 +158,7 @@ async fn test_webhook(
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<Json<TestWebhookResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
     let result = service.test_webhook(&user.user_id, &id).await?;
     Ok(Json(TestWebhookResponse::from(result)))
 }
@@ -179,7 +172,7 @@ async fn list_deliveries(
     Path(id): Path<String>,
     Query(params): Query<ListDeliveriesParams>,
 ) -> ConsoleResult<Json<DeliveryListResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
 
     let query = ListDeliveriesQuery {
         status: params.status,
@@ -200,7 +193,7 @@ async fn get_delivery(
     Extension(user): Extension<UserContext>,
     Path((id, delivery_id)): Path<(String, i64)>,
 ) -> ConsoleResult<Json<DeliveryResponse>> {
-    let service = WebhookService::new(state.store.clone());
+    let service = state.webhook_service.clone();
     let delivery = service
         .get_delivery(&user.user_id, &id, delivery_id)
         .await?;

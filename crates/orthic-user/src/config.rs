@@ -223,6 +223,9 @@ impl Default for SessionConfig {
 }
 
 impl JwtConfig {
+    /// Minimum length for HS256 JWT secrets (256 bits).
+    const MIN_SECRET_LENGTH: usize = 32;
+
     /// Validate JWT configuration.
     pub fn validate(&self) -> Result<(), String> {
         match self.algorithm {
@@ -231,8 +234,11 @@ impl JwtConfig {
                     return Err("jwt.secret is required for HS256 algorithm".into());
                 }
                 if let Some(ref secret) = self.secret {
-                    if secret.len() < 32 {
-                        return Err("jwt.secret must be at least 32 bytes".into());
+                    if secret.len() < Self::MIN_SECRET_LENGTH {
+                        return Err(format!(
+                            "jwt.secret must be at least {} bytes",
+                            Self::MIN_SECRET_LENGTH,
+                        ));
                     }
                 }
             }

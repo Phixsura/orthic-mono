@@ -401,58 +401,6 @@ impl CachedUserClient {
 // 使用标准 JWT 认证
 ```
 
-### 2.6 orthic-settings 集成
-
-orthic-user 使用 `orthic-settings` 实现可配置的认证策略，支持按租户动态调整。
-
-#### Scope 映射
-
-```
-orthic-settings Scope    →    orthic-user 概念
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Scope::Global            →    平台默认值
-Scope::Tenant(org_id)    →    organization_id 级别配置
-```
-
-#### 认证相关配置项 (建议)
-
-| 配置键 | 类型 | 默认值 | 说明 | 允许 Scope |
-|--------|------|--------|------|------------|
-| `auth.session_ttl_hours` | int | 168 | Session 有效期 (小时) | global, tenant |
-| `auth.access_token_ttl_minutes` | int | 15 | Access Token 有效期 | global, tenant |
-| `auth.refresh_token_ttl_days` | int | 30 | Refresh Token 有效期 | global, tenant |
-| `auth.max_sessions_per_user` | int | 5 | 单用户最大 Session 数 | global, tenant |
-| `auth.mfa_required` | bool | false | 强制 MFA | global, tenant |
-| `auth.password_min_length` | int | 8 | 密码最小长度 | global, tenant |
-| `auth.sso_only` | bool | false | 仅允许 SSO 登录 | tenant |
-| `auth.social_login_enabled` | bool | true | 允许社交登录 | global, tenant |
-
-#### 使用示例
-
-```rust
-use orthic_settings::{SettingsStoreExt, Scope};
-
-impl AuthService {
-    async fn get_session_config(&self, org_id: &str) -> SessionConfig {
-        let scope = Scope::Tenant(org_id.into());
-
-        SessionConfig {
-            access_token_ttl: Duration::from_secs(
-                self.settings.get_or("auth.access_token_ttl_minutes", &scope, 15).await * 60
-            ),
-            refresh_token_ttl: Duration::from_secs(
-                self.settings.get_or("auth.refresh_token_ttl_days", &scope, 30).await * 86400
-            ),
-            max_sessions: self.settings.get_or("auth.max_sessions_per_user", &scope, 5).await,
-            mfa_required: self.settings.get_or("auth.mfa_required", &scope, false).await,
-        }
-    }
-}
-```
-
-> **注意**: 配置项定义在 `orthic-storage/migrations/005_settings.sql`，
-> 需在 orthic-user 部署时添加上述 `auth.*` 配置定义。
-
 ---
 
 ## 3. 数据模型设计
@@ -2119,15 +2067,6 @@ impl TokenBlacklist {
     }
 }
 
-/// Token 黑名单相关 orthic-settings 配置项
-///
-/// | Key | Type | Default | Description | Scope |
-/// |-----|------|---------|-------------|-------|
-/// | `auth.token_blacklist_enabled` | bool | false | 启用 Token 黑名单检查 | tenant |
-/// | `auth.emergency_revoke_check` | bool | false | 每次请求都检查黑名单（性能影响） | tenant |
-/// | `auth.audit_retention_days` | int | 90 | 认证审计日志保留天数 | global, tenant |
-/// | `auth.audit_suspicious_threshold` | int | 5 | 触发可疑活动告警的失败登录次数 | tenant |
-
 /// AuthService 初始化逻辑
 impl AuthService {
     pub fn new(config: &UserConfig, redis: Option<redis::Client>) -> Self {
@@ -2794,7 +2733,6 @@ impl RedisRateLimiter {
 - `crates/orthic-storage/src/organization.rs` - Store 模式
 - `crates/orthic-storage/src/models.rs` - Entity + Changeset 模式
 - `crates/orthic-storage/src/cached.rs` - 缓存失效模式
-- `crates/orthic-settings/src/pg_store.rs` - 分层配置模式
 
 ---
 

@@ -41,6 +41,7 @@ pub struct ChatLogStatsParams {
 
 /// Tool usage information in response.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct ToolUsageResponse {
     pub name: String,
@@ -52,6 +53,7 @@ pub struct ToolUsageResponse {
 
 /// Chat log response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct ChatLogResponse {
     pub logid: String,
@@ -112,6 +114,7 @@ pub struct ChatLogResponse {
 
 /// Pagination info (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct PaginationResponse {
     pub total: i64,
@@ -122,6 +125,7 @@ pub struct PaginationResponse {
 
 /// Paginated chat logs response (matches orthic-gateway format).
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub struct ListChatLogsResponse {
     pub data: Vec<ChatLogResponse>,

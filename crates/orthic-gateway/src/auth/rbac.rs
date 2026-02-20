@@ -67,3 +67,136 @@ impl Default for Rbac {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_permission_creation() {
+        let perm = Permission::new("routes", "read");
+        assert_eq!(perm.resource, "routes");
+        assert_eq!(perm.action, "read");
+    }
+
+    #[test]
+    fn test_permission_equality() {
+        let perm1 = Permission::new("routes", "read");
+        let perm2 = Permission::new("routes", "read");
+        let perm3 = Permission::new("routes", "write");
+        assert_eq!(perm1, perm2);
+        assert_ne!(perm1, perm3);
+    }
+
+    #[test]
+    fn test_permission_hash_consistency() {
+        use std::collections::HashSet;
+        let mut set = HashSet::new();
+        set.insert(Permission::new("routes", "read"));
+        set.insert(Permission::new("routes", "read")); // duplicate
+        assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn test_role_creation() {
+        let role = Role::new("admin");
+        assert_eq!(role.name, "admin");
+        assert!(role.permissions.is_empty());
+    }
+
+    #[test]
+    fn test_role_add_permission() {
+        let mut role = Role::new("editor");
+        role.add_permission(Permission::new("routes", "read"));
+        role.add_permission(Permission::new("routes", "write"));
+        assert_eq!(role.permissions.len(), 2);
+    }
+
+    #[test]
+    fn test_role_add_duplicate_permission() {
+        let mut role = Role::new("editor");
+        role.add_permission(Permission::new("routes", "read"));
+        role.add_permission(Permission::new("routes", "read")); // duplicate
+        assert_eq!(role.permissions.len(), 1);
+    }
+
+    #[test]
+    fn test_rbac_check_allowed() {
+        let mut rbac = Rbac::new();
+        let mut admin = Role::new("admin");
+        admin.add_permission(Permission::new("routes", "read"));
+        admin.add_permission(Permission::new("routes", "write"));
+        admin.add_permission(Permission::new("providers", "read"));
+        rbac.add_role(admin);
+
+        assert!(rbac.check("admin", "routes", "read"));
+        assert!(rbac.check("admin", "routes", "write"));
+        assert!(rbac.check("admin", "providers", "read"));
+    }
+
+    #[test]
+    fn test_rbac_check_denied() {
+        let mut rbac = Rbac::new();
+        let mut viewer = Role::new("viewer");
+        viewer.add_permission(Permission::new("routes", "read"));
+        rbac.add_role(viewer);
+
+        assert!(!rbac.check("viewer", "routes", "write"));
+        assert!(!rbac.check("viewer", "providers", "read"));
+    }
+
+    #[test]
+    fn test_rbac_check_unknown_role() {
+        let rbac = Rbac::new();
+        assert!(!rbac.check("nonexistent", "routes", "read"));
+    }
+
+    #[test]
+    fn test_rbac_multiple_roles() {
+        let mut rbac = Rbac::new();
+
+        let mut admin = Role::new("admin");
+        admin.add_permission(Permission::new("routes", "read"));
+        admin.add_permission(Permission::new("routes", "write"));
+        admin.add_permission(Permission::new("routes", "delete"));
+        rbac.add_role(admin);
+
+        let mut viewer = Role::new("viewer");
+        viewer.add_permission(Permission::new("routes", "read"));
+        rbac.add_role(viewer);
+
+        // Admin has all permissions
+        assert!(rbac.check("admin", "routes", "read"));
+        assert!(rbac.check("admin", "routes", "write"));
+        assert!(rbac.check("admin", "routes", "delete"));
+
+        // Viewer only has read
+        assert!(rbac.check("viewer", "routes", "read"));
+        assert!(!rbac.check("viewer", "routes", "write"));
+        assert!(!rbac.check("viewer", "routes", "delete"));
+    }
+
+    #[test]
+    fn test_rbac_default() {
+        let rbac = Rbac::default();
+        assert!(!rbac.check("any", "any", "any"));
+    }
+
+    #[test]
+    fn test_rbac_override_role() {
+        let mut rbac = Rbac::new();
+
+        let mut role_v1 = Role::new("editor");
+        role_v1.add_permission(Permission::new("routes", "read"));
+        rbac.add_role(role_v1);
+
+        // Override with new role definition
+        let mut role_v2 = Role::new("editor");
+        role_v2.add_permission(Permission::new("providers", "write"));
+        rbac.add_role(role_v2);
+
+        // Old permission gone, new one present
+        assert!(!rbac.check("editor", "routes", "read"));
+        assert!(rbac.check("editor", "providers", "write"));
+    }
+}

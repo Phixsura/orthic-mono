@@ -30,8 +30,27 @@ const ProviderCreatePage = lazy(() =>
 const ProviderEditPage = lazy(() =>
   import('@/pages/ProviderEdit').then((m) => ({ default: m.ProviderEditPage }))
 );
+// New Metrics page with dual-entry system
 const MetricsPage = lazy(() =>
-  import('@/pages/Metrics').then((m) => ({ default: m.MetricsPage }))
+  import('@/pages/metrics/MetricsPage').then((m) => ({ default: m.MetricsPage }))
+);
+const BuiltInDashboards = lazy(() =>
+  import('@/pages/metrics/BuiltIn/BuiltInDashboards').then((m) => ({ default: m.BuiltInDashboards }))
+);
+const CustomDashboards = lazy(() =>
+  import('@/pages/metrics/Custom/CustomDashboards').then((m) => ({ default: m.CustomDashboards }))
+);
+const ProjectList = lazy(() =>
+  import('@/pages/metrics/Custom/ProjectList').then((m) => ({ default: m.ProjectList }))
+);
+const DashboardList = lazy(() =>
+  import('@/pages/metrics/Custom/DashboardList').then((m) => ({ default: m.DashboardList }))
+);
+const DashboardView = lazy(() =>
+  import('@/pages/metrics/Custom/DashboardViewGrid').then((m) => ({ default: m.DashboardViewGrid }))
+);
+const MetricsExplorerPage = lazy(() =>
+  import('@/pages/MetricsExplorer').then((m) => ({ default: m.MetricsExplorerPage }))
 );
 const LogsPage = lazy(() =>
   import('@/pages/Logs').then((m) => ({ default: m.LogsPage }))
@@ -41,6 +60,18 @@ const SettingsPage = lazy(() =>
 );
 const PlaygroundPage = lazy(() =>
   import('@/pages/Playground').then((m) => ({ default: m.PlaygroundPage }))
+);
+const WebhooksPage = lazy(() =>
+  import('@/pages/Webhooks').then((m) => ({ default: m.WebhooksPage }))
+);
+const AuditLogPage = lazy(() =>
+  import('@/pages/AuditLog').then((m) => ({ default: m.AuditLogPage }))
+);
+const AlertsPage = lazy(() =>
+  import('@/pages/Alerts').then((m) => ({ default: m.AlertsPage }))
+);
+const UsersPage = lazy(() =>
+  import('@/pages/Users').then((m) => ({ default: m.UsersPage }))
 );
 
 // Loading component
@@ -209,6 +240,8 @@ function App() {
         <Route path="routes" element={<Navigate to="/gateway?tab=routes" replace />} />
         <Route path="routes/create" element={<Navigate to="/gateway/routes/create" replace />} />
         <Route path="providers" element={<Navigate to="/gateway?tab=providers" replace />} />
+
+        {/* Metrics with dual-entry system */}
         <Route
           path="metrics"
           element={
@@ -216,7 +249,63 @@ function App() {
               <MetricsPage />
             </Suspense>
           }
+        >
+          {/* Built-in dashboards */}
+          <Route
+            path="builtin"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <BuiltInDashboards />
+              </Suspense>
+            }
+          />
+
+          {/* Custom dashboards */}
+          <Route
+            path="custom"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <CustomDashboards />
+              </Suspense>
+            }
+          >
+            <Route
+              index
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <ProjectList />
+                </Suspense>
+              }
+            />
+            <Route
+              path=":projectId"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <DashboardList />
+                </Suspense>
+              }
+            />
+            <Route
+              path=":projectId/:dashboardId"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <DashboardView />
+                </Suspense>
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Metrics Explorer (Panel editor) */}
+        <Route
+          path="metrics/explorer"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <MetricsExplorerPage />
+            </Suspense>
+          }
         />
+
         {/* Legacy route - redirect usage to metrics */}
         <Route path="usage" element={<Navigate to="/metrics" replace />} />
         <Route
@@ -240,6 +329,38 @@ function App() {
           element={
             <Suspense fallback={<PageLoader />}>
               <PlaygroundPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="webhooks"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <WebhooksPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="audit-log"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <AuditLogPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="alerts"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <AlertsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="users"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <UsersPage />
             </Suspense>
           }
         />

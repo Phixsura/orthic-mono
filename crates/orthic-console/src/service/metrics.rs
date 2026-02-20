@@ -18,7 +18,7 @@ use crate::error::ConsoleError;
 
 /// Helper macro to register metrics with less boilerplate
 macro_rules! register_metrics {
-    ($registry:expr, [$(
+    ($registry:expr, $category:ident, [$(
         ($type:ident, $name:literal, $desc:literal, [$($label:literal),* $(,)?] $(, buckets: [$($bucket:expr),* $(,)?])?)
     ),* $(,)?]) => {
         $(
@@ -28,6 +28,7 @@ macro_rules! register_metrics {
                 description: $desc.into(),
                 labels: vec![$($label),*].into_iter().map(String::from).collect(),
                 buckets: register_metrics!(@buckets $($($bucket),*)?),
+                category: MetricCategory::$category,
             });
         )*
     };
@@ -39,6 +40,7 @@ macro_rules! register_metrics {
 
 /// Prometheus metric types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 #[derive(Default)]
 pub enum MetricType {
@@ -71,9 +73,106 @@ pub struct MetricMetadata {
     pub description: String,
     pub labels: Vec<String>,
     pub buckets: Option<Vec<f64>>, // For Histogram
+    pub category: MetricCategory,
+}
+
+impl MetricMetadata {
+    /// Convert to MetricInfo for API response
+    pub fn to_info(&self) -> MetricInfo {
+        MetricInfo {
+            name: self.name.clone(),
+            display_name: Self::generate_display_name(&self.name),
+            metric_type: self.metric_type,
+            description: self.description.clone(),
+            labels: self.labels.clone(),
+            category: self.category,
+            buckets: self.buckets.clone(),
+        }
+    }
+
+    /// Generate human-readable display name from metric name
+    fn generate_display_name(name: &str) -> String {
+        // Remove prefix and suffix, convert to title case
+        let name = name
+            .strip_prefix("orthic_gateway_")
+            .unwrap_or(name);
+
+        // Remove common suffixes
+        let name = name
+            .strip_suffix("_total")
+            .or_else(|| name.strip_suffix("_gauge"))
+            .or_else(|| name.strip_suffix("_histogram"))
+            .or_else(|| name.strip_suffix("_seconds"))
+            .unwrap_or(name);
+
+        // Convert snake_case to Title Case
+        name.split('_')
+            .map(|word| {
+                let mut chars = word.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
 // ==================== Metric Registry ====================
+
+/// Category for grouping metrics in UI
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum MetricCategory {
+    Core,
+    ApiKey,
+    Security,
+    Guardrails,
+    Prompt,
+    Transform,
+    Cache,
+    Quota,
+    Routing,
+    Provider,
+    Logging,
+    System,
+}
+
+impl MetricCategory {
+    /// Get display name for UI
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::Core => "Core Requests",
+            Self::ApiKey => "API Keys",
+            Self::Security => "Security",
+            Self::Guardrails => "Guardrails",
+            Self::Prompt => "Prompt Engineering",
+            Self::Transform => "Transforms",
+            Self::Cache => "Cache",
+            Self::Quota => "Quota & Budget",
+            Self::Routing => "Routing",
+            Self::Provider => "Providers",
+            Self::Logging => "Logging",
+            Self::System => "System",
+        }
+    }
+}
+
+/// Metric info for frontend registry API
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MetricInfo {
+    pub name: String,
+    pub display_name: String,
+    pub metric_type: MetricType,
+    pub description: String,
+    pub labels: Vec<String>,
+    pub category: MetricCategory,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buckets: Option<Vec<f64>>,
+}
 
 /// Registry of known metrics with their types
 pub struct MetricRegistry {
@@ -98,53 +197,71 @@ impl MetricRegistry {
     pub fn from_catalog() -> Self {
         let mut registry = Self::new();
 
-        register_metrics!(registry, [
-            // 1. 核心请求指标 (5个)
+        // 1. 核心请求指标 (5个)
+        register_metrics!(registry, Core, [
             (Counter, "orthic_gateway_requests_total", "Total requests processed",
                 ["org_id", "workspace_id", "route_id", "provider", "model", "status", "error_type", "streaming"]),
-            (Histogram, "orthic_gateway_request_duration_histogram", "End-to-end request latency (seconds)",
+            // NOTE: Uses `_seconds` suffix per Prometheus naming convention (not `_histogram`)
+            // Must match orthic-telemetry/src/metrics.rs: REQUEST_DURATION_HISTOGRAM
+            (Histogram, "orthic_gateway_request_duration_seconds", "End-to-end request latency (seconds)",
                 ["org_id", "workspace_id", "route_id", "provider", "model", "streaming"],
                 buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
             (Counter, "orthic_gateway_tokens_total", "Tokens processed",
                 ["org_id", "workspace_id", "route_id", "provider", "model", "direction"]),
             (Counter, "orthic_gateway_cost_micro_cents_total", "Cost in micro-cents",
                 ["org_id", "workspace_id", "route_id", "provider", "model"]),
-            (Histogram, "orthic_gateway_time_to_first_token_histogram", "Time to first token (seconds)",
+            // NOTE: Uses `_seconds` suffix per Prometheus naming convention (not `_histogram`)
+            // Must match orthic-telemetry/src/metrics.rs: TTFT_HISTOGRAM
+            (Histogram, "orthic_gateway_time_to_first_token_seconds", "Time to first token (seconds)",
                 ["org_id", "workspace_id", "route_id", "provider", "model"],
                 buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0]),
+        ]);
 
-            // 2. API Key 指标 (3个)
+        // 2. API Key 指标 (3个)
+        register_metrics!(registry, ApiKey, [
             (Counter, "orthic_gateway_api_key_requests_total", "Requests per API key",
                 ["org_id", "workspace_id", "api_key_id", "status"]),
             (Counter, "orthic_gateway_api_key_tokens_total", "Tokens per API key",
                 ["org_id", "workspace_id", "api_key_id", "direction"]),
             (Counter, "orthic_gateway_api_key_cost_micro_cents_total", "Cost per API key",
                 ["org_id", "workspace_id", "api_key_id"]),
+        ]);
 
-            // 3. Security 指标 (1个)
+        // 3. Security 指标 (1个)
+        register_metrics!(registry, Security, [
             (Counter, "orthic_gateway_security_checks_total", "Security check results",
                 ["org_id", "workspace_id", "route_id", "check_type", "result", "failure_reason"]),
+        ]);
 
-            // 4. Guardrails 指标 (2个)
+        // 4. Guardrails 指标 (2个)
+        register_metrics!(registry, Guardrails, [
             (Counter, "orthic_gateway_guardrails_total", "Guardrail check results",
                 ["org_id", "workspace_id", "route_id", "stage", "guard_type", "guard_name", "action", "result"]),
-            (Histogram, "orthic_gateway_guardrails_duration_histogram", "Guardrail check latency (seconds)",
+            // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+            // Must match orthic-telemetry/src/metrics.rs: GUARDRAILS_DURATION_HISTOGRAM
+            (Histogram, "orthic_gateway_guardrails_duration_seconds", "Guardrail check latency (seconds)",
                 ["org_id", "workspace_id", "route_id", "stage", "guard_type"],
                 buckets: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5]),
+        ]);
 
-            // 5. Prompt Engineering 指标 (2个)
+        // 5. Prompt Engineering 指标 (2个)
+        register_metrics!(registry, Prompt, [
             (Counter, "orthic_gateway_prompt_operations_total", "Prompt engineering operations",
                 ["org_id", "workspace_id", "route_id", "operation"]),
             (Counter, "orthic_gateway_prompt_tokens_injected_total", "Tokens added by prompt engineering",
                 ["org_id", "workspace_id", "route_id", "source"]),
+        ]);
 
-            // 6. Transform 指标 (2个)
+        // 6. Transform 指标 (2个)
+        register_metrics!(registry, Transform, [
             (Counter, "orthic_gateway_transform_operations_total", "Transform operations",
                 ["org_id", "workspace_id", "route_id", "stage", "operation"]),
             (Counter, "orthic_gateway_message_truncation_total", "Message truncation events",
                 ["org_id", "workspace_id", "route_id", "reason", "strategy"]),
+        ]);
 
-            // 7. Cache 指标 (4个)
+        // 7. Cache 指标 (4个)
+        register_metrics!(registry, Cache, [
             (Counter, "orthic_gateway_cache_operations_total", "Cache operations",
                 ["org_id", "workspace_id", "route_id", "cache_type", "operation"]),
             (Histogram, "orthic_gateway_cache_similarity_histogram", "Semantic cache similarity ratio (0-1)",
@@ -154,8 +271,10 @@ impl MetricRegistry {
                 ["org_id", "workspace_id", "route_id", "cache_type", "direction"]),
             (Counter, "orthic_gateway_cache_cost_saved_micro_cents_total", "Cost saved by cache",
                 ["org_id", "workspace_id", "route_id", "cache_type"]),
+        ]);
 
-            // 8. Quota 指标 (10个)
+        // 8. Quota 指标 (10个)
+        register_metrics!(registry, Quota, [
             (Gauge, "orthic_gateway_quota_remaining_gauge", "Remaining quota (workspace level)",
                 ["org_id", "workspace_id", "quota_type"]),
             (Gauge, "orthic_gateway_quota_limit_gauge", "Quota limit",
@@ -176,8 +295,10 @@ impl MetricRegistry {
                 ["org_id", "workspace_id", "route_id"]),
             (Counter, "orthic_gateway_concurrency_queue_timeout_total", "Queue timeout events",
                 ["org_id", "workspace_id", "route_id"]),
+        ]);
 
-            // 9. Routing 指标 (6个)
+        // 9. Routing 指标 (6个)
+        register_metrics!(registry, Routing, [
             (Counter, "orthic_gateway_route_matches_total", "Route match count",
                 ["org_id", "workspace_id", "route_id"]),
             (Counter, "orthic_gateway_routing_decisions_total", "Routing strategy decisions",
@@ -190,25 +311,33 @@ impl MetricRegistry {
                 ["org_id", "workspace_id", "route_id", "from_provider", "to_provider", "reason"]),
             (Counter, "orthic_gateway_retries_total", "Retry attempts",
                 ["org_id", "workspace_id", "route_id", "provider", "attempt", "reason"]),
+        ]);
 
-            // 10. Provider 指标 (4个)
+        // 10. Provider 指标 (4个)
+        register_metrics!(registry, Provider, [
             (Counter, "orthic_gateway_provider_requests_total", "Provider upstream requests",
                 ["provider", "model", "status", "status_code"]),
-            (Histogram, "orthic_gateway_provider_duration_histogram", "Provider latency (seconds)",
+            // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+            // Must match orthic-telemetry/src/metrics.rs: PROVIDER_DURATION_HISTOGRAM
+            (Histogram, "orthic_gateway_provider_duration_seconds", "Provider latency (seconds)",
                 ["provider", "model"],
                 buckets: [0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0]),
             (Gauge, "orthic_gateway_provider_up_gauge", "Provider health status (1=up, 0=down)",
                 ["provider"]),
             (Gauge, "orthic_gateway_provider_rate_limit_remaining_gauge", "Provider rate limit remaining",
                 ["provider", "limit_type"]),
+        ]);
 
-            // 11. Logging 指标 (2个)
+        // 11. Logging 指标 (2个)
+        register_metrics!(registry, Logging, [
             (Counter, "orthic_gateway_logging_sampled_total", "Logging sampling decisions",
                 ["org_id", "workspace_id", "route_id", "decision", "rule"]),
             (Counter, "orthic_gateway_logging_redacted_total", "Redaction events",
                 ["org_id", "workspace_id", "route_id", "field_type"]),
+        ]);
 
-            // 12. 系统指标 (2个)
+        // 12. 系统指标 (2个)
+        register_metrics!(registry, System, [
             (Gauge, "orthic_gateway_active_requests_gauge", "In-flight requests",
                 ["org_id", "workspace_id", "provider"]),
             (Gauge, "orthic_gateway_active_connections_gauge", "Active connections to providers",
@@ -239,6 +368,29 @@ impl MetricRegistry {
         self.metrics.get(metric_name)
     }
 
+    /// Get all metrics as MetricInfo list for API
+    pub fn to_info_list(&self) -> Vec<MetricInfo> {
+        let mut list: Vec<MetricInfo> = self.metrics.values().map(|m| m.to_info()).collect();
+        // Sort by category, then by name for consistent ordering
+        list.sort_by(|a, b| {
+            match (a.category as u8).cmp(&(b.category as u8)) {
+                std::cmp::Ordering::Equal => a.name.cmp(&b.name),
+                other => other,
+            }
+        });
+        list
+    }
+
+    /// Get metrics count
+    pub fn len(&self) -> usize {
+        self.metrics.len()
+    }
+
+    /// Check if registry is empty
+    pub fn is_empty(&self) -> bool {
+        self.metrics.is_empty()
+    }
+
     /// Infer metric type from naming convention (Prometheus standard + orthic convention)
     ///
     /// Naming convention:
@@ -249,6 +401,13 @@ impl MetricRegistry {
         if name.ends_with("_total") {
             MetricType::Counter
         } else if name.ends_with("_histogram") {
+            MetricType::Histogram
+        } else if name.ends_with("_seconds") && name.contains("duration") {
+            // Prometheus naming convention: duration metrics with _seconds suffix are histograms
+            // e.g., orthic_gateway_request_duration_seconds, orthic_gateway_provider_duration_seconds
+            MetricType::Histogram
+        } else if name.ends_with("_seconds") && name.contains("time_to_first_token") {
+            // TTFT histogram: orthic_gateway_time_to_first_token_seconds
             MetricType::Histogram
         } else if name.ends_with("_gauge") {
             MetricType::Gauge
@@ -599,9 +758,29 @@ impl PromQLBuilder {
         if let Some(ref filters) = filters {
             let matchers: Vec<String> = filters
                 .iter()
-                .map(|(k, v)| match v {
-                    FilterValue::Single(val) => format!("{}=\"{}\"", k, val),
-                    FilterValue::Multiple(vals) => format!("{}=~\"{}\"", k, vals.join("|")),
+                .filter_map(|(k, v)| {
+                    match v {
+                        FilterValue::Single(val) => {
+                            // Skip if value is "*" or empty (means "all values")
+                            if val.is_empty() || val == "*" {
+                                None
+                            } else {
+                                Some(format!("{}=\"{}\"", k, val))
+                            }
+                        }
+                        FilterValue::Multiple(vals) => {
+                            // Filter out "*" and empty values
+                            let filtered: Vec<&String> = vals
+                                .iter()
+                                .filter(|v| !v.is_empty() && *v != "*")
+                                .collect();
+                            if filtered.is_empty() {
+                                None
+                            } else {
+                                Some(format!("{}=~\"{}\"", k, filtered.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("|")))
+                            }
+                        }
+                    }
                 })
                 .collect();
 
@@ -717,7 +896,7 @@ mod tests {
     fn test_histogram_p99() {
         let builder = create_builder();
         let req = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "p99".into(),
             distinct_by: None,
             group_by: None,
@@ -742,7 +921,7 @@ mod tests {
     fn test_histogram_p99_with_group_by() {
         let builder = create_builder();
         let req = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "p99".into(),
             distinct_by: None,
             group_by: Some(vec!["provider".into()]),
@@ -765,7 +944,7 @@ mod tests {
     fn test_histogram_avg() {
         let builder = create_builder();
         let req = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "avg".into(),
             distinct_by: None,
             group_by: None,
@@ -872,7 +1051,7 @@ mod tests {
 
         // Histogram: _histogram suffix (orthic convention)
         assert_eq!(
-            MetricRegistry::infer_type_from_name("orthic_gateway_request_duration_histogram"),
+            MetricRegistry::infer_type_from_name("orthic_gateway_request_duration_seconds"),
             MetricType::Histogram
         );
         assert_eq!(
@@ -970,7 +1149,7 @@ mod tests {
         // 设计文档场景6变体: Histogram p50
         let builder = create_builder();
         let req = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "p50".into(),
             distinct_by: None,
             group_by: None,
@@ -1072,7 +1251,7 @@ mod tests {
 
         // 场景6: Histogram p99 (使用新命名 _histogram 后缀)
         let req6 = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "p99".into(),
             distinct_by: None,
             group_by: None,
@@ -1089,7 +1268,7 @@ mod tests {
 
         // 场景7: Histogram p99 by provider
         let req7 = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "p99".into(),
             distinct_by: None,
             group_by: Some(vec!["provider".into()]),
@@ -1105,7 +1284,7 @@ mod tests {
 
         // 场景8: Histogram avg
         let req8 = MetricsQueryRequest {
-            metric: "orthic_gateway_request_duration_histogram".into(),
+            metric: "orthic_gateway_request_duration_seconds".into(),
             aggregation: "avg".into(),
             distinct_by: None,
             group_by: None,

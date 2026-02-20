@@ -160,7 +160,7 @@ impl SessionStore for PgSessionStore {
         Ok(())
     }
 
-    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             UPDATE user_sessions SET revoked_at = NOW()
@@ -172,14 +172,14 @@ impl SessionStore for PgSessionStore {
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 
     async fn revoke_all_except(
         &self,
         user_id: &str,
         keep_session_id: &str,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             UPDATE user_sessions SET revoked_at = NOW()
@@ -192,7 +192,7 @@ impl SessionStore for PgSessionStore {
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 
     async fn list(&self, options: ListSessionsOptions) -> Result<Vec<Session>, AuthError> {
@@ -239,7 +239,7 @@ impl SessionStore for PgSessionStore {
         Ok(rows.iter().map(row_to_session).collect())
     }
 
-    async fn count_active_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn count_active_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         let row = sqlx::query(
             r#"
             SELECT COUNT(*) as count FROM user_sessions
@@ -252,13 +252,13 @@ impl SessionStore for PgSessionStore {
         .map_err(|e| AuthError::Internal(e.to_string()))?;
 
         let count: i64 = row.get("count");
-        Ok(count as u64)
+        Ok(count)
     }
 
     async fn atomic_create_if_under_limit(
         &self,
         session: CreateSession,
-        max_sessions: u32,
+        max_sessions: i64,
     ) -> Result<crate::store::AtomicCreateResult, AuthError> {
         use crate::store::AtomicCreateResult;
 
@@ -286,12 +286,12 @@ impl SessionStore for PgSessionStore {
         let active_count: i64 = count_row.get("count");
 
         // Check limit within transaction
-        if active_count >= max_sessions as i64 {
+        if active_count >= max_sessions {
             tx.rollback()
                 .await
                 .map_err(|e| AuthError::Internal(e.to_string()))?;
             return Ok(AtomicCreateResult::LimitExceeded {
-                active_count: active_count as u64,
+                active_count,
                 limit: max_sessions,
             });
         }
@@ -346,7 +346,7 @@ impl SessionStore for PgSessionStore {
         Ok(AtomicCreateResult::Success(created_session))
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let result = sqlx::query(
             r#"
             DELETE FROM user_sessions
@@ -358,7 +358,7 @@ impl SessionStore for PgSessionStore {
         .await
         .map_err(|e| AuthError::Internal(e.to_string()))?;
 
-        Ok(result.rows_affected())
+        Ok(result.rows_affected() as i64)
     }
 
     async fn check_family_reuse(

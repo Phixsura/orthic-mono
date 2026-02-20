@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { providersApi, Provider, CreateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
+import { providersApi, Provider, CreateProviderRequest, UpdateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
 import { Button, Input, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
 import { ProviderIcon } from '@/components/icons';
@@ -44,7 +44,6 @@ export function ProvidersContent() {
     provider_type: 'openai',
     api_key: '',
     base_url: '',
-    enabled: true,
   });
 
   const { data, isLoading } = useQuery({
@@ -54,7 +53,7 @@ export function ProvidersContent() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<CreateProviderRequest> }) =>
+    mutationFn: ({ id, data }: { id: string; data: UpdateProviderRequest }) =>
       providersApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
@@ -82,7 +81,7 @@ export function ProvidersContent() {
   });
 
   const resetForm = () => {
-    setFormData({ name: '', provider_type: 'openai', api_key: '', base_url: '', enabled: true });
+    setFormData({ name: '', provider_type: 'openai', api_key: '', base_url: '' });
     setTestResult(null);
     setShowApiKey(false);
   };
@@ -343,7 +342,7 @@ export function ProvidersContent() {
               <input
                 type={showApiKey ? 'text' : 'password'}
                 placeholder="sk-..."
-                value={formData.api_key}
+                value={formData.api_key ?? ''}
                 onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
@@ -417,8 +416,6 @@ export function ProvidersContent() {
                     data: {
                       name: formData.name,
                       api_key: formData.api_key || undefined,
-                      base_url: formData.base_url || undefined,
-                      enabled: formData.enabled,
                     },
                   });
                 }

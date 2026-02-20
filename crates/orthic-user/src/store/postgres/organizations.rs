@@ -184,7 +184,7 @@ impl OrganizationStore for PgOrganizationStore {
         }
         let sanitized_limit = crate::store::sanitize_limit(options.limit);
         let sanitized_offset = crate::store::sanitize_offset(options.offset);
-        q = q.bind(sanitized_offset as i64).bind(sanitized_limit as i64);
+        q = q.bind(sanitized_offset).bind(sanitized_limit);
 
         let rows = q
             .fetch_all(&self.pool)

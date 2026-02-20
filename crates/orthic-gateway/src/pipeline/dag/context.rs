@@ -20,8 +20,9 @@
 
 use super::OrthicError;
 use crate::routing::RouteAuthContext;
-use orthic_providers::ChatRequest;
 use dashmap::DashMap;
+use orthic_providers::ChatRequest;
+use orthic_telemetry::warn_;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -284,6 +285,15 @@ impl PipelineContext {
         self.is_byok.load(Ordering::Relaxed)
     }
 
+    /// Set BYOK mode (used when fallback changes provider type).
+    ///
+    /// CRITICAL-001 fix: After fallback succeeds, the actual provider may have
+    /// different BYOK status than the original. This must be updated for
+    /// correct billing calculation.
+    pub fn set_byok(&self, is_byok: bool) {
+        self.is_byok.store(is_byok, Ordering::Relaxed);
+    }
+
     /// Check if synthetic (mock) traffic.
     ///
     /// Synthetic traffic is recorded in Prometheus but NOT in PostgreSQL.
@@ -328,6 +338,17 @@ impl PipelineContext {
     /// are visible atomically to concurrent readers, preventing billing
     /// calculation errors from seeing inconsistent input/output pairs.
     pub fn set_tokens(&self, input: i32, output: i32) {
+        // SECURITY (HIGH-003 fix): Log negative token attempts as suspicious
+        // This could indicate a bug or attempted billing manipulation
+        if input < 0 || output < 0 {
+            warn_!(
+                logid = %self.logid,
+                input_tokens = input,
+                output_tokens = output,
+                "attempted to set negative tokens, clamping to 0"
+            );
+        }
+
         // SECURITY: Prevent negative token injection that could cause refunds
         // Use SeqCst to ensure both values are visible together
         self.input_tokens.store(input.max(0), Ordering::SeqCst);
@@ -353,6 +374,16 @@ impl PipelineContext {
     /// and service_fee are visible atomically, preventing billing calculation
     /// errors from seeing inconsistent (new cost, old fee) pairs.
     pub fn set_cost(&self, provider_cost: i64, service_fee: i64) {
+        // SECURITY (HIGH-003 fix): Log negative cost attempts as suspicious
+        if provider_cost < 0 || service_fee < 0 {
+            warn_!(
+                logid = %self.logid,
+                provider_cost = provider_cost,
+                service_fee = service_fee,
+                "attempted to set negative cost, clamping to 0"
+            );
+        }
+
         // SECURITY: Prevent negative cost injection
         // Use SeqCst to ensure both values are visible together
         self.provider_cost.store(provider_cost.max(0), Ordering::SeqCst);
@@ -405,5 +436,373 @@ impl PipelineContext {
     /// Remove an extension.
     pub fn remove(&self, key: &'static str) -> bool {
         self.extensions.remove(key).is_some()
+    }
+
+    /// Clone context for fallback with a new auth context.
+    ///
+    /// This creates a new context that:
+    /// - Copies SAFE extensions only (not error state or provider-specific data)
+    /// - Preserves logid, api_key, request, is_stream
+    /// - Resets token/cost counters to 0 (fallback will recalculate)
+    /// - Sets the new auth context
+    /// - Tracks original_route_id for fallback attribution
+    ///
+    /// Use this instead of creating a new empty context to preserve
+    /// pre-forward handler results (guardrails, transforms, cache lookups).
+    ///
+    /// ## Extensions copied to fallback:
+    /// - `client_ip` - Client IP for quota tracking
+    /// - `modified_messages` - Transformed messages from PromptHandler
+    /// - `params_override` - Parameter overrides from TransformHandler
+    /// - `max_tokens_limit` - Token limit from TransformHandler
+    /// - `token_limit_applied` - Whether token limit was applied
+    /// - `budget_status` - Budget status from BudgetHandler
+    /// - `injection_detected`, `injection_patterns` - Security detection results
+    /// - `guardrail_*` - Guardrail check results
+    ///
+    /// ## Extensions NOT copied (provider/attempt specific):
+    /// - `error_code` - Error from previous attempt
+    /// - `cache_hit`, `cached_response`, `cache_key` - Cache state (may differ per provider)
+    /// - `selected_provider_key` - Key from previous provider
+    /// - `stream_content` - Accumulated stream content
+    pub fn clone_for_fallback(&self, new_auth: RouteAuthContext, original_route_id: &str) -> Self {
+        // Only copy safe extensions that should transfer between providers
+        // Excludes: error_code, cache state, provider-specific state
+        const SAFE_EXTENSIONS: &[&str] = &[
+            // Client/request info
+            "client_ip",
+            // Transform results (should be reused)
+            "modified_messages",
+            "params_override",
+            "max_tokens_limit",
+            "message_limit",
+            "max_content_length",
+            "token_limit_applied",
+            "fallback_model",
+            "normalize_response",
+            "strip_response_fields",
+            "include_response_fields",
+            "jsonata_transform",
+            "disclaimer_text",
+            "disclaimer_position",
+            // Budget/quota info
+            "budget_status",
+            // Security detection results (should be preserved)
+            "injection_detected",
+            "injection_patterns",
+            "injection_logged",
+            "guardrail_blocked",
+            "guardrail_injection_detected",
+            "guardrail_injection_mask",
+            "guardrail_pii_detected",
+            "guardrail_pii_mask",
+            "guardrail_sensitive_detected",
+            "guardrail_sensitive_mask",
+            "guardrail_custom_findings",
+            "guardrail_moderation_findings",
+        ];
+
+        let new_extensions = DashMap::with_capacity(SAFE_EXTENSIONS.len());
+        for key in SAFE_EXTENSIONS {
+            if let Some(entry) = self.extensions.get(*key) {
+                new_extensions.insert(*key, Arc::clone(entry.value()));
+            }
+        }
+
+        // Create new context with fresh auth
+        let ctx = Self {
+            logid: self.logid.clone(),
+            api_key: self
+                .api_key
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
+            auth: once_lock_from(new_auth),
+            request: self
+                .request
+                .get()
+                .cloned()
+                .map(once_lock_from)
+                .unwrap_or_default(),
+            is_stream: AtomicBool::new(self.is_stream.load(Ordering::Relaxed)),
+            // Reset counters for fallback (will be recalculated)
+            input_tokens: AtomicI32::new(0),
+            output_tokens: AtomicI32::new(0),
+            estimated_input_tokens: AtomicI32::new(0),
+            estimated_output_tokens: AtomicI32::new(0),
+            provider_cost: AtomicI64::new(0),
+            service_fee: AtomicI64::new(0),
+            // Preserve flags
+            is_byok: AtomicBool::new(false), // Will be set by set_auth logic below
+            is_synthetic: AtomicBool::new(self.is_synthetic.load(Ordering::Relaxed)),
+            original_route_id: once_lock_from(original_route_id.to_string()),
+            start_time: self.start_time, // Keep original start time for latency tracking
+            extensions: new_extensions,
+        };
+
+        // Update is_byok based on new auth
+        if let Some(auth) = ctx.auth.get() {
+            ctx.is_byok
+                .store(auth.provider.source == "byok", Ordering::Relaxed);
+        }
+
+        ctx
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_new_context_with_logid() {
+        let ctx = PipelineContext::new("test-logid-123");
+        assert_eq!(ctx.logid, "test-logid-123");
+    }
+
+    #[test]
+    fn test_default_context() {
+        let ctx = PipelineContext::default();
+        assert!(ctx.logid.is_empty());
+        assert!(ctx.api_key().is_none());
+        assert!(ctx.auth().is_none());
+        assert!(ctx.request().is_none());
+        assert!(!ctx.is_stream());
+        assert_eq!(ctx.input_tokens(), 0);
+        assert_eq!(ctx.output_tokens(), 0);
+        assert_eq!(ctx.estimated_input_tokens(), 0);
+        assert_eq!(ctx.estimated_output_tokens(), 0);
+        assert_eq!(ctx.provider_cost(), 0);
+        assert_eq!(ctx.service_fee(), 0);
+        assert!(!ctx.is_byok());
+        assert!(!ctx.is_synthetic());
+        assert!(ctx.original_route_id().is_none());
+    }
+
+    #[test]
+    fn test_set_api_key() {
+        let ctx = PipelineContext::new("test");
+        assert!(ctx.set_api_key("sk-air-test123".to_string()));
+        assert_eq!(ctx.api_key(), Some(&"sk-air-test123".to_string()));
+    }
+
+    #[test]
+    fn test_set_api_key_write_once() {
+        let ctx = PipelineContext::new("test");
+        assert!(ctx.set_api_key("first".to_string()));
+        assert!(!ctx.set_api_key("second".to_string())); // Should fail
+        assert_eq!(ctx.api_key(), Some(&"first".to_string()));
+    }
+
+    #[test]
+    fn test_set_stream() {
+        let ctx = PipelineContext::new("test");
+        assert!(!ctx.is_stream());
+        ctx.set_stream(true);
+        assert!(ctx.is_stream());
+        ctx.set_stream(false);
+        assert!(!ctx.is_stream());
+    }
+
+    #[test]
+    fn test_set_tokens() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_tokens(100, 200);
+        assert_eq!(ctx.input_tokens(), 100);
+        assert_eq!(ctx.output_tokens(), 200);
+        assert_eq!(ctx.tokens(), (100, 200));
+    }
+
+    #[test]
+    fn test_set_tokens_negative_clamped_to_zero() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_tokens(-10, -20);
+        assert_eq!(ctx.input_tokens(), 0);
+        assert_eq!(ctx.output_tokens(), 0);
+    }
+
+    #[test]
+    fn test_set_tokens_partial_negative() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_tokens(-5, 100);
+        assert_eq!(ctx.input_tokens(), 0);
+        assert_eq!(ctx.output_tokens(), 100);
+    }
+
+    #[test]
+    fn test_set_estimated_tokens() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_estimated_tokens(50, 150);
+        assert_eq!(ctx.estimated_input_tokens(), 50);
+        assert_eq!(ctx.estimated_output_tokens(), 150);
+    }
+
+    #[test]
+    fn test_set_estimated_tokens_negative_clamped() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_estimated_tokens(-10, -20);
+        assert_eq!(ctx.estimated_input_tokens(), 0);
+        assert_eq!(ctx.estimated_output_tokens(), 0);
+    }
+
+    #[test]
+    fn test_set_cost() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_cost(1000, 50);
+        assert_eq!(ctx.provider_cost(), 1000);
+        assert_eq!(ctx.service_fee(), 50);
+        assert_eq!(ctx.cost(), (1000, 50));
+    }
+
+    #[test]
+    fn test_set_cost_negative_clamped_to_zero() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_cost(-100, -50);
+        assert_eq!(ctx.provider_cost(), 0);
+        assert_eq!(ctx.service_fee(), 0);
+    }
+
+    #[test]
+    fn test_set_byok() {
+        let ctx = PipelineContext::new("test");
+        assert!(!ctx.is_byok());
+        ctx.set_byok(true);
+        assert!(ctx.is_byok());
+        ctx.set_byok(false);
+        assert!(!ctx.is_byok());
+    }
+
+    #[test]
+    fn test_set_synthetic() {
+        let ctx = PipelineContext::new("test");
+        assert!(!ctx.is_synthetic());
+        ctx.set_synthetic(true);
+        assert!(ctx.is_synthetic());
+    }
+
+    #[test]
+    fn test_set_original_route_id() {
+        let ctx = PipelineContext::new("test");
+        assert!(ctx.set_original_route_id("route-123".to_string()));
+        assert_eq!(ctx.original_route_id(), Some(&"route-123".to_string()));
+    }
+
+    #[test]
+    fn test_set_original_route_id_write_once() {
+        let ctx = PipelineContext::new("test");
+        assert!(ctx.set_original_route_id("first".to_string()));
+        assert!(!ctx.set_original_route_id("second".to_string()));
+        assert_eq!(ctx.original_route_id(), Some(&"first".to_string()));
+    }
+
+    #[test]
+    fn test_elapsed_ms() {
+        let ctx = PipelineContext::new("test");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(ctx.elapsed_ms() >= 10);
+    }
+
+    #[test]
+    fn test_extensions_insert_and_get() {
+        let ctx = PipelineContext::new("test");
+        ctx.insert("client_ip", "192.168.1.1".to_string());
+        let ip = ctx.get::<String>("client_ip");
+        assert_eq!(ip, Some("192.168.1.1".to_string()));
+    }
+
+    #[test]
+    fn test_extensions_get_missing() {
+        let ctx = PipelineContext::new("test");
+        let val = ctx.get::<String>("nonexistent");
+        assert!(val.is_none());
+    }
+
+    #[test]
+    fn test_extensions_contains() {
+        let ctx = PipelineContext::new("test");
+        assert!(!ctx.contains("key"));
+        ctx.insert("key", 42i32);
+        assert!(ctx.contains("key"));
+    }
+
+    #[test]
+    fn test_extensions_remove() {
+        let ctx = PipelineContext::new("test");
+        ctx.insert("temp", true);
+        assert!(ctx.contains("temp"));
+        assert!(ctx.remove("temp"));
+        assert!(!ctx.contains("temp"));
+    }
+
+    #[test]
+    fn test_extensions_remove_nonexistent() {
+        let ctx = PipelineContext::new("test");
+        assert!(!ctx.remove("nonexistent"));
+    }
+
+    #[test]
+    fn test_extensions_type_safety() {
+        let ctx = PipelineContext::new("test");
+        ctx.insert("count", 42i32);
+        // Try to get as wrong type
+        let wrong_type = ctx.get::<String>("count");
+        assert!(wrong_type.is_none());
+        // Get as correct type
+        let correct = ctx.get::<i32>("count");
+        assert_eq!(correct, Some(42));
+    }
+
+    #[test]
+    fn test_extensions_overwrite() {
+        let ctx = PipelineContext::new("test");
+        ctx.insert("key", "value1".to_string());
+        ctx.insert("key", "value2".to_string());
+        assert_eq!(ctx.get::<String>("key"), Some("value2".to_string()));
+    }
+
+    #[test]
+    fn test_clone_preserves_basic_fields() {
+        let ctx = PipelineContext::new("clone-test");
+        ctx.set_api_key("sk-air-abc".to_string());
+        ctx.set_stream(true);
+        ctx.set_tokens(100, 200);
+        ctx.set_cost(500, 25);
+        ctx.set_byok(true);
+        ctx.set_synthetic(true);
+        ctx.insert("extra", "data".to_string());
+
+        let cloned = ctx.clone();
+        assert_eq!(cloned.logid, "clone-test");
+        assert_eq!(cloned.api_key(), Some(&"sk-air-abc".to_string()));
+        assert!(cloned.is_stream());
+        assert_eq!(cloned.input_tokens(), 100);
+        assert_eq!(cloned.output_tokens(), 200);
+        assert_eq!(cloned.provider_cost(), 500);
+        assert_eq!(cloned.service_fee(), 25);
+        assert!(cloned.is_byok());
+        assert!(cloned.is_synthetic());
+        assert_eq!(cloned.get::<String>("extra"), Some("data".to_string()));
+    }
+
+    #[test]
+    fn test_require_auth_without_auth() {
+        let ctx = PipelineContext::new("test");
+        let result = ctx.require_auth();
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_multiple_extensions() {
+        let ctx = PipelineContext::new("test");
+        ctx.insert("string_val", "hello".to_string());
+        ctx.insert("int_val", 42i32);
+        ctx.insert("bool_val", true);
+        ctx.insert("float_val", 3.14f64);
+
+        assert_eq!(ctx.get::<String>("string_val"), Some("hello".to_string()));
+        assert_eq!(ctx.get::<i32>("int_val"), Some(42));
+        assert_eq!(ctx.get::<bool>("bool_val"), Some(true));
+        assert_eq!(ctx.get::<f64>("float_val"), Some(3.14));
     }
 }

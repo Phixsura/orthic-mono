@@ -64,14 +64,14 @@ export function ApiKeyCreatePage() {
 
     const request: CreateApiKeyRequest = {
       name: name.trim(),
-      description: description.trim() || undefined,
       expires_at: expiresAt || undefined,
+      allowed_route_ids: selectedRoutes.length > 0 ? selectedRoutes : undefined,
+      rpm_limit: rpmLimit ? parseInt(rpmLimit) : undefined,
+      tpm_limit: tpmLimit ? parseInt(tpmLimit) : undefined,
+      rpd_limit: rpdLimit ? parseInt(rpdLimit) : undefined,
+      tpd_limit: tpdLimit ? parseInt(tpdLimit) : undefined,
       metadata: {
-        ...(selectedRoutes.length > 0 && { allowed_route_ids: selectedRoutes }),
-        ...(rpmLimit && { rpm_limit: parseInt(rpmLimit) }),
-        ...(tpmLimit && { tpm_limit: parseInt(tpmLimit) }),
-        ...(rpdLimit && { rpd_limit: parseInt(rpdLimit) }),
-        ...(tpdLimit && { tpd_limit: parseInt(tpdLimit) }),
+        ...(description.trim() && { description: description.trim() }),
       },
     };
 

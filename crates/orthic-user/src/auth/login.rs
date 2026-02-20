@@ -401,7 +401,9 @@ impl LoginService {
         if !password_valid {
             // Increment failed login count but return generic error
             warn_!(user_id = %user.id, "API login failed: invalid password");
-            let _ = self.user_store.increment_failed_logins(&user.id).await;
+            if let Err(e) = self.user_store.increment_failed_logins(&user.id).await {
+                warn_!(user_id = %user.id, error = %e, "Failed to increment failed login counter");
+            }
             return Err(AuthError::InvalidCredentials);
         }
 

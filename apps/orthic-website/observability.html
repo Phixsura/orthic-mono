@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Observability - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="Complete visibility into your AI. Real-time metrics, comprehensive logging, and distributed tracing.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link active">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+              <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+              <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+              <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+              <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+              <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+              <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+              <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+              <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+              <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+              <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero" style="min-height: auto; padding: 80px 0 100px;">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-content reveal">
+            <div class="hero-badge">
+              <span class="badge-dot"></span>
+              Real-time Monitoring
+            </div>
+            <h1 class="hero-title">
+              Complete Visibility<br>
+              <span class="gradient-text">Into Your AI</span>
+            </h1>
+            <p class="hero-desc">
+              Real-time metrics, comprehensive logging, and distributed tracing for every request. Know exactly what's happening with your AI infrastructure.
+            </p>
+            <div class="hero-actions">
+              <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+                Start Free Trial
+                <span class="btn-arrow">&rarr;</span>
+              </a>
+              <a href="docs.html" class="btn btn-lg btn-secondary">
+                View Documentation
+              </a>
+            </div>
+          </div>
+
+          <div class="hero-visual reveal">
+            <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 24px; padding: 48px; text-align: center;">
+              <svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.5" style="margin-bottom: 24px;">
+                <path d="M18 20V10"/>
+                <path d="M12 20V4"/>
+                <path d="M6 20v-6"/>
+              </svg>
+              <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Real-time Dashboards</h3>
+              <p style="color: var(--fg-secondary);">Monitor everything as it happens</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Metrics -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag">Metrics</span>
+          <h2 class="section-title">Track What Matters</h2>
+          <p class="section-desc">Comprehensive metrics for usage, performance, and costs.</p>
+        </div>
+
+        <div class="bento-grid">
+          <div class="card card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 20V10"/>
+                <path d="M12 20V4"/>
+                <path d="M6 20v-6"/>
+              </svg>
+            </div>
+            <h3>Usage Metrics</h3>
+            <p>Track requests, tokens, and costs in real-time. Break down by user, team, model, or application. Set alerts for anomalies and budget thresholds.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+            </div>
+            <h3>Latency Tracking</h3>
+            <p>P50, P95, P99 latency metrics. Identify slow requests and optimize performance.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+              </svg>
+            </div>
+            <h3>Cost Analytics</h3>
+            <p>Track spending by user, team, or application. Forecast costs and set budgets.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <h3>Error Rates</h3>
+            <p>Monitor error rates by type, model, and provider. Get alerted on spikes.</p>
+          </div>
+
+          <div class="card card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <path d="M3 9h18"/>
+                <path d="M9 21V9"/>
+              </svg>
+            </div>
+            <h3>Custom Dashboards</h3>
+            <p>Build dashboards with drag-and-drop. Visualize what matters to your team. Share dashboards across your organization with role-based access.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logging -->
+    <section class="section section-dark">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag" style="color: var(--accent);">Logging</span>
+          <h2 class="section-title">Every Request, Logged</h2>
+          <p class="section-desc">Comprehensive logging for debugging, auditing, and analysis.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                <path d="M14 2v6h6"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Request Logs</h3>
+            <p style="color: rgba(255,255,255,0.6);">Full request and response logging with configurable retention. Search by any field.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="M21 21l-4.35-4.35"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Full-Text Search</h3>
+            <p style="color: rgba(255,255,255,0.6);">Search across all log fields. Find specific requests instantly.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Log Export</h3>
+            <p style="color: rgba(255,255,255,0.6);">Stream logs to S3, Datadog, Splunk, or any destination.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tracing -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag">Tracing</span>
+          <h2 class="section-title">Distributed Tracing</h2>
+          <p class="section-desc">Trace requests across your entire stack.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: 1fr 1fr;">
+          <div class="card card-gradient reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+            </div>
+            <h3>OpenTelemetry Native</h3>
+            <p>Full OpenTelemetry support. Automatic span creation for every request. Integrate with Jaeger, Zipkin, or any OTLP-compatible backend.</p>
+          </div>
+
+          <div class="card card-gradient reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+              </svg>
+            </div>
+            <h3>End-to-End Visibility</h3>
+            <p>Trace requests from your application through Orthic to the LLM provider and back. Identify bottlenecks and optimize latency.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Integrations -->
+    <section class="section section-dark">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag" style="color: var(--accent);">Integrations</span>
+          <h2 class="section-title">Works With Your Stack</h2>
+          <p class="section-desc">Export data to your existing observability tools.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(4, 1fr); gap: 16px;">
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Prometheus</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Grafana</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Datadog</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Splunk</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">New Relic</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Jaeger</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">Elasticsearch</h3>
+          </div>
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08); padding: 24px; text-align: center;">
+            <h3 style="color: white; font-size: 16px;">S3 / GCS</h3>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section" style="padding: 120px 0; text-align: center;">
+      <div class="container">
+        <div class="reveal">
+          <h2 style="font-size: clamp(32px, 4vw, 44px); font-weight: 800; margin-bottom: 20px;">
+            See Everything. Miss Nothing.
+          </h2>
+          <p style="font-size: 18px; color: var(--fg-secondary); margin-bottom: 32px; max-width: 480px; margin-left: auto; margin-right: auto;">
+            Get complete visibility into your AI infrastructure.
+          </p>
+          <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+            Start Free Trial
+            <span class="btn-arrow">&rarr;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="security.html">Security</a>
+          <a href="observability.html">Observability</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="api-reference.html">API Reference</a>
+          <a href="quickstart.html">Quick Start</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="careers.html">Careers</a>
+          <a href="contact.html">Contact</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

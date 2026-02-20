@@ -20,7 +20,7 @@ use crate::dto::{
 };
 use crate::error::ConsoleResult;
 use crate::middleware::UserContext;
-use crate::service::{BillingService, InvoiceQuery, TopupParams, TransactionQuery};
+use crate::service::{InvoiceQuery, TopupParams, TransactionQuery};
 use crate::state::AppState;
 
 /// Create credit/billing routes.
@@ -42,7 +42,7 @@ async fn get_credits(
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
 ) -> ConsoleResult<Json<CreditAccountResponse>> {
-    let service = BillingService::new(state.store.clone());
+    let service = state.billing_service.clone();
     let account = service.get_account(&user.user_id).await?;
     Ok(Json(CreditAccountResponse::from(account)))
 }
@@ -55,7 +55,7 @@ async fn topup_credits(
     Extension(user): Extension<UserContext>,
     Json(req): Json<TopupRequest>,
 ) -> ConsoleResult<Json<TopupResponse>> {
-    let service = BillingService::new(state.store.clone());
+    let service = state.billing_service.clone();
 
     let params = TopupParams {
         amount: req.amount,
@@ -75,7 +75,7 @@ async fn get_transactions(
     Extension(user): Extension<UserContext>,
     Query(params): Query<TransactionQueryParams>,
 ) -> ConsoleResult<Json<TransactionListResponse>> {
-    let service = BillingService::new(state.store.clone());
+    let service = state.billing_service.clone();
 
     let query = TransactionQuery {
         txn_type: params.txn_type,
@@ -97,7 +97,7 @@ async fn list_invoices(
     Extension(user): Extension<UserContext>,
     Query(params): Query<InvoiceQueryParams>,
 ) -> ConsoleResult<Json<InvoiceListResponse>> {
-    let service = BillingService::new(state.store.clone());
+    let service = state.billing_service.clone();
 
     let query = InvoiceQuery {
         status: params.status,
@@ -118,7 +118,7 @@ async fn get_invoice(
     Extension(user): Extension<UserContext>,
     Path(invoice_id): Path<String>,
 ) -> ConsoleResult<Json<InvoiceResponse>> {
-    let service = BillingService::new(state.store.clone());
+    let service = state.billing_service.clone();
     let invoice = service.get_invoice(&user.user_id, &invoice_id).await?;
     Ok(Json(InvoiceResponse::from(invoice)))
 }

@@ -288,22 +288,39 @@ impl QuotaChecker {
     }
 
     /// Rollback RPM counters on request failure.
+    ///
+    /// MEDIUM-001 fix: Logs rollback failures to aid debugging stuck counters.
+    /// Counter TTL ensures eventual consistency (typically 2 minutes).
     pub async fn rollback_request(&self, ctx: &RouteAuthContext) {
         // Rollback API Key RPM if it was counted
         if ctx.api_key.rpm_limit.is_some() {
-            let _ = self
+            if let Err(e) = self
                 .counter
                 .rollback_request(EntityType::ApiKey, &ctx.api_key.id)
-                .await;
+                .await
+            {
+                warn_!(
+                    api_key_id = %ctx.api_key.id,
+                    error = %e,
+                    "failed to rollback API key RPM quota (will expire via TTL)"
+                );
+            }
         }
 
         // Rollback Route RPM if it was counted
         if let Some(quota) = &ctx.parsed_config.quota {
             if quota.rpm.is_some() {
-                let _ = self
+                if let Err(e) = self
                     .counter
                     .rollback_request(EntityType::Route, &ctx.route.id)
-                    .await;
+                    .await
+                {
+                    warn_!(
+                        route_id = %ctx.route.id,
+                        error = %e,
+                        "failed to rollback route RPM quota (will expire via TTL)"
+                    );
+                }
             }
         }
     }
@@ -538,40 +555,70 @@ impl QuotaChecker {
     }
 
     /// Rollback RPM counters for policy levels.
+    ///
+    /// MEDIUM-001 fix: Logs rollback failures to aid debugging stuck counters.
     pub async fn rollback_request_policy(&self, ctx: &RouteAuthContext, client_ip: Option<&str>) {
         let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
             Some(p) => p,
             None => return,
         };
 
-        // Rollback each configured level
+        // Rollback each configured level, logging failures
         if policy.workspace.as_ref().is_some_and(|c| c.rpm.is_some()) {
-            let _ = self
+            if let Err(e) = self
                 .counter
                 .rollback_request(EntityType::Workspace, &ctx.api_key.workspace_id)
-                .await;
+                .await
+            {
+                warn_!(
+                    workspace_id = %ctx.api_key.workspace_id,
+                    error = %e,
+                    "failed to rollback workspace RPM quota"
+                );
+            }
         }
 
         if policy.route.as_ref().is_some_and(|c| c.rpm.is_some()) {
-            let _ = self
+            if let Err(e) = self
                 .counter
                 .rollback_request(EntityType::Route, &ctx.route.id)
-                .await;
+                .await
+            {
+                warn_!(
+                    route_id = %ctx.route.id,
+                    error = %e,
+                    "failed to rollback route policy RPM quota"
+                );
+            }
         }
 
         if policy.api_key.as_ref().is_some_and(|c| c.rpm.is_some()) {
-            let _ = self
+            if let Err(e) = self
                 .counter
                 .rollback_request(EntityType::ApiKey, &ctx.api_key.id)
-                .await;
+                .await
+            {
+                warn_!(
+                    api_key_id = %ctx.api_key.id,
+                    error = %e,
+                    "failed to rollback api_key policy RPM quota"
+                );
+            }
         }
 
         if let Some(ip) = client_ip {
             if policy.ip.as_ref().is_some_and(|c| c.rpm.is_some()) {
-                let _ = self
+                if let Err(e) = self
                     .counter
                     .rollback_request(EntityType::IpAddress, ip)
-                    .await;
+                    .await
+                {
+                    warn_!(
+                        ip = %ip,
+                        error = %e,
+                        "failed to rollback IP policy RPM quota"
+                    );
+                }
             }
         }
     }

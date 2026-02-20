@@ -103,9 +103,9 @@ pub struct ListApiKeysParams {
     /// Filter by name (partial match).
     pub name: Option<String>,
     /// Page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 impl From<ListApiKeysParams> for ListApiKeysQuery {

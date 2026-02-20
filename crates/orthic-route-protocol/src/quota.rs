@@ -4,6 +4,7 @@
 //! budget limits, and concurrency control.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// Quota configuration for rate limiting and budget control.
 ///
@@ -111,6 +112,47 @@ pub struct BudgetConfig {
     /// Action when budget limit is reached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<BudgetAction>,
+
+    /// Alert notification configuration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert: Option<AlertConfig>,
+
+    /// Model degradation configuration (used when action is `degrade`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degrade: Option<DegradeConfig>,
+}
+
+/// Alert notification configuration for budget alerts.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertConfig {
+    /// Webhook URL to send alert notifications to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_url: Option<String>,
+
+    /// Alert cooldown in seconds (avoid repeated alerts). Default: 3600 (1 hour).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooldown_seconds: Option<u64>,
+
+    /// Additional thresholds for multi-level alerting (e.g., [0.5, 0.8, 0.95]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thresholds: Option<Vec<f64>>,
+
+    /// Alert channels (for future: slack, email, pagerduty).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<AlertChannel>>,
+}
+
+/// Alert notification channel.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
+pub enum AlertChannel {
+    /// Generic webhook channel.
+    Webhook { url: String },
+    /// Slack webhook channel.
+    Slack {
+        webhook_url: String,
+        channel: Option<String>,
+    },
 }
 
 /// Action when budget limit is reached.
@@ -121,6 +163,29 @@ pub enum BudgetAction {
     Alert,
     /// Block requests, return 429.
     Block,
+    /// Degrade to a cheaper model when budget is exceeded.
+    Degrade,
+}
+
+/// Configuration for automatic model degradation when budget is exceeded.
+///
+/// When the budget action is `degrade`, this config determines which
+/// cheaper model to switch to. The handler checks `model_mapping` first,
+/// then falls back to `default_model`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DegradeConfig {
+    /// Model mapping: original model -> degraded model.
+    /// Example: {"gpt-4o": "gpt-4o-mini", "claude-3-5-sonnet": "claude-3-haiku"}
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_mapping: Option<HashMap<String, String>>,
+
+    /// Default fallback model if no mapping exists for the current model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_model: Option<String>,
+
+    /// Whether to add a header indicating degradation occurred. Defaults to true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_header: Option<bool>,
 }
 
 /// Concurrency control configuration.
@@ -249,5 +314,168 @@ policy:
 
         assert_eq!(policy.workspace.unwrap().rpm, Some(50000));
         assert_eq!(policy.ip.unwrap().rpm, Some(50));
+    }
+
+    #[test]
+    fn test_alert_config_parse() {
+        let yaml = r##"
+budget:
+  daily_usd: 100.0
+  monthly_usd: 2000.0
+  alert_threshold: 0.8
+  action: alert
+  alert:
+    webhook_url: "https://hooks.example.com/alerts"
+    cooldown_seconds: 1800
+    thresholds:
+      - 0.5
+      - 0.8
+      - 0.95
+    channels:
+      - type: webhook
+        url: "https://hooks.example.com/budget"
+      - type: slack
+        webhook_url: "https://hooks.slack.com/services/T00/B00/xxx"
+        channel: "#alerts"
+"##;
+        let config: QuotaConfig = serde_yaml::from_str(yaml).unwrap();
+        let budget = config.budget.unwrap();
+        assert_eq!(budget.daily_usd, Some(100.0));
+        assert_eq!(budget.action, Some(BudgetAction::Alert));
+
+        let alert = budget.alert.unwrap();
+        assert_eq!(
+            alert.webhook_url,
+            Some("https://hooks.example.com/alerts".to_string())
+        );
+        assert_eq!(alert.cooldown_seconds, Some(1800));
+
+        let thresholds = alert.thresholds.unwrap();
+        assert_eq!(thresholds.len(), 3);
+        assert!((thresholds[0] - 0.5).abs() < f64::EPSILON);
+        assert!((thresholds[1] - 0.8).abs() < f64::EPSILON);
+        assert!((thresholds[2] - 0.95).abs() < f64::EPSILON);
+
+        let channels = alert.channels.unwrap();
+        assert_eq!(channels.len(), 2);
+        match &channels[0] {
+            AlertChannel::Webhook { url } => {
+                assert_eq!(url, "https://hooks.example.com/budget");
+            }
+            _ => panic!("expected Webhook channel"),
+        }
+        match &channels[1] {
+            AlertChannel::Slack {
+                webhook_url,
+                channel,
+            } => {
+                assert_eq!(
+                    webhook_url,
+                    "https://hooks.slack.com/services/T00/B00/xxx"
+                );
+                assert_eq!(channel.as_deref(), Some("#alerts"));
+            }
+            _ => panic!("expected Slack channel"),
+        }
+    }
+
+    #[test]
+    fn test_alert_config_minimal() {
+        let yaml = r#"
+budget:
+  daily_usd: 50.0
+  alert:
+    webhook_url: "https://hooks.example.com/alerts"
+"#;
+        let config: QuotaConfig = serde_yaml::from_str(yaml).unwrap();
+        let budget = config.budget.unwrap();
+        let alert = budget.alert.unwrap();
+        assert_eq!(
+            alert.webhook_url,
+            Some("https://hooks.example.com/alerts".to_string())
+        );
+        assert!(alert.cooldown_seconds.is_none());
+        assert!(alert.thresholds.is_none());
+        assert!(alert.channels.is_none());
+    }
+
+    #[test]
+    fn test_budget_action_degrade_serde() {
+        let action = BudgetAction::Degrade;
+        let json = serde_json::to_string(&action).unwrap();
+        assert_eq!(json, "\"degrade\"");
+        let parsed: BudgetAction = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, action);
+    }
+
+    #[test]
+    fn test_degrade_config_parse() {
+        let yaml = r#"
+daily_usd: 100.0
+monthly_usd: 2000.0
+alert_threshold: 0.8
+action: degrade
+degrade:
+  model_mapping:
+    gpt-4o: gpt-4o-mini
+    claude-3-5-sonnet: claude-3-haiku
+  default_model: gpt-4o-mini
+  add_header: true
+"#;
+        let config: BudgetConfig = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.action, Some(BudgetAction::Degrade));
+        let degrade = config.degrade.unwrap();
+        let mapping = degrade.model_mapping.unwrap();
+        assert_eq!(mapping.get("gpt-4o").unwrap(), "gpt-4o-mini");
+        assert_eq!(mapping.get("claude-3-5-sonnet").unwrap(), "claude-3-haiku");
+        assert_eq!(degrade.default_model, Some("gpt-4o-mini".to_string()));
+        assert_eq!(degrade.add_header, Some(true));
+    }
+
+    #[test]
+    fn test_degrade_config_default_only() {
+        let yaml = r#"
+daily_usd: 50.0
+action: degrade
+degrade:
+  default_model: gpt-4o-mini
+"#;
+        let config: BudgetConfig = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.action, Some(BudgetAction::Degrade));
+        let degrade = config.degrade.unwrap();
+        assert!(degrade.model_mapping.is_none());
+        assert_eq!(degrade.default_model, Some("gpt-4o-mini".to_string()));
+        assert!(degrade.add_header.is_none());
+    }
+
+    #[test]
+    fn test_degrade_config_no_degrade_section() {
+        let yaml = r#"
+daily_usd: 50.0
+action: degrade
+"#;
+        let config: BudgetConfig = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.action, Some(BudgetAction::Degrade));
+        assert!(config.degrade.is_none());
+    }
+
+    #[test]
+    fn test_alert_channel_serde_roundtrip() {
+        let channel = AlertChannel::Slack {
+            webhook_url: "https://hooks.slack.com/test".to_string(),
+            channel: Some("#budget-alerts".to_string()),
+        };
+        let json = serde_json::to_string(&channel).unwrap();
+        let parsed: AlertChannel = serde_json::from_str(&json).unwrap();
+        match parsed {
+            AlertChannel::Slack {
+                webhook_url,
+                channel,
+            } => {
+                assert_eq!(webhook_url, "https://hooks.slack.com/test");
+                assert_eq!(channel.as_deref(), Some("#budget-alerts"));
+            }
+            _ => panic!("expected Slack channel"),
+        }
     }
 }

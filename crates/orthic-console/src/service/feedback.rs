@@ -2,6 +2,7 @@
 //!
 //! Provides business logic for managing user feedback on LLM responses (Helicone-style).
 
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult};
 use crate::pagination::Paginated;
 use chrono::{DateTime, Utc};
@@ -12,6 +13,7 @@ use orthic_storage::{
 use serde::{Deserialize, Serialize};
 
 /// Feedback service.
+#[derive(Clone)]
 pub struct FeedbackService {
     feedback_store: FeedbackStore,
     chat_log_store: ChatLogStore,
@@ -211,8 +213,7 @@ impl FeedbackService {
         workspace_id: &str,
         query: ListFeedbackQuery,
     ) -> ConsoleResult<PaginatedFeedback> {
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
         let offset = (page - 1) * per_page;
 
         let store_query = FeedbackQuery {

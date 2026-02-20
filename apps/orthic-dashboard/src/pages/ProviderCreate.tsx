@@ -1596,9 +1596,8 @@ export function ProviderCreatePage() {
       name: name.trim(),
       provider_type: providerType,
       api_key: apiKey || undefined,
-      base_url: effectiveBaseUrl || undefined,
+      base_url: effectiveBaseUrl || '',
       custom_headers: validHeaders.length > 0 ? validHeaders : undefined,
-      enabled: true,
       ...(Object.keys(metadata).length > 0 && { metadata }),
     };
 

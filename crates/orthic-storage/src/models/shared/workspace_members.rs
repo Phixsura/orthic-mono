@@ -57,3 +57,20 @@ impl WorkspaceMemberChangeset {
         self
     }
 }
+
+/// Workspace member with joined user info for list queries.
+#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
+pub struct WorkspaceMemberWithUser {
+    pub id: String,
+    pub workspace_id: String,
+    pub user_id: String,
+    pub role_id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    // Joined from users table
+    pub email: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub status: String,
+    pub last_login_at: Option<DateTime<Utc>>,
+}

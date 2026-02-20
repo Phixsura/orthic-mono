@@ -1,6 +1,7 @@
 //! Authentication handler.
 
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
+use crate::routing::smart::ProviderMetrics;
 use crate::routing::{ParsedRouteConfig, ResolvedTarget, RoutingTarget};
 use async_trait::async_trait;
 use orthic_common::ErrorCode;
@@ -34,11 +35,23 @@ pub struct RouteAuthContext {
 /// Handler for API key authentication and route resolution.
 pub struct AuthHandler {
     gateway_cache: Arc<GatewayCache>,
+    provider_metrics: Arc<ProviderMetrics>,
 }
 
 impl AuthHandler {
     pub fn new(gateway_cache: Arc<GatewayCache>) -> Self {
-        Self { gateway_cache }
+        Self {
+            gateway_cache,
+            provider_metrics: Arc::new(ProviderMetrics::new()),
+        }
+    }
+
+    /// Create with shared provider metrics for smart routing.
+    pub fn with_metrics(gateway_cache: Arc<GatewayCache>, provider_metrics: Arc<ProviderMetrics>) -> Self {
+        Self {
+            gateway_cache,
+            provider_metrics,
+        }
     }
 
     /// Parse the model field into route name and optional tag.
@@ -132,15 +145,23 @@ impl AuthHandler {
             .map_err(|e| OrthicError::new(ErrorCode::INVALID_CONFIG, format!("invalid route config: {}", e)))?;
 
         // Use routing section for target selection
+        // Always pass route_id for per-route round-robin counter isolation
         let routing_config = parsed_config.routing.as_ref()
-            .map(|r| crate::routing::RoutingConfig { targets: r.targets.clone() })
-            .unwrap_or_else(|| crate::routing::RoutingConfig { targets: vec![] });
+            .map(|r| crate::routing::RoutingConfig::with_route_id(r.targets.clone(), route.id.clone()))
+            .unwrap_or_else(|| crate::routing::RoutingConfig::with_route_id(vec![], route.id.clone()));
 
         // Select target based on strategy
         let strategy = route_config.routing_strategy();
-        let selected_target = routing_config
-            .select_target(strategy)
-            .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?;
+        let selected_target = if matches!(strategy, orthic_storage::RoutingStrategy::Smart) {
+            let smart_config = parsed_config.routing.as_ref().and_then(|r| r.smart.as_ref());
+            routing_config
+                .select_target_smart(smart_config, Some(&self.provider_metrics))
+                .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?
+        } else {
+            routing_config
+                .select_target(strategy)
+                .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?
+        };
 
         // Build resolved target with fallbacks if using fallback strategy
         let target = if matches!(strategy, orthic_storage::RoutingStrategy::Fallback) {
@@ -244,12 +265,13 @@ impl Handler<PipelineContext> for AuthHandler {
                 };
                 metrics::record_route_match(&route_labels);
 
-                // Record routing decision metrics
+                // Record routing decision metrics with actual strategy
+                let strategy = ctx.route_config.routing_strategy();
                 metrics::record_routing_decision(
                     &ctx.api_key.organization_id,
                     &ctx.api_key.workspace_id,
                     &ctx.route.id,
-                    "single", // strategy
+                    strategy.as_str(),
                     &ctx.provider.provider_type,
                     &ctx.target.model,
                     "primary", // selection_reason
@@ -277,4 +299,83 @@ impl Handler<PipelineContext> for AuthHandler {
 
         Ok(())
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_model_field_simple_name() {
+        let (name, tag) = AuthHandler::parse_model_field("finance-bot");
+        assert_eq!(name, "finance-bot");
+        assert!(tag.is_none());
+    }
+
+    #[test]
+    fn test_parse_model_field_with_tag() {
+        let (name, tag) = AuthHandler::parse_model_field("finance-bot:dev");
+        assert_eq!(name, "finance-bot");
+        assert_eq!(tag, Some("dev"));
+    }
+
+    #[test]
+    fn test_parse_model_field_with_latest_tag() {
+        let (name, tag) = AuthHandler::parse_model_field("my-route:latest");
+        assert_eq!(name, "my-route");
+        assert_eq!(tag, Some("latest"));
+    }
+
+    #[test]
+    fn test_parse_model_field_with_canary_tag() {
+        let (name, tag) = AuthHandler::parse_model_field("production-route:canary");
+        assert_eq!(name, "production-route");
+        assert_eq!(tag, Some("canary"));
+    }
+
+    #[test]
+    fn test_parse_model_field_empty_tag() {
+        // "route:" with empty tag should treat as no tag
+        let (name, tag) = AuthHandler::parse_model_field("route:");
+        assert_eq!(name, "route:");
+        assert!(tag.is_none());
+    }
+
+    #[test]
+    fn test_parse_model_field_empty_name() {
+        // ":tag" with empty name should treat as full string
+        let (name, tag) = AuthHandler::parse_model_field(":tag");
+        assert_eq!(name, ":tag");
+        assert!(tag.is_none());
+    }
+
+    #[test]
+    fn test_parse_model_field_multiple_colons() {
+        // "name:tag:extra" should split on LAST colon
+        let (name, tag) = AuthHandler::parse_model_field("name:tag:extra");
+        assert_eq!(name, "name:tag");
+        assert_eq!(tag, Some("extra"));
+    }
+
+    #[test]
+    fn test_parse_model_field_hyphenated_name() {
+        let (name, tag) = AuthHandler::parse_model_field("my-complex-route-name");
+        assert_eq!(name, "my-complex-route-name");
+        assert!(tag.is_none());
+    }
+
+    #[test]
+    fn test_parse_model_field_underscored_name() {
+        let (name, tag) = AuthHandler::parse_model_field("chat_completion_v2:staging");
+        assert_eq!(name, "chat_completion_v2");
+        assert_eq!(tag, Some("staging"));
+    }
+
+    #[test]
+    fn test_parse_model_field_numeric_tag() {
+        let (name, tag) = AuthHandler::parse_model_field("route:v2");
+        assert_eq!(name, "route");
+        assert_eq!(tag, Some("v2"));
+    }
+
 }

@@ -32,7 +32,7 @@ const config: Config = {
       'classic',
       {
         docs: {
-          routeBasePath: '/',
+          routeBasePath: '/docs',
           sidebarPath: './sidebars.ts',
           showLastUpdateTime: true,
         },
@@ -60,12 +60,12 @@ const config: Config = {
           label: '文档',
         },
         {
-          to: '/api-reference/gateway-api',
+          to: '/docs/api-reference/gateway-api',
           label: 'API',
           position: 'left',
         },
         {
-          to: '/changelog',
+          to: '/docs/changelog',
           label: '更新日志',
           position: 'left',
         },
@@ -77,9 +77,9 @@ const config: Config = {
         {
           title: '文档',
           items: [
-            {label: '快速开始', to: '/getting-started/quickstart'},
-            {label: 'API 参考', to: '/api-reference/gateway-api'},
-            {label: '部署指南', to: '/deployment/docker'},
+            {label: '快速开始', to: '/docs/getting-started/quickstart'},
+            {label: 'API 参考', to: '/docs/api-reference/gateway-api'},
+            {label: '部署指南', to: '/docs/deployment/docker'},
           ],
         },
         {
@@ -91,7 +91,7 @@ const config: Config = {
         {
           title: '更多',
           items: [
-            {label: '更新日志', to: '/changelog'},
+            {label: '更新日志', to: '/docs/changelog'},
           ],
         },
       ],

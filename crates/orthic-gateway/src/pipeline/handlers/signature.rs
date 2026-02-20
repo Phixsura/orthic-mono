@@ -31,8 +31,9 @@ use orthic_telemetry::{debug_, error_, warn_};
 use redis::aio::ConnectionManager;
 use redis::AsyncCommands;
 use sha2::{Digest, Sha256, Sha512};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 use subtle::ConstantTimeEq;
 use tokio::sync::RwLock;
 
@@ -61,9 +62,13 @@ pub trait NonceCacheBackend: Send + Sync {
 /// In-memory nonce cache for single-instance deployments or testing.
 ///
 /// **WARNING**: Not suitable for distributed deployments. Use `RedisNonceCache` instead.
+///
+/// SECURITY: Uses time-based eviction instead of clearing all entries.
+/// Old nonces are evicted based on TTL to prevent replay attacks.
 #[derive(Clone)]
 pub struct InMemoryNonceCache {
-    nonces: Arc<RwLock<HashSet<String>>>,
+    /// Map of nonce -> (insert_time, ttl_secs)
+    nonces: Arc<RwLock<HashMap<String, (Instant, u64)>>>,
     /// Maximum number of nonces to store (prevents unbounded memory growth)
     max_size: usize,
 }
@@ -75,8 +80,47 @@ impl InMemoryNonceCache {
 
     pub fn with_max_size(max_size: usize) -> Self {
         Self {
-            nonces: Arc::new(RwLock::new(HashSet::new())),
+            nonces: Arc::new(RwLock::new(HashMap::new())),
             max_size,
+        }
+    }
+
+    /// Evict expired nonces from the cache.
+    ///
+    /// Returns the number of entries evicted.
+    fn evict_expired(nonces: &mut HashMap<String, (Instant, u64)>) -> usize {
+        let before_len = nonces.len();
+
+        nonces.retain(|_, (insert_time, ttl_secs)| {
+            // Keep if not expired (Instant::elapsed() computes time since insert)
+            insert_time.elapsed().as_secs() < *ttl_secs
+        });
+
+        before_len - nonces.len()
+    }
+
+    /// Evict oldest entries when cache is full.
+    ///
+    /// SECURITY: Evicts the oldest 10% of entries instead of clearing all.
+    /// This preserves replay protection for recent nonces.
+    fn evict_oldest(nonces: &mut HashMap<String, (Instant, u64)>, target_size: usize) {
+        if nonces.len() <= target_size {
+            return;
+        }
+
+        // Collect entries with their age
+        let mut entries: Vec<_> = nonces
+            .iter()
+            .map(|(k, (t, _))| (k.clone(), t.elapsed()))
+            .collect();
+
+        // Sort by age (oldest first)
+        entries.sort_by(|a, b| b.1.cmp(&a.1));
+
+        // Remove oldest entries until we reach target size
+        let to_remove = nonces.len() - target_size;
+        for (nonce, _) in entries.into_iter().take(to_remove) {
+            nonces.remove(&nonce);
         }
     }
 }
@@ -89,20 +133,46 @@ impl Default for InMemoryNonceCache {
 
 #[async_trait]
 impl NonceCacheBackend for InMemoryNonceCache {
-    async fn try_insert(&self, nonce: &str, _ttl_secs: u64) -> Result<bool, String> {
+    async fn try_insert(&self, nonce: &str, ttl_secs: u64) -> Result<bool, String> {
         let mut guard = self.nonces.write().await;
+        let insert_time = Instant::now();
 
-        // Check if we've hit the max size - if so, clear old nonces
-        // In production, use Redis with TTL instead
-        if guard.len() >= self.max_size {
-            warn_!(
-                max_size = self.max_size,
-                "nonce cache full, clearing old entries (use Redis for production)"
-            );
-            guard.clear();
+        // First, check if this nonce already exists and is not expired
+        if let Some((insert_time, stored_ttl)) = guard.get(nonce) {
+            if insert_time.elapsed().as_secs() < *stored_ttl {
+                // Nonce exists and is not expired - this is a replay
+                return Ok(false);
+            }
+            // Nonce exists but is expired - remove it and allow reuse
+            guard.remove(nonce);
         }
 
-        Ok(guard.insert(nonce.to_string()))
+        // If cache is at max size, evict expired entries first
+        if guard.len() >= self.max_size {
+            let evicted = Self::evict_expired(&mut guard);
+            if evicted > 0 {
+                debug_!(
+                    evicted = evicted,
+                    remaining = guard.len(),
+                    "evicted expired nonces"
+                );
+            }
+        }
+
+        // If still at max size after evicting expired, evict oldest 10%
+        if guard.len() >= self.max_size {
+            let target_size = (self.max_size as f64 * 0.9) as usize;
+            Self::evict_oldest(&mut guard, target_size);
+            warn_!(
+                max_size = self.max_size,
+                new_size = guard.len(),
+                "nonce cache full, evicted oldest entries (use Redis for production)"
+            );
+        }
+
+        // Insert the new nonce with timestamp and TTL
+        guard.insert(nonce.to_string(), (insert_time, ttl_secs));
+        Ok(true)
     }
 
     async fn clear(&self) -> Result<(), String> {
@@ -559,11 +629,34 @@ mod tests {
         assert!(cache.try_insert("n2", 600).await.unwrap());
         assert!(cache.try_insert("n3", 600).await.unwrap());
 
-        // This should trigger a clear and allow the new nonce
+        // This should trigger LRU eviction of oldest entry (n1)
         assert!(cache.try_insert("n4", 600).await.unwrap());
 
-        // Old nonces should now be allowed again (cache was cleared)
-        assert!(cache.try_insert("n1", 600).await.unwrap());
+        // n2 and n3 should still be protected (not evicted)
+        assert!(!cache.try_insert("n2", 600).await.unwrap()); // replay detected
+        assert!(!cache.try_insert("n3", 600).await.unwrap()); // replay detected
+
+        // n4 should also be protected
+        assert!(!cache.try_insert("n4", 600).await.unwrap()); // replay detected
+    }
+
+    #[tokio::test]
+    async fn test_nonce_cache_ttl_expiration() {
+        use tokio::time::{sleep, Duration};
+
+        let cache = InMemoryNonceCache::with_max_size(10);
+
+        // Insert with very short TTL (1 second)
+        assert!(cache.try_insert("short_ttl", 1).await.unwrap());
+
+        // Should be rejected immediately (not expired yet)
+        assert!(!cache.try_insert("short_ttl", 1).await.unwrap());
+
+        // Wait for expiration
+        sleep(Duration::from_secs(2)).await;
+
+        // Should be allowed again after expiration
+        assert!(cache.try_insert("short_ttl", 1).await.unwrap());
     }
 
     #[test]

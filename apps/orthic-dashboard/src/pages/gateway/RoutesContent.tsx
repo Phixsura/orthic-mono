@@ -123,46 +123,7 @@ function getRouteFeatures(route: Route): FeatureBadge[] {
     return features;
   }
 
-  // Fallback: infer features from route fields (for backward compatibility)
-  const metadata = route.metadata as Record<string, unknown> | null;
-
-  // Guardrails (PII protection or other guards)
-  if (route.pii_action && route.pii_action !== 'allow') {
-    features.push({ key: 'guardrails', ...FEATURE_DEFINITIONS.guardrails });
-  } else if (metadata?.guardrails_enabled || metadata?.injection_detection || metadata?.content_filter) {
-    features.push({ key: 'guardrails', ...FEATURE_DEFINITIONS.guardrails });
-  }
-
-  // Quota / Rate limiting
-  if (route.rpm_limit || route.tpm_limit || route.rpd_limit || route.tpd_limit) {
-    features.push({ key: 'quota', ...FEATURE_DEFINITIONS.quota });
-  }
-
-  // Cache (from metadata)
-  if (metadata?.cache_enabled || metadata?.exact_cache || metadata?.semantic_cache) {
-    features.push({ key: 'cache', ...FEATURE_DEFINITIONS.cache });
-  }
-
-  // Logging (from metadata, default to showing if not explicitly disabled)
-  if (metadata?.logging_enabled) {
-    features.push({ key: 'logging', ...FEATURE_DEFINITIONS.logging });
-  }
-
-  // Prompt (from metadata)
-  if (metadata?.prompt_enabled || metadata?.system_prompt) {
-    features.push({ key: 'prompt', ...FEATURE_DEFINITIONS.prompt });
-  }
-
-  // Transform (from metadata)
-  if (metadata?.transform_enabled) {
-    features.push({ key: 'transform', ...FEATURE_DEFINITIONS.transform });
-  }
-
-  // Retry (from metadata)
-  if (metadata?.retry_enabled) {
-    features.push({ key: 'retry', ...FEATURE_DEFINITIONS.retry });
-  }
-
+  // No features data available from backend
   return features;
 }
 

@@ -8,6 +8,7 @@
 use chrono::{DateTime, Datelike, Utc};
 use orthic_storage::{BillingStore, Store};
 
+use crate::dto::normalize_pagination;
 use crate::error::{ConsoleError, ConsoleResult};
 use crate::pagination::Paginated;
 
@@ -68,9 +69,9 @@ pub struct TransactionQuery {
     /// End date filter.
     pub end_date: Option<DateTime<Utc>>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
 }
 
 /// Topup request parameters.
@@ -122,9 +123,22 @@ pub struct InvoiceQuery {
     /// Filter by year.
     pub year: Option<i32>,
     /// Pagination: page number (1-based).
-    pub page: Option<u32>,
+    pub page: Option<i64>,
     /// Pagination: items per page.
-    pub per_page: Option<u32>,
+    pub per_page: Option<i64>,
+}
+
+/// Budget status information.
+#[derive(Debug, Clone)]
+pub struct BudgetStatus {
+    /// Daily spending limit in microcents (None if no limit).
+    pub daily_limit: Option<i64>,
+    /// Daily amount spent in microcents.
+    pub daily_used: i64,
+    /// Monthly spending limit in microcents (None if no limit).
+    pub monthly_limit: Option<i64>,
+    /// Monthly amount spent in microcents.
+    pub monthly_used: i64,
 }
 
 /// Billing management service.
@@ -173,6 +187,34 @@ impl BillingService {
         Ok(self.billing_store.check_balance(workspace_id, amount).await?)
     }
 
+    /// Get budget status for a workspace.
+    ///
+    /// Budget limits are stored in `credit_accounts.metadata` as JSON:
+    /// `{"daily_budget": <microcents>, "monthly_budget": <microcents>}`
+    pub async fn get_budget_status(&self, workspace_id: &str) -> ConsoleResult<BudgetStatus> {
+        let account = self.billing_store.get_or_create_account(workspace_id).await?;
+        let daily_spend = self.billing_store.get_daily_spend(workspace_id).await?;
+        let monthly_spend = self.billing_store.get_monthly_spend(workspace_id).await?;
+
+        let daily_limit = account
+            .metadata
+            .as_ref()
+            .and_then(|m| m.get("daily_budget"))
+            .and_then(|v| v.as_i64());
+        let monthly_limit = account
+            .metadata
+            .as_ref()
+            .and_then(|m| m.get("monthly_budget"))
+            .and_then(|v| v.as_i64());
+
+        Ok(BudgetStatus {
+            daily_limit,
+            daily_used: daily_spend,
+            monthly_limit,
+            monthly_used: monthly_spend,
+        })
+    }
+
     /// Add credits to account.
     pub async fn topup(
         &self,
@@ -214,8 +256,7 @@ impl BillingService {
         workspace_id: &str,
         query: TransactionQuery,
     ) -> ConsoleResult<PaginatedTransactions> {
-        let page = query.page.unwrap_or(1).max(1);
-        let per_page = query.per_page.unwrap_or(20).min(100);
+        let (page, per_page) = normalize_pagination(query.page, query.per_page);
 
         // Get all transactions (we'll filter and paginate in memory for now)
         // In production, this should use SQL pagination
@@ -268,7 +309,7 @@ impl BillingService {
             .take(per_page as usize)
             .collect();
 
-        Ok(Paginated::new(items, total, page as i64, per_page as i64))
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get invoices (monthly billing statements).
@@ -360,7 +401,7 @@ impl BillingService {
             .take(per_page as usize)
             .collect();
 
-        Ok(Paginated::new(items, total, page as i64, per_page as i64))
+        Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get a specific invoice by ID.

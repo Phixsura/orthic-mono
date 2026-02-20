@@ -30,6 +30,9 @@ pub enum IdPrefix {
     Webhook,
     EncryptionKey,
     SyntheticConfig,
+    DashboardProject,
+    Dashboard,
+    DashboardVersion,
 }
 
 impl IdPrefix {
@@ -53,6 +56,9 @@ impl IdPrefix {
             Self::Webhook => "wh_",
             Self::EncryptionKey => "dek_",
             Self::SyntheticConfig => "stc_",
+            Self::DashboardProject => "dp_",
+            Self::Dashboard => "db_",
+            Self::DashboardVersion => "dv_",
         }
     }
 }

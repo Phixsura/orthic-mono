@@ -58,6 +58,16 @@ spec:
               value: "orthic"
             - name: CONSOLE_CORS__ENABLED
               value: "true"
+            # Encryption configuration
+            - name: CONSOLE_ENCRYPTION__ENABLED
+              value: "true"
+            - name: CONSOLE_ENCRYPTION__MASTER_KEY_SOURCE
+              value: "config"
+            - name: CONSOLE_ENCRYPTION__MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthic.fullname" . }}-secrets
+                  key: master-key
             {{- if and ((.Values.observability).enabled) ((.Values.observability).victoriametrics).enabled }}
             # VictoriaMetrics configuration for metrics queries
             - name: VICTORIAMETRICS_URL

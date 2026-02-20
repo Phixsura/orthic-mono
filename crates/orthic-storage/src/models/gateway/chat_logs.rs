@@ -65,6 +65,10 @@ pub struct ChatLog {
     // Custom metadata (X-Orthic-Meta-* headers)
     pub metadata: Option<serde_json::Value>,
 
+    // Chain hash for tamper-evident audit trail
+    pub chain_hash: Option<String>,
+    pub previous_hash: Option<String>,
+
     // Timestamps
     pub created_at: DateTime<Utc>,
 }
@@ -119,6 +123,10 @@ pub struct ChatLogChangeset {
 
     // Custom metadata
     pub metadata: Option<Option<serde_json::Value>>,
+
+    // Chain hash for tamper-evident audit trail
+    pub chain_hash: Option<Option<String>>,
+    pub previous_hash: Option<Option<String>>,
 }
 
 impl ChatLogChangeset {
@@ -254,6 +262,16 @@ impl ChatLogChangeset {
 
     pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
         self.metadata = Some(v);
+        self
+    }
+
+    pub fn chain_hash(mut self, v: Option<String>) -> Self {
+        self.chain_hash = Some(v);
+        self
+    }
+
+    pub fn previous_hash(mut self, v: Option<String>) -> Self {
+        self.previous_hash = Some(v);
         self
     }
 }

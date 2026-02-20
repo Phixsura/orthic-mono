@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documentation - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="Orthic documentation: Quick start guides, API reference, and best practices for your LLM gateway.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+
+  <style>
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .docs-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      transition: all 0.4s;
+      cursor: pointer;
+    }
+    .docs-card:hover {
+      transform: translateY(-8px);
+      box-shadow: var(--shadow-md);
+      border-color: rgba(15, 118, 110, 0.2);
+    }
+    .docs-card .icon {
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%);
+      border-radius: 14px;
+      margin-bottom: 20px;
+      color: var(--primary);
+    }
+    .docs-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--fg);
+    }
+    .docs-card p {
+      font-size: 15px;
+      color: var(--fg-secondary);
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .docs-card .link {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .docs-card:hover .link {
+      gap: 10px;
+    }
+    .code-block {
+      background: var(--bg-dark);
+      border-radius: 12px;
+      padding: 24px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: #E7E5E4;
+      overflow-x: auto;
+    }
+    .code-block .comment { color: #6A9955; }
+    .code-block .keyword { color: #C586C0; }
+    .code-block .string { color: #CE9178; }
+    .code-block .function { color: #DCDCAA; }
+    .sdk-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .sdk-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      text-align: center;
+      transition: all 0.3s;
+      cursor: pointer;
+    }
+    .sdk-card:hover {
+      border-color: var(--primary);
+      transform: translateY(-4px);
+    }
+    .sdk-card .icon {
+      font-size: 32px;
+      margin-bottom: 12px;
+    }
+    .sdk-card h4 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+    @media (max-width: 1024px) {
+      .docs-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .sdk-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 640px) {
+      .docs-grid, .sdk-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link active">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Page Header -->
+    <section class="page-header">
+      <div class="container">
+        <div class="reveal text-center" style="max-width: 600px; margin: 0 auto;">
+          <span class="section-tag">Documentation</span>
+          <h1 class="page-title">Learn <span class="gradient-text">Orthic</span></h1>
+          <p class="page-subtitle" style="margin: 0 auto;">Everything you need to integrate, configure, and scale your AI infrastructure.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section class="section" id="quickstart" style="padding-top: 40px;">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag">Quick Start</span>
+          <h2 class="section-title">Get Started in 5 Minutes</h2>
+          <p class="section-desc">Three simple steps to route your first request through Orthic.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: 1fr 1fr; gap: 40px; align-items: start;">
+          <div class="reveal">
+            <div style="margin-bottom: 32px;">
+              <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
+                <div style="width: 32px; height: 32px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;">1</div>
+                <h3 style="font-size: 18px; font-weight: 600;">Get Your API Key</h3>
+              </div>
+              <p style="color: var(--fg-secondary); font-size: 15px; padding-left: 48px;">Sign up for free and generate an API key from the console.</p>
+            </div>
+
+            <div style="margin-bottom: 32px;">
+              <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
+                <div style="width: 32px; height: 32px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;">2</div>
+                <h3 style="font-size: 18px; font-weight: 600;">Add Your Provider</h3>
+              </div>
+              <p style="color: var(--fg-secondary); font-size: 15px; padding-left: 48px;">Connect your OpenAI, Anthropic, or other provider API keys.</p>
+            </div>
+
+            <div>
+              <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
+                <div style="width: 32px; height: 32px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;">3</div>
+                <h3 style="font-size: 18px; font-weight: 600;">Make Your First Request</h3>
+              </div>
+              <p style="color: var(--fg-secondary); font-size: 15px; padding-left: 48px;">Replace your API endpoint with Orthic. That's it!</p>
+            </div>
+          </div>
+
+          <div class="reveal">
+            <div class="code-block">
+<span class="comment"># Install the SDK (or use curl)</span>
+pip install orthic
+
+<span class="comment"># Configure your client</span>
+<span class="keyword">from</span> orthic <span class="keyword">import</span> Orthic
+
+client = Orthic(api_key=<span class="string">"sk-orth-..."</span>)
+
+<span class="comment"># Make a request - same as OpenAI!</span>
+response = client.chat.completions.create(
+    model=<span class="string">"gpt-4"</span>,
+    messages=[
+        {<span class="string">"role"</span>: <span class="string">"user"</span>, <span class="string">"content"</span>: <span class="string">"Hello!"</span>}
+    ]
+)
+
+print(response.choices[0].message.content)
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Documentation Categories -->
+    <section class="section" id="api">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title">Explore the Docs</h2>
+          <p class="section-desc">Everything from basic setup to advanced configuration.</p>
+        </div>
+
+        <div class="docs-grid">
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+            </div>
+            <h3>Getting Started</h3>
+            <p>Installation, authentication, and your first API call.</p>
+            <span class="link">Read guide <span>&rarr;</span></span>
+          </div>
+
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="16 18 22 12 16 6"/>
+                <polyline points="8 6 2 12 8 18"/>
+              </svg>
+            </div>
+            <h3>API Reference</h3>
+            <p>Complete API documentation with examples for all endpoints.</p>
+            <span class="link">View reference <span>&rarr;</span></span>
+          </div>
+
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+              </svg>
+            </div>
+            <h3>Routing</h3>
+            <p>Configure routes, fallbacks, and load balancing strategies.</p>
+            <span class="link">Learn more <span>&rarr;</span></span>
+          </div>
+
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </div>
+            <h3>Security</h3>
+            <p>Guardrails, PII detection, and content moderation setup.</p>
+            <span class="link">Configure security <span>&rarr;</span></span>
+          </div>
+
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+            </div>
+            <h3>Rate Limiting</h3>
+            <p>Configure quotas per user, team, or application.</p>
+            <span class="link">Set limits <span>&rarr;</span></span>
+          </div>
+
+          <div class="docs-card reveal">
+            <div class="icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 20V10"/>
+                <path d="M12 20V4"/>
+                <path d="M6 20v-6"/>
+              </svg>
+            </div>
+            <h3>Observability</h3>
+            <p>Metrics, logging, and tracing configuration.</p>
+            <span class="link">Setup monitoring <span>&rarr;</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SDKs -->
+    <section class="section section-dark" id="providers">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag" style="color: var(--accent);">SDKs & Libraries</span>
+          <h2 class="section-title">Works With Your Stack</h2>
+          <p class="section-desc">Official SDKs and OpenAI-compatible libraries.</p>
+        </div>
+
+        <div class="sdk-grid">
+          <div class="sdk-card reveal">
+            <div class="icon">
+              <svg width="40" height="40" viewBox="0 0 256 255" fill="#3776AB">
+                <path d="M126.916.072c-64.832 0-60.784 28.115-60.784 28.115l.072 29.128h61.868v8.745H41.631S.145 61.355.145 126.77c0 65.417 36.21 63.097 36.21 63.097h21.61v-30.356s-1.165-36.21 35.632-36.21h61.362s34.475.557 34.475-33.319V33.97S194.67.072 126.916.072zM92.802 19.66a11.12 11.12 0 0111.13 11.13 11.12 11.12 0 01-11.13 11.13 11.12 11.12 0 01-11.13-11.13 11.12 11.12 0 0111.13-11.13z"/>
+                <path d="M128.757 254.126c64.832 0 60.784-28.115 60.784-28.115l-.072-29.127H127.6v-8.745h86.441s41.486 4.705 41.486-60.712c0-65.416-36.21-63.096-36.21-63.096h-21.61v30.355s1.165 36.21-35.632 36.21h-61.362s-34.475-.557-34.475 33.32v56.013s-5.235 33.897 62.518 33.897zm34.114-19.586a11.12 11.12 0 01-11.13-11.13 11.12 11.12 0 0111.13-11.131 11.12 11.12 0 0111.13 11.13 11.12 11.12 0 01-11.13 11.13z" fill="#FFD43B"/>
+              </svg>
+            </div>
+            <h4>Python</h4>
+          </div>
+
+          <div class="sdk-card reveal">
+            <div class="icon">
+              <svg width="40" height="40" viewBox="0 0 256 256" fill="#F7DF1E">
+                <rect width="256" height="256" fill="#F7DF1E"/>
+                <path d="M67.312 213.932l19.59-11.856c3.78 6.701 7.218 12.371 15.465 12.371 7.905 0 12.89-3.092 12.89-15.12v-81.798h24.057v82.138c0 24.917-14.606 36.259-35.916 36.259-19.245 0-30.416-9.967-36.087-21.996M152.381 211.354l19.588-11.341c5.157 8.421 11.859 14.607 23.715 14.607 9.969 0 16.325-4.984 16.325-11.858 0-8.248-6.53-11.17-17.528-15.98l-6.013-2.58c-17.357-7.387-28.87-16.667-28.87-36.257 0-18.044 13.747-31.792 35.228-31.792 15.294 0 26.292 5.328 34.196 19.247l-18.732 12.03c-4.125-7.389-8.591-10.31-15.465-10.31-7.046 0-11.514 4.468-11.514 10.31 0 7.217 4.468 10.14 14.778 14.608l6.014 2.577c20.45 8.765 31.963 17.7 31.963 37.804 0 21.654-17.012 33.51-39.867 33.51-22.339 0-36.774-10.654-43.819-24.574" fill="#000"/>
+              </svg>
+            </div>
+            <h4>JavaScript</h4>
+          </div>
+
+          <div class="sdk-card reveal">
+            <div class="icon">
+              <svg width="40" height="40" viewBox="0 0 256 256" fill="#007ACC">
+                <path d="M0 128v128h256V0H0v128zm165.395-47.477c7.285 1.79 12.938 5.088 17.153 10.064 2.142 2.577 5.3 7.205 5.439 8.22.046.329-9.78 6.924-15.776 10.623-.217.138-1.077-.811-2.016-2.281-2.879-4.405-5.888-6.298-10.49-6.608-6.767-.451-11.135 3.15-11.109 9.156.01 1.76.286 2.836.97 4.374 1.432 3.24 4.092 5.218 12.192 9.066 14.92 7.086 21.32 11.755 25.468 18.563 4.614 7.572 5.648 19.653 2.488 28.907-3.46 10.135-12.066 17.02-24.226 19.374-3.762.73-12.672.686-16.69-.075-8.74-1.658-17.032-6.153-22.285-12.068-2.048-2.307-6.05-8.44-5.77-8.843.12-.182 1.17-.823 2.335-1.426l7.533-4.34 5.848-3.373 1.222 1.797c1.695 2.596 5.414 6.153 7.567 7.24 6.184 3.12 14.679 2.677 18.86-1.01 1.786-1.576 2.531-3.32 2.531-5.93 0-2.282-.34-3.283-1.586-4.671-1.6-1.787-4.88-3.685-13.647-7.898-10.04-4.821-14.37-7.793-18.442-12.665-2.35-2.81-4.565-7.265-5.46-10.988-.735-3.047-.873-10.69-.263-13.78 2.142-10.873 10.225-18.458 22.205-20.83 3.942-.782 13.118-.454 17.028.605zm-35.606 28.72l.044 9.192h-29.186v82.912h-20.192v-82.912H51.273v-9.01c0-5 .093-9.135.207-9.217.095-.08 17.847-.135 39.446-.125l39.269.03.044 9.13h.55z" fill="#007ACC"/>
+              </svg>
+            </div>
+            <h4>TypeScript</h4>
+          </div>
+
+          <div class="sdk-card reveal">
+            <div class="icon">
+              <svg width="40" height="40" viewBox="0 0 256 271" fill="#DE503B">
+                <path d="M245.84 108.314c-10.35-45.09-49.34-79.01-96.57-81.18-53.2-2.45-98.71 34.5-108.16 83.72-47.05 5.44-83.11 46.04-83.11 94.92 0 35.94 19.9 67.2 49.26 83.55 10.36 5.77 20.97 8.67 32.88 10.41 19.36 2.82 37.82 1.73 56.48-4.67 5.96-2.05 10.16-6.53 11.55-12.67 2.17-9.57-3.75-18.81-13.24-20.64-3.44-.67-7.02-.19-10.47.47-11.9 2.27-23.67 3.07-35.69.66-12.17-2.44-22.58-7.84-30.53-17.58-7.95-9.73-11.7-20.93-11.23-33.49.51-13.74 5.8-25.46 15.32-35.04 9.12-9.19 20.25-14.38 33.24-15.19 3.38-.21 6.78-.1 10.27-.1 1.93 0 3.86.15 5.78.38 3.68.44 6.52 3.06 7.27 6.69.8 3.84-.71 7.66-3.88 9.76-3.52 2.34-7.26 4.35-10.73 6.79-3.1 2.19-5.89 4.78-8.99 6.96-5.53 3.88-7.66 9.19-6.44 15.87 1.15 6.31 5.07 10.52 11.01 12.77 6.73 2.54 12.99 1.21 18.68-3.14 8.33-6.36 16.35-13.12 24.47-19.74 1.7-1.38 3.35-2.83 5.03-4.24 2.27-1.91 4.74-2.79 7.64-2.43 3.08.39 5.56 1.77 7.34 4.33 1.77 2.55 2.16 5.32 1.26 8.17-.58 1.85-1.72 3.52-2.86 5.08-3.33 4.56-7.12 8.74-10.23 13.43-3.65 5.49-5.71 11.64-5.86 18.29-.28 11.8 4.1 21.7 12.63 29.62 6.75 6.27 14.92 9.79 24.08 10.87 17.46 2.06 33.65-2.43 48.16-12.38 24.68-16.93 38.36-40.37 39.8-70.47.71-14.91-2.37-29.02-9.48-42.09-3.99-7.35-9.14-13.77-15.46-19.18-8.06-6.89-17.15-12.12-27.14-15.54-4.55-1.56-9.26-2.7-13.95-3.96l-.15-.04c-11.85-3.24-18.67-14.57-15.84-26.3 2.77-11.45 14.06-18.8 25.73-16.74 8.21 1.45 14.14 6.17 18.54 12.82 4.98 7.53 7.6 15.93 8.59 24.88.36 3.27 1.38 6.04 3.52 8.36 3.79 4.11 9.59 5.17 14.44 2.71 4.29-2.17 6.72-6.86 6.17-11.67z" fill="#DE503B"/>
+              </svg>
+            </div>
+            <h4>Go</h4>
+          </div>
+        </div>
+
+        <div class="text-center mt-12 reveal">
+          <p style="color: rgba(255,255,255,0.6); font-size: 15px;">
+            Any OpenAI-compatible SDK works with Orthic. Just change the base URL.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Help Section -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <h2 class="section-title">Need Help?</h2>
+          <p class="section-desc">Our team is here to help you succeed.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card card-gradient reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/>
+              </svg>
+            </div>
+            <h3>Community Discord</h3>
+            <p>Join our Discord community to ask questions and share knowledge.</p>
+            <a href="#" class="btn btn-sm btn-ghost" style="margin-top: 16px;">Join Discord</a>
+          </div>
+
+          <div class="card card-gradient reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                <polyline points="22,6 12,13 2,6"/>
+              </svg>
+            </div>
+            <h3>Email Support</h3>
+            <p>Reach out to our support team for technical assistance.</p>
+            <a href="mailto:support@orthic.dev" class="btn btn-sm btn-ghost" style="margin-top: 16px;">Contact Support</a>
+          </div>
+
+          <div class="card card-gradient reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/>
+              </svg>
+            </div>
+            <h3>GitHub Issues</h3>
+            <p>Report bugs or request features on our GitHub repository.</p>
+            <a href="https://github.com/orthic-dev/orthic" class="btn btn-sm btn-ghost" style="margin-top: 16px;">Open Issue</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="docs.html#api">API Reference</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="about.html#careers">Careers</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

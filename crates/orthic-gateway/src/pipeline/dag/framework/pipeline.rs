@@ -45,7 +45,7 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
             phase
                 .execute(ctx)
                 .await
-                .map_err(|errors| PipelineError::Step(errors.into_iter().next().unwrap()))?;
+                .map_err(first_error)?;
         }
 
         Ok(())
@@ -61,7 +61,7 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
             phase
                 .execute(ctx)
                 .await
-                .map_err(|errors| PipelineError::Step(errors.into_iter().next().unwrap()))?;
+                .map_err(first_error)?;
         }
 
         Ok(())
@@ -165,5 +165,13 @@ impl<Ctx: Send + Sync> PipelineBuilder<Ctx> {
 impl<Ctx: Send + Sync> Default for PipelineBuilder<Ctx> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Extract the first error from a phase error vector, or create a fallback.
+fn first_error(errors: Vec<OrthicError>) -> PipelineError {
+    match errors.into_iter().next() {
+        Some(e) => PipelineError::Step(e),
+        None => PipelineError::Step(OrthicError::internal("pipeline phase failed with no error details")),
     }
 }

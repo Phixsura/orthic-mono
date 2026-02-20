@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security - Orthic Enterprise LLM Gateway</title>
+  <meta name="description" content="Enterprise-grade security for AI. End-to-end encryption, PII detection, guardrails, and comprehensive audit logging.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
+</head>
+<body>
+  <div class="grid-bg"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+
+  <!-- Navigation -->
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+      <div class="nav-menu">
+        <div class="nav-item">
+          <a href="features.html" class="nav-link active">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong><span class="desc">All gateway capabilities</span></span></a>
+              <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong><span class="desc">Enterprise-grade protection</span></span></a>
+              <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong><span class="desc">Metrics, logs, traces</span></span></a>
+              <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong><span class="desc">30+ LLM integrations</span></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+              <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+              <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+              <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
+        <div class="nav-item">
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+              <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+              <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+            </div>
+          </div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown">
+            <div class="dropdown-section">
+              <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+              <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+              <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a href="https://console.orthic.dev" class="btn-nav-cta">Get Started</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero" style="min-height: auto; padding: 80px 0 100px;">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-content reveal">
+            <div class="hero-badge">
+              <span class="badge-dot"></span>
+              SOC 2 Type II Certified
+            </div>
+            <h1 class="hero-title">
+              Enterprise-Grade<br>
+              <span class="gradient-text">AI Security</span>
+            </h1>
+            <p class="hero-desc">
+              Comprehensive security controls that protect your data and meet compliance requirements. Built for organizations that take security seriously.
+            </p>
+            <div class="hero-actions">
+              <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+                Start Free Trial
+                <span class="btn-arrow">&rarr;</span>
+              </a>
+              <a href="contact.html" class="btn btn-lg btn-secondary">
+                Contact Sales
+              </a>
+            </div>
+          </div>
+
+          <div class="hero-visual reveal">
+            <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 24px; padding: 48px; text-align: center;">
+              <svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.5" style="margin-bottom: 24px;">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+              <h3 style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Zero Trust Architecture</h3>
+              <p style="color: var(--fg-secondary);">Every request verified, every action logged</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security Features -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag">Security Features</span>
+          <h2 class="section-title">Defense in Depth</h2>
+          <p class="section-desc">Multiple layers of security to protect your AI infrastructure.</p>
+        </div>
+
+        <div class="bento-grid">
+          <div class="card card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0110 0v4"/>
+              </svg>
+            </div>
+            <h3>End-to-End Encryption</h3>
+            <p>All data encrypted in transit using TLS 1.3 and at rest using AES-256-GCM. Provider API keys secured with per-organization encryption keys derived from a master key stored in HSM.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M12 8v4"/>
+                <path d="M12 16h.01"/>
+              </svg>
+            </div>
+            <h3>Input Guardrails</h3>
+            <p>Block prompt injections, jailbreak attempts, and malicious inputs before they reach your models.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <h3>Output Guardrails</h3>
+            <p>Filter harmful, biased, or inappropriate content from model responses before delivery.</p>
+          </div>
+
+          <div class="card card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 1v6m0 6v6"/>
+                <path d="M21 12h-6m-6 0H3"/>
+              </svg>
+            </div>
+            <h3>PII Detection</h3>
+            <p>Automatically detect and mask sensitive personal information including SSN, credit cards, and emails.</p>
+          </div>
+
+          <div class="card card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                <path d="M14 2v6h6"/>
+                <path d="M16 13H8"/>
+                <path d="M16 17H8"/>
+                <path d="M10 9H8"/>
+              </svg>
+            </div>
+            <h3>Comprehensive Audit Logs</h3>
+            <p>Every request logged with full context: user, model, tokens, latency, and cost. Query by any dimension. Export to your SIEM for compliance and security analysis. Immutable audit trail for regulatory requirements.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Authentication -->
+    <section class="section section-dark">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-tag" style="color: var(--accent);">Authentication</span>
+          <h2 class="section-title">Secure Access Control</h2>
+          <p class="section-desc">Multiple authentication methods to fit your security requirements.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0110 0v4"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">API Key Authentication</h3>
+            <p style="color: rgba(255,255,255,0.6);">Secure API keys with automatic rotation, scoped permissions, and expiration policies.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">HMAC Signature</h3>
+            <p style="color: rgba(255,255,255,0.6);">Cryptographic request signing with nonce-based replay protection for critical workloads.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                <path d="M16 3.13a4 4 0 010 7.75"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">SSO / SAML</h3>
+            <p style="color: rgba(255,255,255,0.6);">Enterprise SSO integration with Okta, Azure AD, Google Workspace, and any SAML 2.0 provider.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compliance -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag">Compliance</span>
+          <h2 class="section-title">Built for Regulated Industries</h2>
+          <p class="section-desc">Meet your compliance requirements with confidence.</p>
+        </div>
+
+        <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr);">
+          <div class="stat-card reveal">
+            <div class="stat-value" style="font-size: 36px;">SOC 2</div>
+            <div class="stat-label">Type II Certified</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value" style="font-size: 36px;">GDPR</div>
+            <div class="stat-label">Compliant</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value" style="font-size: 36px;">HIPAA</div>
+            <div class="stat-label">BAA Available</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value" style="font-size: 36px;">ISO</div>
+            <div class="stat-label">27001 Aligned</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section" style="padding: 120px 0; text-align: center;">
+      <div class="container">
+        <div class="reveal">
+          <h2 style="font-size: clamp(32px, 4vw, 44px); font-weight: 800; margin-bottom: 20px;">
+            Ready to Secure Your AI?
+          </h2>
+          <p style="font-size: 18px; color: var(--fg-secondary); margin-bottom: 32px; max-width: 480px; margin-left: auto; margin-right: auto;">
+            Get enterprise-grade security from day one.
+          </p>
+          <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+            <a href="https://console.orthic.dev" class="btn btn-lg btn-primary">
+              Start Free Trial
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+            <a href="contact.html" class="btn btn-lg btn-secondary">
+              Request Security Review
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
+          <p>Enterprise LLM Gateway. Secure, observable, and compliant AI infrastructure.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="security.html">Security</a>
+          <a href="observability.html">Observability</a>
+          <a href="pricing.html">Pricing</a>
+        </div>
+        <div>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="api-reference.html">API Reference</a>
+          <a href="quickstart.html">Quick Start</a>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="careers.html">Careers</a>
+          <a href="contact.html">Contact</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/components.js"></script>
+</body>
+</html>

@@ -210,7 +210,6 @@ orthic-console
 ├── orthic-storage      # 数据存储 (共享 gateway 的表)
 ├── orthic-common       # 公共类型
 ├── orthic-telemetry    # 可观测性
-├── orthic-settings     # 配置管理
 ├── axum                # HTTP 框架
 ├── sqlx                # 数据库
 └── jsonwebtoken        # JWT 验证

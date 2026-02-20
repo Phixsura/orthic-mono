@@ -131,8 +131,8 @@ impl From<PaginatedWebhooks> for WebhookListResponse {
 #[serde(rename_all = "snake_case")]
 pub struct ListWebhooksParams {
     pub enabled: Option<bool>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Create webhook request.
@@ -247,8 +247,8 @@ impl From<PaginatedDeliveries> for DeliveryListResponse {
 #[serde(rename_all = "snake_case")]
 pub struct ListDeliveriesParams {
     pub status: Option<String>,
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 // ============================================================================

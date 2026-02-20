@@ -1,13 +1,18 @@
 //! PostgreSQL-backed storage for providers, endpoints, routes, and API keys.
 
+use chrono::{DateTime, Utc};
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
+    AlertHistoryEntry, AlertRule, AlertRuleChangeset,
     ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage,
+    CustomDashboard, CustomDashboardChangeset, DashboardProject, DashboardProjectChangeset,
+    DashboardVersion,
     Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset,
     ProviderKey, ProviderKeyChangeset,
     Route, RouteChangeset, RouteConfig, RouteConfigChangeset,
     RouteWithDefaultConfig, UsageRecordChangeset,
     SyntheticScenario, SyntheticTrafficConfig, SyntheticTrafficConfigChangeset,
+    WorkspaceInvitation, WorkspaceMemberWithUser,
 };
 use rust_decimal::Decimal;
 use crate::{DbPool, StorageError};
@@ -82,12 +87,13 @@ impl Store {
         source: Option<&str>,
         provider_type: Option<&str>,
         enabled: Option<bool>,
-        page: u32,
-        per_page: u32,
+        page: i64,
+        per_page: i64,
     ) -> Result<(Vec<Provider>, i64), StorageError> {
         // Build dynamic query with optional filters
-        let offset = ((page.saturating_sub(1)) * per_page) as i64;
-        let limit = per_page as i64;
+        let per_page = per_page.min(500);
+        let offset = (page.saturating_sub(1)) * per_page;
+        let limit = per_page;
 
         // Count query
         let count: i64 = sqlx::query_scalar(
@@ -502,6 +508,84 @@ impl Store {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    /// Get a single API key by ID within a workspace.
+    pub async fn get_api_key_by_id(
+        &self,
+        workspace_id: &str,
+        key_id: &str,
+    ) -> Result<ApiKey, StorageError> {
+        sqlx::query_as::<_, ApiKey>(
+            r#"
+            SELECT id, workspace_id, organization_id, key_hash, key_prefix, name,
+                   allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                   enabled, expires_at, last_used_at, metadata, creator_id,
+                   created_at, updated_at
+            FROM api_keys
+            WHERE id = $1 AND workspace_id = $2
+            "#,
+        )
+        .bind(key_id)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("api_key: {key_id}")))
+    }
+
+    /// List API keys with filtering, pagination, and count.
+    ///
+    /// Supports filtering by enabled status and name substring.
+    /// Pagination is 1-based.
+    pub async fn list_api_keys_filtered(
+        &self,
+        workspace_id: &str,
+        enabled: Option<bool>,
+        name_contains: Option<&str>,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<ApiKey>, i64), StorageError> {
+        let per_page = per_page.min(500);
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM api_keys
+            WHERE workspace_id = $1
+              AND ($2::bool IS NULL OR enabled = $2)
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(enabled)
+        .bind(name_contains)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let rows = sqlx::query_as::<_, ApiKey>(
+            r#"
+            SELECT id, workspace_id, organization_id, key_hash, key_prefix, name,
+                   allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                   enabled, expires_at, last_used_at, metadata, creator_id,
+                   created_at, updated_at
+            FROM api_keys
+            WHERE workspace_id = $1
+              AND ($2::bool IS NULL OR enabled = $2)
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+            ORDER BY created_at DESC
+            LIMIT $4 OFFSET $5
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(enabled)
+        .bind(name_contains)
+        .bind(per_page)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rows, count))
     }
 
     // ========================================================
@@ -1089,6 +1173,60 @@ impl Store {
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
+    }
+
+    /// List routes with default configs, with filtering, pagination, and count.
+    ///
+    /// Supports filtering by enabled status and name substring.
+    /// Pagination is 1-based.
+    pub async fn list_routes_with_config_filtered(
+        &self,
+        workspace_id: &str,
+        enabled: Option<bool>,
+        name_contains: Option<&str>,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<RouteWithDefaultConfig>, i64), StorageError> {
+        let per_page = per_page.min(500);
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM routes_with_default_config
+            WHERE workspace_id = $1
+              AND ($2::bool IS NULL OR enabled = $2)
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(enabled)
+        .bind(name_contains)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let rows = sqlx::query_as::<_, RouteWithDefaultConfig>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   enabled, metadata, created_at, updated_at,
+                   config_id, strategy, config_yaml, primary_provider_id, primary_model
+            FROM routes_with_default_config
+            WHERE workspace_id = $1
+              AND ($2::bool IS NULL OR enabled = $2)
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+            ORDER BY name
+            LIMIT $4 OFFSET $5
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(enabled)
+        .bind(name_contains)
+        .bind(per_page)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rows, count))
     }
 
     /// Get a route by ID.
@@ -1722,5 +1860,794 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         Ok(configs)
+    }
+
+    // ========================================================
+    // Dashboard Project operations
+    // ========================================================
+
+    /// List all dashboard projects for a workspace.
+    pub async fn list_dashboard_projects(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<DashboardProject>, StorageError> {
+        sqlx::query_as::<_, DashboardProject>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   creator_id, created_at, updated_at
+            FROM dashboard_projects
+            WHERE workspace_id = $1
+            ORDER BY name
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get a dashboard project by ID, scoped to workspace.
+    pub async fn get_dashboard_project(&self, workspace_id: &str, id: &str) -> Result<DashboardProject, StorageError> {
+        sqlx::query_as::<_, DashboardProject>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, description,
+                   creator_id, created_at, updated_at
+            FROM dashboard_projects
+            WHERE id = $1 AND workspace_id = $2
+            "#,
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("dashboard_project: {id}")))
+    }
+
+    /// Create a new dashboard project.
+    pub async fn create_dashboard_project(
+        &self,
+        p: DashboardProjectChangeset,
+    ) -> Result<DashboardProject, StorageError> {
+        let id = gen_id(IdPrefix::DashboardProject);
+        sqlx::query_as::<_, DashboardProject>(
+            r#"
+            INSERT INTO dashboard_projects
+                (id, workspace_id, organization_id, name, description, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, workspace_id, organization_id, name, description,
+                      creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&p.workspace_id)
+        .bind(&p.organization_id)
+        .bind(&p.name)
+        .bind(p.description.flatten())
+        .bind(&p.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update a dashboard project, scoped to workspace.
+    pub async fn update_dashboard_project(
+        &self,
+        workspace_id: &str,
+        id: &str,
+        p: DashboardProjectChangeset,
+    ) -> Result<DashboardProject, StorageError> {
+        sqlx::query_as::<_, DashboardProject>(
+            r#"
+            UPDATE dashboard_projects
+            SET name = COALESCE($2, name),
+                description = COALESCE($3, description),
+                updated_at = NOW()
+            WHERE id = $1 AND workspace_id = $4
+            RETURNING id, workspace_id, organization_id, name, description,
+                      creator_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(&p.name)
+        .bind(p.description.flatten())
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("dashboard_project: {id}")))
+    }
+
+    /// Delete a dashboard project (and its dashboards via CASCADE), scoped to workspace.
+    pub async fn delete_dashboard_project(&self, workspace_id: &str, id: &str) -> Result<(), StorageError> {
+        let result = sqlx::query("DELETE FROM dashboard_projects WHERE id = $1 AND workspace_id = $2")
+            .bind(id)
+            .bind(workspace_id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("dashboard_project: {id}")));
+        }
+        Ok(())
+    }
+
+    // ========================================================
+    // Custom Dashboard operations
+    // ========================================================
+
+    /// List all dashboards for a workspace.
+    pub async fn list_dashboards(
+        &self,
+        workspace_id: &str,
+        project_id: Option<&str>,
+    ) -> Result<Vec<CustomDashboard>, StorageError> {
+        match project_id {
+            Some(pid) => {
+                sqlx::query_as::<_, CustomDashboard>(
+                    r#"
+                    SELECT id, workspace_id, organization_id, project_id, title, description,
+                           tags, content, version, creator_id, updated_by, created_at, updated_at
+                    FROM custom_dashboards
+                    WHERE workspace_id = $1 AND project_id = $2
+                    ORDER BY title
+                    "#,
+                )
+                .bind(workspace_id)
+                .bind(pid)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(Into::into)
+            }
+            None => {
+                sqlx::query_as::<_, CustomDashboard>(
+                    r#"
+                    SELECT id, workspace_id, organization_id, project_id, title, description,
+                           tags, content, version, creator_id, updated_by, created_at, updated_at
+                    FROM custom_dashboards
+                    WHERE workspace_id = $1
+                    ORDER BY title
+                    "#,
+                )
+                .bind(workspace_id)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(Into::into)
+            }
+        }
+    }
+
+    /// Get a dashboard by ID.
+    pub async fn get_dashboard(&self, id: &str) -> Result<CustomDashboard, StorageError> {
+        sqlx::query_as::<_, CustomDashboard>(
+            r#"
+            SELECT id, workspace_id, organization_id, project_id, title, description,
+                   tags, content, version, creator_id, updated_by, created_at, updated_at
+            FROM custom_dashboards
+            WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("dashboard: {id}")))
+    }
+
+    /// Create a new dashboard.
+    pub async fn create_dashboard(
+        &self,
+        d: CustomDashboardChangeset,
+    ) -> Result<CustomDashboard, StorageError> {
+        let id = gen_id(IdPrefix::Dashboard);
+        sqlx::query_as::<_, CustomDashboard>(
+            r#"
+            INSERT INTO custom_dashboards
+                (id, workspace_id, organization_id, project_id, title, description,
+                 tags, content, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            RETURNING id, workspace_id, organization_id, project_id, title, description,
+                      tags, content, version, creator_id, updated_by, created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&d.workspace_id)
+        .bind(&d.organization_id)
+        .bind(d.project_id.flatten())
+        .bind(&d.title)
+        .bind(d.description.flatten())
+        .bind(d.tags.flatten())
+        .bind(&d.content)
+        .bind(&d.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Update a dashboard.
+    pub async fn update_dashboard(
+        &self,
+        id: &str,
+        d: CustomDashboardChangeset,
+    ) -> Result<CustomDashboard, StorageError> {
+        sqlx::query_as::<_, CustomDashboard>(
+            r#"
+            UPDATE custom_dashboards
+            SET project_id = COALESCE($2, project_id),
+                title = COALESCE($3, title),
+                description = COALESCE($4, description),
+                tags = COALESCE($5, tags),
+                content = COALESCE($6, content),
+                version = version + 1,
+                updated_by = $7,
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING id, workspace_id, organization_id, project_id, title, description,
+                      tags, content, version, creator_id, updated_by, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(d.project_id.flatten())
+        .bind(&d.title)
+        .bind(d.description.flatten())
+        .bind(d.tags.flatten())
+        .bind(&d.content)
+        .bind(d.updated_by.flatten())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("dashboard: {id}")))
+    }
+
+    /// Update dashboard with optimistic locking.
+    pub async fn update_dashboard_with_version(
+        &self,
+        id: &str,
+        expected_version: i32,
+        d: CustomDashboardChangeset,
+    ) -> Result<CustomDashboard, StorageError> {
+        let result = sqlx::query_as::<_, CustomDashboard>(
+            r#"
+            UPDATE custom_dashboards
+            SET project_id = COALESCE($3, project_id),
+                title = COALESCE($4, title),
+                description = COALESCE($5, description),
+                tags = COALESCE($6, tags),
+                content = COALESCE($7, content),
+                version = version + 1,
+                updated_by = $8,
+                updated_at = NOW()
+            WHERE id = $1 AND version = $2
+            RETURNING id, workspace_id, organization_id, project_id, title, description,
+                      tags, content, version, creator_id, updated_by, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(expected_version)
+        .bind(d.project_id.flatten())
+        .bind(&d.title)
+        .bind(d.description.flatten())
+        .bind(d.tags.flatten())
+        .bind(&d.content)
+        .bind(d.updated_by.flatten())
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match result {
+            Some(dashboard) => Ok(dashboard),
+            None => {
+                // Check if dashboard exists to provide better error message
+                let exists = sqlx::query_scalar::<_, i64>(
+                    "SELECT COUNT(*) FROM custom_dashboards WHERE id = $1",
+                )
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?;
+
+                if exists == 0 {
+                    Err(StorageError::NotFound(format!("dashboard: {id}")))
+                } else {
+                    Err(StorageError::Conflict(format!(
+                        "dashboard: {id} version mismatch"
+                    )))
+                }
+            }
+        }
+    }
+
+    /// Delete a dashboard.
+    pub async fn delete_dashboard(&self, id: &str) -> Result<(), StorageError> {
+        let result = sqlx::query("DELETE FROM custom_dashboards WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("dashboard: {id}")));
+        }
+        Ok(())
+    }
+
+    /// Duplicate a dashboard.
+    pub async fn duplicate_dashboard(
+        &self,
+        source_id: &str,
+        new_title: &str,
+        creator_id: &str,
+    ) -> Result<CustomDashboard, StorageError> {
+        let source = self.get_dashboard(source_id).await?;
+
+        let changeset = CustomDashboardChangeset::new()
+            .workspace_id(&source.workspace_id)
+            .organization_id(&source.organization_id)
+            .project_id(source.project_id)
+            .title(new_title)
+            .description(source.description)
+            .tags(source.tags)
+            .content(source.content)
+            .creator_id(creator_id);
+
+        self.create_dashboard(changeset).await
+    }
+
+    // ============================================================
+    // Dashboard Version History Methods
+    // ============================================================
+
+    /// Create a new dashboard version snapshot.
+    pub async fn create_dashboard_version(
+        &self,
+        dashboard_id: &str,
+        version: i32,
+        content: serde_json::Value,
+        message: Option<String>,
+        created_by: &str,
+    ) -> Result<DashboardVersion, StorageError> {
+        let id = gen_id(IdPrefix::DashboardVersion);
+
+        let v = sqlx::query_as::<_, DashboardVersion>(
+            r#"
+            INSERT INTO dashboard_versions (id, dashboard_id, version, content, message, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *
+            "#,
+        )
+        .bind(&id)
+        .bind(dashboard_id)
+        .bind(version)
+        .bind(&content)
+        .bind(&message)
+        .bind(created_by)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(v)
+    }
+
+    /// List dashboard versions (most recent first).
+    pub async fn list_dashboard_versions(
+        &self,
+        dashboard_id: &str,
+        limit: i32,
+    ) -> Result<Vec<DashboardVersion>, StorageError> {
+        let versions = sqlx::query_as::<_, DashboardVersion>(
+            r#"
+            SELECT * FROM dashboard_versions
+            WHERE dashboard_id = $1
+            ORDER BY version DESC
+            LIMIT $2
+            "#,
+        )
+        .bind(dashboard_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(versions)
+    }
+
+    /// Get a specific dashboard version by version number.
+    pub async fn get_dashboard_version(
+        &self,
+        dashboard_id: &str,
+        version: i32,
+    ) -> Result<DashboardVersion, StorageError> {
+        let v = sqlx::query_as::<_, DashboardVersion>(
+            r#"
+            SELECT * FROM dashboard_versions
+            WHERE dashboard_id = $1 AND version = $2
+            "#,
+        )
+        .bind(dashboard_id)
+        .bind(version)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("Dashboard version {} not found", version)))?;
+
+        Ok(v)
+    }
+
+    /// Delete old dashboard versions, keeping only the most recent N.
+    pub async fn prune_dashboard_versions(
+        &self,
+        dashboard_id: &str,
+        keep_count: i32,
+    ) -> Result<i64, StorageError> {
+        let result = sqlx::query(
+            r#"
+            DELETE FROM dashboard_versions
+            WHERE dashboard_id = $1
+              AND version NOT IN (
+                SELECT version FROM dashboard_versions
+                WHERE dashboard_id = $1
+                ORDER BY version DESC
+                LIMIT $2
+              )
+            "#,
+        )
+        .bind(dashboard_id)
+        .bind(keep_count)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() as i64)
+    }
+
+    // ========================================================
+    // Workspace Member operations
+    // ========================================================
+
+    /// Get a single workspace member with joined user info.
+    pub async fn get_workspace_member(
+        &self,
+        workspace_id: &str,
+        user_id: &str,
+    ) -> Result<Option<WorkspaceMemberWithUser>, StorageError> {
+        let member = sqlx::query_as::<_, WorkspaceMemberWithUser>(
+            r#"
+            SELECT wm.id, wm.workspace_id, wm.user_id, wm.role_id,
+                   wm.created_at, wm.updated_at,
+                   u.email, u.display_name, u.avatar_url, u.status, u.last_login_at
+            FROM workspace_members wm
+            JOIN users u ON wm.user_id = u.id
+            WHERE wm.workspace_id = $1 AND wm.user_id = $2
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(member)
+    }
+
+    /// List workspace members with joined user info, search, role/status filter, and pagination.
+    pub async fn list_workspace_members(
+        &self,
+        workspace_id: &str,
+        search: Option<&str>,
+        role_filter: Option<&str>,
+        status_filter: Option<&str>,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<WorkspaceMemberWithUser>, i64), StorageError> {
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let total: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM workspace_members wm
+            JOIN users u ON wm.user_id = u.id
+            WHERE wm.workspace_id = $1
+              AND ($2::TEXT IS NULL OR u.email ILIKE '%' || $2 || '%' OR u.display_name ILIKE '%' || $2 || '%')
+              AND ($3::TEXT IS NULL OR wm.role_id = $3)
+              AND ($4::TEXT IS NULL OR u.status = $4)
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(search)
+        .bind(role_filter)
+        .bind(status_filter)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let members = sqlx::query_as::<_, WorkspaceMemberWithUser>(
+            r#"
+            SELECT wm.id, wm.workspace_id, wm.user_id, wm.role_id,
+                   wm.created_at, wm.updated_at,
+                   u.email, u.display_name, u.avatar_url, u.status, u.last_login_at
+            FROM workspace_members wm
+            JOIN users u ON wm.user_id = u.id
+            WHERE wm.workspace_id = $1
+              AND ($2::TEXT IS NULL OR u.email ILIKE '%' || $2 || '%' OR u.display_name ILIKE '%' || $2 || '%')
+              AND ($3::TEXT IS NULL OR wm.role_id = $3)
+              AND ($4::TEXT IS NULL OR u.status = $4)
+            ORDER BY wm.created_at DESC
+            LIMIT $5 OFFSET $6
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(search)
+        .bind(role_filter)
+        .bind(status_filter)
+        .bind(per_page)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((members, total))
+    }
+
+    /// Create a workspace invitation.
+    pub async fn create_workspace_invitation(
+        &self,
+        workspace_id: &str,
+        inviter_id: &str,
+        invitee_email: &str,
+        role_id: &str,
+        token: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<WorkspaceInvitation, StorageError> {
+        let id = gen_id(IdPrefix::WorkspaceInvitation);
+        let invitation = sqlx::query_as::<_, WorkspaceInvitation>(
+            r#"
+            INSERT INTO workspace_invitations (id, workspace_id, inviter_id, invitee_email, role_id, token, expires_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING *
+            "#,
+        )
+        .bind(&id)
+        .bind(workspace_id)
+        .bind(inviter_id)
+        .bind(invitee_email)
+        .bind(role_id)
+        .bind(token)
+        .bind(expires_at)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(invitation)
+    }
+
+    /// Update a workspace member's role.
+    pub async fn update_workspace_member_role(
+        &self,
+        workspace_id: &str,
+        user_id: &str,
+        role_id: &str,
+    ) -> Result<(), StorageError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE workspace_members
+            SET role_id = $1, updated_at = NOW()
+            WHERE workspace_id = $2 AND user_id = $3
+            "#,
+        )
+        .bind(role_id)
+        .bind(workspace_id)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound("workspace member".to_string()));
+        }
+        Ok(())
+    }
+
+    /// Update a user's status.
+    pub async fn update_workspace_member_status(
+        &self,
+        user_id: &str,
+        status: &str,
+    ) -> Result<(), StorageError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE users
+            SET status = $1, updated_at = NOW()
+            WHERE id = $2
+            "#,
+        )
+        .bind(status)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound("user".to_string()));
+        }
+        Ok(())
+    }
+
+    // ========================================================
+    // Alert Rule operations
+    // ========================================================
+
+    /// List alert rules for a workspace with pagination.
+    pub async fn list_alert_rules(
+        &self,
+        workspace_id: &str,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<AlertRule>, i64), StorageError> {
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM alert_rules WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let rules = sqlx::query_as::<_, AlertRule>(
+            r#"
+            SELECT * FROM alert_rules
+            WHERE workspace_id = $1
+            ORDER BY created_at DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(per_page)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rules, total))
+    }
+
+    /// Get a single alert rule by workspace and ID.
+    pub async fn get_alert_rule(
+        &self,
+        workspace_id: &str,
+        id: &str,
+    ) -> Result<AlertRule, StorageError> {
+        sqlx::query_as::<_, AlertRule>(
+            "SELECT * FROM alert_rules WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("alert_rule: {id}")))
+    }
+
+    /// Create a new alert rule.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_alert_rule(
+        &self,
+        workspace_id: &str,
+        organization_id: &str,
+        name: &str,
+        metric: &str,
+        condition: &str,
+        threshold: f64,
+        period: Option<&str>,
+        channels: Option<&[String]>,
+        webhook_url: Option<&str>,
+    ) -> Result<AlertRule, StorageError> {
+        let rule = sqlx::query_as::<_, AlertRule>(
+            r#"
+            INSERT INTO alert_rules (workspace_id, organization_id, name, metric, condition, threshold, period, channels, webhook_url)
+            VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, '5m'), COALESCE($8, '{}'), $9)
+            RETURNING *
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(organization_id)
+        .bind(name)
+        .bind(metric)
+        .bind(condition)
+        .bind(threshold)
+        .bind(period)
+        .bind(channels)
+        .bind(webhook_url)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(rule)
+    }
+
+    /// Update an existing alert rule using a changeset.
+    pub async fn update_alert_rule(
+        &self,
+        workspace_id: &str,
+        id: &str,
+        changeset: AlertRuleChangeset,
+    ) -> Result<AlertRule, StorageError> {
+        // Fetch existing to merge with changeset
+        let existing = self.get_alert_rule(workspace_id, id).await?;
+
+        let name = changeset.name.unwrap_or(existing.name);
+        let metric = changeset.metric.unwrap_or(existing.metric);
+        let condition = changeset.condition.unwrap_or(existing.condition);
+        let threshold = changeset.threshold.unwrap_or(existing.threshold);
+        let period = changeset.period.unwrap_or(existing.period);
+        let channels = changeset.channels.unwrap_or(existing.channels);
+        let webhook_url = changeset.webhook_url.unwrap_or(existing.webhook_url);
+        let enabled = changeset.enabled.unwrap_or(existing.enabled);
+
+        let rule = sqlx::query_as::<_, AlertRule>(
+            r#"
+            UPDATE alert_rules
+            SET name = $3, metric = $4, condition = $5, threshold = $6,
+                period = $7, channels = $8, webhook_url = $9, enabled = $10,
+                updated_at = NOW()
+            WHERE workspace_id = $1 AND id = $2
+            RETURNING *
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(&name)
+        .bind(&metric)
+        .bind(&condition)
+        .bind(threshold)
+        .bind(&period)
+        .bind(&channels)
+        .bind(&webhook_url)
+        .bind(enabled)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("alert_rule: {id}")))?;
+        Ok(rule)
+    }
+
+    /// Delete an alert rule.
+    pub async fn delete_alert_rule(
+        &self,
+        workspace_id: &str,
+        id: &str,
+    ) -> Result<(), StorageError> {
+        let result = sqlx::query(
+            "DELETE FROM alert_rules WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(StorageError::NotFound(format!("alert_rule: {id}")));
+        }
+        Ok(())
+    }
+
+    // ========================================================
+    // Alert History operations
+    // ========================================================
+
+    /// List alert history for a workspace with optional status filter and pagination.
+    pub async fn list_alert_history(
+        &self,
+        workspace_id: &str,
+        status_filter: Option<&str>,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<AlertHistoryEntry>, i64), StorageError> {
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let total: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*) FROM alert_history
+            WHERE workspace_id = $1
+              AND ($2::TEXT IS NULL OR status = $2)
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(status_filter)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let entries = sqlx::query_as::<_, AlertHistoryEntry>(
+            r#"
+            SELECT * FROM alert_history
+            WHERE workspace_id = $1
+              AND ($2::TEXT IS NULL OR status = $2)
+            ORDER BY triggered_at DESC
+            LIMIT $3 OFFSET $4
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(status_filter)
+        .bind(per_page)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((entries, total))
     }
 }

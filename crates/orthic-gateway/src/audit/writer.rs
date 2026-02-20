@@ -1,5 +1,6 @@
 //! Audit log writers - database only.
 
+use super::chain::AuditChainHasher;
 use super::{AuditEvent, EventType};
 use orthic_storage::{ChatLogChangeset, ChatLogStore, DbPool};
 use orthic_telemetry::{error_, info_, warn_};
@@ -20,6 +21,12 @@ const AUDIT_CHANNEL_CAPACITY: usize = 10_000;
 ///
 /// The channel is bounded to prevent memory exhaustion. If the channel is full
 /// (database writer is slow), new events will be dropped with a warning log.
+///
+/// ## Chain Hashing
+///
+/// Each entry is hashed with SHA-256, incorporating the previous entry's hash
+/// per workspace. This creates a tamper-evident chain: modifying any past
+/// entry breaks the chain for all subsequent entries.
 pub struct DatabaseWriter {
     sender: mpsc::Sender<AuditEvent>,
     written_count: AtomicU64,
@@ -46,9 +53,15 @@ impl DatabaseWriter {
     }
 
     /// Background task that writes events to database.
+    ///
+    /// Chain hashing happens here because the single-consumer channel
+    /// guarantees sequential processing order.
     async fn writer_task(store: ChatLogStore, mut receiver: mpsc::Receiver<AuditEvent>) {
+        let chain_hasher = AuditChainHasher::new();
+
         while let Some(event) = receiver.recv().await {
-            let entry = Self::to_chat_log(&event);
+            let (chain_hash, previous_hash) = chain_hasher.compute_hash(&event);
+            let entry = Self::to_chat_log(&event, &chain_hash, &previous_hash);
             if let Err(e) = store.insert(entry).await {
                 error_!(
                     error = %e,
@@ -60,8 +73,12 @@ impl DatabaseWriter {
         info_!("chat log database writer shutdown");
     }
 
-    /// Convert AuditEvent to ChatLogChangeset.
-    fn to_chat_log(event: &AuditEvent) -> ChatLogChangeset {
+    /// Convert AuditEvent to ChatLogChangeset, attaching chain hash fields.
+    fn to_chat_log(
+        event: &AuditEvent,
+        chain_hash: &str,
+        previous_hash: &str,
+    ) -> ChatLogChangeset {
         let status = match event.event_type {
             EventType::Request | EventType::Response | EventType::AuthSuccess => "success",
             EventType::AuthFailure => "auth_failure",
@@ -73,7 +90,9 @@ impl DatabaseWriter {
 
         let mut entry = ChatLogChangeset::new()
             .logid(&event.logid)
-            .status(status);
+            .status(status)
+            .chain_hash(Some(chain_hash.to_string()))
+            .previous_hash(Some(previous_hash.to_string()));
 
         // Identity fields
         if let Some(ref api_key_id) = event.api_key_id {
@@ -159,7 +178,8 @@ impl DatabaseWriter {
 
         // Status
         if let Some(status_code) = event.status_code {
-            entry = entry.status_code(Some(status_code as i16));
+            // HTTP status codes (100-599) always fit in i16 (max 32767)
+            entry = entry.status_code(Some(status_code.min(999) as i16));
         }
 
         if let Some(ref error) = event.error {

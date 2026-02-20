@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 const PII_RELOAD_CHANNEL: &str = "pii:reload";
 
 /// PII rule service.
+#[derive(Clone)]
 pub struct PiiRuleService {
     store: PiiRuleStore,
     redis: Option<redis::Client>,

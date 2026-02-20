@@ -82,8 +82,9 @@ impl ChatLogStore {
                  tokens_in, tokens_out, cost_microcents,
                  latency_ms, ttft_ms,
                  status, status_code, error_message,
-                 risk_level, risk_types, metadata)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+                 risk_level, risk_types, metadata,
+                 chain_hash, previous_hash)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
             RETURNING id
             "#,
         )
@@ -112,6 +113,8 @@ impl ChatLogStore {
         .bind(&entry.risk_level)
         .bind(&entry.risk_types)
         .bind(&entry.metadata)
+        .bind(&entry.chain_hash)
+        .bind(&entry.previous_hash)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.0)
@@ -128,7 +131,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, created_at
+                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1
             "#,
@@ -160,7 +163,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, created_at
+                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1 AND workspace_id = $2
             "#,
@@ -191,7 +194,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, created_at
+                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE 1=1
             "#,
@@ -331,7 +334,7 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, created_at
+                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE route_id = $1 AND workspace_id = $2
             ORDER BY created_at DESC

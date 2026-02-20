@@ -70,7 +70,7 @@ impl UserStore for MockUserStore {
         unimplemented!()
     }
 
-    async fn count(&self, _options: ListUsersOptions) -> Result<u64, UserError> {
+    async fn count(&self, _options: ListUsersOptions) -> Result<i64, UserError> {
         unimplemented!()
     }
 
@@ -200,7 +200,7 @@ impl SessionStore for MockSessionStore {
         unimplemented!()
     }
 
-    async fn revoke_all_for_user(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn revoke_all_for_user(&self, user_id: &str) -> Result<i64, AuthError> {
         self.revoked_users.lock().unwrap().push(user_id.to_string());
         Ok(1)
     }
@@ -209,7 +209,7 @@ impl SessionStore for MockSessionStore {
         &self,
         _user_id: &str,
         _keep_session_id: &str,
-    ) -> Result<u64, AuthError> {
+    ) -> Result<i64, AuthError> {
         unimplemented!()
     }
 
@@ -220,11 +220,11 @@ impl SessionStore for MockSessionStore {
         unimplemented!()
     }
 
-    async fn count_active_for_user(&self, _user_id: &str) -> Result<u64, AuthError> {
+    async fn count_active_for_user(&self, _user_id: &str) -> Result<i64, AuthError> {
         Ok(0)
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         Ok(0)
     }
 
@@ -234,6 +234,25 @@ impl SessionStore for MockSessionStore {
         _current_session_id: &str,
     ) -> Result<bool, AuthError> {
         Ok(false)
+    }
+
+    async fn atomic_create_if_under_limit(
+        &self,
+        _session: orthic_user::store::CreateSession,
+        _max_sessions: i64,
+    ) -> Result<orthic_user::store::AtomicCreateResult, AuthError> {
+        unimplemented!()
+    }
+
+    async fn atomic_refresh(
+        &self,
+        _token_hash: &str,
+        _expected_family: &str,
+        _new_hash: &str,
+        _new_family: &str,
+        _new_expires_at: DateTime<Utc>,
+    ) -> Result<orthic_user::store::AtomicRefreshResult, AuthError> {
+        unimplemented!()
     }
 }
 
@@ -284,11 +303,11 @@ impl ResetTokenStore for MockResetTokenStore {
         Err(AuthError::InvalidResetToken)
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let mut tokens = self.tokens.lock().unwrap();
         let before_count = tokens.len();
         tokens.retain(|_, t| t.used_at.is_none() && Utc::now() <= t.expires_at);
-        Ok((before_count - tokens.len()) as u64)
+        Ok((before_count - tokens.len()) as i64)
     }
 }
 

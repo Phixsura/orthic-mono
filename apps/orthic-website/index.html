@@ -1,1116 +1,24 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Orthic - Enterprise LLM Gateway</title>
+  <meta name="description" content="Self-hosted LLM gateway for enterprises. Deploy in your infrastructure with complete data sovereignty.">
+
+  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-  <style>
-    :root {
-      --bg: #FAF9F7;
-      --bg-secondary: #F5F3F0;
-      --bg-card: #FFFFFF;
-      --fg: #1C1917;
-      --fg-secondary: #57534E;
-      --fg-muted: #A8A29E;
-      --primary: #0F766E;
-      --primary-dark: #115E59;
-      --primary-light: #14B8A6;
-      --primary-glow: rgba(15, 118, 110, 0.15);
-      --accent: #2DD4BF;
-      --border: rgba(0, 0, 0, 0.06);
-      --border-strong: rgba(0, 0, 0, 0.12);
-      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
-    }
+  <!-- Styles -->
+  <link rel="stylesheet" href="css/styles.css">
 
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-
-    body {
-      font-family: var(--font-sans);
-      background: var(--bg);
-      color: var(--fg);
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      padding-top: 72px;
-      overflow-x: hidden;
-    }
-
-    a { text-decoration: none; color: inherit; }
-    button { cursor: pointer; border: none; background: transparent; font-family: inherit; }
-
-    .container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-
-    /* Animated Grid Background */
-    .grid-bg {
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      pointer-events: none;
-      z-index: 0;
-      background-image:
-        linear-gradient(rgba(15, 118, 110, 0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(15, 118, 110, 0.03) 1px, transparent 1px);
-      background-size: 64px 64px;
-      mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 20%, transparent 70%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 20%, transparent 70%);
-    }
-
-    /* Floating Orbs */
-    .orb {
-      position: fixed;
-      border-radius: 50%;
-      filter: blur(80px);
-      pointer-events: none;
-      z-index: 0;
-      animation: orb-float 20s ease-in-out infinite;
-    }
-    .orb-1 {
-      width: 600px; height: 600px;
-      background: radial-gradient(circle, rgba(15, 118, 110, 0.12) 0%, transparent 70%);
-      top: -200px; right: -200px;
-    }
-    .orb-2 {
-      width: 500px; height: 500px;
-      background: radial-gradient(circle, rgba(45, 212, 191, 0.1) 0%, transparent 70%);
-      bottom: -100px; left: -100px;
-      animation-delay: -10s;
-    }
-    .orb-3 {
-      width: 400px; height: 400px;
-      background: radial-gradient(circle, rgba(20, 184, 166, 0.08) 0%, transparent 70%);
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      animation-delay: -5s;
-    }
-    @keyframes orb-float {
-      0%, 100% { transform: translate(0, 0) scale(1); }
-      25% { transform: translate(30px, -20px) scale(1.05); }
-      50% { transform: translate(-20px, 30px) scale(0.95); }
-      75% { transform: translate(-30px, -15px) scale(1.02); }
-    }
-
-    /* Page Views */
-    .page-view { display: none; position: relative; z-index: 1; }
-    .page-view.active { display: block; animation: pageIn 0.5s ease; }
-    @keyframes pageIn {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Reveal Animation */
-    .reveal {
-      opacity: 0;
-      transform: translateY(40px);
-      transition: opacity 0.8s ease, transform 0.8s ease;
-    }
-    .reveal.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* ===== Navigation ===== */
-    .nav {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
-      height: 72px;
-      background: rgba(250, 249, 247, 0.8);
-      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-      border-bottom: 1px solid var(--border);
-    }
-    .nav-inner {
-      height: 100%; display: flex; align-items: center; justify-content: space-between;
-      max-width: 1200px; margin: 0 auto; padding: 0 32px;
-    }
-    .logo {
-      font-size: 22px; font-weight: 800; letter-spacing: -0.03em; color: var(--fg);
-      display: flex; align-items: center; gap: 10px;
-    }
-    .logo-icon {
-      width: 32px; height: 32px; border-radius: 8px;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-      display: flex; align-items: center; justify-content: center;
-      color: white; font-weight: 700; font-size: 14px;
-    }
-    .nav-menu { display: flex; align-items: center; height: 100%; gap: 4px; }
-    .nav-item { position: relative; height: 100%; display: flex; align-items: center; }
-    .nav-link {
-      font-size: 14px; color: var(--fg-secondary); font-weight: 500;
-      padding: 10px 18px; transition: all 0.2s; display: flex; align-items: center; gap: 6px;
-      border-radius: 8px;
-    }
-    .nav-link:hover { color: var(--fg); background: rgba(0,0,0,0.03); }
-    .nav-link.active { color: var(--primary); }
-    .nav-arrow { font-size: 10px; transition: transform 0.2s; opacity: 0.6; }
-    .nav-item:hover .nav-arrow { transform: rotate(180deg); }
-
-    .dropdown {
-      position: absolute; top: calc(100% - 8px); left: 50%; transform: translateX(-50%);
-      min-width: 200px; background: var(--bg-card); border: 1px solid var(--border-strong);
-      border-radius: 12px; padding: 8px; box-shadow: 0 20px 50px rgba(0,0,0,0.12);
-      opacity: 0; visibility: hidden; transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-      transform: translateX(-50%) translateY(10px);
-    }
-    .nav-item:hover .dropdown { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
-    .dropdown-link {
-      display: block; padding: 12px 16px; font-size: 14px; color: var(--fg-secondary);
-      border-radius: 8px; transition: all 0.15s;
-    }
-    .dropdown-link:hover { background: var(--bg-secondary); color: var(--fg); }
-
-    .btn-contact {
-      padding: 12px 24px; font-size: 14px; font-weight: 600;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: #FFF; border-radius: 10px;
-      transition: all 0.3s; margin-left: 20px;
-      box-shadow: 0 4px 15px var(--primary-glow);
-    }
-    .btn-contact:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 25px rgba(15, 118, 110, 0.3);
-    }
-
-    /* ===== Hero Section ===== */
-    .hero {
-      padding: 80px 0 120px;
-      position: relative;
-      min-height: calc(100vh - 72px);
-      display: flex;
-      align-items: center;
-    }
-    .hero-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 80px;
-      align-items: center;
-    }
-    .hero-content { max-width: 560px; }
-    .hero-badge {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 8px 16px 8px 8px;
-      background: rgba(15, 118, 110, 0.08);
-      border: 1px solid rgba(15, 118, 110, 0.15);
-      border-radius: 100px;
-      font-size: 13px; font-weight: 600; color: var(--primary);
-      margin-bottom: 24px;
-    }
-    .badge-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--accent);
-      animation: pulse 2s ease-in-out infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.6; transform: scale(1.2); }
-    }
-    .hero-title {
-      font-size: clamp(40px, 5vw, 56px);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.1;
-      margin-bottom: 24px;
-      color: var(--fg);
-    }
-    .hero-title .gradient-text {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .hero-desc {
-      font-size: 18px; color: var(--fg-secondary); line-height: 1.7;
-      margin-bottom: 40px;
-    }
-    .hero-actions { display: flex; gap: 16px; flex-wrap: wrap; }
-    .btn-large {
-      padding: 16px 32px; font-size: 16px; font-weight: 600; border-radius: 12px;
-      display: inline-flex; align-items: center; gap: 10px; transition: all 0.3s;
-    }
-    .btn-large.primary {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: #FFF;
-      box-shadow: 0 4px 20px var(--primary-glow);
-    }
-    .btn-large.primary:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 12px 35px rgba(15, 118, 110, 0.35);
-    }
-    .btn-large.secondary {
-      background: var(--bg-card); color: var(--fg);
-      border: 1px solid var(--border-strong);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-    }
-    .btn-large.secondary:hover {
-      background: var(--bg-secondary);
-      border-color: var(--border-strong);
-      transform: translateY(-2px);
-    }
-    .btn-arrow {
-      transition: transform 0.2s;
-    }
-    .btn-large:hover .btn-arrow {
-      transform: translateX(4px);
-    }
-
-    /* Terminal Preview - Glass Style */
-    .hero-visual { position: relative; }
-    .terminal {
-      background: linear-gradient(145deg, rgba(28, 25, 23, 0.95) 0%, rgba(28, 25, 23, 0.98) 100%);
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow:
-        0 0 0 1px rgba(255,255,255,0.1),
-        0 25px 80px rgba(0,0,0,0.25),
-        0 10px 30px rgba(0,0,0,0.2);
-      transform: perspective(1000px) rotateY(-5deg) rotateX(5deg);
-      transition: transform 0.5s ease;
-    }
-    .terminal:hover {
-      transform: perspective(1000px) rotateY(0deg) rotateX(0deg);
-    }
-    .terminal-header {
-      display: flex; align-items: center; gap: 8px;
-      padding: 16px 20px;
-      background: rgba(41, 37, 36, 0.8);
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .terminal-dot { width: 12px; height: 12px; border-radius: 50%; }
-    .terminal-dot.red { background: #FF5F57; }
-    .terminal-dot.yellow { background: #FEBC2E; }
-    .terminal-dot.green { background: #28C840; }
-    .terminal-title {
-      flex: 1; text-align: center;
-      font-size: 13px; color: rgba(255,255,255,0.4);
-      font-family: var(--font-mono);
-    }
-    .terminal-body {
-      padding: 24px;
-      font-family: var(--font-mono);
-      font-size: 14px;
-      line-height: 1.9;
-      color: #E7E5E4;
-    }
-    .terminal-line { display: block; }
-    .terminal-comment { color: #6A9955; }
-    .terminal-keyword { color: #C586C0; }
-    .terminal-string { color: #CE9178; }
-    .terminal-function { color: #DCDCAA; }
-    .terminal-param { color: #9CDCFE; }
-    .terminal-type { color: #4EC9B0; }
-
-    /* Floating decoration */
-    .hero-deco {
-      position: absolute;
-      width: 120px; height: 120px;
-      border-radius: 20px;
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%);
-      border: 1px solid rgba(15, 118, 110, 0.1);
-      animation: float 6s ease-in-out infinite;
-    }
-    .hero-deco-1 { top: 20%; right: -60px; animation-delay: 0s; }
-    .hero-deco-2 { bottom: 10%; left: -40px; width: 80px; height: 80px; animation-delay: -2s; }
-    @keyframes float {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-20px) rotate(5deg); }
-    }
-
-    /* ===== Section Styles ===== */
-    .section { padding: 120px 0; position: relative; }
-    .section-header { margin-bottom: 64px; }
-    .section-header.center { text-align: center; }
-    .section-tag {
-      display: inline-flex; align-items: center; gap: 8px;
-      font-size: 13px; font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.1em;
-      color: var(--primary); margin-bottom: 16px;
-    }
-    .section-tag::before {
-      content: '';
-      width: 24px; height: 2px;
-      background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
-      border-radius: 1px;
-    }
-    .section-title {
-      font-size: clamp(32px, 4vw, 48px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin-bottom: 20px;
-      color: var(--fg);
-    }
-    .section-desc {
-      font-size: 18px; color: var(--fg-secondary);
-      max-width: 560px; line-height: 1.7;
-    }
-    .section-header.center .section-desc { margin: 0 auto; }
-
-    /* ===== Providers - Dual Infinite Scroll ===== */
-    .providers {
-      padding: 80px 0;
-      border-top: 1px solid var(--border);
-      overflow: hidden;
-      position: relative;
-    }
-    .providers::before,
-    .providers::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 200px;
-      z-index: 10;
-      pointer-events: none;
-    }
-    .providers::before {
-      left: 0;
-      background: linear-gradient(to right, var(--bg) 0%, transparent 100%);
-    }
-    .providers::after {
-      right: 0;
-      background: linear-gradient(to left, var(--bg) 0%, transparent 100%);
-    }
-    .providers-header {
-      text-align: center;
-      margin-bottom: 48px;
-      position: relative;
-      z-index: 5;
-    }
-    .providers-header h2 {
-      font-size: clamp(28px, 3.5vw, 40px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      color: var(--fg);
-      margin-bottom: 12px;
-    }
-    .providers-header p {
-      font-size: 16px;
-      color: var(--fg-secondary);
-    }
-    .providers-rows {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-    .providers-row {
-      display: flex;
-      width: max-content;
-    }
-    .providers-row.scroll-left {
-      animation: scrollLeft 45s linear infinite;
-    }
-    .providers-row.scroll-right {
-      animation: scrollRight 45s linear infinite;
-    }
-    .providers-row:hover {
-      animation-play-state: paused;
-    }
-    @keyframes scrollLeft {
-      0% { transform: translateX(0); }
-      100% { transform: translateX(-50%); }
-    }
-    @keyframes scrollRight {
-      0% { transform: translateX(-50%); }
-      100% { transform: translateX(0); }
-    }
-    .providers-track {
-      display: flex;
-      gap: 16px;
-      padding-right: 16px;
-    }
-    .provider-card {
-      width: 130px;
-      height: 72px;
-      background: rgba(255, 255, 255, 0.8);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(0, 0, 0, 0.05);
-      border-radius: 14px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      cursor: default;
-      flex-shrink: 0;
-    }
-    .provider-card:hover {
-      transform: translateY(-6px) scale(1.05);
-      background: rgba(255, 255, 255, 0.95);
-      box-shadow:
-        0 20px 40px rgba(0, 0, 0, 0.12),
-        0 0 0 1px rgba(15, 118, 110, 0.15);
-    }
-    .provider-card svg {
-      width: 26px;
-      height: 26px;
-      fill: var(--fg);
-      opacity: 0.55;
-      transition: all 0.3s;
-      flex-shrink: 0;
-    }
-    .provider-card:hover svg {
-      opacity: 0.9;
-    }
-    .provider-card span {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--fg-muted);
-      text-align: center;
-      line-height: 1.2;
-      transition: color 0.3s;
-      white-space: nowrap;
-    }
-    .provider-card:hover span {
-      color: var(--fg);
-    }
-    @media (max-width: 600px) {
-      .providers::before,
-      .providers::after {
-        width: 80px;
-      }
-      .provider-card {
-        width: 100px;
-        height: 60px;
-        border-radius: 10px;
-        gap: 4px;
-      }
-      .provider-card svg {
-        width: 20px;
-        height: 20px;
-      }
-      .provider-card span {
-        font-size: 9px;
-      }
-      .providers-row.scroll-left,
-      .providers-row.scroll-right {
-        animation-duration: 30s;
-      }
-    }
-
-    /* ===== Features Grid - Bento Style ===== */
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
-    }
-    .bento-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 32px;
-      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-      position: relative;
-      overflow: hidden;
-    }
-    .bento-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
-      opacity: 0;
-      transition: opacity 0.3s;
-    }
-    .bento-card:hover {
-      border-color: rgba(15, 118, 110, 0.2);
-      transform: translateY(-8px);
-      box-shadow:
-        0 20px 40px rgba(0,0,0,0.08),
-        0 0 0 1px rgba(15, 118, 110, 0.1);
-    }
-    .bento-card:hover::before { opacity: 1; }
-    .bento-card.large { grid-column: span 2; }
-    .bento-card.tall { grid-row: span 2; display: flex; flex-direction: column; }
-
-    .bento-icon {
-      width: 56px; height: 56px;
-      display: flex; align-items: center; justify-content: center;
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%);
-      border-radius: 14px;
-      margin-bottom: 24px;
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--primary);
-      transition: all 0.3s;
-    }
-    .bento-card:hover .bento-icon {
-      transform: scale(1.1) rotate(5deg);
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.15) 0%, rgba(45, 212, 191, 0.15) 100%);
-    }
-    .bento-card h3 {
-      font-size: 20px; font-weight: 700;
-      margin-bottom: 12px; color: var(--fg);
-      letter-spacing: -0.02em;
-    }
-    .bento-card p {
-      font-size: 15px; color: var(--fg-secondary); line-height: 1.65;
-    }
-
-    /* Problem Cards - Dark Theme */
-    .problems-section {
-      background: linear-gradient(180deg, var(--bg) 0%, #1C1917 100%);
-      padding-top: 120px;
-      margin-top: 60px;
-    }
-    .problems-section .section-header { color: white; }
-    .problems-section .section-title { color: white; }
-    .problems-section .section-desc { color: rgba(255,255,255,0.6); }
-    .problems-section .section-tag { color: var(--accent); }
-    .problems-section .section-tag::before {
-      background: linear-gradient(90deg, var(--accent) 0%, var(--primary-light) 100%);
-    }
-
-    .problem-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
-    }
-    .problem-card {
-      background: rgba(255,255,255,0.03);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 20px;
-      padding: 32px;
-      transition: all 0.4s;
-      backdrop-filter: blur(10px);
-    }
-    .problem-card:hover {
-      background: rgba(255,255,255,0.06);
-      border-color: rgba(255,255,255,0.1);
-      transform: translateY(-8px);
-    }
-    .problem-icon {
-      width: 48px; height: 48px;
-      display: flex; align-items: center; justify-content: center;
-      background: rgba(239, 68, 68, 0.15);
-      border-radius: 12px;
-      margin-bottom: 20px;
-      font-size: 20px;
-      color: #EF4444;
-    }
-    .problem-card h3 {
-      font-size: 18px; font-weight: 600;
-      margin-bottom: 10px; color: white;
-    }
-    .problem-card p {
-      font-size: 15px; color: rgba(255,255,255,0.5); line-height: 1.6;
-    }
-
-    /* Solution Section - Continues Dark */
-    .solution-section {
-      background: #1C1917;
-      padding: 120px 0;
-    }
-    .solution-section .section-title { color: white; }
-    .solution-section .section-desc { color: rgba(255,255,255,0.6); }
-    .solution-section .section-tag { color: var(--accent); }
-
-    .solution-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
-    }
-    .solution-card {
-      background: rgba(15, 118, 110, 0.08);
-      border: 1px solid rgba(15, 118, 110, 0.15);
-      border-radius: 20px;
-      padding: 32px;
-      transition: all 0.4s;
-    }
-    .solution-card:hover {
-      background: rgba(15, 118, 110, 0.12);
-      border-color: rgba(15, 118, 110, 0.25);
-      transform: translateY(-8px);
-    }
-    .solution-icon {
-      width: 48px; height: 48px;
-      display: flex; align-items: center; justify-content: center;
-      background: rgba(45, 212, 191, 0.15);
-      border-radius: 12px;
-      margin-bottom: 20px;
-      font-size: 20px;
-      color: var(--accent);
-    }
-    .solution-card h3 {
-      font-size: 18px; font-weight: 600;
-      margin-bottom: 10px; color: white;
-    }
-    .solution-card p {
-      font-size: 15px; color: rgba(255,255,255,0.5); line-height: 1.6;
-    }
-
-    /* Architecture Section */
-    .arch-section {
-      background: linear-gradient(180deg, #1C1917 0%, var(--bg) 100%);
-      padding: 120px 0;
-    }
-    .arch-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.2fr;
-      gap: 80px;
-      align-items: center;
-    }
-    .arch-content h2 {
-      font-size: 36px; font-weight: 800;
-      letter-spacing: -0.03em; margin-bottom: 20px; color: white;
-    }
-    .arch-content > p {
-      font-size: 17px; color: rgba(255,255,255,0.6);
-      margin-bottom: 40px; line-height: 1.7;
-    }
-    .arch-features { display: flex; flex-direction: column; gap: 16px; }
-    .arch-feature {
-      display: flex; gap: 16px; padding: 20px;
-      background: rgba(255,255,255,0.03);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 14px;
-      transition: all 0.3s;
-    }
-    .arch-feature:hover {
-      background: rgba(255,255,255,0.05);
-      border-color: rgba(255,255,255,0.1);
-    }
-    .arch-feature-icon {
-      width: 44px; height: 44px;
-      background: rgba(45, 212, 191, 0.1);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 18px; color: var(--accent); flex-shrink: 0;
-    }
-    .arch-feature strong {
-      display: block; font-weight: 600; margin-bottom: 4px;
-      font-size: 15px; color: white;
-    }
-    .arch-feature span { font-size: 14px; color: rgba(255,255,255,0.5); }
-
-    /* Architecture Diagram - Animated */
-    .arch-visual {
-      background: rgba(255,255,255,0.02);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 24px;
-      padding: 48px 32px;
-    }
-    .arch-diagram { display: flex; flex-direction: column; align-items: center; gap: 0; }
-    .arch-node {
-      width: 100%;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 12px;
-      padding: 20px 24px;
-      text-align: center;
-      font-size: 15px;
-      font-weight: 600;
-      color: white;
-      transition: all 0.3s;
-    }
-    .arch-node:hover { background: rgba(255,255,255,0.08); }
-    .arch-node small {
-      display: block; font-size: 12px;
-      color: rgba(255,255,255,0.4);
-      font-weight: 400; margin-top: 6px;
-    }
-    .arch-node.gateway {
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.2) 0%, rgba(15, 118, 110, 0.1) 100%);
-      border-color: rgba(15, 118, 110, 0.3);
-    }
-    .arch-node.sidecar {
-      background: linear-gradient(135deg, rgba(45, 212, 191, 0.15) 0%, rgba(45, 212, 191, 0.08) 100%);
-      border-color: rgba(45, 212, 191, 0.25);
-    }
-    .arch-connector {
-      width: 2px; height: 32px;
-      background: linear-gradient(180deg, var(--accent) 0%, transparent 100%);
-      position: relative;
-    }
-    .arch-connector::after {
-      content: '';
-      position: absolute;
-      bottom: 0; left: 50%;
-      transform: translateX(-50%);
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: var(--accent);
-      animation: pulse 2s ease-in-out infinite;
-    }
-
-    /* ===== Stats - Glass Cards ===== */
-    .stats {
-      padding: 100px 0;
-      position: relative;
-    }
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 24px;
-    }
-    .stat-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 36px 28px;
-      text-align: center;
-      transition: all 0.4s;
-    }
-    .stat-card:hover {
-      transform: translateY(-8px);
-      box-shadow: 0 20px 40px rgba(0,0,0,0.08);
-      border-color: rgba(15, 118, 110, 0.2);
-    }
-    .stat-value {
-      font-size: 48px;
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      margin-bottom: 8px;
-    }
-    .stat-label {
-      font-size: 14px;
-      color: var(--fg-secondary);
-      font-weight: 500;
-    }
-
-    /* ===== CTA Section ===== */
-    .cta {
-      padding: 140px 0;
-      text-align: center;
-      position: relative;
-    }
-    .cta::before {
-      content: '';
-      position: absolute;
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      width: 800px; height: 400px;
-      background: radial-gradient(ellipse, rgba(15, 118, 110, 0.1) 0%, transparent 70%);
-      pointer-events: none;
-    }
-    .cta h2 {
-      font-size: clamp(36px, 5vw, 52px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin-bottom: 20px;
-      position: relative;
-    }
-    .cta p {
-      font-size: 18px;
-      color: var(--fg-secondary);
-      margin-bottom: 40px;
-      max-width: 480px;
-      margin-left: auto;
-      margin-right: auto;
-      position: relative;
-    }
-    .cta .btn-large { position: relative; }
-
-    /* ===== Footer ===== */
-    .footer {
-      padding: 80px 0 40px;
-      background: #1C1917;
-      color: #FAF9F7;
-    }
-    .footer-grid {
-      display: grid;
-      grid-template-columns: 2fr 1fr 1fr 1fr;
-      gap: 60px;
-      margin-bottom: 60px;
-    }
-    .footer-brand .logo { color: #FAF9F7; margin-bottom: 16px; display: inline-flex; }
-    .footer-brand p {
-      font-size: 14px; color: #78716C;
-      max-width: 280px; line-height: 1.7;
-    }
-    .footer h4 {
-      font-size: 13px; font-weight: 600; margin-bottom: 20px;
-      color: #A8A29E; text-transform: uppercase; letter-spacing: 0.1em;
-    }
-    .footer a {
-      display: block; font-size: 14px; color: #A8A29E;
-      margin-bottom: 12px; transition: all 0.2s;
-    }
-    .footer a:hover { color: var(--accent); transform: translateX(4px); }
-    .footer-bottom {
-      display: flex; justify-content: space-between; align-items: center;
-      padding-top: 32px; border-top: 1px solid rgba(255,255,255,0.06);
-      font-size: 13px; color: #57534E;
-    }
-
-    /* ===== Sub Pages ===== */
-    .page-header {
-      padding: 100px 0 60px;
-      position: relative;
-    }
-    .page-header::after {
-      content: '';
-      position: absolute;
-      bottom: 0; left: 0; right: 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent 0%, var(--border) 50%, transparent 100%);
-    }
-    .page-title {
-      font-size: clamp(36px, 5vw, 52px);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin-bottom: 16px;
-    }
-    .page-subtitle {
-      font-size: 18px;
-      color: var(--fg-secondary);
-      max-width: 560px;
-      line-height: 1.7;
-    }
-
-    .content-section { padding: 80px 0; }
-
-    /* Use Cases Grid */
-    .cases-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 24px;
-    }
-    .case-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 36px;
-      transition: all 0.4s;
-      position: relative;
-      overflow: hidden;
-    }
-    .case-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
-      opacity: 0;
-      transition: opacity 0.3s;
-    }
-    .case-card:hover {
-      border-color: rgba(15, 118, 110, 0.2);
-      transform: translateY(-8px);
-      box-shadow: 0 20px 40px rgba(0,0,0,0.08);
-    }
-    .case-card:hover::before { opacity: 1; }
-    .case-tag {
-      display: inline-block;
-      padding: 6px 12px;
-      background: linear-gradient(135deg, rgba(15, 118, 110, 0.1) 0%, rgba(45, 212, 191, 0.1) 100%);
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 20px;
-      color: var(--primary);
-    }
-    .case-card h3 {
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 12px;
-      letter-spacing: -0.02em;
-    }
-    .case-card > p {
-      font-size: 15px;
-      color: var(--fg-secondary);
-      line-height: 1.7;
-      margin-bottom: 24px;
-    }
-    .case-features { display: flex; flex-wrap: wrap; gap: 8px; }
-    .case-feature {
-      padding: 6px 12px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 13px;
-      color: var(--fg-secondary);
-      font-weight: 500;
-    }
-
-    /* Insight Grid */
-    .insight-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 24px;
-    }
-    .insight-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 28px;
-      transition: all 0.4s;
-      cursor: pointer;
-    }
-    .insight-card:hover {
-      border-color: rgba(15, 118, 110, 0.2);
-      transform: translateY(-8px);
-      box-shadow: 0 20px 40px rgba(0,0,0,0.08);
-    }
-    .insight-date {
-      font-size: 12px;
-      color: var(--primary);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 12px;
-    }
-    .insight-card h3 {
-      font-size: 18px;
-      font-weight: 700;
-      margin-bottom: 12px;
-      line-height: 1.4;
-      letter-spacing: -0.01em;
-    }
-    .insight-card p {
-      font-size: 14px;
-      color: var(--fg-secondary);
-      line-height: 1.6;
-      margin-bottom: 16px;
-    }
-    .insight-link {
-      font-size: 14px;
-      color: var(--primary);
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .insight-link::after {
-      content: '->';
-      transition: transform 0.2s;
-    }
-    .insight-card:hover .insight-link::after {
-      transform: translateX(4px);
-    }
-
-    /* Team Section */
-    .team-text {
-      max-width: 680px;
-      margin: 0 auto;
-      text-align: center;
-    }
-    .team-text p {
-      font-size: 18px;
-      color: var(--fg-secondary);
-      line-height: 1.8;
-      margin-bottom: 32px;
-    }
-    .team-values {
-      font-weight: 700;
-      color: var(--fg);
-      font-size: 20px;
-    }
-
-    /* Jobs List */
-    .jobs-list { margin-top: 48px; }
-    .job-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 28px 0;
-      border-bottom: 1px solid var(--border);
-      transition: all 0.3s;
-      cursor: pointer;
-    }
-    .job-item:hover { padding-left: 16px; }
-    .job-info h4 {
-      font-size: 18px;
-      font-weight: 600;
-      margin-bottom: 6px;
-    }
-    .job-info p {
-      font-size: 14px;
-      color: var(--fg-secondary);
-    }
-    .job-location {
-      font-size: 14px;
-      color: var(--fg-secondary);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .job-arrow {
-      color: var(--primary);
-      transition: transform 0.2s;
-    }
-    .job-item:hover .job-arrow { transform: translateX(4px); }
-
-    /* Quote Card */
-    .quote-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 36px;
-      transition: all 0.4s;
-    }
-    .quote-card:hover {
-      border-color: rgba(15, 118, 110, 0.2);
-      box-shadow: 0 20px 40px rgba(0,0,0,0.08);
-    }
-    .quote-text {
-      font-size: 18px;
-      line-height: 1.7;
-      margin-bottom: 24px;
-      color: var(--fg);
-      position: relative;
-      padding-left: 24px;
-    }
-    .quote-text::before {
-      content: '"';
-      position: absolute;
-      left: 0; top: -8px;
-      font-size: 48px;
-      font-weight: 800;
-      color: var(--primary);
-      opacity: 0.3;
-      line-height: 1;
-    }
-    .quote-author {
-      font-weight: 700;
-      font-size: 15px;
-    }
-    .quote-role {
-      font-size: 14px;
-      color: var(--fg-secondary);
-      margin-top: 4px;
-    }
-
-    /* ===== Responsive ===== */
-    @media (max-width: 1024px) {
-      .hero-grid { grid-template-columns: 1fr; gap: 60px; }
-      .hero-visual { display: none; }
-      .bento-grid, .problem-grid, .solution-grid { grid-template-columns: repeat(2, 1fr); }
-      .bento-card.large { grid-column: span 1; }
-      .arch-grid { grid-template-columns: 1fr; gap: 48px; }
-      .stats-grid { grid-template-columns: repeat(2, 1fr); }
-      .insight-grid { grid-template-columns: repeat(2, 1fr); }
-    }
-    @media (max-width: 768px) {
-      .nav-menu { display: none; }
-      .container { padding: 0 20px; }
-      .bento-grid, .problem-grid, .solution-grid, .cases-grid, .insight-grid { grid-template-columns: 1fr; }
-      .bento-card.tall { grid-row: span 1; }
-      .stats-grid { grid-template-columns: 1fr; }
-      .footer-grid { grid-template-columns: 1fr; gap: 40px; }
-      .footer-bottom { flex-direction: column; gap: 16px; text-align: center; }
-      .hero-actions { flex-direction: column; }
-      .btn-large { width: 100%; justify-content: center; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-      }
-    }
-  </style>
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230F766E'/><text x='50%' y='50%' dominant-baseline='central' text-anchor='middle' font-family='Inter' font-weight='700' font-size='16' fill='white'>O</text></svg>">
 </head>
 <body>
-
-  <!-- Animated Background -->
+  <!-- Background Effects -->
   <div class="grid-bg"></div>
   <div class="orb orb-1"></div>
   <div class="orb orb-2"></div>
@@ -1119,101 +27,137 @@
   <!-- Navigation -->
   <nav class="nav">
     <div class="nav-inner">
-      <a href="#/home" class="logo">
-        <span class="logo-icon">O</span>
-        Orthic
-      </a>
-
+      <a href="index.html" class="logo"><span class="logo-icon">O</span>Orthic</a>
       <div class="nav-menu">
         <div class="nav-item">
-          <a href="#/business" class="nav-link" data-page="business">
-            商业应用 <span class="nav-arrow">&#9662;</span>
-          </a>
-          <div class="dropdown">
-            <a href="#/business" class="dropdown-link">应用概览</a>
-            <a href="#/business#cases" class="dropdown-link">客户案例</a>
-            <a href="mailto:sales@orthic.dev" class="dropdown-link">联系销售团队</a>
-          </div>
+          <a href="features.html" class="nav-link">Product <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="features.html" class="dropdown-link"><span class="text"><strong>Features Overview</strong></span></a>
+            <a href="security.html" class="dropdown-link"><span class="text"><strong>Security</strong></span></a>
+            <a href="observability.html" class="dropdown-link"><span class="text"><strong>Observability</strong></span></a>
+            <a href="providers.html" class="dropdown-link"><span class="text"><strong>Providers</strong></span></a>
+          </div></div>
         </div>
-
         <div class="nav-item">
-          <a href="#/insights" class="nav-link" data-page="insights">
-            洞察与影响 <span class="nav-arrow">&#9662;</span>
-          </a>
-          <div class="dropdown">
-            <a href="#/insights" class="dropdown-link">行业观点</a>
-            <a href="#/insights" class="dropdown-link">安全白皮书</a>
-            <a href="#/insights" class="dropdown-link">AI 治理研究</a>
-          </div>
+          <a href="solutions.html" class="nav-link">Solutions <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="solutions.html" class="dropdown-link"><span class="text"><strong>Solutions Overview</strong></span></a>
+            <a href="enterprise.html" class="dropdown-link"><span class="text"><strong>Enterprise AI</strong></span></a>
+            <a href="fintech.html" class="dropdown-link"><span class="text"><strong>FinTech</strong></span></a>
+            <a href="healthcare.html" class="dropdown-link"><span class="text"><strong>Healthcare</strong></span></a>
+          </div></div>
         </div>
-
+        <div class="nav-item"><a href="pricing.html" class="nav-link">Pricing</a></div>
         <div class="nav-item">
-          <a href="#/company" class="nav-link" data-page="company">
-            公司 <span class="nav-arrow">&#9662;</span>
-          </a>
-          <div class="dropdown">
-            <a href="#/company" class="dropdown-link">关于我们</a>
-            <a href="#/company" class="dropdown-link">公司宪章</a>
-            <a href="#/company#jobs" class="dropdown-link">招贤纳士</a>
-          </div>
+          <a href="docs.html" class="nav-link">Docs <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="docs.html" class="dropdown-link"><span class="text"><strong>Documentation</strong></span></a>
+            <a href="quickstart.html" class="dropdown-link"><span class="text"><strong>Quick Start</strong></span></a>
+            <a href="api-reference.html" class="dropdown-link"><span class="text"><strong>API Reference</strong></span></a>
+          </div></div>
+        </div>
+        <div class="nav-item">
+          <a href="about.html" class="nav-link">Company <span class="nav-arrow">&#9660;</span></a>
+          <div class="dropdown"><div class="dropdown-section">
+            <a href="about.html" class="dropdown-link"><span class="text"><strong>About Us</strong></span></a>
+            <a href="careers.html" class="dropdown-link"><span class="text"><strong>Careers</strong></span></a>
+            <a href="contact.html" class="dropdown-link"><span class="text"><strong>Contact</strong></span></a>
+          </div></div>
         </div>
       </div>
-
-      <a href="mailto:sales@orthic.dev" class="btn-contact">联系销售</a>
+      <a href="contact.html" class="btn-nav-cta">Contact Sales</a>
     </div>
   </nav>
 
-  <!-- ==================== HOME ==================== -->
-  <main id="page-home" class="page-view active">
-
+  <!-- Main Content -->
+  <main>
     <!-- Hero Section -->
     <section class="hero">
       <div class="container">
         <div class="hero-grid">
-          <div class="hero-content">
+          <div class="hero-content reveal">
             <div class="hero-badge">
               <span class="badge-dot"></span>
-              Enterprise LLM Gateway
+              Self-Hosted Enterprise Gateway
             </div>
             <h1 class="hero-title">
-              在你的基础设施上<br>
-              <span class="gradient-text">安全地使用任何大模型</span>
+              Deploy AI.<br>
+              <span class="gradient-text">Your Infrastructure.</span>
             </h1>
             <p class="hero-desc">
-              Orthic 是企业级私有化 LLM 网关。统一接入多个大模型提供商，内置安全防护、成本控制与合规审计。部署在你的 VPC，数据永不离开你的网络。
+              Self-hosted LLM gateway with complete data sovereignty. Route to 30+ providers with enterprise-grade security, real-time monitoring, and built-in governance. Deploy on-premise or in your private cloud.
             </p>
             <div class="hero-actions">
-              <a href="mailto:sales@orthic.dev" class="btn-large primary">
-                预约演示 <span class="btn-arrow">-></span>
+              <a href="contact.html" class="btn btn-lg btn-primary">
+                Request Demo
+                <span class="btn-arrow">&rarr;</span>
               </a>
-              <a href="#" class="btn-large secondary">阅读文档</a>
+              <a href="docs.html" class="btn btn-lg btn-secondary">
+                View Documentation
+              </a>
+            </div>
+            <!-- Trust Badges -->
+            <div class="trust-badges">
+              <div class="trust-badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                SOC 2 Type II
+              </div>
+              <div class="trust-badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+                HIPAA Ready
+              </div>
+              <div class="trust-badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0110 0v4"/>
+                </svg>
+                Data Sovereignty
+              </div>
             </div>
           </div>
 
-          <div class="hero-visual">
-            <div class="hero-deco hero-deco-1"></div>
-            <div class="hero-deco hero-deco-2"></div>
-            <div class="terminal">
-              <div class="terminal-header">
-                <span class="terminal-dot red"></span>
-                <span class="terminal-dot yellow"></span>
-                <span class="terminal-dot green"></span>
-                <span class="terminal-title">main.py</span>
+          <div class="hero-visual reveal">
+            <!-- Real-time Metrics Visualization -->
+            <div class="live-metrics">
+              <div class="metrics-header">
+                <span class="metrics-title">Gateway Metrics</span>
+                <span class="live-indicator">
+                  <span class="live-dot"></span>
+                  Live
+                </span>
               </div>
-              <div class="terminal-body">
-                <span class="terminal-line"><span class="terminal-comment"># 只需修改 base_url</span></span>
-                <span class="terminal-line"><span class="terminal-keyword">from</span> <span class="terminal-type">openai</span> <span class="terminal-keyword">import</span> OpenAI</span>
-                <span class="terminal-line"></span>
-                <span class="terminal-line">client = <span class="terminal-function">OpenAI</span>(</span>
-                <span class="terminal-line">    <span class="terminal-param">api_key</span>=<span class="terminal-string">"sk-orthic-..."</span>,</span>
-                <span class="terminal-line">    <span class="terminal-param">base_url</span>=<span class="terminal-string">"https://gw.internal/v1"</span></span>
-                <span class="terminal-line">)</span>
-                <span class="terminal-line"></span>
-                <span class="terminal-line"><span class="terminal-comment"># Provider 故障自动切换</span></span>
-                <span class="terminal-line">resp = client.chat.completions.<span class="terminal-function">create</span>(</span>
-                <span class="terminal-line">    <span class="terminal-param">model</span>=<span class="terminal-string">"finance-bot"</span>,</span>
-                <span class="terminal-line">    <span class="terminal-param">messages</span>=[...]</span>
-                <span class="terminal-line">)</span>
+              <div class="metrics-grid">
+                <div class="metric-item">
+                  <div class="metric-value">2.4M</div>
+                  <div class="metric-label">Requests/Day</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-value">8ms</div>
+                  <div class="metric-label">Avg Latency</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-value">99.99%</div>
+                  <div class="metric-label">Uptime</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-value">$12.4K</div>
+                  <div class="metric-label">Cost Saved</div>
+                </div>
+              </div>
+              <div class="metrics-bars">
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
               </div>
             </div>
           </div>
@@ -1221,572 +165,293 @@
       </div>
     </section>
 
-    <!-- Providers Dual Scroll -->
+    <!-- Providers Scroll - Two Rows, Opposite Directions -->
     <section class="providers">
-      <div class="providers-header">
-        <h2>35+ LLM Providers</h2>
-        <p>One unified gateway for all major AI providers</p>
+      <div class="container">
+        <div class="section-header center" style="margin-bottom: 48px;">
+          <h2 style="font-size: clamp(28px, 3.5vw, 40px);">30+ LLM Providers Supported</h2>
+          <p style="font-size: 16px; color: var(--fg-secondary);">One gateway, all models. Switch providers without changing code.</p>
+        </div>
       </div>
-      <div class="providers-rows">
+      <div class="providers-rows" style="display: flex; flex-direction: column; gap: 16px;">
         <!-- Row 1: Scroll Left -->
         <div class="providers-row scroll-left">
-          <div class="providers-track">
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073z"/></svg><span>OpenAI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M17.304 3.541h-3.672l6.696 16.918h3.672zm-10.608 0L0 20.459h3.744l1.368-3.541h6.48l1.368 3.541h3.744L10.008 3.541zm-.264 10.837l2.22-5.751 2.22 5.751z"/></svg><span>Anthropic</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg><span>Google AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg><span>xAI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><rect x="0" y="0" width="5" height="5"/><rect x="9" y="0" width="5" height="5"/><rect x="18" y="0" width="5" height="5"/><rect x="0" y="5" width="5" height="5"/><rect x="9" y="5" width="5" height="5"/><rect x="18" y="5" width="5" height="5"/><rect x="0" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/><rect x="18" y="9" width="5" height="5"/><rect x="0" y="14" width="5" height="5"/><rect x="9" y="14" width="5" height="5"/><rect x="18" y="14" width="5" height="5"/><rect x="0" y="18" width="5" height="5"/><rect x="9" y="18" width="5" height="5"/><rect x="18" y="18" width="5" height="5"/></svg><span>Mistral</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg><span>DeepSeek</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7l-10-5zm0 2.18l7.27 3.64L12 11.45 4.73 7.82 12 4.18zM4 9.09l7 3.5v6.32l-7-3.5V9.09zm9 9.82v-6.32l7-3.5v6.32l-7 3.5z"/></svg><span>Groq</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.483 21.3H24L14.025 4.013l-3.038 8.347 5.836 6.938L5.483 21.3zM13.23 2.7L6.105 8.677 0 19.253h5.505l7.725-16.553z"/></svg><span>Azure</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M6.763 10.036c0 .296.032.535.088.71.064.176.144.368.256.576.04.063.056.127.056.183 0 .08-.048.16-.152.24l-.503.335a.383.383 0 0 1-.208.072c-.08 0-.16-.04-.239-.112a2.47 2.47 0 0 1-.287-.375 6.18 6.18 0 0 1-.248-.471c-.622.734-1.405 1.101-2.347 1.101-.67 0-1.205-.191-1.596-.574-.391-.384-.59-.894-.59-1.533 0-.678.239-1.23.726-1.644.487-.415 1.133-.623 1.955-.623.272 0 .551.024.846.064.296.04.6.104.918.176v-.583c0-.607-.127-1.03-.375-1.277-.255-.248-.686-.367-1.3-.367-.28 0-.568.031-.863.103-.295.072-.583.16-.862.272a2.287 2.287 0 0 1-.28.104.488.488 0 0 1-.127.023c-.112 0-.168-.08-.168-.247v-.391c0-.128.016-.224.056-.28a.597.597 0 0 1 .224-.167c.279-.144.614-.264 1.005-.36a4.84 4.84 0 0 1 1.246-.151c.95 0 1.644.216 2.091.647.439.43.662 1.085.662 1.963v2.586z"/><path d="M21.698 16.207c-2.626 1.94-6.442 2.969-9.722 2.969-4.598 0-8.74-1.7-11.87-4.526-.247-.223-.024-.527.27-.351 3.384 1.963 7.559 3.153 11.877 3.153 2.914 0 6.114-.607 9.06-1.852.439-.2.814.287.385.607z"/><path d="M22.792 14.961c-.336-.43-2.22-.207-3.074-.103-.255.032-.295-.192-.063-.36 1.5-1.053 3.967-.75 4.254-.399.287.36-.08 2.826-1.485 4.007-.215.184-.423.088-.327-.151.32-.79 1.03-2.57.695-2.994z"/></svg><span>AWS</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg><span>Vertex AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z"/></svg><span>Databricks</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M8.545 14.182c1.618 0 2.91-.378 3.88-1.135 1.036-.809 1.554-1.944 1.554-3.407 0-1.462-.518-2.598-1.553-3.406-.97-.757-2.263-1.135-3.88-1.135H3.272v9.082h5.273zm0-6.727c.606 0 1.084.13 1.434.39.351.26.527.63.527 1.115 0 .485-.176.856-.527 1.116-.35.26-.828.39-1.434.39H5.636V7.455h2.909zM21.818 14.182v-9.09h-2.364v9.09h2.364zm0 4.727V16.91h-2.364v1.998h2.364z"/></svg><span>Cohere</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="12" font-weight="bold">21</text></svg><span>AI21</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2L4 6v12l8 4 8-4V6l-8-4zm0 2.5L17 7v3l-5 2.5L7 10V7l5-2.5z"/></svg><span>Reka</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.31 15.756c.172-3.75 1.883-5.999 2.549-6.739-3.26 2.058-5.425 5.658-6.358 8.308v1.12C1.501 21.513 4.226 24 7.59 24a6.59 6.59 0 002.2-.375c.353-.12.7-.248 1.039-.378.913-.899 1.65-1.91 2.243-2.992-4.877 2.431-7.974.072-7.763-4.5z"/><path d="M22.57 10.283c-1.212-.901-4.109-2.404-7.397-2.8.295 3.792.093 8.766-2.1 12.773a12.782 12.782 0 01-2.244 2.992c3.764-1.448 6.746-3.457 8.596-5.219 2.82-2.683 3.353-5.178 3.361-6.66a2.737 2.737 0 00-.216-1.084z"/><path d="M14.303 1.867C12.955.7 11.248 0 9.39 0 7.532 0 5.883.677 4.545 1.807 2.791 3.29 1.627 5.557 1.5 8.125v9.201c.932-2.65 3.097-6.25 6.357-8.307.5-.318 1.025-.595 1.569-.829 1.883-.801 3.878-.932 5.746-.706-.222-2.83-.718-5.002-.87-5.617z"/><path d="M17.305 4.961a199.47 199.47 0 01-1.08-1.094c-.202-.213-.398-.419-.586-.622l-1.333-1.378c.151.615.648 2.786.869 5.617 3.288.395 6.185 1.898 7.396 2.8-1.306-1.275-3.475-3.487-5.266-5.323z"/></svg><span>Doubao</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12.604 1.34c.393.69.784 1.382 1.174 2.075a.18.18 0 00.157.091h5.552c.174 0 .322.11.446.327l1.454 2.57c.19.337.24.478.024.837-.26.43-.513.864-.76 1.3l-.367.658c-.106.196-.223.28-.04.512l2.652 4.637c.172.301.111.494-.043.77-.437.785-.882 1.564-1.335 2.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099 0 00-.081.05 575.097 575.097 0 01-2.705 4.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537 0 01-.465-.271l-1.335-2.323a.09.09 0 00-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543 0 01-.002-.54l1.207-2.12a.198.198 0 000-.197 550.951 550.951 0 01-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625 1.387-2.436.132-.234.304-.334.584-.335a338.3 338.3 0 012.589-.001.124.124 0 00.107-.063l2.806-4.895a.488.488 0 01.422-.246c.524-.001 1.053 0 1.583-.006L11.704 1c.341-.003.724.032.9.34z"/></svg><span>Qwen</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M11.991 23.503a.24.24 0 00-.244.248.24.24 0 00.244.249.24.24 0 00.245-.249.24.24 0 00-.22-.247l-.025-.001zM9.671 5.365a1.697 1.697 0 011.099 2.132l-.071.172-.016.04-.018.054c-.07.16-.104.32-.104.498-.035.71.47 1.279 1.186 1.314h.366c1.309.053 2.338 1.173 2.286 2.523-.052 1.332-1.152 2.38-2.478 2.327h-.174c-.715.018-1.274.64-1.239 1.368 0 .124.018.23.053.337.209.373.54.658.96.8.75.23 1.517-.125 1.9-.782l.018-.035c.402-.64 1.17-.96 1.92-.711.854.284 1.378 1.226 1.099 2.167a1.661 1.661 0 01-2.077 1.102 1.711 1.711 0 01-.907-.711l-.017-.035c-.2-.323-.463-.58-.851-.711l-.056-.018a1.646 1.646 0 00-1.954.746 1.66 1.66 0 01-1.065.764 1.677 1.677 0 01-1.989-1.279c-.209-.906.332-1.83 1.257-2.043a1.51 1.51 0 01.296-.035h.018c.68-.071 1.151-.622 1.116-1.333a1.307 1.307 0 00-.227-.693 2.515 2.515 0 01-.366-1.403 2.39 2.39 0 01.366-1.208c.14-.195.21-.444.227-.693.018-.71-.506-1.261-1.186-1.332l-.07-.018a1.43 1.43 0 01-.299-.07l-.05-.019a1.7 1.7 0 01-1.047-2.114 1.68 1.68 0 012.094-1.101z"/></svg><span>Zhipu</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.927 12.497c2.063-.443 1.782-2.909 1.72-3.448-.101-.87-.945-2.313-2.403-2.193-1.703.14-1.901 2.076-1.901 2.076-.26 1.063.481 4.006 2.584 3.565zm4.05-5.18c1.395 0 2.14-1.265 2.14-2.623 0-1.357-.939-2.463-2.14-2.463-1.2 0-2.14 1.106-2.14 2.463 0 1.358.74 2.624 2.14 2.624zm5.944.063c1.521.156 2.298-1.356 2.481-2.37.182-1.017-.25-2.404-1.558-2.708-1.31-.303-2.196 1.108-2.345 1.96-.148.85-.099 2.961 1.422 3.118z"/></svg><span>Baidu</span></div>
-          </div>
-          <div class="providers-track" aria-hidden="true">
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073z"/></svg><span>OpenAI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M17.304 3.541h-3.672l6.696 16.918h3.672zm-10.608 0L0 20.459h3.744l1.368-3.541h6.48l1.368 3.541h3.744L10.008 3.541zm-.264 10.837l2.22-5.751 2.22 5.751z"/></svg><span>Anthropic</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg><span>Google AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg><span>xAI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><rect x="0" y="0" width="5" height="5"/><rect x="9" y="0" width="5" height="5"/><rect x="18" y="0" width="5" height="5"/><rect x="0" y="5" width="5" height="5"/><rect x="9" y="5" width="5" height="5"/><rect x="18" y="5" width="5" height="5"/><rect x="0" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/><rect x="18" y="9" width="5" height="5"/><rect x="0" y="14" width="5" height="5"/><rect x="9" y="14" width="5" height="5"/><rect x="18" y="14" width="5" height="5"/><rect x="0" y="18" width="5" height="5"/><rect x="9" y="18" width="5" height="5"/><rect x="18" y="18" width="5" height="5"/></svg><span>Mistral</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg><span>DeepSeek</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7l-10-5zm0 2.18l7.27 3.64L12 11.45 4.73 7.82 12 4.18zM4 9.09l7 3.5v6.32l-7-3.5V9.09zm9 9.82v-6.32l7-3.5v6.32l-7 3.5z"/></svg><span>Groq</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.483 21.3H24L14.025 4.013l-3.038 8.347 5.836 6.938L5.483 21.3zM13.23 2.7L6.105 8.677 0 19.253h5.505l7.725-16.553z"/></svg><span>Azure</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M6.763 10.036c0 .296.032.535.088.71.064.176.144.368.256.576.04.063.056.127.056.183 0 .08-.048.16-.152.24l-.503.335a.383.383 0 0 1-.208.072c-.08 0-.16-.04-.239-.112a2.47 2.47 0 0 1-.287-.375 6.18 6.18 0 0 1-.248-.471c-.622.734-1.405 1.101-2.347 1.101-.67 0-1.205-.191-1.596-.574-.391-.384-.59-.894-.59-1.533 0-.678.239-1.23.726-1.644.487-.415 1.133-.623 1.955-.623.272 0 .551.024.846.064.296.04.6.104.918.176v-.583c0-.607-.127-1.03-.375-1.277-.255-.248-.686-.367-1.3-.367-.28 0-.568.031-.863.103-.295.072-.583.16-.862.272a2.287 2.287 0 0 1-.28.104.488.488 0 0 1-.127.023c-.112 0-.168-.08-.168-.247v-.391c0-.128.016-.224.056-.28a.597.597 0 0 1 .224-.167c.279-.144.614-.264 1.005-.36a4.84 4.84 0 0 1 1.246-.151c.95 0 1.644.216 2.091.647.439.43.662 1.085.662 1.963v2.586z"/><path d="M21.698 16.207c-2.626 1.94-6.442 2.969-9.722 2.969-4.598 0-8.74-1.7-11.87-4.526-.247-.223-.024-.527.27-.351 3.384 1.963 7.559 3.153 11.877 3.153 2.914 0 6.114-.607 9.06-1.852.439-.2.814.287.385.607z"/><path d="M22.792 14.961c-.336-.43-2.22-.207-3.074-.103-.255.032-.295-.192-.063-.36 1.5-1.053 3.967-.75 4.254-.399.287.36-.08 2.826-1.485 4.007-.215.184-.423.088-.327-.151.32-.79 1.03-2.57.695-2.994z"/></svg><span>AWS</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg><span>Vertex AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M.95 14.184L12 20.403l9.919-5.55v2.21L12 22.662l-10.484-5.96-.565.308v.77L12 24l11.05-6.218v-4.317l-.515-.309L12 19.118l-9.867-5.653v-2.21L12 16.805l11.05-6.218V6.32l-.515-.308L12 11.974 2.647 6.681 12 1.388l7.76 4.368.668-.411v-.566L12 0 .95 6.27v.72L12 13.207l9.919-5.55v2.26L12 15.52 1.516 9.56l-.565.308Z"/></svg><span>Databricks</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M8.545 14.182c1.618 0 2.91-.378 3.88-1.135 1.036-.809 1.554-1.944 1.554-3.407 0-1.462-.518-2.598-1.553-3.406-.97-.757-2.263-1.135-3.88-1.135H3.272v9.082h5.273zm0-6.727c.606 0 1.084.13 1.434.39.351.26.527.63.527 1.115 0 .485-.176.856-.527 1.116-.35.26-.828.39-1.434.39H5.636V7.455h2.909zM21.818 14.182v-9.09h-2.364v9.09h2.364zm0 4.727V16.91h-2.364v1.998h2.364z"/></svg><span>Cohere</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="12" font-weight="bold">21</text></svg><span>AI21</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2L4 6v12l8 4 8-4V6l-8-4zm0 2.5L17 7v3l-5 2.5L7 10V7l5-2.5z"/></svg><span>Reka</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.31 15.756c.172-3.75 1.883-5.999 2.549-6.739-3.26 2.058-5.425 5.658-6.358 8.308v1.12C1.501 21.513 4.226 24 7.59 24a6.59 6.59 0 002.2-.375c.353-.12.7-.248 1.039-.378.913-.899 1.65-1.91 2.243-2.992-4.877 2.431-7.974.072-7.763-4.5z"/><path d="M22.57 10.283c-1.212-.901-4.109-2.404-7.397-2.8.295 3.792.093 8.766-2.1 12.773a12.782 12.782 0 01-2.244 2.992c3.764-1.448 6.746-3.457 8.596-5.219 2.82-2.683 3.353-5.178 3.361-6.66a2.737 2.737 0 00-.216-1.084z"/><path d="M14.303 1.867C12.955.7 11.248 0 9.39 0 7.532 0 5.883.677 4.545 1.807 2.791 3.29 1.627 5.557 1.5 8.125v9.201c.932-2.65 3.097-6.25 6.357-8.307.5-.318 1.025-.595 1.569-.829 1.883-.801 3.878-.932 5.746-.706-.222-2.83-.718-5.002-.87-5.617z"/><path d="M17.305 4.961a199.47 199.47 0 01-1.08-1.094c-.202-.213-.398-.419-.586-.622l-1.333-1.378c.151.615.648 2.786.869 5.617 3.288.395 6.185 1.898 7.396 2.8-1.306-1.275-3.475-3.487-5.266-5.323z"/></svg><span>Doubao</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12.604 1.34c.393.69.784 1.382 1.174 2.075a.18.18 0 00.157.091h5.552c.174 0 .322.11.446.327l1.454 2.57c.19.337.24.478.024.837-.26.43-.513.864-.76 1.3l-.367.658c-.106.196-.223.28-.04.512l2.652 4.637c.172.301.111.494-.043.77-.437.785-.882 1.564-1.335 2.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099 0 00-.081.05 575.097 575.097 0 01-2.705 4.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537 0 01-.465-.271l-1.335-2.323a.09.09 0 00-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543 0 01-.002-.54l1.207-2.12a.198.198 0 000-.197 550.951 550.951 0 01-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625 1.387-2.436.132-.234.304-.334.584-.335a338.3 338.3 0 012.589-.001.124.124 0 00.107-.063l2.806-4.895a.488.488 0 01.422-.246c.524-.001 1.053 0 1.583-.006L11.704 1c.341-.003.724.032.9.34z"/></svg><span>Qwen</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M11.991 23.503a.24.24 0 00-.244.248.24.24 0 00.244.249.24.24 0 00.245-.249.24.24 0 00-.22-.247l-.025-.001zM9.671 5.365a1.697 1.697 0 011.099 2.132l-.071.172-.016.04-.018.054c-.07.16-.104.32-.104.498-.035.71.47 1.279 1.186 1.314h.366c1.309.053 2.338 1.173 2.286 2.523-.052 1.332-1.152 2.38-2.478 2.327h-.174c-.715.018-1.274.64-1.239 1.368 0 .124.018.23.053.337.209.373.54.658.96.8.75.23 1.517-.125 1.9-.782l.018-.035c.402-.64 1.17-.96 1.92-.711.854.284 1.378 1.226 1.099 2.167a1.661 1.661 0 01-2.077 1.102 1.711 1.711 0 01-.907-.711l-.017-.035c-.2-.323-.463-.58-.851-.711l-.056-.018a1.646 1.646 0 00-1.954.746 1.66 1.66 0 01-1.065.764 1.677 1.677 0 01-1.989-1.279c-.209-.906.332-1.83 1.257-2.043a1.51 1.51 0 01.296-.035h.018c.68-.071 1.151-.622 1.116-1.333a1.307 1.307 0 00-.227-.693 2.515 2.515 0 01-.366-1.403 2.39 2.39 0 01.366-1.208c.14-.195.21-.444.227-.693.018-.71-.506-1.261-1.186-1.332l-.07-.018a1.43 1.43 0 01-.299-.07l-.05-.019a1.7 1.7 0 01-1.047-2.114 1.68 1.68 0 012.094-1.101z"/></svg><span>Zhipu</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M5.927 12.497c2.063-.443 1.782-2.909 1.72-3.448-.101-.87-.945-2.313-2.403-2.193-1.703.14-1.901 2.076-1.901 2.076-.26 1.063.481 4.006 2.584 3.565zm4.05-5.18c1.395 0 2.14-1.265 2.14-2.623 0-1.357-.939-2.463-2.14-2.463-1.2 0-2.14 1.106-2.14 2.463 0 1.358.74 2.624 2.14 2.624zm5.944.063c1.521.156 2.298-1.356 2.481-2.37.182-1.017-.25-2.404-1.558-2.708-1.31-.303-2.196 1.108-2.345 1.96-.148.85-.099 2.961 1.422 3.118z"/></svg><span>Baidu</span></div>
+          <div class="providers-track" style="display: flex; gap: 16px;">
+            <div class="provider-card"><span>OpenAI</span></div>
+            <div class="provider-card"><span>Anthropic</span></div>
+            <div class="provider-card"><span>Google AI</span></div>
+            <div class="provider-card"><span>Azure OpenAI</span></div>
+            <div class="provider-card"><span>AWS Bedrock</span></div>
+            <div class="provider-card"><span>Mistral AI</span></div>
+            <div class="provider-card"><span>Cohere</span></div>
+            <div class="provider-card"><span>DeepSeek</span></div>
+            <div class="provider-card"><span>Qwen</span></div>
+            <div class="provider-card"><span>LLaMA</span></div>
+            <div class="provider-card"><span>Gemini</span></div>
+            <div class="provider-card"><span>Claude</span></div>
+            <!-- Duplicate for seamless loop -->
+            <div class="provider-card"><span>OpenAI</span></div>
+            <div class="provider-card"><span>Anthropic</span></div>
+            <div class="provider-card"><span>Google AI</span></div>
+            <div class="provider-card"><span>Azure OpenAI</span></div>
+            <div class="provider-card"><span>AWS Bedrock</span></div>
+            <div class="provider-card"><span>Mistral AI</span></div>
+            <div class="provider-card"><span>Cohere</span></div>
+            <div class="provider-card"><span>DeepSeek</span></div>
+            <div class="provider-card"><span>Qwen</span></div>
+            <div class="provider-card"><span>LLaMA</span></div>
+            <div class="provider-card"><span>Gemini</span></div>
+            <div class="provider-card"><span>Claude</span></div>
           </div>
         </div>
         <!-- Row 2: Scroll Right -->
         <div class="providers-row scroll-right">
-          <div class="providers-track">
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg><span>Moonshot</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M16.278 2c1.156 0 2.093.927 2.093 2.07v12.501a.74.74 0 00.744.709.74.74 0 00.743-.709V9.099a2.06 2.06 0 012.071-2.049A2.06 2.06 0 0124 9.1v6.561a.649.649 0 01-.652.645.649.649 0 01-.653-.645V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v7.472a2.037 2.037 0 01-2.048 2.026 2.037 2.037 0 01-2.048-2.026v-12.5a.785.785 0 00-.788-.753.785.785 0 00-.789.752l-.001 15.904A2.037 2.037 0 0113.441 22a2.037 2.037 0 01-2.048-2.026V18.04c0-.356.292-.645.652-.645.36 0 .652.289.652.645v1.934c0 .263.142.506.372.638.23.131.514.131.744 0a.734.734 0 00.372-.638V4.07c0-1.143.937-2.07 2.093-2.07z"/></svg><span>MiniMax</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><text x="12" y="16" text-anchor="middle" fill="#FAF9F7" font-size="9" font-weight="bold">Yi</text></svg><span>01.AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M7.333 2h-3.2l-2 4.333V17.8L0 22h5.2l2.028-4.2L7.333 2zm7.334 0h-5.2v20h5.2V2zM16.8 7.733H22V22h-5.2V7.733zM22 2h-5.2v4.133H22V2z"/></svg><span>Baichuan</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.012 0h1.032v.927H24v.968h-.956V3.78h-1.032V1.896h-1.878v-.97h1.878V0zM2.6 12.371V1.87h.969v10.502h-.97zm10.423.66h10.95v.918h-6.208v9.579h-4.742V13.03zM5.629 3.333v12.356H0v4.51h10.386V8L20.859 8l-.003-4.668-15.227.001z"/></svg><span>StepFun</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 0c.518 0 1.028.033 1.528.096A6.188 6.188 0 0112.12 12.28l-.12.001c-2.99 0-5.242 2.179-5.554 5.11-.223 2.086.353 4.412 2.242 6.146C3.672 22.1 0 17.479 0 12 0 5.373 5.373 0 12 0z"/><path d="M5.286 5a2.438 2.438 0 01.682 3.38c-3.962 5.966-3.215 10.743 2.648 15.136C3.636 22.056 0 17.452 0 12c0-1.787.39-3.482 1.09-5.006.253-.435.525-.872.817-1.311A2.438 2.438 0 015.286 5z"/><path d="M12.98.04c.272.021.543.053.81.093.583.106 1.117.254 1.538.44 6.638 2.927 8.07 10.052 1.748 15.642a4.125 4.125 0 01-5.822-.358c-1.51-1.706-1.3-4.184.357-5.822.858-.848 3.108-1.223 4.045-2.441 1.257-1.634 2.122-6.009-2.523-7.506L12.98.039z"/></svg><span>Hunyuan</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M2 13.08C2 9.182 4.772 6.367 9.32 2.122c-.65 7.883 6.41 8.272 5.023 12.214-.99 2.815-4.244 1.949-4.59 1.342 0 0 1.212.347 1.385-.866.174-1.213-2.252-1.862-3.81-4.937-2.6 2.988-.954 9.008 4.2 9.008 4.764 0 6.583-4.937 4.894-8.099 0 0 4.071.693 4.418 3.811.346 3.119-3.638 8.533-9.095 8.403C6.288 22.868 2 18.84 2 13.08z"/><path d="M17.852 6.107L11.615 0c-.52 5.933.866 8.374 4.894 9.485 2.729.753 3.307 1.04 4.504 2.772-.338-2.407-.78-3.812-3.161-6.15z"/></svg><span>Spark</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/><path d="M12 12h0" stroke="currentColor" stroke-width="2"/></svg><span>Together</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896z"/></svg><span>Perplexity</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M24 10.262v2.712h-9.518V24h-3.034V10.262zm0-5.131v2.717H8.755V24H5.722V5.131zM24 0v2.717H3.034V24H0V0z"/></svg><span>Replicate</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><ellipse cx="8" cy="10" rx="1.5" ry="2" fill="#FAF9F7"/><ellipse cx="16" cy="10" rx="1.5" ry="2" fill="#FAF9F7"/><path d="M7 14.5c0 0 2 3 5 3s5-3 5-3" stroke="#FAF9F7" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg><span>HuggingFace</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2h7.6l-6 4.8 2.4 7.2-6.4-4.8-6.4 4.8 2.4-7.2-6-4.8h7.6z"/></svg><span>Fireworks</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M16.361 10.26a.894.894 0 0 0-.558.47l-.072.148.001.207c0 .193.004.217.059.353.076.193.152.312.291.448.24.238.51.3.872.205a.86.86 0 0 0 .517-.436.752.752 0 0 0 .08-.498c-.064-.453-.33-.782-.724-.897a1.06 1.06 0 0 0-.466 0zm-9.203.005c-.305.096-.533.32-.65.639a1.187 1.187 0 0 0-.06.52c.057.309.31.59.598.667.362.095.632.033.872-.205.14-.136.215-.255.291-.448.055-.136.059-.16.059-.353l.001-.207-.072-.148a.894.894 0 0 0-.565-.472 1.02 1.02 0 0 0-.474.007zm4.184 2c-.131.071-.223.25-.195.383.031.143.157.288.353.407.105.063.112.072.117.136.004.038-.01.146-.029.243-.02.094-.036.194-.036.222.002.074.07.195.143.253.064.052.076.054.255.059.164.005.198.001.264-.03.169-.082.212-.234.15-.525-.052-.243-.042-.28.087-.355.137-.08.281-.219.324-.314a.365.365 0 0 0-.175-.48.394.394 0 0 0-.181-.033c-.126 0-.207.03-.355.124l-.085.053-.053-.032c-.219-.13-.259-.145-.391-.143a.396.396 0 0 0-.193.032z"/></svg><span>Ollama</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><rect x="5" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="5" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="5" y="15" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="15" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="15" width="4" height="4" fill="#FAF9F7"/></svg><span>Cerebras</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 17l4-5 4 3 4-7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>SiliconFlow</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M3 17h18v2H3v-2zm0-5h18v2H3v-2zm0-5h18v2H3V7z"/></svg><span>Writer</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 6v12M6 12h12" stroke="currentColor" stroke-width="1.5"/></svg><span>OpenRouter</span></div>
-          </div>
-          <div class="providers-track" aria-hidden="true">
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg><span>Moonshot</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M16.278 2c1.156 0 2.093.927 2.093 2.07v12.501a.74.74 0 00.744.709.74.74 0 00.743-.709V9.099a2.06 2.06 0 012.071-2.049A2.06 2.06 0 0124 9.1v6.561a.649.649 0 01-.652.645.649.649 0 01-.653-.645V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v7.472a2.037 2.037 0 01-2.048 2.026 2.037 2.037 0 01-2.048-2.026v-12.5a.785.785 0 00-.788-.753.785.785 0 00-.789.752l-.001 15.904A2.037 2.037 0 0113.441 22a2.037 2.037 0 01-2.048-2.026V18.04c0-.356.292-.645.652-.645.36 0 .652.289.652.645v1.934c0 .263.142.506.372.638.23.131.514.131.744 0a.734.734 0 00.372-.638V4.07c0-1.143.937-2.07 2.093-2.07z"/></svg><span>MiniMax</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><text x="12" y="16" text-anchor="middle" fill="#FAF9F7" font-size="9" font-weight="bold">Yi</text></svg><span>01.AI</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M7.333 2h-3.2l-2 4.333V17.8L0 22h5.2l2.028-4.2L7.333 2zm7.334 0h-5.2v20h5.2V2zM16.8 7.733H22V22h-5.2V7.733zM22 2h-5.2v4.133H22V2z"/></svg><span>Baichuan</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.012 0h1.032v.927H24v.968h-.956V3.78h-1.032V1.896h-1.878v-.97h1.878V0zM2.6 12.371V1.87h.969v10.502h-.97zm10.423.66h10.95v.918h-6.208v9.579h-4.742V13.03zM5.629 3.333v12.356H0v4.51h10.386V8L20.859 8l-.003-4.668-15.227.001z"/></svg><span>StepFun</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 0c.518 0 1.028.033 1.528.096A6.188 6.188 0 0112.12 12.28l-.12.001c-2.99 0-5.242 2.179-5.554 5.11-.223 2.086.353 4.412 2.242 6.146C3.672 22.1 0 17.479 0 12 0 5.373 5.373 0 12 0z"/><path d="M5.286 5a2.438 2.438 0 01.682 3.38c-3.962 5.966-3.215 10.743 2.648 15.136C3.636 22.056 0 17.452 0 12c0-1.787.39-3.482 1.09-5.006.253-.435.525-.872.817-1.311A2.438 2.438 0 015.286 5z"/><path d="M12.98.04c.272.021.543.053.81.093.583.106 1.117.254 1.538.44 6.638 2.927 8.07 10.052 1.748 15.642a4.125 4.125 0 01-5.822-.358c-1.51-1.706-1.3-4.184.357-5.822.858-.848 3.108-1.223 4.045-2.441 1.257-1.634 2.122-6.009-2.523-7.506L12.98.039z"/></svg><span>Hunyuan</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M2 13.08C2 9.182 4.772 6.367 9.32 2.122c-.65 7.883 6.41 8.272 5.023 12.214-.99 2.815-4.244 1.949-4.59 1.342 0 0 1.212.347 1.385-.866.174-1.213-2.252-1.862-3.81-4.937-2.6 2.988-.954 9.008 4.2 9.008 4.764 0 6.583-4.937 4.894-8.099 0 0 4.071.693 4.418 3.811.346 3.119-3.638 8.533-9.095 8.403C6.288 22.868 2 18.84 2 13.08z"/><path d="M17.852 6.107L11.615 0c-.52 5.933.866 8.374 4.894 9.485 2.729.753 3.307 1.04 4.504 2.772-.338-2.407-.78-3.812-3.161-6.15z"/></svg><span>Spark</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/><path d="M12 12h0" stroke="currentColor" stroke-width="2"/></svg><span>Together</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896z"/></svg><span>Perplexity</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M24 10.262v2.712h-9.518V24h-3.034V10.262zm0-5.131v2.717H8.755V24H5.722V5.131zM24 0v2.717H3.034V24H0V0z"/></svg><span>Replicate</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><ellipse cx="8" cy="10" rx="1.5" ry="2" fill="#FAF9F7"/><ellipse cx="16" cy="10" rx="1.5" ry="2" fill="#FAF9F7"/><path d="M7 14.5c0 0 2 3 5 3s5-3 5-3" stroke="#FAF9F7" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg><span>HuggingFace</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2h7.6l-6 4.8 2.4 7.2-6.4-4.8-6.4 4.8 2.4-7.2-6-4.8h7.6z"/></svg><span>Fireworks</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M16.361 10.26a.894.894 0 0 0-.558.47l-.072.148.001.207c0 .193.004.217.059.353.076.193.152.312.291.448.24.238.51.3.872.205a.86.86 0 0 0 .517-.436.752.752 0 0 0 .08-.498c-.064-.453-.33-.782-.724-.897a1.06 1.06 0 0 0-.466 0zm-9.203.005c-.305.096-.533.32-.65.639a1.187 1.187 0 0 0-.06.52c.057.309.31.59.598.667.362.095.632.033.872-.205.14-.136.215-.255.291-.448.055-.136.059-.16.059-.353l.001-.207-.072-.148a.894.894 0 0 0-.565-.472 1.02 1.02 0 0 0-.474.007zm4.184 2c-.131.071-.223.25-.195.383.031.143.157.288.353.407.105.063.112.072.117.136.004.038-.01.146-.029.243-.02.094-.036.194-.036.222.002.074.07.195.143.253.064.052.076.054.255.059.164.005.198.001.264-.03.169-.082.212-.234.15-.525-.052-.243-.042-.28.087-.355.137-.08.281-.219.324-.314a.365.365 0 0 0-.175-.48.394.394 0 0 0-.181-.033c-.126 0-.207.03-.355.124l-.085.053-.053-.032c-.219-.13-.259-.145-.391-.143a.396.396 0 0 0-.193.032z"/></svg><span>Ollama</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2"/><rect x="5" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="5" width="4" height="4" fill="#FAF9F7"/><rect x="5" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="10" width="4" height="4" fill="#FAF9F7"/><rect x="5" y="15" width="4" height="4" fill="#FAF9F7"/><rect x="10" y="15" width="4" height="4" fill="#FAF9F7"/><rect x="15" y="15" width="4" height="4" fill="#FAF9F7"/></svg><span>Cerebras</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 17l4-5 4 3 4-7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>SiliconFlow</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><path d="M3 17h18v2H3v-2zm0-5h18v2H3v-2zm0-5h18v2H3V7z"/></svg><span>Writer</span></div>
-            <div class="provider-card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 6v12M6 12h12" stroke="currentColor" stroke-width="1.5"/></svg><span>OpenRouter</span></div>
+          <div class="providers-track" style="display: flex; gap: 16px;">
+            <div class="provider-card"><span>Groq</span></div>
+            <div class="provider-card"><span>Together AI</span></div>
+            <div class="provider-card"><span>Perplexity</span></div>
+            <div class="provider-card"><span>Fireworks</span></div>
+            <div class="provider-card"><span>Replicate</span></div>
+            <div class="provider-card"><span>Hugging Face</span></div>
+            <div class="provider-card"><span>Ollama</span></div>
+            <div class="provider-card"><span>vLLM</span></div>
+            <div class="provider-card"><span>OpenRouter</span></div>
+            <div class="provider-card"><span>Anyscale</span></div>
+            <div class="provider-card"><span>AI21</span></div>
+            <div class="provider-card"><span>Baichuan</span></div>
+            <!-- Duplicate for seamless loop -->
+            <div class="provider-card"><span>Groq</span></div>
+            <div class="provider-card"><span>Together AI</span></div>
+            <div class="provider-card"><span>Perplexity</span></div>
+            <div class="provider-card"><span>Fireworks</span></div>
+            <div class="provider-card"><span>Replicate</span></div>
+            <div class="provider-card"><span>Hugging Face</span></div>
+            <div class="provider-card"><span>Ollama</span></div>
+            <div class="provider-card"><span>vLLM</span></div>
+            <div class="provider-card"><span>OpenRouter</span></div>
+            <div class="provider-card"><span>Anyscale</span></div>
+            <div class="provider-card"><span>AI21</span></div>
+            <div class="provider-card"><span>Baichuan</span></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Problems Section -->
-    <section class="problems-section section">
+    <!-- Features Overview - Filled Bento Grid -->
+    <section class="section" id="features">
       <div class="container">
         <div class="section-header center reveal">
-          <span class="section-tag">为什么选择 Orthic</span>
-          <h2 class="section-title">企业使用大模型面临的核心挑战</h2>
+          <span class="section-tag">Core Features</span>
+          <h2 class="section-title">Everything You Need for Enterprise AI</h2>
           <p class="section-desc">
-            当 AI 从实验走向生产，安全、成本与合规成为无法回避的问题。
+            Built-in security, observability, and governance. Deploy AI with confidence in your own infrastructure.
           </p>
         </div>
 
-        <div class="problem-grid reveal">
-          <div class="problem-card">
-            <div class="problem-icon">$</div>
-            <h3>成本失控</h3>
-            <p>各团队直接调用 API，月底账单惊人。无法追踪谁在用、花了多少钱。</p>
-          </div>
-          <div class="problem-card">
-            <div class="problem-icon">!</div>
-            <h3>密钥泄露风险</h3>
-            <p>API Key 散落在代码仓库、配置文件中。一旦泄露，后果不堪设想。</p>
-          </div>
-          <div class="problem-card">
-            <div class="problem-icon">?</div>
-            <h3>无法审计</h3>
-            <p>不知道谁调用了什么模型、发送了什么内容。合规审计无从下手。</p>
-          </div>
-          <div class="problem-card">
-            <div class="problem-icon">X</div>
-            <h3>单点故障</h3>
-            <p>直接依赖 OpenAI，它宕机你就宕机。没有故障转移策略。</p>
-          </div>
-          <div class="problem-card">
-            <div class="problem-icon">~</div>
-            <h3>数据泄露</h3>
-            <p>敏感信息直接发送给外部 LLM，违反数据合规要求。</p>
-          </div>
-          <div class="problem-card">
-            <div class="problem-icon">/</div>
-            <h3>供应商锁定</h3>
-            <p>代码硬编码了特定 API，想切换模型需要大量改动。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Solution Section -->
-    <section class="solution-section">
-      <div class="container">
-        <div class="section-header center reveal">
-          <span class="section-tag">解决方案</span>
-          <h2 class="section-title">一个网关，解决所有问题</h2>
-          <p class="section-desc">
-            Orthic 部署在你的基础设施上，成为业务系统与大模型之间的统一控制平面。
-          </p>
-        </div>
-
-        <div class="solution-grid reveal">
-          <div class="solution-card">
-            <div class="solution-icon">R</div>
-            <h3>统一路由</h3>
-            <p>一个 API 对接所有 Provider。Route 抽象模型，改配置不改代码。</p>
-          </div>
-          <div class="solution-card">
-            <div class="solution-icon">K</div>
-            <h3>密钥隔离</h3>
-            <p>Sidecar 架构将密钥隔离在独立进程。AES-256-GCM 加密存储。</p>
-          </div>
-          <div class="solution-card">
-            <div class="solution-icon">Q</div>
-            <h3>配额管控</h3>
-            <p>Route 级、Key 级多维度配额。RPM/TPM/TPD 限流，超限自动阻止。</p>
-          </div>
-          <div class="solution-card">
-            <div class="solution-icon">P</div>
-            <h3>PII 防护</h3>
-            <p>请求出网前自动检测敏感信息。信用卡、身份证自动脱敏或阻断。</p>
-          </div>
-          <div class="solution-card">
-            <div class="solution-icon">I</div>
-            <h3>注入防御</h3>
-            <p>Prompt 注入攻击检测。越狱、指令覆盖实时拦截。</p>
-          </div>
-          <div class="solution-card">
-            <div class="solution-icon">A</div>
-            <h3>审计日志</h3>
-            <p>每次请求完整记录。用户、Token、成本全部留痕。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Architecture Section -->
-    <section class="arch-section">
-      <div class="container">
-        <div class="arch-grid reveal">
-          <div class="arch-content">
-            <span class="section-tag" style="color: var(--accent);">架构设计</span>
-            <h2>Sidecar 密钥隔离架构</h2>
-            <p>
-              Orthic 采用独特的 Sidecar 架构，将 Provider 凭证与请求处理物理隔离。
-              即使 Gateway 进程被攻破，攻击者也无法获取 Provider API 密钥。
-            </p>
-            <div class="arch-features">
-              <div class="arch-feature">
-                <div class="arch-feature-icon">E</div>
-                <div>
-                  <strong>AES-256-GCM 加密</strong>
-                  <span>Provider 密钥静态加密，按组织隔离 DEK</span>
-                </div>
-              </div>
-              <div class="arch-feature">
-                <div class="arch-feature-icon">Z</div>
-                <div>
-                  <strong>零信任设计</strong>
-                  <span>Gateway 与 Sidecar 通过 gRPC 通信</span>
-                </div>
-              </div>
-              <div class="arch-feature">
-                <div class="arch-feature-icon">M</div>
-                <div>
-                  <strong>多租户隔离</strong>
-                  <span>组织 / 工作空间 / 项目三级隔离</span>
-                </div>
-              </div>
+        <div class="bento-grid">
+          <!-- Row 1 -->
+          <div class="card card-glass card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
             </div>
+            <h3>Enterprise Security</h3>
+            <p>End-to-end encryption, PII detection, input/output guardrails, and comprehensive audit logging. Deploy with SOC 2 Type II compliant infrastructure in your environment.</p>
           </div>
 
-          <div class="arch-visual">
-            <div class="arch-diagram">
-              <div class="arch-node">你的应用</div>
-              <div class="arch-connector"></div>
-              <div class="arch-node gateway">
-                Orthic Gateway
-                <small>认证 / 配额 / PII 检测 / 审计</small>
-              </div>
-              <div class="arch-connector"></div>
-              <div class="arch-node sidecar">
-                Sidecar (隔离进程)
-                <small>密钥解密 / Provider 请求</small>
-              </div>
-              <div class="arch-connector"></div>
-              <div class="arch-node">OpenAI / Anthropic / Azure / ...</div>
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <path d="M3 9h18"/>
+                <path d="M9 21V9"/>
+              </svg>
             </div>
+            <h3>Real-time Dashboard</h3>
+            <p>Monitor usage, costs, and performance metrics with customizable dashboards and alerts.</p>
+          </div>
+
+          <!-- Row 2 -->
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+            </div>
+            <h3>Rate Limiting</h3>
+            <p>Flexible quota management with RPM, TPM, and daily limits per user, team, or application.</p>
+          </div>
+
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+              </svg>
+            </div>
+            <h3>Smart Routing</h3>
+            <p>Route requests by cost, latency, or availability. Automatic failover and load balancing.</p>
+          </div>
+
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+            </div>
+            <h3>Audit Logging</h3>
+            <p>Complete request/response logging for compliance. Export to your SIEM or data lake.</p>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="card card-glass card-gradient bento-card large reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="14" rx="2"/>
+                <path d="M8 21h8"/>
+                <path d="M12 17v4"/>
+              </svg>
+            </div>
+            <h3>Unified API</h3>
+            <p>OpenAI-compatible API that works with all providers. Switch models or providers without changing your code. Full streaming support with SSE and WebSocket.</p>
+          </div>
+
+          <!-- Row 4 -->
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0110 0v4"/>
+              </svg>
+            </div>
+            <h3>Data Sovereignty</h3>
+            <p>Self-hosted deployment. Your data never leaves your infrastructure. Full control.</p>
+          </div>
+
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="16 18 22 12 16 6"/>
+                <polyline points="8 6 2 12 8 18"/>
+              </svg>
+            </div>
+            <h3>Developer Experience</h3>
+            <p>SDKs for Python, Node.js, Go. Helm charts for K8s. Docker Compose for local dev.</p>
+          </div>
+
+          <div class="card card-glass card-gradient bento-card reveal">
+            <div class="card-icon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+              </svg>
+            </div>
+            <h3>Cost Management</h3>
+            <p>Track spending per team, project, or user. Set budgets with automatic alerts.</p>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Stats Section -->
-    <section class="stats">
+    <section class="section-sm">
       <div class="container">
-        <div class="stats-grid reveal">
-          <div class="stat-card">
-            <div class="stat-value">&lt;3ms</div>
-            <div class="stat-label">额外延迟</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">1000+</div>
-            <div class="stat-label">QPS 吞吐量</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">42+</div>
-            <div class="stat-label">Prometheus 指标</div>
-          </div>
-          <div class="stat-card">
+        <div class="stats-grid">
+          <div class="stat-card reveal">
             <div class="stat-value">99.99%</div>
-            <div class="stat-label">SLA 可用性</div>
+            <div class="stat-label">Uptime SLA</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value">&lt;10ms</div>
+            <div class="stat-label">Added Latency</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value">30+</div>
+            <div class="stat-label">LLM Providers</div>
+          </div>
+          <div class="stat-card reveal">
+            <div class="stat-value">SOC 2</div>
+            <div class="stat-label">Type II Certified</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Deployment Options -->
+    <section class="section section-dark" id="deployment">
+      <div class="container">
+        <div class="section-header center reveal">
+          <span class="section-tag" style="color: var(--accent);">Deployment</span>
+          <h2 class="section-title">Deploy Anywhere</h2>
+          <p class="section-desc">Self-hosted in your infrastructure. Complete control over your data.</p>
+        </div>
+
+        <div class="bento-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Kubernetes</h3>
+            <p style="color: rgba(255,255,255,0.6);">Helm charts for easy K8s deployment. Auto-scaling, rolling updates, and high availability built-in.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Docker</h3>
+            <p style="color: rgba(255,255,255,0.6);">Docker Compose for simple deployments. Single-node or multi-node with load balancing.</p>
+          </div>
+
+          <div class="card reveal" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+            <div class="card-icon" style="background: rgba(45, 212, 191, 0.1); color: var(--accent);">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="2" width="20" height="8" rx="2"/>
+                <rect x="2" y="14" width="20" height="8" rx="2"/>
+                <line x1="6" y1="6" x2="6.01" y2="6"/>
+                <line x1="6" y1="18" x2="6.01" y2="18"/>
+              </svg>
+            </div>
+            <h3 style="color: white;">Bare Metal</h3>
+            <p style="color: rgba(255,255,255,0.6);">Run directly on your servers. No containerization required. Full performance optimization.</p>
           </div>
         </div>
       </div>
     </section>
 
     <!-- CTA Section -->
-    <section class="cta reveal">
+    <section class="section" style="padding: 140px 0; text-align: center; position: relative;">
       <div class="container">
-        <h2>准备好安全地使用 AI 了吗？</h2>
-        <p>我们提供私有化部署方案，部署在你的基础设施上，数据完全由你掌控。</p>
-        <a href="mailto:sales@orthic.dev" class="btn-large primary">
-          预约演示 <span class="btn-arrow">-></span>
-        </a>
+        <div class="reveal" style="position: relative; z-index: 1;">
+          <h2 style="font-size: clamp(36px, 5vw, 52px); font-weight: 800; letter-spacing: -0.03em; margin-bottom: 20px;">
+            Ready to Deploy Orthic?
+          </h2>
+          <p style="font-size: 18px; color: var(--fg-secondary); margin-bottom: 40px; max-width: 520px; margin-left: auto; margin-right: auto;">
+            Get a personalized demo and deployment plan for your enterprise. Our team will help you get started.
+          </p>
+          <div style="display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;">
+            <a href="contact.html" class="btn btn-lg btn-primary">
+              Schedule Demo
+              <span class="btn-arrow">&rarr;</span>
+            </a>
+            <a href="docs.html" class="btn btn-lg btn-secondary">
+              Read Documentation
+            </a>
+          </div>
+        </div>
       </div>
+      <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 800px; height: 400px; background: radial-gradient(ellipse, rgba(15, 118, 110, 0.1) 0%, transparent 70%); pointer-events: none;"></div>
     </section>
-
-  </main>
-
-  <!-- ==================== BUSINESS ==================== -->
-  <main id="page-business" class="page-view">
-    <div class="container">
-      <div class="page-header">
-        <span class="section-tag">商业应用</span>
-        <h1 class="page-title">企业级 AI 基础设施</h1>
-        <p class="page-subtitle">Orthic 提供企业团队安全部署 AI 所需的安全性、可观测性与控制力。我们只提供私有化部署方案。</p>
-      </div>
-
-      <section class="content-section">
-        <div class="section-header">
-          <span class="section-tag">核心能力</span>
-          <h2 class="section-title">为生产环境设计</h2>
-        </div>
-
-        <div class="bento-grid">
-          <div class="bento-card">
-            <div class="bento-icon">C</div>
-            <h3>成本管理</h3>
-            <p>按团队、项目、API Key 设置预算。超限前告警。Token 用量完全可见。</p>
-          </div>
-          <div class="bento-card">
-            <div class="bento-icon">A</div>
-            <h3>访问控制</h3>
-            <p>细粒度权限。每个 API Key 只能访问指定路由。RBAC 角色管理。</p>
-          </div>
-          <div class="bento-card">
-            <div class="bento-icon">H</div>
-            <h3>高可用</h3>
-            <p>多 Provider 故障转移。熔断器。指数退避自动重试。</p>
-          </div>
-          <div class="bento-card">
-            <div class="bento-icon">D</div>
-            <h3>零停机部署</h3>
-            <p>版本化路由配置。灰度发布。出问题秒级回滚。</p>
-          </div>
-          <div class="bento-card">
-            <div class="bento-icon">V</div>
-            <h3>私有化部署</h3>
-            <p>部署在你的 VPC。数据永不离开你的网络。</p>
-          </div>
-          <div class="bento-card">
-            <div class="bento-icon">S</div>
-            <h3>合规就绪</h3>
-            <p>SOC 2、GDPR、HIPAA-ready 架构。完整审计日志。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="content-section" id="cases">
-        <div class="section-header">
-          <span class="section-tag">应用场景</span>
-          <h2 class="section-title">专为受监管行业打造</h2>
-        </div>
-
-        <div class="cases-grid">
-          <div class="case-card">
-            <span class="case-tag">金融科技</span>
-            <h3>AI 落地，不再是审计噩梦</h3>
-            <p>完整请求日志与保留策略。金融数据 PII 检测。按团队成本分摊与内部结算。</p>
-            <div class="case-features">
-              <span class="case-feature">SOC 2 就绪</span>
-              <span class="case-feature">信用卡检测</span>
-              <span class="case-feature">一年审计日志</span>
-            </div>
-          </div>
-          <div class="case-card">
-            <span class="case-tag">医疗健康</span>
-            <h3>HIPAA 合规的 AI 访问</h3>
-            <p>部署在你的 VPC。数据永不离开你的网络。PHI 检测与自动脱敏。</p>
-            <div class="case-features">
-              <span class="case-feature">VPC 部署</span>
-              <span class="case-feature">PHI 检测</span>
-              <span class="case-feature">访问控制</span>
-            </div>
-          </div>
-          <div class="case-card">
-            <span class="case-tag">企业 SaaS</span>
-            <h3>多租户 AI 规模化</h3>
-            <p>按客户限速与配额。租户级成本追踪。多 Provider 自动故障转移。</p>
-            <div class="case-features">
-              <span class="case-feature">租户隔离</span>
-              <span class="case-feature">用量计费</span>
-              <span class="case-feature">多 Provider</span>
-            </div>
-          </div>
-          <div class="case-card">
-            <span class="case-tag">AI 平台</span>
-            <h3>告别供应商锁定</h3>
-            <p>抽象 Provider 差异。改配置切模型，无需改代码。流量分割实现 A/B 测试。</p>
-            <div class="case-features">
-              <span class="case-feature">模型抽象</span>
-              <span class="case-feature">流量分割</span>
-              <span class="case-feature">灰度发布</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="content-section">
-        <div class="section-header">
-          <span class="section-tag">客户声音</span>
-          <h2 class="section-title">深受信赖</h2>
-        </div>
-
-        <div class="cases-grid">
-          <div class="quote-card">
-            <p class="quote-text">Orthic 让我们在符合金融监管要求的前提下，安全地将 GPT-4 引入了内部研发流程。数据从未离开我们的 VPC。</p>
-            <div class="quote-author">张伟</div>
-            <div class="quote-role">CTO, 某顶级商业银行</div>
-          </div>
-          <div class="quote-card">
-            <p class="quote-text">统一的网关层让我们可以在不同模型之间快速切换。当某个模型服务中断时，我们的业务完全没有受到影响。</p>
-            <div class="quote-author">Sarah Jenkins</div>
-            <div class="quote-role">VP of Engineering, HealthTech Corp</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="cta">
-        <h2>准备好安全地使用 AI 了吗？</h2>
-        <p>联系我们的销售团队，了解私有化部署方案。</p>
-        <a href="mailto:sales@orthic.dev" class="btn-large primary">
-          联系销售 <span class="btn-arrow">-></span>
-        </a>
-      </section>
-    </div>
-  </main>
-
-  <!-- ==================== INSIGHTS ==================== -->
-  <main id="page-insights" class="page-view">
-    <div class="container">
-      <div class="page-header">
-        <span class="section-tag">洞察与影响</span>
-        <h1 class="page-title">企业 AI 治理的最佳实践</h1>
-        <p class="page-subtitle">我们不仅构建工具，更致力于探索企业级 AI 安全与治理的前沿理论。</p>
-      </div>
-
-      <section class="content-section">
-        <div class="section-header">
-          <span class="section-tag">白皮书与研究</span>
-        </div>
-
-        <div class="insight-grid">
-          <div class="insight-card">
-            <div class="insight-date">2024 白皮书</div>
-            <h3>企业大模型安全治理指南</h3>
-            <p>深度解析 Prompt 注入攻击与数据泄露风险，提供防御架构参考。</p>
-            <span class="insight-link">下载 PDF</span>
-          </div>
-          <div class="insight-card">
-            <div class="insight-date">技术博客</div>
-            <h3>从 0 到 1 构建 AI 网关</h3>
-            <p>关于流量清洗、重试策略以及如何处理流式响应的技术细节。</p>
-            <span class="insight-link">阅读文章</span>
-          </div>
-          <div class="insight-card">
-            <div class="insight-date">行业观点</div>
-            <h3>多模型是大势所趋</h3>
-            <p>为什么企业不应绑定单一模型供应商？如何通过中间层降低风险。</p>
-            <span class="insight-link">阅读文章</span>
-          </div>
-          <div class="insight-card">
-            <div class="insight-date">合规研究</div>
-            <h3>GDPR 下的 AI 数据合规</h3>
-            <p>如何在满足欧洲隐私法规的前提下使用生成式 AI。</p>
-            <span class="insight-link">阅读文章</span>
-          </div>
-          <div class="insight-card">
-            <div class="insight-date">工程实践</div>
-            <h3>语义缓存的实现原理</h3>
-            <p>利用向量数据库实现高效的语义匹配缓存系统。</p>
-            <span class="insight-link">阅读文章</span>
-          </div>
-          <div class="insight-card">
-            <div class="insight-date">安全研究</div>
-            <h3>Sidecar 架构与密钥隔离</h3>
-            <p>为什么进程级隔离是保护 Provider 密钥的最佳实践。</p>
-            <span class="insight-link">阅读文章</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="cta">
-        <h2>想要深入了解？</h2>
-        <p>联系我们的团队，获取企业 AI 治理的专业咨询。</p>
-        <a href="mailto:sales@orthic.dev" class="btn-large primary">
-          联系销售 <span class="btn-arrow">-></span>
-        </a>
-      </section>
-    </div>
-  </main>
-
-  <!-- ==================== COMPANY ==================== -->
-  <main id="page-company" class="page-view">
-    <div class="container">
-      <div class="page-header">
-        <span class="section-tag">公司</span>
-        <h1 class="page-title">关于 Orthic</h1>
-        <p class="page-subtitle">构建中立、透明且安全的企业级 AI 基础设施。</p>
-      </div>
-
-      <section class="content-section">
-        <div class="team-text">
-          <p>
-            我们相信 AI 基础设施应该是中立的。我们不训练模型，不持有用户数据。
-            我们只做好一件事：在企业与模型之间建立一道坚实、透明的桥梁。
-          </p>
-          <p>
-            Orthic 由一群看到了同样问题的工程师创立：AI 正在被没有护栏、没有可见性、没有控制力地部署。
-            这就是为什么我们将 Orthic 构建为专注于安全与合规的企业级网关。
-          </p>
-          <p class="team-values">
-            我们的价值观：安全第一，保持中立，极致透明。
-          </p>
-        </div>
-
-        <div class="stats-grid" style="margin-top: 80px;">
-          <div class="stat-card">
-            <div class="stat-value">3</div>
-            <div class="stat-label">全球数据中心</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">100+</div>
-            <div class="stat-label">服务企业客户</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">99.99%</div>
-            <div class="stat-label">SLA 可用性</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-value">Rust</div>
-            <div class="stat-label">核心语言</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="content-section" id="jobs">
-        <div class="section-header">
-          <span class="section-tag">招贤纳士</span>
-          <h2 class="section-title">加入我们</h2>
-          <p class="section-desc">我们正在寻找对 AI 基础设施充满热情的工程师。</p>
-        </div>
-
-        <div class="jobs-list">
-          <div class="job-item">
-            <div class="job-info">
-              <h4>Rust 后端工程师</h4>
-              <p>负责高性能网关的核心开发</p>
-            </div>
-            <div class="job-location">
-              Remote / Singapore
-              <span class="job-arrow">-></span>
-            </div>
-          </div>
-          <div class="job-item">
-            <div class="job-info">
-              <h4>安全研究员 (LLM Security)</h4>
-              <p>研究 Prompt 注入防御与数据隐私保护</p>
-            </div>
-            <div class="job-location">
-              San Francisco
-              <span class="job-arrow">-></span>
-            </div>
-          </div>
-          <div class="job-item">
-            <div class="job-info">
-              <h4>前端工程师</h4>
-              <p>构建 Dashboard 与开发者体验</p>
-            </div>
-            <div class="job-location">
-              Remote
-              <span class="job-arrow">-></span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="cta">
-        <h2>有问题？</h2>
-        <p>无论是产品咨询还是合作意向，欢迎联系我们。</p>
-        <a href="mailto:sales@orthic.dev" class="btn-large primary">
-          联系我们 <span class="btn-arrow">-></span>
-        </a>
-      </section>
-    </div>
   </main>
 
   <!-- Footer -->
@@ -1794,87 +459,61 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <span class="logo">
+          <a href="index.html" class="logo">
             <span class="logo-icon">O</span>
             Orthic
-          </span>
-          <p>企业级私有化 LLM 网关。统一路由、安全防护与合规审计。</p>
+          </a>
+          <p>Self-hosted LLM Gateway. Enterprise-grade security, observability, and governance for your AI infrastructure.</p>
         </div>
+
         <div>
-          <h4>商业应用</h4>
-          <a href="#/business">应用概览</a>
-          <a href="#/business#cases">客户案例</a>
-          <a href="mailto:sales@orthic.dev">联系销售</a>
+          <h4>Product</h4>
+          <a href="features.html">Features</a>
+          <a href="security.html">Security</a>
+          <a href="observability.html">Observability</a>
+          <a href="pricing.html">Pricing</a>
         </div>
+
         <div>
-          <h4>公司</h4>
-          <a href="#/company">关于我们</a>
-          <a href="#/company#jobs">招贤纳士</a>
-          <a href="#">隐私政策</a>
-          <a href="#">服务条款</a>
+          <h4>Resources</h4>
+          <a href="docs.html">Documentation</a>
+          <a href="api-reference.html">API Reference</a>
+          <a href="quickstart.html">Quick Start</a>
+          <a href="https://github.com/orthic-dev/orthic" target="_blank">GitHub</a>
         </div>
+
         <div>
-          <h4>联系我们</h4>
-          <a href="mailto:sales@orthic.dev">sales@orthic.dev</a>
-          <a href="#">GitHub</a>
+          <h4>Company</h4>
+          <a href="about.html">About</a>
+          <a href="careers.html">Careers</a>
+          <a href="contact.html">Contact</a>
         </div>
       </div>
+
       <div class="footer-bottom">
-        <span>Copyright 2025 Orthic (Lyphixia Wang). BSL-1.1 License.</span>
-        <span style="font-size: 11px; color: #44403C;">All product names and logos are trademarks of their respective owners.</span>
+        <span>&copy; 2025 Orthic. All rights reserved.</span>
+        <div class="footer-social">
+          <a href="https://github.com/orthic-dev" target="_blank" aria-label="GitHub">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+            </svg>
+          </a>
+          <a href="https://twitter.com/orthic_dev" target="_blank" aria-label="Twitter">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            </svg>
+          </a>
+          <a href="https://linkedin.com/company/orthic" target="_blank" aria-label="LinkedIn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+            </svg>
+          </a>
+        </div>
       </div>
     </div>
   </footer>
 
-  <script>
-    // Router
-    function handleRoute() {
-      const hash = window.location.hash.slice(1) || '/home';
-      let pageId = 'page-home';
-      if (hash.startsWith('/business')) pageId = 'page-business';
-      else if (hash.startsWith('/insights')) pageId = 'page-insights';
-      else if (hash.startsWith('/company')) pageId = 'page-company';
-
-      document.querySelectorAll('.page-view').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
-
-      const target = document.getElementById(pageId);
-      if (target) {
-        target.classList.add('active');
-        window.scrollTo(0, 0);
-        // Re-trigger reveal animations
-        setTimeout(() => initReveal(), 100);
-      }
-
-      document.querySelectorAll('.nav-link').forEach(link => {
-        const href = link.getAttribute('href');
-        if (href && hash.startsWith(href.slice(1))) {
-          link.classList.add('active');
-        }
-      });
-    }
-
-    // Reveal on scroll
-    function initReveal() {
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('visible');
-          }
-        });
-      }, { threshold: 0.1 });
-
-      document.querySelectorAll('.reveal').forEach(el => {
-        el.classList.remove('visible');
-        observer.observe(el);
-      });
-    }
-
-    window.addEventListener('hashchange', handleRoute);
-    window.addEventListener('DOMContentLoaded', () => {
-      handleRoute();
-      initReveal();
-    });
-  </script>
+  <!-- Scripts -->
+  <script src="js/components.js"></script>
 </body>
 </html>

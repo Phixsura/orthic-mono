@@ -27,6 +27,30 @@ use tracing::Instrument;
 /// Health check paths that should use DEBUG level logging.
 const HEALTH_CHECK_PATHS: &[&str] = &["/health", "/ready", "/livez", "/readyz", "/healthz"];
 
+/// Readiness response for /ready endpoint.
+#[derive(Debug, Serialize)]
+pub struct ReadyResponse {
+    pub status: &'static str,
+    pub version: &'static str,
+    pub service: &'static str,
+    pub dependencies: DependencyChecks,
+}
+
+/// Dependency health checks.
+#[derive(Debug, Serialize)]
+pub struct DependencyChecks {
+    pub database: DependencyStatus,
+    pub redis: DependencyStatus,
+}
+
+/// Individual dependency status.
+#[derive(Debug, Serialize)]
+pub struct DependencyStatus {
+    pub connected: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
 /// Check if path is a health check endpoint.
 fn is_health_check(path: &str) -> bool {
     HEALTH_CHECK_PATHS.contains(&path)
@@ -200,6 +224,16 @@ impl GatewayService {
                 return self.handle_openapi_json();
             }
 
+            // Handle health check endpoints
+            if method == Method::GET && (path == "/health" || path == "/livez" || path == "/healthz") {
+                return self.handle_health();
+            }
+
+            // Handle readiness check endpoint
+            if method == Method::GET && (path == "/ready" || path == "/readyz") {
+                return self.handle_ready().await;
+            }
+
             // Handle /v1/models endpoint
             if method == Method::GET && path == "/v1/models" {
                 return self.handle_list_models(&req).await;
@@ -289,6 +323,47 @@ impl GatewayService {
         Ok(response)
     }
 
+    /// Handle liveness check (GET /health, /livez, /healthz).
+    ///
+    /// Returns 200 OK if the service is running. Does not check dependencies.
+    fn handle_health(&self) -> Response<BoxBody> {
+        json_response(StatusCode::OK, r#"{"status":"ok"}"#)
+    }
+
+    /// Handle readiness check (GET /ready, /readyz).
+    ///
+    /// Returns 200 OK if all dependencies are healthy, 503 otherwise.
+    /// Checks database and Redis connectivity.
+    async fn handle_ready(&self) -> Response<BoxBody> {
+        let (db_ok, redis_ok, errors) = self.gateway_cache.health_check().await;
+        let all_healthy = db_ok && redis_ok;
+
+        let response = ReadyResponse {
+            status: if all_healthy { "ok" } else { "degraded" },
+            version: env!("CARGO_PKG_VERSION"),
+            service: "orthic-gateway",
+            dependencies: DependencyChecks {
+                database: DependencyStatus {
+                    connected: db_ok,
+                    error: errors.iter().find(|e| e.starts_with("database:")).cloned(),
+                },
+                redis: DependencyStatus {
+                    connected: redis_ok,
+                    error: errors.iter().find(|e| e.starts_with("redis:")).cloned(),
+                },
+            },
+        };
+
+        let status_code = if all_healthy {
+            StatusCode::OK
+        } else {
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+
+        let json = serde_json::to_vec(&response).unwrap_or_default();
+        json_response(status_code, json)
+    }
+
     /// Handle OpenAPI JSON request.
     #[cfg(feature = "openapi")]
     fn handle_openapi_json(&self) -> Response<BoxBody> {
@@ -298,7 +373,7 @@ impl GatewayService {
             .header("Content-Type", "application/json")
             .header("Access-Control-Allow-Origin", "*")
             .body(crate::core::server::full(json))
-            .unwrap()
+            .expect("static headers are valid")
     }
 
     /// Handle proxy requests by delegating to ProxyService.
@@ -325,10 +400,7 @@ impl GatewayService {
         // Delegate to ProxyService
         self.proxy.handle(req).await.unwrap_or_else(|_| {
             // This should never happen as ProxyService returns Infallible
-            Response::builder()
-                .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .body(crate::core::server::full("internal error"))
-                .unwrap()
+            json_response(StatusCode::INTERNAL_SERVER_ERROR, r#"{"error":"internal error"}"#)
         })
     }
 
@@ -428,13 +500,20 @@ impl GatewayService {
         };
 
         let json = serde_json::to_vec(&response).unwrap_or_default();
-
-        Response::builder()
-            .status(StatusCode::OK)
-            .header("Content-Type", "application/json")
-            .body(crate::core::server::full(json))
-            .unwrap()
+        json_response(StatusCode::OK, json)
     }
+}
+
+/// Build a JSON response with the given status code and body.
+///
+/// Uses `expect` because `Response::builder()` only fails with invalid
+/// status codes or header values; our inputs are always valid constants.
+fn json_response(status: StatusCode, body: impl Into<bytes::Bytes>) -> Response<BoxBody> {
+    Response::builder()
+        .status(status)
+        .header("Content-Type", "application/json")
+        .body(crate::core::server::full(body))
+        .expect("static headers are valid")
 }
 
 /// Build JSON error response in OpenAI format.
@@ -443,11 +522,7 @@ fn error_response(status: StatusCode, message: &str, error_type: &str, code: &st
         r#"{{"error":{{"message":"{}","type":"{}","code":"{}"}}}}"#,
         message, error_type, code
     );
-    Response::builder()
-        .status(status)
-        .header("Content-Type", "application/json")
-        .body(crate::core::server::full(body))
-        .unwrap()
+    json_response(status, body)
 }
 
 /// Extension type for storing API key in request extensions.

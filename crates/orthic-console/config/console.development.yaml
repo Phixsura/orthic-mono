@@ -10,6 +10,11 @@ database:
   max_connections: 10
   min_connections: 2
 
+# Redis for cache invalidation (Console → Gateway)
+# Required for configuration changes to take effect immediately
+redis:
+  url: "redis://localhost:6379"
+
 jwt:
   algorithm: hs256
   secret: "development-only-secret-change-in-production!"

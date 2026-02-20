@@ -147,7 +147,7 @@ export function useRealtimeMetricsOverview(
             {
               id: 'p50_latency',
               query: {
-                metric: METRICS.REQUEST_DURATION_HISTOGRAM,
+                metric: METRICS.REQUEST_DURATION_SECONDS,
                 aggregation: 'p50',
                 filters,
                 time_range: timeRange,
@@ -157,7 +157,7 @@ export function useRealtimeMetricsOverview(
             {
               id: 'p99_latency',
               query: {
-                metric: METRICS.REQUEST_DURATION_HISTOGRAM,
+                metric: METRICS.REQUEST_DURATION_SECONDS,
                 aggregation: 'p99',
                 filters,
                 time_range: timeRange,
@@ -167,7 +167,7 @@ export function useRealtimeMetricsOverview(
             {
               id: 'avg_latency',
               query: {
-                metric: METRICS.REQUEST_DURATION_HISTOGRAM,
+                metric: METRICS.REQUEST_DURATION_SECONDS,
                 aggregation: 'avg',
                 filters,
                 time_range: timeRange,

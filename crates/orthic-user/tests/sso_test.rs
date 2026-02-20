@@ -231,7 +231,7 @@ impl orthic_user::store::UserStore for MockUserStore {
     async fn count(
         &self,
         _options: orthic_user::store::ListUsersOptions,
-    ) -> Result<u64, orthic_user::error::UserError> {
+    ) -> Result<i64, orthic_user::error::UserError> {
         Ok(0)
     }
 
@@ -415,11 +415,11 @@ impl UserIdentityStore for MockUserIdentityStore {
         Ok(())
     }
 
-    async fn delete_by_user_id(&self, user_id: &str) -> Result<u64, AuthError> {
+    async fn delete_by_user_id(&self, user_id: &str) -> Result<i64, AuthError> {
         let mut identities = self.identities.write().unwrap();
         let before = identities.len();
         identities.retain(|_, i| i.user_id != user_id);
-        Ok((before - identities.len()) as u64)
+        Ok((before - identities.len()) as i64)
     }
 }
 
@@ -448,11 +448,11 @@ impl SsoStateStore for MockSsoStateStore {
         Ok(states.remove(state))
     }
 
-    async fn cleanup_expired(&self) -> Result<u64, AuthError> {
+    async fn cleanup_expired(&self) -> Result<i64, AuthError> {
         let mut states = self.states.write().unwrap();
         let before = states.len();
         states.retain(|_, d| !d.is_expired());
-        Ok((before - states.len()) as u64)
+        Ok((before - states.len()) as i64)
     }
 }
 

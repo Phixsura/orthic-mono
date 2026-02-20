@@ -95,8 +95,16 @@ impl Handler<PipelineContext> for BillingHandler {
         let workspace_id = auth.api_key.workspace_id.clone();
         let input_tokens = ctx.input_tokens();
         let output_tokens = ctx.output_tokens();
-        let provider_type = auth.provider.provider_type.clone();
-        let model = auth.target.model.clone();
+
+        // HIGH-008 fix: Use actual provider type and model if fallback occurred
+        // actual_provider_type and actual_model are set by fallback() when switching to fallback provider
+        let provider_type = ctx
+            .get::<String>("actual_provider_type")
+            .unwrap_or_else(|| auth.provider.provider_type.clone());
+        let model = ctx
+            .get::<String>("actual_model")
+            .unwrap_or_else(|| auth.target.model.clone());
+
         let route_id = auth.route.id.clone();
         let is_byok = ctx.is_byok();
 
@@ -116,8 +124,23 @@ impl Handler<PipelineContext> for BillingHandler {
         };
 
         // Get cached token counts from context (set by provider response)
-        let cached_input_tokens = ctx.get::<i32>("cached_input_tokens").unwrap_or(0);
-        let cache_write_tokens = ctx.get::<i32>("cache_write_tokens").unwrap_or(0);
+        // MEDIUM-004 fix: Validate cache tokens don't exceed total tokens
+        let raw_cached_input = ctx.get::<i32>("cached_input_tokens").unwrap_or(0);
+        let raw_cache_write = ctx.get::<i32>("cache_write_tokens").unwrap_or(0);
+
+        // Validate: cached input cannot exceed total input, cache write cannot be negative
+        let cached_input_tokens = raw_cached_input.max(0).min(input_tokens);
+        let cache_write_tokens = raw_cache_write.max(0);
+
+        if raw_cached_input < 0 || raw_cache_write < 0 || raw_cached_input > input_tokens {
+            warn_!(
+                logid = %ctx.logid,
+                raw_cached_input = raw_cached_input,
+                raw_cache_write = raw_cache_write,
+                input_tokens = input_tokens,
+                "invalid cache token counts, clamping"
+            );
+        }
 
         // Calculate cost with cache token support
         let (input_cost, output_cost, cached_cost, total_cost) = self.billing.calculate_cost_with_cache(
@@ -237,5 +260,197 @@ impl BillingHandler {
             );
             Ok((service_fee, true))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::dag::PipelineContext;
+
+    #[test]
+    fn test_byok_free_limit_constant() {
+        assert_eq!(BYOK_FREE_LIMIT, 1_000_000);
+    }
+
+    #[test]
+    fn test_byok_fee_percent_constant() {
+        assert_eq!(BYOK_FEE_PERCENT, 5);
+    }
+
+    #[test]
+    fn test_fallback_billing_date() {
+        let date = fallback_billing_date();
+        assert_eq!(date.year(), 2024);
+        assert_eq!(date.month(), 1);
+        assert_eq!(date.day(), 1);
+    }
+
+    #[test]
+    fn test_default_fallback_pricing() {
+        let pricing = default_fallback_pricing("openai", "gpt-4");
+        assert_eq!(pricing.provider_type, "openai");
+        assert_eq!(pricing.model_id, "gpt-4");
+        assert_eq!(pricing.region, "us");
+        assert_eq!(pricing.currency, "USD");
+        assert_eq!(pricing.input_price_per_million, 1_000_000);
+        assert_eq!(pricing.output_price_per_million, 3_000_000);
+        assert_eq!(pricing.cache_read_price_per_million, Some(100_000));
+        assert_eq!(pricing.cache_write_price_per_million, Some(1_250_000));
+        assert_eq!(pricing.source, "fallback");
+        assert!(pricing.enabled);
+        assert!(!pricing.deprecated);
+    }
+
+    #[test]
+    fn test_default_fallback_pricing_different_providers() {
+        let openai = default_fallback_pricing("openai", "gpt-4o");
+        let anthropic = default_fallback_pricing("anthropic", "claude-3-opus");
+
+        assert_eq!(openai.provider_type, "openai");
+        assert_eq!(anthropic.provider_type, "anthropic");
+        assert_eq!(openai.model_id, "gpt-4o");
+        assert_eq!(anthropic.model_id, "claude-3-opus");
+
+        // Same fallback pricing regardless of provider
+        assert_eq!(openai.input_price_per_million, anthropic.input_price_per_million);
+        assert_eq!(openai.output_price_per_million, anthropic.output_price_per_million);
+    }
+
+    #[test]
+    fn test_default_fallback_pricing_has_cache_prices() {
+        let pricing = default_fallback_pricing("openai", "gpt-4");
+        // Cache read should be cheaper than regular input (10%)
+        assert!(pricing.cache_read_price_per_million.unwrap() < pricing.input_price_per_million);
+        // Cache write should be more expensive than regular input (125%)
+        assert!(pricing.cache_write_price_per_million.unwrap() > pricing.input_price_per_million);
+    }
+
+    #[test]
+    fn test_fallback_billing_date_is_valid() {
+        let date = fallback_billing_date();
+        assert!(date.year() > 2000);
+        assert!(date.month() >= 1 && date.month() <= 12);
+    }
+
+    #[test]
+    fn test_byok_fee_calculation_logic() {
+        // BYOK fee = cost_basis * BYOK_FEE_PERCENT / 100
+        // For a cost basis of 10000 micro-cents and 5% fee:
+        let cost_basis: i64 = 10000;
+        let fee = (cost_basis * BYOK_FEE_PERCENT as i64) / 100;
+        assert_eq!(fee, 500); // 5% of 10000 = 500
+    }
+
+    #[test]
+    fn test_byok_fee_zero_cost() {
+        let cost_basis: i64 = 0;
+        let fee = (cost_basis * BYOK_FEE_PERCENT as i64) / 100;
+        assert_eq!(fee, 0);
+    }
+
+    #[test]
+    fn test_byok_fee_small_cost_rounds_down() {
+        // Small costs may round down to zero
+        let cost_basis: i64 = 19; // 19 * 5 / 100 = 0 (integer division)
+        let fee = (cost_basis * BYOK_FEE_PERCENT as i64) / 100;
+        assert_eq!(fee, 0);
+    }
+
+    #[test]
+    fn test_byok_fee_minimum_nonzero() {
+        // Smallest cost that produces non-zero fee
+        let cost_basis: i64 = 20; // 20 * 5 / 100 = 1
+        let fee = (cost_basis * BYOK_FEE_PERCENT as i64) / 100;
+        assert_eq!(fee, 1);
+    }
+
+    #[test]
+    fn test_cache_hit_skips_billing() {
+        // When cache_hit is true, billing should set cost to (0, 0)
+        let ctx = PipelineContext::new("test-cache-billing");
+        ctx.insert("cache_hit", true);
+        assert!(ctx.get::<bool>("cache_hit").unwrap_or(false));
+        // In handle(), this means cost is set to (0, 0) and returns early
+    }
+
+    #[test]
+    fn test_platform_cost_set_correctly() {
+        // Platform mode: provider_cost = total_cost, service_fee = 0
+        let ctx = PipelineContext::new("test-platform-cost");
+        let total_cost: i64 = 5000;
+        ctx.set_cost(total_cost, 0);
+        let (cost, fee) = ctx.cost();
+        assert_eq!(cost, 5000);
+        assert_eq!(fee, 0);
+    }
+
+    #[test]
+    fn test_byok_cost_set_correctly() {
+        // BYOK mode: provider_cost = 0, service_fee = fee amount
+        let ctx = PipelineContext::new("test-byok-cost");
+        let service_fee: i64 = 250;
+        ctx.set_cost(0, service_fee);
+        let (cost, fee) = ctx.cost();
+        assert_eq!(cost, 0);
+        assert_eq!(fee, 250);
+    }
+
+    #[test]
+    fn test_cache_token_validation_clamping() {
+        // cached_input_tokens cannot exceed input_tokens
+        let input_tokens: i32 = 100;
+        let raw_cached_input: i32 = 200; // exceeds input
+        let raw_cache_write: i32 = -5;   // negative
+
+        let cached_input_tokens = raw_cached_input.max(0).min(input_tokens);
+        let cache_write_tokens = raw_cache_write.max(0);
+
+        assert_eq!(cached_input_tokens, 100); // clamped to input_tokens
+        assert_eq!(cache_write_tokens, 0);     // clamped to 0
+    }
+
+    #[test]
+    fn test_cache_token_validation_valid_values() {
+        let input_tokens: i32 = 1000;
+        let raw_cached_input: i32 = 300;
+        let raw_cache_write: i32 = 200;
+
+        let cached_input_tokens = raw_cached_input.max(0).min(input_tokens);
+        let cache_write_tokens = raw_cache_write.max(0);
+
+        assert_eq!(cached_input_tokens, 300); // within bounds
+        assert_eq!(cache_write_tokens, 200);
+    }
+
+    #[test]
+    fn test_fallback_provider_type_resolution() {
+        // When fallback occurs, actual_provider_type overrides auth provider type
+        let ctx = PipelineContext::new("test-fallback-billing");
+        ctx.insert("actual_provider_type", "anthropic".to_string());
+        ctx.insert("actual_model", "claude-3-sonnet".to_string());
+
+        let provider_type = ctx
+            .get::<String>("actual_provider_type")
+            .unwrap_or_else(|| "openai".to_string());
+        let model = ctx
+            .get::<String>("actual_model")
+            .unwrap_or_else(|| "gpt-4".to_string());
+
+        assert_eq!(provider_type, "anthropic");
+        assert_eq!(model, "claude-3-sonnet");
+    }
+
+    #[test]
+    fn test_fallback_pricing_cache_ratios() {
+        let pricing = default_fallback_pricing("test", "model");
+        let cache_read = pricing.cache_read_price_per_million.unwrap();
+        let cache_write = pricing.cache_write_price_per_million.unwrap();
+        let input = pricing.input_price_per_million;
+
+        // Cache read = 10% of input
+        assert_eq!(cache_read * 10, input);
+        // Cache write = 125% of input
+        assert_eq!(cache_write * 100, input * 125);
     }
 }

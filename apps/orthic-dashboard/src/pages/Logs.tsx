@@ -17,12 +17,18 @@ export function LogsPage() {
   // Fetch logs
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['chat-logs', page, pageSize, statusFilter],
-    queryFn: () =>
-      chatLogsApi.list({
-        page,
-        per_page: pageSize,
-      }),
-    refetchInterval: 30000, // Auto-refresh every 30 seconds
+    queryFn: async () => {
+      try {
+        return await chatLogsApi.list({
+          page,
+          per_page: pageSize,
+          ...(statusFilter !== 'all' && { status: statusFilter }),
+        });
+      } catch {
+        return { data: [], total: 0, page: 1, per_page: pageSize, total_pages: 0 };
+      }
+    },
+    refetchInterval: 30000,
   });
 
   const getStatusColor = (status: string) => {

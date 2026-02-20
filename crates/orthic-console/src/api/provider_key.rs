@@ -25,8 +25,8 @@ use crate::dto::{
     UpdateProviderKeyRequest,
 };
 use crate::error::{ConsoleError, ConsoleResult};
-use crate::middleware::UserContext;
-use crate::service::{CreateProviderKeyParams, ProviderKeyService, UpdateProviderKeyParams};
+use crate::middleware::{StrictWorkspaceId, UserContext};
+use crate::service::{CreateProviderKeyParams, UpdateProviderKeyParams};
 use crate::state::AppState;
 
 /// Create Provider Key management routes.
@@ -58,18 +58,14 @@ pub fn provider_key_routes() -> Router<Arc<AppState>> {
 ///
 /// GET /providers/:id/keys
 async fn list_provider_keys(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(provider_id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
     debug_!(user_id = %user.user_id, provider_id = %provider_id, "List provider keys request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     let (keys, selection_mode) = service.list(&workspace_id, &provider_id).await?;
 
     debug_!(provider_id = %provider_id, key_count = keys.len(), "Provider keys listed");
@@ -84,6 +80,7 @@ async fn list_provider_keys(
 ///
 /// POST /providers/:id/keys
 async fn create_provider_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(provider_id): Path<String>,
@@ -91,10 +88,6 @@ async fn create_provider_key(
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, provider_id = %provider_id, name = %request.name, "Create provider key request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
     let organization_id = user
         .org_id
         .clone()
@@ -117,7 +110,7 @@ async fn create_provider_key(
         max_cost_usd: request.max_cost_usd,
     };
 
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     let key = service
         .create(
             &workspace_id,
@@ -144,18 +137,14 @@ async fn create_provider_key(
 ///
 /// GET /providers/:id/keys/:key_id
 async fn get_provider_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path((provider_id, key_id)): Path<(String, String)>,
 ) -> ConsoleResult<impl IntoResponse> {
     debug_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Get provider key request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     let key = service.get(&workspace_id, &provider_id, &key_id).await?;
 
     Ok(Json(ProviderKeyResponse::from(key)))
@@ -165,17 +154,13 @@ async fn get_provider_key(
 ///
 /// PATCH /providers/:id/keys/:key_id
 async fn update_provider_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path((provider_id, key_id)): Path<(String, String)>,
     Json(request): Json<UpdateProviderKeyRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Update provider key request");
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
 
     let params = UpdateProviderKeyParams {
         name: request.name,
@@ -190,7 +175,7 @@ async fn update_provider_key(
         max_cost_usd: request.max_cost_usd,
     };
 
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     let key = service
         .update(&workspace_id, &provider_id, &key_id, params)
         .await?;
@@ -204,18 +189,14 @@ async fn update_provider_key(
 ///
 /// DELETE /providers/:id/keys/:key_id
 async fn delete_provider_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path((provider_id, key_id)): Path<(String, String)>,
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Delete provider key request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     service
         .delete(&workspace_id, &provider_id, &key_id)
         .await?;
@@ -229,6 +210,7 @@ async fn delete_provider_key(
 ///
 /// POST /providers/:id/keys/:key_id/rotate
 async fn rotate_provider_key(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path((provider_id, key_id)): Path<(String, String)>,
@@ -236,10 +218,6 @@ async fn rotate_provider_key(
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Rotate provider key request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
     let organization_id = user
         .org_id
         .clone()
@@ -247,7 +225,7 @@ async fn rotate_provider_key(
 
     let raw_api_key = request.api_key.clone();
 
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     let key = service
         .rotate(
             &workspace_id,
@@ -271,6 +249,7 @@ async fn rotate_provider_key(
 ///
 /// PATCH /providers/:id/key-selection
 async fn update_key_selection(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(provider_id): Path<String>,
@@ -278,12 +257,7 @@ async fn update_key_selection(
 ) -> ConsoleResult<impl IntoResponse> {
     info_!(user_id = %user.user_id, provider_id = %provider_id, mode = ?request.mode, "Update key selection mode request");
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
-
-    let service = ProviderKeyService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_key_service.clone();
     service
         .update_selection_mode(&workspace_id, &provider_id, request.mode.into())
         .await?;

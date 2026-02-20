@@ -30,8 +30,7 @@ use crate::dto::{
     UpdateRouteConfigRequest, UpdateRouteRequest,
 };
 use crate::error::ConsoleResult;
-use crate::middleware::UserContext;
-use crate::service::RouteService;
+use crate::middleware::{FallbackWorkspaceId, UserContext};
 use crate::state::AppState;
 
 /// Create Route management routes.
@@ -75,18 +74,13 @@ pub fn route_routes() -> Router<Arc<AppState>> {
 ///
 /// Optionally creates an initial config with the 'latest' tag.
 async fn create_route(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Json(request): Json<CreateRouteRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
+    let service = state.route_service.clone();
 
-    // Use workspace_id from JWT claims with fallback chain
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let organization_id = user.org_id.clone().unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
@@ -110,18 +104,11 @@ async fn create_route(
 /// - page: Page number (1-based)
 /// - perPage: Items per page
 async fn list_routes(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Query(params): Query<ListRoutesParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    // Use workspace_id from JWT claims with fallback
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     let paginated = service.list(&workspace_id, params.into()).await?;
 
@@ -134,17 +121,11 @@ async fn list_routes(
 ///
 /// GET /routes/:id
 async fn get_route(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     let route_with_configs = service.get(&workspace_id, &id).await?;
 
@@ -155,18 +136,12 @@ async fn get_route(
 ///
 /// PATCH /routes/:id
 async fn update_route(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<UpdateRouteRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     let route = service.update(&workspace_id, &id, request.into_params()).await?;
 
@@ -177,17 +152,11 @@ async fn update_route(
 ///
 /// DELETE /routes/:id
 async fn delete_route(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     service.delete(&workspace_id, &id).await?;
 
@@ -202,18 +171,14 @@ async fn delete_route(
 ///
 /// POST /routes/:id/configs
 async fn create_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(route_id): Path<String>,
     Json(request): Json<CreateRouteConfigRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
+    let service = state.route_service.clone();
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
     let params = request.into_params(creator_id);
@@ -238,17 +203,11 @@ struct ConfigPathParams {
 ///
 /// GET /routes/:id/configs/:config_id
 async fn get_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(params): Path<ConfigPathParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     let config = service.get_config(&workspace_id, &params.config_id).await?;
 
@@ -259,18 +218,12 @@ async fn get_route_config(
 ///
 /// PATCH /routes/:id/configs/:config_id
 async fn update_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(params): Path<ConfigPathParams>,
     Json(request): Json<UpdateRouteConfigRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     let config = service
         .update_config(&workspace_id, &params.config_id, request.into())
@@ -283,17 +236,11 @@ async fn update_route_config(
 ///
 /// DELETE /routes/:id/configs/:config_id
 async fn delete_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Path(params): Path<ConfigPathParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
+    let service = state.route_service.clone();
 
     service
         .delete_config(&workspace_id, &params.config_id)
@@ -306,18 +253,14 @@ async fn delete_route_config(
 ///
 /// POST /routes/:id/configs/:config_id/copy
 async fn copy_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(params): Path<ConfigPathParams>,
     Json(request): Json<CopyRouteConfigRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
+    let service = state.route_service.clone();
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
     let config = service
@@ -333,17 +276,13 @@ async fn copy_route_config(
 ///
 /// This copies the config to a new 'latest' config.
 async fn promote_route_config(
+    FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(params): Path<ConfigPathParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    let service = RouteService::new(state.store.clone());
+    let service = state.route_service.clone();
 
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .or_else(|| user.org_id.clone())
-        .unwrap_or_else(|| user.user_id.clone());
     let creator_id = user.user_id.clone();
 
     let config = service

@@ -8,11 +8,10 @@ import {
   CreateRouteConfigRequest,
   UpdateRouteRequest,
   RoutingStrategy,
-  PiiAction,
   providersApi,
 } from '@/api/console';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Trash2, Edit2, Search, Settings2, Play, Tag, Zap, Shield, Clock } from 'lucide-react';
+import { Plus, Trash2, Edit2, Search, Settings2, Play, Tag, Zap } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -23,12 +22,6 @@ const STRATEGY_OPTIONS: { value: RoutingStrategy; label: string; description: st
   { value: 'round_robin', label: 'Round Robin', description: 'Distribute evenly across providers' },
   { value: 'semantic', label: 'Semantic', description: 'Route based on request content' },
   { value: 'smart', label: 'Smart', description: 'AI-powered routing decisions' },
-];
-
-const PII_OPTIONS: { value: PiiAction; label: string }[] = [
-  { value: 'allow', label: 'Allow' },
-  { value: 'mask', label: 'Mask' },
-  { value: 'block', label: 'Block' },
 ];
 
 // Default YAML template for single strategy
@@ -42,11 +35,6 @@ const DEFAULT_CONFIG_YAML = `routing:
 interface RouteFormData {
   name: string;
   description: string;
-  rpm_limit: string;
-  tpm_limit: string;
-  rpd_limit: string;
-  tpd_limit: string;
-  pii_action: PiiAction | '';
 }
 
 interface ConfigFormData {
@@ -69,11 +57,6 @@ export function RoutesPage() {
   const [routeForm, setRouteForm] = useState<RouteFormData>({
     name: '',
     description: '',
-    rpm_limit: '',
-    tpm_limit: '',
-    rpd_limit: '',
-    tpd_limit: '',
-    pii_action: '',
   });
 
   // Form state for config
@@ -165,11 +148,6 @@ export function RoutesPage() {
     setRouteForm({
       name: '',
       description: '',
-      rpm_limit: '',
-      tpm_limit: '',
-      rpd_limit: '',
-      tpd_limit: '',
-      pii_action: '',
     });
     resetConfigForm();
   };
@@ -187,11 +165,6 @@ export function RoutesPage() {
     setRouteForm({
       name: route.name,
       description: route.description || '',
-      rpm_limit: route.rpm_limit?.toString() || '',
-      tpm_limit: route.tpm_limit?.toString() || '',
-      rpd_limit: route.rpd_limit?.toString() || '',
-      tpd_limit: route.tpd_limit?.toString() || '',
-      pii_action: route.pii_action || '',
     });
     setEditModalOpen(true);
   };
@@ -214,11 +187,6 @@ export function RoutesPage() {
     const request: UpdateRouteRequest = {
       name: routeForm.name,
       description: routeForm.description || undefined,
-      rpm_limit: routeForm.rpm_limit ? parseInt(routeForm.rpm_limit) : undefined,
-      tpm_limit: routeForm.tpm_limit ? parseInt(routeForm.tpm_limit) : undefined,
-      rpd_limit: routeForm.rpd_limit ? parseInt(routeForm.rpd_limit) : undefined,
-      tpd_limit: routeForm.tpd_limit ? parseInt(routeForm.tpd_limit) : undefined,
-      pii_action: routeForm.pii_action || undefined,
     };
 
     updateMutation.mutate({ id: selectedRoute.id, data: request });
@@ -313,27 +281,6 @@ export function RoutesPage() {
                     )}
                   </div>
 
-                  {/* Rate limits */}
-                  {(route.rpm_limit || route.tpm_limit) && (
-                    <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
-                      {route.rpm_limit && (
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {route.rpm_limit} RPM
-                        </span>
-                      )}
-                      {route.tpm_limit && <span>{route.tpm_limit.toLocaleString()} TPM</span>}
-                    </div>
-                  )}
-
-                  {/* PII Action */}
-                  {route.pii_action && route.pii_action !== 'allow' && (
-                    <div className="mt-2 flex items-center gap-1 text-xs text-warning-600">
-                      <Shield className="h-3 w-3" />
-                      <span>PII: {route.pii_action}</span>
-                    </div>
-                  )}
-
                   <p className="mt-2 text-xs text-gray-400">Created {formatDateTime(route.created_at)}</p>
                 </div>
               </div>
@@ -424,58 +371,6 @@ export function RoutesPage() {
                 className="input min-h-[80px]"
               />
             </div>
-          </div>
-
-          {/* Rate Limits */}
-          <div className="space-y-4">
-            <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Rate Limits</h4>
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="RPM (Requests/min)"
-                type="number"
-                placeholder="e.g., 60"
-                value={routeForm.rpm_limit}
-                onChange={(e) => setRouteForm({ ...routeForm, rpm_limit: e.target.value })}
-              />
-              <Input
-                label="TPM (Tokens/min)"
-                type="number"
-                placeholder="e.g., 100000"
-                value={routeForm.tpm_limit}
-                onChange={(e) => setRouteForm({ ...routeForm, tpm_limit: e.target.value })}
-              />
-              <Input
-                label="RPD (Requests/day)"
-                type="number"
-                placeholder="e.g., 10000"
-                value={routeForm.rpd_limit}
-                onChange={(e) => setRouteForm({ ...routeForm, rpd_limit: e.target.value })}
-              />
-              <Input
-                label="TPD (Tokens/day)"
-                type="number"
-                placeholder="e.g., 10000000"
-                value={routeForm.tpd_limit}
-                onChange={(e) => setRouteForm({ ...routeForm, tpd_limit: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {/* PII Action */}
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">PII Action</label>
-            <select
-              value={routeForm.pii_action}
-              onChange={(e) => setRouteForm({ ...routeForm, pii_action: e.target.value as PiiAction | '' })}
-              className="input"
-            >
-              <option value="">Default (Allow)</option>
-              {PII_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
           </div>
 
           {/* Initial Config (only for create) */}
@@ -647,7 +542,7 @@ export function RoutesPage() {
                       </div>
                       {config.primary_model && (
                         <p className="mt-1 text-sm text-gray-500">
-                          {getProviderName(config.primary_provider_id)} / {config.primary_model}
+                          {getProviderName(config.primary_provider_id ?? null)} / {config.primary_model}
                         </p>
                       )}
                     </div>

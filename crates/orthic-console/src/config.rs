@@ -30,6 +30,8 @@ pub struct Config {
     #[serde(default)]
     pub database: DatabaseConfig,
     #[serde(default)]
+    pub redis: RedisConfig,
+    #[serde(default)]
     pub jwt: JwtConfig,
     #[serde(default)]
     pub logging: LoggingConfig,
@@ -58,6 +60,7 @@ impl Default for Config {
             env: default_env(),
             server: ServerConfig::default(),
             database: DatabaseConfig::default(),
+            redis: RedisConfig::default(),
             jwt: JwtConfig::default(),
             logging: LoggingConfig::default(),
             cors: CorsConfig::default(),
@@ -152,6 +155,43 @@ impl DatabaseConfig {
     }
 }
 
+/// Redis configuration for cache invalidation.
+///
+/// Console uses Redis Pub/Sub to notify Gateway instances
+/// when configuration changes (routes, providers, API keys).
+///
+/// **REQUIRED in production** - Redis is mandatory for Console → Gateway
+/// cache invalidation to work properly.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct RedisConfig {
+    /// Redis connection URL.
+    /// Required for cache invalidation to work.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+impl RedisConfig {
+    /// Validate Redis configuration.
+    ///
+    /// In production environments, Redis URL is required.
+    /// In development, it's optional but logs a warning.
+    pub fn validate(&self, env: &str) -> Result<(), String> {
+        if let Some(ref url) = self.url {
+            if !url.starts_with("redis://") && !url.starts_with("rediss://") {
+                return Err("redis.url must start with redis:// or rediss://".into());
+            }
+        } else if env == "production" {
+            return Err("redis.url is required in production for cache invalidation".into());
+        }
+        Ok(())
+    }
+
+    /// Check if Redis is configured.
+    pub fn is_configured(&self) -> bool {
+        self.url.is_some()
+    }
+}
+
 /// JWT algorithm for token validation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -209,6 +249,9 @@ impl Default for JwtConfig {
 }
 
 impl JwtConfig {
+    /// Minimum length for HS256 JWT secrets (256 bits).
+    const MIN_SECRET_LENGTH: usize = 32;
+
     /// Validate JWT configuration.
     pub fn validate(&self) -> Result<(), String> {
         match self.algorithm {
@@ -217,8 +260,11 @@ impl JwtConfig {
                     return Err("jwt.secret is required for HS256 algorithm".into());
                 }
                 if let Some(ref secret) = self.secret {
-                    if secret.len() < 32 {
-                        return Err("jwt.secret must be at least 32 bytes".into());
+                    if secret.len() < Self::MIN_SECRET_LENGTH {
+                        return Err(format!(
+                            "jwt.secret must be at least {} bytes",
+                            Self::MIN_SECRET_LENGTH,
+                        ));
                     }
                 }
             }
@@ -384,6 +430,10 @@ impl Config {
             errors.push(format!("database: {}", e));
         }
 
+        if let Err(e) = self.redis.validate(&self.env) {
+            errors.push(format!("redis: {}", e));
+        }
+
         if let Err(e) = self.jwt.validate() {
             errors.push(format!("jwt: {}", e));
         }
@@ -451,6 +501,13 @@ pub fn load(config_path: Option<&str>) -> Result<Config, ConfigError> {
     if let Ok(url) = std::env::var("VICTORIAMETRICS_URL") {
         figment = figment.merge(figment::providers::Serialized::defaults(
             serde_json::json!({ "victoriametrics": { "url": url } }),
+        ));
+    }
+
+    // Also support REDIS_URL for compatibility
+    if let Ok(url) = std::env::var("REDIS_URL") {
+        figment = figment.merge(figment::providers::Serialized::defaults(
+            serde_json::json!({ "redis": { "url": url } }),
         ));
     }
 

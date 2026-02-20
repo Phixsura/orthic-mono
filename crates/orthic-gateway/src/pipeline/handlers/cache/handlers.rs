@@ -528,10 +528,10 @@ impl Handler<PipelineContext> for CacheStoreHandler {
         let cached_input_tokens: Option<i32> = ctx.get::<i32>("cached_input_tokens");
         let cache_write_tokens: Option<i32> = ctx.get::<i32>("cache_write_tokens");
 
-        // Get model
+        // Get model (use actual model if fallback occurred)
         let model = ctx
-            .auth()
-            .map(|a| a.target.model.clone())
+            .get::<String>("actual_model")
+            .or_else(|| ctx.auth().map(|a| a.target.model.clone()))
             .unwrap_or_default();
 
         // Create cached response with all token info

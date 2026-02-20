@@ -15,16 +15,20 @@ pub use orthic_route_protocol::{
 };
 
 // Quota types
-pub use orthic_route_protocol::{BudgetAction, BudgetConfig, ConcurrencyConfig, QuotaConfig};
+pub use orthic_route_protocol::{
+    BudgetAction, BudgetConfig, ConcurrencyConfig, DegradeConfig, QuotaConfig,
+};
 
 // Guardrails types
 pub use orthic_route_protocol::{
     AzureModerationConfig, ContentCategory, ContentFilterAction, ContentFilterConfig,
-    CustomGuardrail, CustomGuardrailAction, CustomModerationConfig, CustomOutputGuardrail,
-    CustomPiiPattern, GuardrailResponseConfig, GuardrailsConfig, InjectionAction, InjectionConfig,
-    InputGuardrails, ModerationAction, ModerationConfig, ModerationProvider,
+    CustomGuardrail, CustomGuardrailAction, CustomLiabilityPattern, CustomModerationConfig,
+    CustomOutputGuardrail, CustomPiiPattern, GuardrailResponseConfig, GuardrailsConfig,
+    InjectionAction, InjectionConfig, InputGuardrails, LiabilityAction, LiabilityConfig,
+    LiabilityRiskLevel, LiabilityType, ModerationAction, ModerationConfig, ModerationProvider,
     OpenAiModerationConfig, OutputGuardrails, OutputPiiAction, OutputPiiConfig, PiiAction,
-    PiiConfig, PiiType, SensitiveWordCategory, SensitiveWordsAction, SensitiveWordsConfig,
+    PiiConfig, PiiRedactionMode, PiiType, SensitiveWordCategory, SensitiveWordsAction,
+    SensitiveWordsConfig,
 };
 
 // Prompt types
@@ -34,8 +38,9 @@ pub use orthic_route_protocol::{
 
 // Transform types
 pub use orthic_route_protocol::{
-    MessagesConfig, ParamConstraints, RangeConstraint, RequestParams, RequestTransform,
-    ResponseTransform, TransformConfig, TruncateStrategy,
+    DisclaimerCondition, DisclaimerConfig, DisclaimerPosition, DisclaimerType, MessagesConfig,
+    ParamConstraints, RangeConstraint, RequestParams, RequestTransform, ResponseTransform,
+    TransformConfig, TruncateStrategy,
 };
 
 // Cache types
@@ -48,6 +53,9 @@ pub use orthic_route_protocol::{
 pub use orthic_route_protocol::{
     LogLevel, LoggingConfig, RecordConfig, RedactConfig, SamplingConfig, SamplingRule,
 };
+
+// Policy types
+pub use orthic_route_protocol::{PolicyAction, PolicyCondition, PolicyConfig, PolicyRule};
 
 // Main config type
 pub use orthic_route_protocol::ParsedRouteConfig;

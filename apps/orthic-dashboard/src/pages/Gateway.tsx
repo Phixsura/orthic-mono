@@ -53,17 +53,23 @@ export function GatewayPage() {
   // Fetch counts for summary
   const { data: keysData } = useQuery({
     queryKey: ['api-keys'],
-    queryFn: () => apiKeysApi.list(),
+    queryFn: async () => {
+      try { return await apiKeysApi.list(); } catch { return { data: [] }; }
+    },
   });
 
   const { data: providersData } = useQuery({
     queryKey: ['providers'],
-    queryFn: () => providersApi.list(),
+    queryFn: async () => {
+      try { return await providersApi.list(); } catch { return { data: [] }; }
+    },
   });
 
   const { data: routesData } = useQuery({
     queryKey: ['routes'],
-    queryFn: () => routesApi.list(),
+    queryFn: async () => {
+      try { return await routesApi.list(); } catch { return { data: [] }; }
+    },
   });
 
   const counts = {

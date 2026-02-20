@@ -1,38 +1,15 @@
 import { consoleApi, PaginatedResponse, PaginationParams } from './client';
 
+// ==================== Generated Types ====================
+// Types are derived from Rust DTOs via OpenAPI → openapi-typescript.
+// Run `pnpm run generate-api` to regenerate after backend DTO changes.
+// DO NOT hand-write types that exist in the OpenAPI schema.
+import type { components } from './types/console';
+
 // ==================== API Keys ====================
-export interface ApiKey {
-  id: string;
-  name: string | null;
-  description: string | null;
-  key_prefix: string;  // Backend uses key_prefix
-  workspace_id: string;
-  organization_id: string;
-  creator_id: string;
-  allowed_route_ids: string[] | null;
-  rpm_limit: number | null;
-  tpm_limit: number | null;
-  rpd_limit: number | null;
-  tpd_limit: number | null;
-  enabled: boolean;
-  expires_at: string | null;
-  last_used_at: string | null;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CreateApiKeyRequest {
-  name: string;
-  description?: string;
-  expires_at?: string;
-  metadata?: Record<string, unknown>;
-}
-
-// Backend returns ApiKey fields flattened + secret
-export interface CreateApiKeyResponse extends ApiKey {
-  secret: string; // Only returned on creation
-}
+export type ApiKey = components['schemas']['ApiKeyResponse'];
+export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest'];
+export type CreateApiKeyResponse = components['schemas']['ApiKeyWithSecretResponse'];
 
 // Backend response format for API key list
 interface ApiKeyListResponse {
@@ -44,10 +21,10 @@ interface ApiKeyListResponse {
 }
 
 export const apiKeysApi = {
-  list: async (params?: PaginationParams & { enabled?: boolean }) => {
+  list: async (params?: PaginationParams & { enabled?: boolean }): Promise<PaginatedResponse<ApiKey>> => {
     const response = await consoleApi.get<ApiKeyListResponse>('/keys', { params });
-    // Transform to match the expected format by consuming components
-    return { data: response.data.keys, ...response.data };
+    const { keys, ...pagination } = response.data;
+    return { data: keys, ...pagination };
   },
 
   get: async (id: string) => {
@@ -60,7 +37,7 @@ export const apiKeysApi = {
     return response.data;
   },
 
-  update: async (id: string, data: Partial<Pick<ApiKey, 'name' | 'description' | 'enabled' | 'expires_at' | 'metadata'>>) => {
+  update: async (id: string, data: Partial<components['schemas']['UpdateApiKeyRequest']>) => {
     const response = await consoleApi.patch<ApiKey>(`/keys/${id}`, data);
     return response.data;
   },
@@ -76,39 +53,10 @@ export const apiKeysApi = {
 };
 
 // ==================== Providers ====================
-export interface CustomHeader {
-  name: string;
-  value: string;
-}
-
-export interface Provider {
-  id: string;
-  name: string;
-  provider_type: string;
-  mode: string;
-  base_url: string;
-  has_api_key: boolean;
-  has_custom_headers: boolean;
-  source: 'platform' | 'byok';
-  workspace_id: string;
-  organization_id: string;
-  creator_id: string;
-  enabled: boolean;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CreateProviderRequest {
-  name: string;
-  provider_type: string;
-  api_key?: string;
-  base_url?: string;
-  custom_headers?: CustomHeader[];
-  models?: string[];
-  enabled?: boolean;
-  metadata?: Record<string, unknown>;
-}
+export type CustomHeader = components['schemas']['CustomHeader'];
+export type Provider = components['schemas']['ProviderResponse'];
+export type CreateProviderRequest = components['schemas']['CreateProviderRequest'];
+export type UpdateProviderRequest = components['schemas']['UpdateProviderRequest'];
 
 // Backend response format for provider list
 interface ProviderListResponse {
@@ -167,10 +115,10 @@ export interface RefreshModelsResponse {
 }
 
 export const providersApi = {
-  list: async (params?: { source?: string; provider_type?: string; enabled?: boolean; page?: number; per_page?: number }) => {
+  list: async (params?: { source?: string; provider_type?: string; enabled?: boolean; page?: number; per_page?: number }): Promise<PaginatedResponse<Provider>> => {
     const response = await consoleApi.get<ProviderListResponse>('/providers', { params });
-    // Transform to match the expected format by consuming components
-    return { data: response.data.providers, ...response.data };
+    const { providers, ...pagination } = response.data;
+    return { data: providers, ...pagination };
   },
 
   get: async (id: string) => {
@@ -183,7 +131,7 @@ export const providersApi = {
     return response.data;
   },
 
-  update: async (id: string, data: Partial<Omit<CreateProviderRequest, 'type'>>) => {
+  update: async (id: string, data: UpdateProviderRequest & { metadata?: unknown }) => {
     const response = await consoleApi.patch<Provider>(`/providers/${id}`, data);
     return response.data;
   },
@@ -236,125 +184,35 @@ export const providersApi = {
 
 // ==================== Routes ====================
 
-// Routing strategies for RouteConfig
+// Frontend-only type aliases for routing strategy and PII action
 export type RoutingStrategy = 'single' | 'fallback' | 'weighted' | 'round_robin' | 'semantic' | 'smart';
-
-// PII action settings
 export type PiiAction = 'mask' | 'block' | 'allow';
 
-// Route features parsed from active config YAML
-export interface RouteFeatures {
-  has_guardrails: boolean;   // guardrails section exists (PII, injection, content filter)
-  has_cache: boolean;        // cache.exact or cache.semantic enabled
-  has_quota: boolean;        // quota section exists (rpm, tpm, budget)
-  has_prompt: boolean;       // prompt section exists (system prompt template)
-  has_transform: boolean;    // transform section exists
-  has_logging: boolean;      // logging.enabled = true
-  has_retry: boolean;        // routing.retry exists
-}
+export type RouteFeatures = components['schemas']['RouteFeatures'];
+export type Route = components['schemas']['RouteSummaryResponse'];
+export type RouteConfig = components['schemas']['RouteConfigResponse'];
+export type CreateRouteConfigRequest = components['schemas']['CreateRouteConfigRequest'];
+export type CreateRouteRequest = components['schemas']['CreateRouteRequest'];
+export type UpdateRouteRequest = components['schemas']['UpdateRouteRequest'];
 
-// Route summary (list view) - matches RouteSummaryResponse from backend
-export interface Route {
-  id: string;
-  name: string;
-  description: string | null;
-  tags: string[] | null;
-  enabled: boolean;
-  rpm_limit: number | null;
-  tpm_limit: number | null;
-  rpd_limit: number | null;
-  tpd_limit: number | null;
-  pii_action: PiiAction | null;
-  metadata: Record<string, unknown> | null;
-  // Derived from active config
-  primary_provider_id: string | null;
-  primary_model: string | null;
-  config_id: string | null;
-  strategy: RoutingStrategy | null;
-  // Features parsed from active config YAML (optional, backend may not return this yet)
-  features: RouteFeatures | null;
-  created_at: string;
-  updated_at: string;
-}
-
-// Route configuration with YAML - matches RouteConfigResponse from backend
-export interface RouteConfig {
-  id: string;
-  route_id: string;
-  tag: string;
-  strategy: RoutingStrategy;
-  config_yaml: string;
-  primary_provider_id: string | null;
-  primary_model: string | null;
-  is_active: boolean;
-  metadata: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
-}
-
-// Full route with all configs - matches RouteDetailResponse from backend
+// RouteWithConfigs is a frontend-flattened view of the backend's nested response.
+// The backend returns {route: RouteResponse, configs: RouteConfigResponse[]},
+// and routesApi.get() transforms it into this flat structure for UI convenience.
 export interface RouteWithConfigs {
   id: string;
   name: string;
   description: string | null;
-  tags: string[] | null;
   enabled: boolean;
-  rpm_limit: number | null;
-  tpm_limit: number | null;
-  rpd_limit: number | null;
-  tpd_limit: number | null;
-  pii_action: PiiAction | null;
-  metadata: Record<string, unknown> | null;
+  metadata?: unknown;
+  tags?: string[] | null;
   created_at: string;
   updated_at: string;
   configs: RouteConfig[];
   active_config: RouteConfig | null;
 }
 
-// Request to create a new route config
-export interface CreateRouteConfigRequest {
-  tag?: string;
-  alias?: string;
-  strategy: RoutingStrategy;
-  config_yaml: string;
-  metadata?: Record<string, unknown>;
-}
-
-// Request to create a new route
-export interface CreateRouteRequest {
-  name: string;
-  description?: string;
-  tags?: string[];
-  rpm_limit?: number;
-  tpm_limit?: number;
-  rpd_limit?: number;
-  tpd_limit?: number;
-  pii_action?: PiiAction;
-  metadata?: Record<string, unknown>;
-  initial_config?: CreateRouteConfigRequest;
-}
-
-// Request to update a route
-export interface UpdateRouteRequest {
-  name?: string;
-  description?: string;
-  tags?: string[];
-  enabled?: boolean;
-  rpm_limit?: number;
-  tpm_limit?: number;
-  rpd_limit?: number;
-  tpd_limit?: number;
-  pii_action?: PiiAction;
-  metadata?: Record<string, unknown>;
-}
-
 // Request to update a route config
-export interface UpdateRouteConfigRequest {
-  tag?: string;
-  strategy?: RoutingStrategy;
-  config_yaml?: string;
-  metadata?: Record<string, unknown>;
-}
+export type UpdateRouteConfigRequest = components['schemas']['UpdateRouteConfigRequest'];
 
 // Backend response format for route list
 interface RouteListResponse {
@@ -366,10 +224,10 @@ interface RouteListResponse {
 }
 
 export const routesApi = {
-  list: async (params?: PaginationParams & { enabled?: boolean }) => {
+  list: async (params?: PaginationParams & { enabled?: boolean }): Promise<PaginatedResponse<Route>> => {
     const response = await consoleApi.get<RouteListResponse>('/routes', { params });
-    // Transform to match the expected format by consuming components
-    return { data: response.data.routes, ...response.data };
+    const { routes, ...pagination } = response.data;
+    return { data: routes, ...pagination };
   },
 
   get: async (id: string) => {
@@ -578,8 +436,9 @@ export const usageApi = {
           { id: 'total_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters, time_range: timeRange } },
           { id: 'success_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'success' }, time_range: timeRange } },
           { id: 'failed_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'error' }, time_range: timeRange } },
-          { id: 'input_tokens', query: { metric: 'orthic_gateway_input_tokens_total', aggregation: 'rate', filters, time_range: timeRange } },
-          { id: 'output_tokens', query: { metric: 'orthic_gateway_output_tokens_total', aggregation: 'rate', filters, time_range: timeRange } },
+          // NOTE: orthic_gateway_tokens_total uses 'direction' label to distinguish input/output
+          { id: 'input_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'input' }, time_range: timeRange } },
+          { id: 'output_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'output' }, time_range: timeRange } },
           { id: 'total_cost', query: { metric: 'orthic_gateway_cost_micro_cents_total', aggregation: 'rate', filters, time_range: timeRange } },
           { id: 'avg_latency', query: { metric: 'orthic_gateway_request_duration_seconds', aggregation: 'avg', filters, time_range: timeRange } },
         ],
@@ -848,33 +707,12 @@ export const usageApi = {
 };
 
 // ==================== Chat Logs ====================
-export interface ChatLog {
-  logid: string;
-  api_key_id: string | null;
-  workspace_id: string | null;
-  organization_id: string | null;
-  model: string | null;
-  provider: string | null;
-  provider_id: string | null;
-  route_id: string | null;
-  is_streaming: boolean | null;
-  prompt_content: string | null;
-  response_content: string | null;
-  tools_used: unknown[] | null;
-  fallback_used: boolean | null;
-  fallback_from_route_id: string | null;
-  tokens_in: number | null;
-  tokens_out: number | null;
-  tokens_total: number | null;
-  cost_usd: number | null;
-  latency_ms: number | null;
-  ttft_ms: number | null;
-  status: string;
-  status_code: number | null;
-  error_message: string | null;
-  risk_level: string | null;
-  risk_types: string[] | null;
-  created_at: string;
+export type ChatLog = components['schemas']['ChatLogResponse'];
+
+// Backend chat logs pagination response (limit/offset style).
+interface ChatLogsPaginationResponse {
+  data: ChatLog[];
+  pagination: { total: number; limit: number; offset: number; has_more: boolean };
 }
 
 export const chatLogsApi = {
@@ -882,12 +720,26 @@ export const chatLogsApi = {
     params?: PaginationParams & {
       api_key_id?: string;
       route_id?: string;
+      status?: string;
       start_date?: string;
       end_date?: string;
     }
-  ) => {
-    const response = await consoleApi.get<PaginatedResponse<ChatLog>>('/chat-logs', { params });
-    return response.data;
+  ): Promise<PaginatedResponse<ChatLog>> => {
+    // Convert page/per_page to limit/offset for backend
+    const { page = 1, per_page = 20, ...rest } = params || {};
+    const limit = per_page;
+    const offset = (page - 1) * per_page;
+    const response = await consoleApi.get<ChatLogsPaginationResponse>('/chat-logs', {
+      params: { limit, offset, ...rest },
+    });
+    const { pagination, data } = response.data;
+    return {
+      data,
+      total: pagination.total,
+      page,
+      per_page,
+      total_pages: Math.ceil(pagination.total / per_page),
+    };
   },
 
   get: async (id: string) => {
@@ -896,20 +748,3 @@ export const chatLogsApi = {
   },
 };
 
-// ==================== Settings ====================
-export const settingsApi = {
-  list: async () => {
-    const response = await consoleApi.get<Record<string, unknown>>('/settings');
-    return response.data;
-  },
-
-  get: async (key: string) => {
-    const response = await consoleApi.get<{ value: unknown }>(`/settings/${key}`);
-    return response.data;
-  },
-
-  set: async (key: string, value: unknown) => {
-    const response = await consoleApi.put<{ value: unknown }>(`/settings/${key}`, { value });
-    return response.data;
-  },
-};

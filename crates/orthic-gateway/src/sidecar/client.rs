@@ -591,8 +591,10 @@ impl SidecarClient {
             "request forwarded successfully via sidecar"
         );
 
+        let status_code = u16::try_from(response.status_code).unwrap_or(500);
+
         Ok(ForwardResponse {
-            status_code: response.status_code as u16,
+            status_code,
             headers: response.headers,
             body: Bytes::from(response.body),
         })

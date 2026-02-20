@@ -17,6 +17,9 @@ pub enum StorageError {
     #[error("invalid operation: {0}")]
     InvalidOperation(String),
 
+    #[error("conflict: {0}")]
+    Conflict(String),
+
     #[error("serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
 
@@ -37,6 +40,7 @@ impl From<StorageError> for OrthicError {
             StorageError::NotFound(s) => (ErrorCode::NOT_FOUND, s.clone()),
             StorageError::Invalid(s) => (ErrorCode::INVALID_PARAM, s.clone()),
             StorageError::InvalidOperation(s) => (ErrorCode::INVALID_PARAM, s.clone()),
+            StorageError::Conflict(s) => (ErrorCode::DUPLICATE, s.clone()),
             StorageError::Serialization(_) => (ErrorCode::SERIALIZATION, e.to_string()),
             StorageError::Pool(s) => (ErrorCode::POOL, s.clone()),
             StorageError::Config(s) => (ErrorCode::CONFIG, s.clone()),

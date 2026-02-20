@@ -227,6 +227,10 @@ impl InputGuardrailHandler {
     }
 
     /// Check for sensitive words.
+    ///
+    /// MEDIUM-008 fix: Build filter dynamically from RouteConfig's custom_words
+    /// instead of using a static default filter. This allows per-route sensitive
+    /// word lists as configured in the route configuration.
     async fn check_sensitive_words(
         &self,
         content: &str,
@@ -250,8 +254,23 @@ impl InputGuardrailHandler {
             return GuardrailCheckResult::pass();
         }
 
-        // Use the default filter for now
-        let words = self.sensitive_filter.find_all(content);
+        // MEDIUM-008 fix: Build filter from route config's custom_words
+        // This ensures each route uses its own configured sensitive word list
+        let words = if let Some(custom_words) = &config.custom_words {
+            if !custom_words.is_empty() {
+                // Build dynamic filter from route's custom_words
+                let word_refs: Vec<&str> = custom_words.iter().map(|s| s.as_str()).collect();
+                let dynamic_filter = SensitiveWordFilter::new(&word_refs);
+                dynamic_filter.find_all(content)
+            } else {
+                // Fallback to default filter if no custom words
+                self.sensitive_filter.find_all(content)
+            }
+        } else {
+            // Fallback to default filter
+            self.sensitive_filter.find_all(content)
+        };
+
         if words.is_empty() {
             return GuardrailCheckResult::pass();
         }
@@ -372,16 +391,26 @@ impl InputGuardrailHandler {
                     timeout_ms = webhook_config.timeout_ms,
                     "custom guardrail timeout"
                 );
-                // Default to block on timeout for safety
-                GuardrailCheckResult::block(
-                    "custom guardrail timeout",
-                    vec![GuardrailFinding {
-                        check_type: "custom".to_string(),
-                        category: "timeout".to_string(),
-                        location: None,
-                        severity: "high".to_string(),
-                    }],
-                )
+                // Use on_error config if set, otherwise default to block for input (fail-closed)
+                use crate::routing::CustomGuardrailAction;
+                let should_block = guardrail
+                    .on_error
+                    .map(|a| a == CustomGuardrailAction::Block)
+                    .unwrap_or(true); // Default: block on timeout for input guardrails
+
+                if should_block {
+                    GuardrailCheckResult::block(
+                        "custom guardrail timeout",
+                        vec![GuardrailFinding {
+                            check_type: "custom".to_string(),
+                            category: "timeout".to_string(),
+                            location: None,
+                            severity: "high".to_string(),
+                        }],
+                    )
+                } else {
+                    GuardrailCheckResult::pass()
+                }
             }
             Err(e) => {
                 error_!(
@@ -390,16 +419,26 @@ impl InputGuardrailHandler {
                     error = ?e,
                     "custom guardrail error"
                 );
-                // Default to block on error for safety
-                GuardrailCheckResult::block(
-                    "custom guardrail error",
-                    vec![GuardrailFinding {
-                        check_type: "custom".to_string(),
-                        category: "error".to_string(),
-                        location: None,
-                        severity: "high".to_string(),
-                    }],
-                )
+                // Use on_error config if set, otherwise default to block for input (fail-closed)
+                use crate::routing::CustomGuardrailAction;
+                let should_block = guardrail
+                    .on_error
+                    .map(|a| a == CustomGuardrailAction::Block)
+                    .unwrap_or(true); // Default: block on error for input guardrails
+
+                if should_block {
+                    GuardrailCheckResult::block(
+                        "custom guardrail error",
+                        vec![GuardrailFinding {
+                            check_type: "custom".to_string(),
+                            category: "error".to_string(),
+                            location: None,
+                            severity: "high".to_string(),
+                        }],
+                    )
+                } else {
+                    GuardrailCheckResult::pass()
+                }
             }
         }
     }
@@ -828,6 +867,8 @@ fn matches_pii_type(pii_type: &PiiType, rule_name: &str) -> bool {
         PiiType::DriversLicense => rule_lower.contains("driver") || rule_lower.contains("license"),
         PiiType::BankAccount => rule_lower.contains("bank") || rule_lower.contains("account"),
         PiiType::IdCard => rule_lower.contains("id") || rule_lower.contains("identity"),
+        PiiType::Dob => rule_lower.contains("dob") || rule_lower.contains("birth"),
+        PiiType::MedicalRecord => rule_lower.contains("medical") || rule_lower.contains("mrn"),
     }
 }
 

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { providersApi, Provider, CreateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
+import { providersApi, Provider, CreateProviderRequest, UpdateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
 import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Server, Filter, X, ChevronLeft, ChevronRight, List, Loader2, CheckCircle, XCircle, Zap, Check, Square, CheckSquare } from 'lucide-react';
@@ -73,8 +73,8 @@ export function ProvidersPage() {
     provider_type: 'openai',
     api_key: '',
     base_url: '',
-    enabled: true,
   });
+  const [formEnabled, setFormEnabled] = useState(true);
 
   // Build API params from filters (exclude empty values) - memoized for stable reference
   const apiParams = useMemo(() => ({
@@ -155,7 +155,7 @@ export function ProvidersPage() {
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<CreateProviderRequest> }) =>
+    mutationFn: ({ id, data }: { id: string; data: UpdateProviderRequest & { metadata?: unknown } }) =>
       providersApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
@@ -271,8 +271,8 @@ export function ProvidersPage() {
       provider_type: 'openai',
       api_key: '',
       base_url: '',
-      enabled: true,
     });
+    setFormEnabled(true);
     setShowApiKey(false);
     setTestConnectionResult(null);
   };
@@ -284,8 +284,8 @@ export function ProvidersPage() {
       provider_type: provider.provider_type,
       api_key: '', // Don't show existing API key
       base_url: provider.base_url || '',
-      enabled: provider.enabled,
     });
+    setFormEnabled(provider.enabled);
     setEditModalOpen(true);
   };
 
@@ -619,7 +619,7 @@ export function ProvidersPage() {
               label={editModalOpen ? 'API Key (leave empty to keep current)' : 'API Key'}
               type={showApiKey ? 'text' : 'password'}
               placeholder="sk-..."
-              value={formData.api_key}
+              value={formData.api_key ?? ''}
               onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
               required={!editModalOpen}
             />
@@ -645,8 +645,8 @@ export function ProvidersPage() {
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
-              checked={formData.enabled}
-              onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })}
+              checked={formEnabled}
+              onChange={(e) => setFormEnabled(e.target.checked)}
               className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <span className="text-sm text-gray-600 dark:text-gray-400">Enable this provider</span>
@@ -747,12 +747,11 @@ export function ProvidersPage() {
             <Button
               onClick={() => {
                 if (editModalOpen && selectedProvider) {
-                  const updateData: Partial<CreateProviderRequest> = { ...formData };
-                  if (!updateData.api_key) {
-                    const { api_key, ...rest } = updateData as CreateProviderRequest;
-                    updateMutation.mutate({ id: selectedProvider.id, data: rest });
-                    return;
-                  }
+                  const updateData: UpdateProviderRequest = {
+                    name: formData.name,
+                    enabled: formEnabled,
+                    ...(formData.api_key ? { api_key: formData.api_key } : {}),
+                  };
                   updateMutation.mutate({ id: selectedProvider.id, data: updateData });
                 } else {
                   createMutation.mutate(formData);

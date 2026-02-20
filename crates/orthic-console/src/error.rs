@@ -171,11 +171,5 @@ impl From<sqlx::Error> for ConsoleError {
     }
 }
 
-impl From<orthic_settings::SettingsError> for ConsoleError {
-    fn from(err: orthic_settings::SettingsError) -> Self {
-        Self::new(OrthicError::from(err))
-    }
-}
-
 /// Result type alias for Console operations.
 pub type ConsoleResult<T> = Result<T, ConsoleError>;

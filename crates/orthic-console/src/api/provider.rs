@@ -30,8 +30,7 @@ use crate::dto::{
     UpdateProviderRequest,
 };
 use crate::error::ConsoleResult;
-use crate::middleware::UserContext;
-use crate::service::ProviderService;
+use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::state::AppState;
 
 /// Create Provider management routes.
@@ -63,6 +62,7 @@ pub fn provider_routes() -> Router<Arc<AppState>> {
 ///
 /// Creates a Bring Your Own Key (BYOK) provider with the user's API key.
 async fn create_provider(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Json(request): Json<CreateProviderRequest>,
@@ -71,13 +71,8 @@ async fn create_provider(
 
     info_!(user_id = %user.user_id, name = %request.name, provider_type = %request.provider_type, "Create provider request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_service.clone();
 
-    // Require workspace_id and org_id from JWT claims - no fallback to user_id
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
     let organization_id = user
         .org_id
         .clone()
@@ -106,21 +101,14 @@ async fn create_provider(
 /// - page: Page number (1-based)
 /// - perPage: Items per page
 async fn list_providers(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Query(params): Query<ListProvidersParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, "List providers request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let paginated = service.list(&workspace_id, params.into()).await?;
 
@@ -136,21 +124,14 @@ async fn list_providers(
 ///
 /// Returns the provider if it's a platform provider or owned by the workspace.
 async fn get_provider(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, provider_id = %id, "Get provider request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let provider = service.get(&workspace_id, &id).await?;
 
@@ -164,22 +145,15 @@ async fn get_provider(
 /// Only BYOK providers owned by the workspace can be updated.
 /// Platform providers cannot be modified.
 async fn update_provider(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<UpdateProviderRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, provider_id = %id, "Update provider request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let provider = service.update(&workspace_id, &id, request.into()).await?;
 
@@ -194,21 +168,14 @@ async fn update_provider(
 /// Only BYOK providers owned by the workspace can be deleted.
 /// Will fail if the provider has associated endpoints.
 async fn delete_provider(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, provider_id = %id, "Delete provider request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     service.delete(&workspace_id, &id).await?;
 
@@ -224,11 +191,12 @@ async fn delete_provider(
 /// Returns list of available models if connection succeeds.
 async fn test_provider_connection(
     State(state): State<Arc<AppState>>,
+    Extension(_user): Extension<UserContext>,
     Json(request): Json<TestConnectionRequest>,
 ) -> impl IntoResponse {
     debug_!(mode = %request.mode, "Test provider connection request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
+    let service = state.provider_service.clone();
     let base_url = request.resolved_base_url();
     let response = service
         .test_connection(&request.mode, &base_url, &request.api_key)
@@ -244,21 +212,14 @@ async fn test_provider_connection(
 ///
 /// Fetches the list of available models from the provider's API.
 async fn list_provider_models(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, provider_id = %id, "List provider models request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    // Require workspace_id from JWT claims
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let models = service.list_models(&workspace_id, &id).await?;
 
@@ -276,21 +237,15 @@ async fn list_provider_models(
 ///
 /// Returns models stored in the database (not fetched from provider API).
 async fn list_persisted_models(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Query(params): Query<ListPersistedModelsParams>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     debug_!(user_id = %user.user_id, provider_id = %id, "List persisted models request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let models = service
         .list_persisted_models(&workspace_id, &id, params.enabled_only.unwrap_or(false))
@@ -308,20 +263,14 @@ async fn list_persisted_models(
 ///
 /// Fetches models from the provider's API and stores them in the database.
 async fn refresh_models(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, provider_id = %id, "Refresh models request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let models = service.refresh_models(&workspace_id, &id).await?;
 
@@ -336,21 +285,15 @@ async fn refresh_models(
 ///
 /// PATCH /providers/:id/models/:model_id
 async fn update_model_enabled(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path((provider_id, model_id)): Path<(String, String)>,
     Json(request): Json<UpdateModelRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, provider_id = %provider_id, model_id = %model_id, enabled = request.enabled, "Update model enabled request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let model = service
         .update_model_enabled(&workspace_id, &provider_id, &model_id, request.enabled)
@@ -364,21 +307,15 @@ async fn update_model_enabled(
 ///
 /// PATCH /providers/:id/models/batch
 async fn batch_update_models(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<BatchUpdateModelsRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
-    use crate::error::ConsoleError;
-
     info_!(user_id = %user.user_id, provider_id = %id, model_count = request.model_ids.len(), enabled = request.enabled, "Batch update models request");
 
-    let service = ProviderService::new(state.store.clone(), state.encryption.clone());
-
-    let workspace_id = user
-        .workspace_id
-        .clone()
-        .ok_or_else(ConsoleError::workspace_context_missing)?;
+    let service = state.provider_service.clone();
 
     let updated = service
         .batch_update_models_enabled(&workspace_id, &id, &request.model_ids, request.enabled)

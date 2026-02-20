@@ -15,11 +15,16 @@
 
 import { consoleApi } from './client';
 
-// ==================== Types ====================
+// ==================== Generated Types ====================
+// Types are derived from Rust DTOs via OpenAPI → openapi-typescript.
+// Run `pnpm run generate-api` to regenerate after backend DTO changes.
+// DO NOT hand-write types that exist in the OpenAPI schema.
+import type { components } from './types/console';
 
-/**
- * Aggregation types supported by the metrics API
- */
+// ==================== Frontend-only Types ====================
+// These types have no OpenAPI schema counterpart.
+
+/** Aggregation types supported by the metrics API */
 export type Aggregation =
   | 'sum'
   | 'avg'
@@ -34,111 +39,56 @@ export type Aggregation =
   | 'p99'
   | 'count_distinct';
 
-/**
- * Step sizes for time series queries
- */
-// Allow common step sizes plus any custom duration string (e.g., "3600s")
+/** Step sizes for time series queries */
 export type StepSize = '30s' | '1m' | '5m' | '15m' | '1h' | '6h' | '1d' | '1w' | (string & {});
 
-/**
- * Ordering options for query results
- */
+/** Ordering options for query results */
 export type OrderBy = 'value_asc' | 'value_desc' | 'label_asc' | 'label_desc';
 
-/**
- * Time range for queries
- */
-export interface TimeRange {
-  start: string; // ISO 8601 or Unix timestamp
-  end: string;
+/** Filter expression with operator support (frontend-only, not in OpenAPI) */
+export interface FilterExpression {
+  label: string;
+  operator: '=' | '!=' | '=~' | '!~' | '>' | '<' | '>=' | '<=';
+  value: string;
 }
 
-/**
- * Metrics query request - unified query interface
- */
-export interface MetricsQuery {
-  metric: string;
-  aggregation: Aggregation;
-  distinct_by?: string;
-  group_by?: string[];
-  filters?: Record<string, string | string[]>;
+/** Raw PromQL query request (frontend-only) */
+export interface PromQLQueryRequest {
+  query: string;
   time_range: TimeRange;
   step?: StepSize;
-  limit?: number;
-  order_by?: OrderBy;
 }
 
-/**
- * Single metric result (instant query)
- */
-export interface MetricResult {
-  labels: Record<string, string>;
-  value: number;
-}
+// ==================== Generated Type Aliases ====================
 
-/**
- * Time series data (range query)
- */
-export interface MetricSeries {
-  labels: Record<string, string>;
-  values: [number, number][]; // [timestamp_ms, value]
-}
-
-/**
- * Query metadata
- */
-export interface QueryMeta {
-  metric: string;
-  aggregation: string;
-  group_by: string[];
-  time_range: TimeRange;
-  step?: string;
-  executed_at: string;
-  duration_ms: number;
-}
-
-/**
- * Metrics query response
- */
-export interface MetricsResponse {
-  meta: QueryMeta;
-  result?: MetricResult[];
-  series?: MetricSeries[];
-}
-
-/**
- * Batch query request
- */
-export interface BatchMetricsQueryRequest {
-  queries: { id: string; query: MetricsQuery }[];
-  default_time_range?: TimeRange;
-}
-
-/**
- * Batch query result item
- */
-export interface BatchQueryResult {
-  id: string;
-  response?: MetricsResponse;
-  error?: string;
-}
-
-/**
- * Batch query response
- */
-export interface BatchMetricsQueryResponse {
-  results: BatchQueryResult[];
-  meta: {
-    total_queries: number;
-    successful: number;
-    failed: number;
-    total_duration_ms: number;
-  };
-}
+export type TimeRange = components['schemas']['TimeRange'];
+export type MetricResult = components['schemas']['MetricResult'];
+export type MetricSeries = components['schemas']['MetricSeries'];
+export type QueryMeta = components['schemas']['QueryMeta'];
+export type MetricsResponse = components['schemas']['MetricsQueryResponse'];
+export type MetricsQuery = components['schemas']['MetricsQueryRequest'];
+export type BatchMetricsQueryRequest = components['schemas']['BatchMetricsQueryRequest'];
+export type BatchQueryResult = components['schemas']['BatchQueryResult'];
+export type BatchMetricsQueryResponse = components['schemas']['BatchMetricsQueryResponse'];
+export type MetricType = components['schemas']['MetricType'];
+export type MetricCategory = components['schemas']['MetricCategory'];
+export type MetricInfo = components['schemas']['MetricInfo'];
+export type CategoryInfo = components['schemas']['CategoryInfo'];
+export type AggregationOption = components['schemas']['AggregationOption'];
+export type AggregationsInfo = components['schemas']['AggregationsInfo'];
+export type MetricsRegistryResponse = components['schemas']['MetricsRegistryResponse'];
 
 // ==================== API Client ====================
 
 export const metricsApi = {
+  /**
+   * Get the metrics registry with all available metrics
+   */
+  getRegistry: async (): Promise<MetricsRegistryResponse> => {
+    const response = await consoleApi.get<MetricsRegistryResponse>('/metrics/registry');
+    return response.data;
+  },
+
   /**
    * Execute a single instant metrics query
    */
@@ -182,6 +132,14 @@ export const metricsApi = {
     });
     return response.data;
   },
+
+  /**
+   * Execute raw PromQL query (for advanced users)
+   */
+  queryPromQL: async (req: PromQLQueryRequest): Promise<MetricsResponse> => {
+    const response = await consoleApi.post<MetricsResponse>('/metrics/promql', req);
+    return response.data;
+  },
 };
 
 // ==================== Helper Functions ====================
@@ -219,9 +177,9 @@ export function dateTimeRange(start: Date, end: Date): TimeRange {
 /**
  * All supported metrics with orthic_gateway_ prefix
  *
- * Naming Convention (synced with docs/design/metrics-dashboard-v2.md):
+ * Naming Convention (synced with orthic-telemetry/src/metrics.rs):
  * - Counter: _total suffix (OpenMetrics standard)
- * - Histogram: _histogram suffix (orthic convention)
+ * - Histogram: _seconds suffix (Prometheus naming convention for latency histograms)
  * - Gauge: _gauge suffix (orthic convention)
  */
 export const METRICS = {
@@ -229,10 +187,12 @@ export const METRICS = {
   // 1. 核心请求指标 (Counter + Histogram)
   // ============================================================================
   REQUESTS_TOTAL: 'orthic_gateway_requests_total',
-  REQUEST_DURATION_HISTOGRAM: 'orthic_gateway_request_duration_histogram',
+  // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+  REQUEST_DURATION_SECONDS: 'orthic_gateway_request_duration_seconds',
   TOKENS_TOTAL: 'orthic_gateway_tokens_total',
   COST_MICRO_CENTS_TOTAL: 'orthic_gateway_cost_micro_cents_total',
-  TIME_TO_FIRST_TOKEN_HISTOGRAM: 'orthic_gateway_time_to_first_token_histogram',
+  // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+  TIME_TO_FIRST_TOKEN_SECONDS: 'orthic_gateway_time_to_first_token_seconds',
 
   // ============================================================================
   // 2. API Key 指标 (Counter)
@@ -272,7 +232,8 @@ export const METRICS = {
   // 6. Provider 指标 (Counter + Histogram + Gauge)
   // ============================================================================
   PROVIDER_REQUESTS_TOTAL: 'orthic_gateway_provider_requests_total',
-  PROVIDER_DURATION_HISTOGRAM: 'orthic_gateway_provider_duration_histogram',
+  // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+  PROVIDER_DURATION_SECONDS: 'orthic_gateway_provider_duration_seconds',
   PROVIDER_UP_GAUGE: 'orthic_gateway_provider_up_gauge',
   PROVIDER_RATE_LIMIT_REMAINING_GAUGE: 'orthic_gateway_provider_rate_limit_remaining_gauge',
 
@@ -280,7 +241,8 @@ export const METRICS = {
   // 7. Guardrails 指标 (Counter + Histogram)
   // ============================================================================
   GUARDRAILS_TOTAL: 'orthic_gateway_guardrails_total',
-  GUARDRAILS_DURATION_HISTOGRAM: 'orthic_gateway_guardrails_duration_histogram',
+  // NOTE: Uses `_seconds` suffix per Prometheus naming convention
+  GUARDRAILS_DURATION_SECONDS: 'orthic_gateway_guardrails_duration_seconds',
 
   // ============================================================================
   // 8. 系统指标 (Gauge)

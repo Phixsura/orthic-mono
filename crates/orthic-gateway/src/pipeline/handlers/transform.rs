@@ -228,6 +228,54 @@ impl ResponseTransformHandler {
             metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "response", "jsonata");
         }
 
+        // Handle disclaimer injection
+        if let Some(ref disclaimer) = transform.disclaimer {
+            if disclaimer.enabled.unwrap_or(true) {
+                use crate::filter::{should_inject, DisclaimerTemplates};
+                use crate::routing::{DisclaimerPosition, DisclaimerType};
+
+                // Check conditions against liability findings from LiabilityHandler
+                let has_liability = ctx.get::<Vec<String>>("liability_findings").is_some();
+                let liability_types = ctx
+                    .get::<Vec<String>>("liability_findings")
+                    .unwrap_or_default();
+
+                if should_inject(disclaimer.conditional.as_ref(), has_liability, &liability_types)
+                {
+                    let text = disclaimer
+                        .custom_text
+                        .as_deref()
+                        .unwrap_or_else(|| {
+                            DisclaimerTemplates::get(
+                                disclaimer
+                                    .disclaimer_type
+                                    .unwrap_or(DisclaimerType::General),
+                            )
+                        })
+                        .to_string();
+
+                    let position = disclaimer.position.unwrap_or(DisclaimerPosition::Append);
+
+                    // Store disclaimer info in context for the forwarder to apply
+                    ctx.insert("disclaimer_text", text);
+                    ctx.insert(
+                        "disclaimer_position",
+                        format!("{:?}", position).to_lowercase(),
+                    );
+
+                    applied_transforms
+                        .push(format!("disclaimer: {:?}", disclaimer.disclaimer_type));
+                    metrics::record_transform_operation(
+                        &org_id,
+                        &workspace_id,
+                        &route_id,
+                        "response",
+                        "disclaimer",
+                    );
+                }
+            }
+        }
+
         if !applied_transforms.is_empty() {
             info_!(
                 logid = %ctx.logid,
@@ -352,6 +400,34 @@ pub fn apply_stored_response_transforms(
         }
     }
 
+    // Apply disclaimer injection to message content in choices
+    if let Some(text) = ctx.get::<String>("disclaimer_text") {
+        let position = ctx
+            .get::<String>("disclaimer_position")
+            .unwrap_or_else(|| "append".to_string());
+        if let Some(obj) = body.as_object_mut() {
+            if let Some(choices) = obj.get_mut("choices") {
+                if let Some(choices_arr) = choices.as_array_mut() {
+                    for choice in choices_arr.iter_mut() {
+                        if let Some(message) = choice.get_mut("message") {
+                            if let Some(content) = message.get_mut("content") {
+                                if let Some(content_str) = content.as_str() {
+                                    let new_content = if position == "prepend" {
+                                        format!("{}\n\n{}", text, content_str)
+                                    } else {
+                                        format!("{}{}", content_str, text)
+                                    };
+                                    *content = serde_json::json!(new_content);
+                                    modified = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     modified
 }
 
@@ -407,6 +483,67 @@ mod tests {
         let modified = apply_stored_response_transforms(&ctx, &mut body);
         assert!(modified);
         assert!(body.get("system_fingerprint").is_none());
+    }
+
+    #[test]
+    fn test_apply_response_transforms_disclaimer_append() {
+        let ctx = PipelineContext::new("test-123");
+        ctx.insert(
+            "disclaimer_text",
+            "\n\n---\nDisclaimer: AI generated.".to_string(),
+        );
+        ctx.insert("disclaimer_position", "append".to_string());
+
+        let mut body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": "Here is my response."
+                }
+            }]
+        });
+
+        let modified = apply_stored_response_transforms(&ctx, &mut body);
+        assert!(modified);
+        let content = body["choices"][0]["message"]["content"].as_str().unwrap();
+        assert!(content.starts_with("Here is my response."));
+        assert!(content.contains("Disclaimer: AI generated."));
+    }
+
+    #[test]
+    fn test_apply_response_transforms_disclaimer_prepend() {
+        let ctx = PipelineContext::new("test-123");
+        ctx.insert("disclaimer_text", "Disclaimer: AI content.".to_string());
+        ctx.insert("disclaimer_position", "prepend".to_string());
+
+        let mut body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": "Here is my response."
+                }
+            }]
+        });
+
+        let modified = apply_stored_response_transforms(&ctx, &mut body);
+        assert!(modified);
+        let content = body["choices"][0]["message"]["content"].as_str().unwrap();
+        assert!(content.starts_with("Disclaimer: AI content."));
+        assert!(content.ends_with("Here is my response."));
+    }
+
+    #[test]
+    fn test_apply_response_transforms_disclaimer_no_choices() {
+        let ctx = PipelineContext::new("test-123");
+        ctx.insert("disclaimer_text", "Disclaimer text.".to_string());
+        ctx.insert("disclaimer_position", "append".to_string());
+
+        let mut body = serde_json::json!({
+            "id": "chatcmpl-123",
+            "model": "gpt-4"
+        });
+
+        // No choices field - should not modify
+        let modified = apply_stored_response_transforms(&ctx, &mut body);
+        assert!(!modified);
     }
 
     #[test]

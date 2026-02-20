@@ -365,4 +365,3 @@ orthic-storage
 |-------|------|
 | orthic-gateway | 主要使用者 |
 | orthic-console | API 管理使用 |
-| orthic-settings | 配置存储 |

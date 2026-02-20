@@ -1,0 +1,31 @@
+[package]
+name = "orthic-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "orthic"
+path = "src/main.rs"
+
+[dependencies]
+# CLI
+clap = { version = "4", features = ["derive", "env"] }
+# HTTP
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+# Config validation
+orthic-route-protocol = { workspace = true }
+# Async
+tokio = { workspace = true }
+# Output
+tabled = "0.17"
+colored = "2"
+# Error
+anyhow = { workspace = true }

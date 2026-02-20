@@ -138,7 +138,7 @@ pub struct ProviderKey {
 impl ProviderKey {
     /// Get health status as enum.
     pub fn health(&self) -> HealthStatus {
-        self.health_status.parse().unwrap()
+        self.health_status.parse().unwrap_or_default()
     }
 
     /// Check if key is available for selection.

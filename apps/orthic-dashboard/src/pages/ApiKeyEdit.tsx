@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { apiKeysApi, routesApi, ApiKey } from '@/api/console';
+import { apiKeysApi, routesApi } from '@/api/console';
+import type { components } from '@/api/types/console';
 import { Button, Input } from '@/components/ui';
 import {
   ArrowLeft,
@@ -48,19 +49,19 @@ export function ApiKeyEditPage() {
   useEffect(() => {
     if (apiKey) {
       setName(apiKey.name || '');
-      setDescription(apiKey.description || '');
-      // Load from direct fields first, then fallback to metadata
-      setSelectedRoutes(apiKey.allowed_route_ids || (apiKey.metadata?.allowed_route_ids as string[]) || []);
-      setRpmLimit(String(apiKey.rpm_limit || (apiKey.metadata?.rpm_limit as number) || ''));
-      setTpmLimit(String(apiKey.tpm_limit || (apiKey.metadata?.tpm_limit as number) || ''));
-      setRpdLimit(String(apiKey.rpd_limit || (apiKey.metadata?.rpd_limit as number) || ''));
-      setTpdLimit(String(apiKey.tpd_limit || (apiKey.metadata?.tpd_limit as number) || ''));
+      const meta = apiKey.metadata as Record<string, unknown> | undefined;
+      setDescription((meta?.description as string) || '');
+      setSelectedRoutes(apiKey.allowed_route_ids || []);
+      setRpmLimit(apiKey.rpm_limit ? String(apiKey.rpm_limit) : '');
+      setTpmLimit(apiKey.tpm_limit ? String(apiKey.tpm_limit) : '');
+      setRpdLimit(apiKey.rpd_limit ? String(apiKey.rpd_limit) : '');
+      setTpdLimit(apiKey.tpd_limit ? String(apiKey.tpd_limit) : '');
     }
   }, [apiKey]);
 
   // Update mutation
   const updateMutation = useMutation({
-    mutationFn: (data: Partial<Pick<ApiKey, 'name' | 'description' | 'enabled' | 'expires_at' | 'metadata'>>) =>
+    mutationFn: (data: Partial<components['schemas']['UpdateApiKeyRequest']>) =>
       apiKeysApi.update(id!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
@@ -79,26 +80,11 @@ export function ApiKeyEditPage() {
       return;
     }
 
-    const metadata: Record<string, unknown> = {
-      ...(apiKey?.metadata || {}),
-      ...(selectedRoutes.length > 0 && { allowed_route_ids: selectedRoutes }),
-      ...(rpmLimit && { rpm_limit: parseInt(rpmLimit) }),
-      ...(tpmLimit && { tpm_limit: parseInt(tpmLimit) }),
-      ...(rpdLimit && { rpd_limit: parseInt(rpdLimit) }),
-      ...(tpdLimit && { tpd_limit: parseInt(tpdLimit) }),
-    };
-
-    // Remove undefined/empty values from metadata
-    if (selectedRoutes.length === 0) delete metadata.allowed_route_ids;
-    if (!rpmLimit) delete metadata.rpm_limit;
-    if (!tpmLimit) delete metadata.tpm_limit;
-    if (!rpdLimit) delete metadata.rpd_limit;
-    if (!tpdLimit) delete metadata.tpd_limit;
-
     updateMutation.mutate({
       name: name.trim(),
-      description: description.trim() || undefined,
-      metadata,
+      allowed_route_ids: selectedRoutes.length > 0 ? selectedRoutes : undefined,
+      rpm_limit: rpmLimit ? parseInt(rpmLimit) : undefined,
+      tpm_limit: tpmLimit ? parseInt(tpmLimit) : undefined,
     });
   };
 

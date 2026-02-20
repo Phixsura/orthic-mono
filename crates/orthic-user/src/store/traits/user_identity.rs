@@ -54,5 +54,5 @@ pub trait UserIdentityStore: Send + Sync {
     async fn delete(&self, id: &str) -> Result<(), AuthError>;
 
     /// Delete all identities for a user.
-    async fn delete_by_user_id(&self, user_id: &str) -> Result<u64, AuthError>;
+    async fn delete_by_user_id(&self, user_id: &str) -> Result<i64, AuthError>;
 }

@@ -8,6 +8,7 @@
 //! Budget buckets are computed based on the configured region timezone.
 //! This ensures budget resets at midnight in the user's local time.
 
+use crate::alert::{AlertEvent, AlertNotifier, AlertSeverity};
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use chrono::Utc;
@@ -17,6 +18,8 @@ use orthic_route_protocol::BudgetAction;
 use orthic_telemetry::{debug_, warn_};
 use redis::aio::ConnectionManager;
 use redis::AsyncCommands;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// Budget check status.
 #[derive(Debug, Clone)]
@@ -33,11 +36,14 @@ pub struct BudgetStatus {
 /// Handler for budget checking (before forward).
 ///
 /// Checks workspace-level daily/monthly budget limits from RouteConfig.
-/// Action can be `Block` (reject with 429) or `Alert` (log only, continue).
+/// Action can be `Block` (reject with 429), `Alert` (log only, continue),
+/// or `Degrade` (switch to a cheaper model).
 pub struct BudgetHandler {
     redis: ConnectionManager,
     /// Region timezone for bucket calculation.
     timezone: Tz,
+    /// Optional alert notifier for sending budget notifications.
+    alert_notifier: Option<Arc<AlertNotifier>>,
 }
 
 impl BudgetHandler {
@@ -46,13 +52,27 @@ impl BudgetHandler {
         Self {
             redis,
             timezone: Tz::UTC,
+            alert_notifier: None,
         }
     }
 
     /// Create a new budget handler with a specific timezone.
     pub fn with_timezone(redis: ConnectionManager, timezone: &str) -> Self {
         let tz = timezone.parse().unwrap_or(Tz::UTC);
-        Self { redis, timezone: tz }
+        Self {
+            redis,
+            timezone: tz,
+            alert_notifier: None,
+        }
+    }
+
+    /// Create a new budget handler with an alert notifier.
+    pub fn with_alert_notifier(redis: ConnectionManager, notifier: Arc<AlertNotifier>) -> Self {
+        Self {
+            redis,
+            timezone: Tz::UTC,
+            alert_notifier: Some(notifier),
+        }
     }
 
     /// Get the current time in the configured timezone.
@@ -160,6 +180,64 @@ impl BudgetHandler {
         Ok(())
     }
 
+    /// Fire an alert notification asynchronously (non-blocking).
+    ///
+    /// Spawns a background task to send the notification so the pipeline
+    /// is not blocked by webhook latency.
+    #[allow(clippy::too_many_arguments)]
+    fn fire_alert(
+        &self,
+        workspace_id: &str,
+        route_id: &str,
+        severity: AlertSeverity,
+        alert_type: &str,
+        message: String,
+        status: &BudgetStatus,
+        alert_threshold: f64,
+        budget: &orthic_route_protocol::BudgetConfig,
+    ) {
+        let notifier = match self.alert_notifier.as_ref() {
+            Some(n) => n.clone(),
+            None => return,
+        };
+        let alert_config = match budget.alert.as_ref() {
+            Some(c) => c,
+            None => return,
+        };
+
+        // Determine usage and limit (prefer daily if available)
+        let (usage, limit) = if let Some(daily_limit) = status.daily_limit_micro_cents {
+            (status.daily_used_micro_cents as f64, daily_limit as f64)
+        } else {
+            (
+                status.monthly_used_micro_cents as f64,
+                status.monthly_limit_micro_cents.unwrap_or(0) as f64,
+            )
+        };
+
+        let event = AlertEvent {
+            workspace_id: workspace_id.to_string(),
+            route_id: route_id.to_string(),
+            severity,
+            alert_type: alert_type.to_string(),
+            message,
+            current_usage: usage,
+            limit,
+            threshold: alert_threshold,
+        };
+
+        let cooldown = Duration::from_secs(alert_config.cooldown_seconds.unwrap_or(3600));
+        let webhook_url = alert_config.webhook_url.clone();
+        let channels = alert_config.channels.clone().unwrap_or_default();
+
+        // Fire-and-forget notification (don't block pipeline)
+        tokio::spawn(async move {
+            notifier
+                .notify(&event, webhook_url.as_deref(), &channels, cooldown)
+                .await;
+        });
+    }
+
     /// Get current budget usage for a workspace.
     pub async fn get_usage(&self, workspace_id: &str) -> Result<(i64, i64), OrthicError> {
         let now = self.now_in_timezone();
@@ -241,6 +319,17 @@ impl Handler<PipelineContext> for BudgetHandler {
                         monthly_limit = ?status.monthly_limit_micro_cents,
                         "budget exceeded, blocking request"
                     );
+                    // Send critical alert before blocking
+                    self.fire_alert(
+                        workspace_id,
+                        &auth.route.id,
+                        AlertSeverity::Critical,
+                        "budget_exceeded",
+                        "Budget exceeded, request blocked".to_string(),
+                        &status,
+                        alert_threshold,
+                        budget,
+                    );
                     return Err(OrthicError::new(
                         ErrorCode::QUOTA_EXCEEDED,
                         "Budget limit exceeded",
@@ -254,7 +343,84 @@ impl Handler<PipelineContext> for BudgetHandler {
                         monthly_used = status.monthly_used_micro_cents,
                         "budget exceeded, alert only (continuing)"
                     );
-                    // Continue processing but log alert
+                    // Send critical alert but continue processing
+                    self.fire_alert(
+                        workspace_id,
+                        &auth.route.id,
+                        AlertSeverity::Critical,
+                        "budget_exceeded",
+                        "Budget exceeded, continuing (alert mode)".to_string(),
+                        &status,
+                        alert_threshold,
+                        budget,
+                    );
+                }
+                BudgetAction::Degrade => {
+                    let degrade_config = budget.degrade.as_ref();
+                    let current_model = &auth.target.model;
+
+                    let degraded_model = degrade_config.and_then(|d| {
+                        // Try model mapping first, then default model
+                        d.model_mapping
+                            .as_ref()
+                            .and_then(|m| m.get(current_model).cloned())
+                            .or_else(|| d.default_model.clone())
+                    });
+
+                    if let Some(ref new_model) = degraded_model {
+                        warn_!(
+                            logid = %ctx.logid,
+                            workspace_id = %workspace_id,
+                            original_model = %current_model,
+                            degraded_model = %new_model,
+                            daily_used = status.daily_used_micro_cents,
+                            monthly_used = status.monthly_used_micro_cents,
+                            "budget exceeded, degrading model"
+                        );
+
+                        // Store degraded model in context for downstream handlers
+                        ctx.insert("degraded_model", new_model.clone());
+                        ctx.insert("budget_degraded", true);
+
+                        // Store original model for logging
+                        ctx.insert(
+                            "original_model_before_degrade",
+                            current_model.clone(),
+                        );
+
+                        // Add degradation header flag (defaults to true)
+                        if degrade_config
+                            .and_then(|d| d.add_header)
+                            .unwrap_or(true)
+                        {
+                            ctx.insert("add_degradation_header", true);
+                        }
+                    } else {
+                        // No degrade config or no mapping found, fall back to alert
+                        warn_!(
+                            logid = %ctx.logid,
+                            workspace_id = %workspace_id,
+                            model = %current_model,
+                            "budget exceeded, no degrade mapping found, alerting only"
+                        );
+                    }
+                    // Send critical alert for budget exceeded (degrade mode)
+                    self.fire_alert(
+                        workspace_id,
+                        &auth.route.id,
+                        AlertSeverity::Critical,
+                        "budget_exceeded",
+                        format!(
+                            "Budget exceeded, model degraded{}",
+                            degraded_model
+                                .as_ref()
+                                .map(|m| format!(" to {}", m))
+                                .unwrap_or_default()
+                        ),
+                        &status,
+                        alert_threshold,
+                        budget,
+                    );
                 }
             }
         } else if status.alert_triggered {
@@ -265,6 +431,20 @@ impl Handler<PipelineContext> for BudgetHandler {
                 monthly_used = status.monthly_used_micro_cents,
                 threshold = %alert_threshold,
                 "budget alert threshold reached"
+            );
+            // Send warning alert for threshold reached
+            self.fire_alert(
+                workspace_id,
+                &auth.route.id,
+                AlertSeverity::Warning,
+                "budget_threshold",
+                format!(
+                    "Budget usage reached {:.0}% of limit",
+                    alert_threshold * 100.0
+                ),
+                &status,
+                alert_threshold,
+                budget,
             );
         }
 
@@ -296,6 +476,15 @@ mod tests {
 
         assert!(!status.daily_exceeded);
         assert!(!status.monthly_exceeded);
+    }
+
+    #[test]
+    fn test_budget_action_degrade_serde() {
+        let action = BudgetAction::Degrade;
+        let json = serde_json::to_string(&action).unwrap();
+        assert_eq!(json, "\"degrade\"");
+        let parsed: BudgetAction = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, action);
     }
 
     #[test]

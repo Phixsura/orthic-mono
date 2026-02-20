@@ -18,6 +18,7 @@
 //!
 //! Note: Management API has been moved to orthic-console crate.
 
+pub mod alert;
 pub mod audit;
 pub mod auth;
 pub mod config;
@@ -33,6 +34,7 @@ pub mod internal;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 pub mod pipeline;
+pub mod policy;
 pub mod quota;
 pub mod retention;
 pub mod routing;
@@ -46,5 +48,5 @@ pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService, ModelListResponse, ModelObject};
 pub use hooks::EnterpriseHooks;
 pub use retention::ChatLogRetention;
-pub use routing::{ResolvedTarget, RouteAuthContext, RoutingConfig, RoutingTarget};
+pub use routing::{MetricsSnapshot, ProviderMetrics, ResolvedTarget, RouteAuthContext, RoutingConfig, RoutingTarget};
 pub use sidecar::{OptionalSidecar, SidecarClient, SidecarConfig, SidecarError};

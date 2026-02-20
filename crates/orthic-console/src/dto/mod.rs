@@ -6,16 +6,18 @@
 //! - Field validation
 //! - Serialization customization
 
+pub mod alerts;
 mod api_key;
 mod billing;
 pub mod chat_log;
+mod dashboard;
 pub mod feedback;
 pub mod pii_rule;
 mod provider;
 mod provider_key;
 mod route;
-pub mod settings;
 pub mod synthetic;
+pub mod user_mgmt;
 mod webhook;
 
 pub use api_key::{
@@ -34,7 +36,7 @@ pub use provider::{
 };
 pub use route::{
     CopyRouteConfigRequest, CreateRouteConfigRequest, CreateRouteRequest, ListRoutesParams,
-    RouteConfigResponse, RouteListResponse, RouteResponse, RouteSummaryResponse,
+    RouteConfigResponse, RouteFeatures, RouteListResponse, RouteResponse, RouteSummaryResponse,
     RouteWithConfigsResponse, UpdateRouteConfigRequest, UpdateRouteRequest,
 };
 pub use webhook::{
@@ -47,3 +49,32 @@ pub use provider_key::{
     ProviderKeyResponse, ProviderKeyWithSecretResponse, RotateProviderKeyRequest,
     UpdateKeySelectionRequest, UpdateProviderKeyRequest,
 };
+pub use dashboard::{
+    CreateDashboardProjectRequest, CreateDashboardRequest, CreateVersionRequest,
+    DashboardListResponse, DashboardProjectListResponse, DashboardProjectResponse,
+    DashboardResponse, DashboardSummaryResponse, DashboardVersionListItem,
+    DashboardVersionListResponse, DashboardVersionResponse, DuplicateDashboardRequest,
+    ExportDashboardResponse, ImportGrafanaDashboardRequest, ListDashboardsParams,
+    ListVersionsParams, RestoreVersionRequest, UpdateDashboardProjectRequest,
+    UpdateDashboardRequest,
+};
+
+// ============================================================
+// Shared Pagination Helpers
+// ============================================================
+
+/// Maximum items per page for list endpoints.
+pub const MAX_PER_PAGE: i64 = 500;
+
+/// Default items per page for list endpoints.
+pub const DEFAULT_PER_PAGE: i64 = 20;
+
+/// Normalize pagination parameters to safe defaults.
+///
+/// - `page` defaults to 1, clamped to >= 1
+/// - `per_page` defaults to 20, clamped to 1..=MAX_PER_PAGE
+pub fn normalize_pagination(page: Option<i64>, per_page: Option<i64>) -> (i64, i64) {
+    let page = page.unwrap_or(1).max(1);
+    let per_page = per_page.unwrap_or(DEFAULT_PER_PAGE).clamp(1, MAX_PER_PAGE);
+    (page, per_page)
+}
