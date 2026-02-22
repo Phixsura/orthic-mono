@@ -123,78 +123,56 @@ Orthic 使用 **Figment** 库实现三层配置合并，优先级从高到低：
                   release → orthic.release.yaml
 ```
 
-**加载逻辑** (`crates/orthic-gateway/src/config.rs`):
-
-```rust
-pub fn load(config_path: Option<&str>, env_prefix: &str) -> Result<Config, ConfigError> {
-    let mut figment = Figment::new()
-        .merge(Yaml::string(EMBEDDED_CONFIG));      // 内嵌默认值
-
-    if let Some(p) = path {
-        figment = figment.merge(Yaml::file(p));      // 文件覆盖
-    }
-
-    figment = figment.merge(
-        Env::prefixed(&format!("{}_", env_prefix))   // 环境变量覆盖
-            .split("__")
-    );
-
-    figment.extract()
-}
-```
+加载逻辑位于 `crates/orthic-gateway/src/config.rs`，流程为：首先加载编译时内嵌的默认配置，然后合并用户指定的 YAML 文件，最后用环境变量覆盖。
 
 ### 2.2 环境变量映射
 
 使用 `ORTHIC__` 前缀，双下划线 `__` 分隔层级：
 
-```bash
-ORTHIC__SERVER__PORT=9090              # → server.port = 9090
-ORTHIC__DATABASE__URL=postgres://...   # → database.url = "postgres://..."
-ORTHIC__REDIS__URL=redis://...         # → redis.url = "redis://..."
-ORTHIC__ENCRYPTION__MASTER_KEY=...     # → encryption.master_key = "..."
-ORTHIC__LOGGING__LEVEL=debug           # → logging.level = "debug"
-```
+| 环境变量 | 映射到 |
+|---------|--------|
+| `ORTHIC__SERVER__PORT=9090` | `server.port = 9090` |
+| `ORTHIC__DATABASE__URL=postgres://...` | `database.url` |
+| `ORTHIC__REDIS__URL=redis://...` | `redis.url` |
+| `ORTHIC__ENCRYPTION__MASTER_KEY=...` | `encryption.master_key` |
+| `ORTHIC__LOGGING__LEVEL=debug` | `logging.level = "debug"` |
 
 ### 2.3 Gateway 配置结构
 
-```rust
-// crates/orthic-gateway/src/config.rs
-pub struct Config {
-    pub env: String,                    // "development" | "production"
-    pub region: RegionConfig,           // 区域设置（货币、时区）
-    pub server: ServerConfig,           // 服务监听地址
-    pub database: DatabaseConfig,       // PostgreSQL 连接
-    pub redis: RedisConfig,             // Redis 缓存
-    pub quota: QuotaConfig,             // 配额算法配置
-    pub logging: LoggingConfig,         // 日志级别
-    pub audit: AuditConfig,             // 审计日志
-    pub signature: SignatureConfig,     // HMAC 签名
-    pub encryption: EncryptionConfig,   // 加密设置
-    pub metrics: MetricsConfig,         // Prometheus 指标
-    pub tracing: TracingConfig,         // 分布式追踪
-    pub http_client: HttpClientConfig,  // 连接池、超时
-    pub filter: FilterConfig,           // 内容过滤
-    pub sidecar: SidecarConfigYaml,     // 解密 Sidecar
-}
-```
+Gateway 的 `Config` 结构（定义于 `crates/orthic-gateway/src/config.rs`）包含以下配置段：
+
+| 配置段 | 说明 |
+|--------|------|
+| `env` | 环境标识："development" 或 "production" |
+| `region` | 区域设置（货币、时区） |
+| `server` | 服务监听地址和端口 |
+| `database` | PostgreSQL 连接池配置 |
+| `redis` | Redis 连接配置 |
+| `quota` | 配额算法配置（fixed_window / token_bucket） |
+| `logging` | 日志级别和格式 |
+| `audit` | 审计日志（写入模式、输出目标） |
+| `signature` | HMAC 签名验证配置 |
+| `encryption` | Provider API Key 加密配置 |
+| `metrics` | Prometheus 指标端口 |
+| `tracing` | 分布式追踪配置 |
+| `http_client` | 上游连接池、超时、HTTP/2 设置 |
+| `filter` | 内容过滤（PII、注入检测） |
+| `sidecar` | 解密 Sidecar gRPC 地址 |
 
 ### 2.4 Console 配置结构
 
-```rust
-// crates/orthic-console/src/config.rs
-pub struct Config {
-    pub env: String,
-    pub server: ServerConfig,                     // host:port (默认 0.0.0.0:3002)
-    pub database: DatabaseConfig,
-    pub redis: RedisConfig,
-    pub jwt: JwtConfig,                           // JWT 验证配置
-    pub logging: LoggingConfig,
-    pub cors: CorsConfig,
-    pub worker: WorkerConfig,                     // 后台工作者
-    pub victoriametrics: VictoriaMetricsConfig,   // 指标后端
-    pub encryption: EncryptionConfig,
-}
-```
+Console 的 `Config` 结构（定义于 `crates/orthic-console/src/config.rs`）包含以下配置段：
+
+| 配置段 | 说明 |
+|--------|------|
+| `server` | 监听地址（默认 0.0.0.0:3002） |
+| `database` | PostgreSQL 连接配置 |
+| `redis` | Redis 连接配置 |
+| `jwt` | JWT 验证配置（密钥、算法） |
+| `cors` | 跨域设置 |
+| `worker` | 后台工作者配置 |
+| `victoriametrics` | 指标后端连接 |
+| `encryption` | Provider Key 加密配置 |
 
 ### 2.5 配置示例 (YAML)
 
@@ -281,11 +259,11 @@ main() [main.rs]
 
 Gateway 只暴露极少量端点：
 
-| 方法 | 路径 | 处理函数 | 描述 |
-|------|------|---------|------|
-| `GET` | `/health` | `health()` | 健康检查 |
-| `POST` | `/v1/chat/completions` | `chat()` | LLM 聊天补全代理 |
-| `*` | `*` | `not_found()` | 404 |
+| 方法 | 路径 | 描述 |
+|------|------|------|
+| `GET` | `/health` | 健康检查 |
+| `POST` | `/v1/chat/completions` | LLM 聊天补全代理 |
+| `*` | `*` | 404 |
 
 ### 3.3 请求处理流程 (完整链路)
 
@@ -294,25 +272,18 @@ Gateway 只暴露极少量端点：
   │
   ▼
 ┌─────────────────────────────────────────────────┐
-│ GatewayServer::run()                             │
+│ GatewayServer                                    │
 │  ├─ TcpListener.accept()                         │
-│  ├─ Spawn async task per connection              │
+│  ├─ 为每个连接 spawn 异步任务                      │
 │  └─ HTTP/1.1 hyper handler                       │
 └─────────────────────────┬───────────────────────┘
                           │
                           ▼
 ┌─────────────────────────────────────────────────┐
-│ GatewayService::handle()                         │
+│ GatewayService                                   │
 │  ├─ 提取 LogId (唯一请求追踪 ID)                  │
-│  ├─ 路径路由 → chat()                             │
+│  ├─ 路径路由 → chat handler                       │
 │  └─ 添加响应头 (X-Log-Id, CORS)                  │
-└─────────────────────────┬───────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────┐
-│ ProxyService::handle()                           │
-│  ├─ 创建 info_span (带 logid 的追踪 span)        │
-│  └─ 调用 chat handler                            │
 └─────────────────────────┬───────────────────────┘
                           │
                           ▼
@@ -332,10 +303,9 @@ Gateway 只暴露极少量端点：
                           │
                           ▼
 ┌─────────────────────────────────────────────────┐
-│ EnterpriseHooks::on_request()                    │
+│ EnterpriseHooks                                  │
 │  ├─ 初始化 PipelineContext                        │
 │  ├─ 存储 API Key、Client IP、Session 信息         │
-│  ├─ 存储 Context 到 ContextStore (带 TTL)         │
 │  └─ 触发 DAG Pipeline →                          │
 └─────────────────────────┬───────────────────────┘
                           │
@@ -399,21 +369,19 @@ Gateway 只暴露极少量端点：
               返回响应给客户端
 ```
 
-### 3.4 Pipeline 框架核心组件
+### 3.4 Pipeline 框架核心概念
 
 #### Handler 特性
 
-```rust
-// crates/orthic-gateway/src/pipeline/dag/framework/handler.rs
-#[async_trait]
-pub trait Handler<Ctx>: Send + Sync {
-    fn name(&self) -> &'static str;
-    async fn handle(&self, ctx: &Ctx) -> Result<(), OrthicError>;
-    async fn on_success(&self, ctx: &Ctx) {}           // 成功回调
-    async fn on_error(&self, ctx: &Ctx, error: &OrthicError) {} // 失败回调
-    fn required(&self) -> bool { true }                // 是否必须成功
-}
-```
+每个 Handler 实现 `Handler<Ctx>` trait，包含以下方法：
+
+| 方法 | 说明 |
+|------|------|
+| `name()` | 返回 Handler 名称（用于日志和指标） |
+| `handle()` | 核心处理逻辑，返回 `Result<(), OrthicError>` |
+| `on_success()` | 成功后的回调（可选） |
+| `on_error()` | 失败后的回调（可选） |
+| `required()` | 是否为必须步骤，默认 `true`；为 `false` 时 Handler 失败不会中断 Pipeline |
 
 #### Pipeline 层级
 
@@ -424,41 +392,21 @@ Pipeline
   │     │     └── Handler (处理单元)
 ```
 
-#### PipelineContext（内部可变性）
+#### PipelineContext 设计
 
-```rust
-// crates/orthic-gateway/src/pipeline/dag/context.rs
-pub struct PipelineContext {
-    pub logid: String,
+PipelineContext（定义于 `crates/orthic-gateway/src/pipeline/dag/context.rs`）使用**内部可变性**模式，所有 Handler 通过不可变引用 `&PipelineContext` 访问上下文。
 
-    // 一次写入字段 (OnceLock)
-    api_key: OnceLock<String>,
-    auth: OnceLock<RouteAuthContext>,
-    request: OnceLock<ChatRequest>,
+**字段分类**：
 
-    // 原子计数器 (并发安全)
-    input_tokens: AtomicI32,
-    output_tokens: AtomicI32,
-    provider_cost: AtomicI64,
-    is_byok: AtomicBool,
-    is_synthetic: AtomicBool,
+| 类型 | 用途 | 示例字段 |
+|------|------|---------|
+| OnceLock | 一次写入字段 | api_key, auth, request |
+| Atomic* | 并发安全计数器 | input_tokens, output_tokens, provider_cost |
+| DashMap | 类型擦除的自定义扩展 | 任意 Handler 存取的自定义数据 |
 
-    // 类型擦除扩展 (DashMap)
-    extensions: DashMap<&'static str, Arc<dyn Any>>,
-}
-```
-
-**设计原理**：所有 Handler 接收 `&PipelineContext`（不可变引用），通过 `OnceLock`、`Atomic*`、`DashMap` 实现内部可变性，允许并行 Phase 中多个 Handler 安全并发操作同一上下文。
+这种设计允许并行 Phase 中多个 Handler 安全并发操作同一上下文，无需互斥锁。
 
 ### 3.5 Provider 适配
-
-```rust
-// crates/orthic-providers/src/lib.rs
-// OpenAI 兼容: OpenAI, DeepSeek, Zhipu, Moonshot, Qwen, Ollama, TGI, vLLM
-// 原生适配: Anthropic (需要格式转换)
-```
-
-支持的 Provider 类型：
 
 | Provider | 模式 | 说明 |
 |----------|------|------|
@@ -471,22 +419,23 @@ pub struct PipelineContext {
 | Ollama | openai | 本地部署 |
 | TGI / vLLM | openai | 自托管推理 |
 
+Provider 适配代码位于 `crates/orthic-providers/`。OpenAI 兼容模式的 Provider 无需格式转换；Anthropic 模式需要在转发前后进行请求/响应格式转换。
+
 ### 3.6 连接池与转发
 
-```rust
-// crates/orthic-gateway/src/forwarder.rs
-pub struct DynamicForwarder {
-    client: Arc<HttpClient>,        // hyper Client (连接池)
-    request_timeout: Duration,
-    connect_timeout: Duration,
-}
-```
+DynamicForwarder（`crates/orthic-gateway/src/forwarder.rs`）负责将请求转发到 LLM Provider。
 
 **连接池配置**：
-- `max_idle_per_host`: 每个上游主机最大空闲连接数（默认 32）
-- `idle_timeout_secs`: 空闲连接超时（默认 90s）
-- HTTP/2 keep-alive: 20s 间隔 / 20s 超时
-- 支持 HTTP/1.1 和 HTTP/2 (ALPN 协商)
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `max_idle_per_host` | 32 | 每个上游主机最大空闲连接数 |
+| `idle_timeout_secs` | 90 | 空闲连接超时 |
+| `connect_ms` | 5000 | 连接超时 |
+| `request_ms` | 60000 | 请求超时 |
+| HTTP/2 keep-alive | 20s | 间隔和超时 |
+
+支持 HTTP/1.1 和 HTTP/2（ALPN 协商），以及 Streaming SSE 响应。
 
 ---
 
@@ -494,7 +443,7 @@ pub struct DynamicForwarder {
 
 ### 4.1 Gateway API Key 认证
 
-**触发位置**: `AuthHandler`（Pipeline Phase 1）
+**触发位置**: AuthHandler（Pipeline Phase 1）
 
 **认证流程**:
 
@@ -502,10 +451,10 @@ pub struct DynamicForwarder {
 1. 提取 API Key: Authorization: Bearer sk-air-xxxxxxxx
         │
         ▼
-2. 哈希 Key: hash_key(api_key) → SHA-256 哈希
+2. 哈希 Key: SHA-256 哈希（明文不存储）
         │
         ▼
-3. 缓存查找: GatewayCache.get_api_key_by_hash(hash)
+3. 缓存查找
    ├─ Moka L1 命中 → 返回
    └─ L1 未命中 → PostgreSQL 查询 → 回填 L1
         │
@@ -518,17 +467,17 @@ pub struct DynamicForwarder {
    └─ tag = "dev" (默认 "latest")
         │
         ▼
-6. 解析路由: resolve_route(workspace_id, route_name, tag)
-   ├─ 检查 api_key.allowed_route_ids 是否包含此路由
-   └─ 获取 RouteConfig (YAML 解析)
+6. 解析路由配置
+   ├─ 检查 api_key.allowed_route_ids 权限
+   └─ 获取 RouteConfig (解析 YAML)
         │
         ▼
 7. 选择路由目标: 根据 RoutingStrategy
-   ├─ Single:     第一个目标
-   ├─ Fallback:   第一个目标 (失败后依次尝试)
-   ├─ Weighted:   按权重随机
-   ├─ RoundRobin: 轮询 (每路由隔离计数器)
-   └─ Smart:      基于延迟/错误率/成本的智能选择
+   ├─ Single:     固定第一个目标
+   ├─ Fallback:   按优先级依次尝试
+   ├─ Weighted:   按权重随机分配
+   ├─ RoundRobin: 轮询
+   └─ Smart:      基于延迟/错误率/成本
         │
         ▼
 8. 解析 Provider + Model
@@ -537,23 +486,11 @@ pub struct DynamicForwarder {
 9. 构建 RouteAuthContext → 存入 PipelineContext
 ```
 
-**RouteAuthContext 结构**:
-
-```rust
-pub struct RouteAuthContext {
-    pub api_key: ApiKey,
-    pub route: Route,
-    pub route_config: RouteConfig,
-    pub parsed_config: ParsedRouteConfig,
-    pub provider: Provider,
-    pub target: ResolvedTarget,
-    pub selected_provider_key: Option<ProviderKey>,
-}
-```
+**RouteAuthContext** 包含完整的认证上下文信息：API Key 实体、Route 实体、RouteConfig（含解析后的 YAML）、Provider 信息、选定的路由目标、以及可选的 ProviderKey。
 
 ### 4.2 Console JWT 认证
 
-**触发位置**: `require_auth_middleware`（Axum 中间件）
+**触发位置**: require_auth_middleware（Axum 中间件）
 
 **JWT 算法**: RS256（生产环境）或 HS256（开发环境）
 
@@ -564,52 +501,44 @@ pub struct RouteAuthContext {
 | Access Token | 5 分钟 | API 请求认证 |
 | Refresh Token | 7 天 | 刷新 Access Token |
 
-**Claims 结构**:
+**JWT Claims 字段**:
 
-```rust
-pub struct Claims {
-    pub sub: String,             // 用户 ID
-    pub iss: String,             // 签发者 ("orthic-user")
-    pub aud: Option<String>,     // 受众
-    pub exp: i64,                // 过期时间 (Unix 时间戳)
-    pub iat: i64,                // 签发时间
-    pub nbf: i64,                // 生效时间
-    pub jti: String,             // JWT ID (用于黑名单)
-    pub email: String,           // 用户邮箱
-    pub org_id: Option<String>,  // 组织 ID
-    pub workspace_id: Option<String>, // 工作空间 ID
-    pub roles: Vec<String>,      // 角色列表
-    pub sid: Option<String>,     // 会话 ID
-    pub claims_version: i64,     // 版本号 (陈旧检测)
-}
-```
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `sub` | String | 用户 ID |
+| `iss` | String | 签发者 ("orthic-user") |
+| `exp` | i64 | 过期时间 (Unix 时间戳) |
+| `email` | String | 用户邮箱 |
+| `org_id` | Option | 组织 ID |
+| `workspace_id` | Option | 工作空间 ID |
+| `roles` | Vec | 角色列表 |
+| `jti` | String | JWT ID (用于黑名单) |
+| `claims_version` | i64 | 版本号 (陈旧检测) |
 
 ### 4.3 Workspace 提取器
 
-Console API 使用编译期强制的 Workspace 上下文提取：
+Console API 使用编译期强制的 Workspace 上下文提取，定义于 `crates/orthic-console/src/middleware/workspace.rs`：
 
-```rust
-// 严格模式: JWT 必须包含 workspace_id，否则返回 401
-pub struct StrictWorkspaceId(pub String);
-// 用于: 读取、更新、删除操作
-
-// 回退模式: workspace_id → org_id → user_id（不会失败）
-pub struct FallbackWorkspaceId(pub String);
-// 用于: 创建操作（新用户可能还没有 workspace）
-```
+| 提取器 | 行为 | 适用场景 |
+|--------|------|---------|
+| **StrictWorkspaceId** | JWT 必须包含 workspace_id，否则返回 401 | 读取、更新、删除操作 |
+| **FallbackWorkspaceId** | 回退链: workspace_id → org_id → user_id（不会失败） | 创建操作（新用户可能还没有 workspace） |
 
 ### 4.4 签名验证
 
-**Handler**: `SignatureHandler`（Pipeline Phase 3，并行）
+**Handler**: SignatureHandler（Pipeline Phase 3，并行执行）
 
 **算法**: HMAC-SHA256
 
-**防重放**: 使用 Nonce 缓存（`NonceCache`），检测重复的 `x-signature-nonce`
+**防重放**: 使用 NonceCache，检测重复的 nonce 值
 
-**签名头**:
-- `x-signature`: HMAC 签名值
-- `x-signature-timestamp`: 签名时间戳
-- `x-signature-nonce`: 唯一随机数
+**签名相关请求头**:
+
+| 头 | 说明 |
+|----|------|
+| `x-signature` | HMAC 签名值 |
+| `x-signature-timestamp` | 签名时间戳 |
+| `x-signature-nonce` | 唯一随机数 |
 
 ---
 
@@ -641,30 +570,18 @@ Store 层 (SQL 操作)
 
 ### 5.2 AppState（依赖注入）
 
-```rust
-pub struct AppState {
-    pub pool: PgPool,
-    pub store: Store,
-    pub jwt_validator: Arc<JwtValidator>,
-    pub config: Arc<Config>,
-    pub encryption: Option<Arc<EncryptionService>>,
-    pub cache_invalidator: CacheInvalidator,
+AppState（`crates/orthic-console/src/state.rs`）是 Axum 的全局共享状态，包含：
 
-    // 预构建服务（依赖注入）
-    pub api_key_service: ApiKeyService,
-    pub route_service: RouteService,
-    pub provider_service: ProviderService,
-    pub provider_key_service: ProviderKeyService,
-    pub billing_service: BillingService,
-    pub webhook_service: WebhookService,
-    pub chat_log_service: ChatLogService,
-    pub feedback_service: FeedbackService,
-    pub pii_rule_service: PiiRuleService,
-    pub dashboard_service: DashboardService,
-    pub user_mgmt_service: UserMgmtService,
-    pub alert_service: AlertService,
-}
-```
+| 成员 | 说明 |
+|------|------|
+| `pool` | PostgreSQL 连接池 |
+| `store` | 存储操作层 |
+| `jwt_validator` | JWT 验证器 |
+| `config` | 应用配置 |
+| `encryption` | 加密服务（可选） |
+| `cache_invalidator` | Redis 缓存失效广播 |
+
+以及预构建的各业务 Service（ApiKeyService、RouteService、ProviderService、BillingService 等共 12 个），通过 Axum 的 `State` 提取器注入到 Handler 中。
 
 ### 5.3 完整 API 端点一览
 
@@ -839,24 +756,9 @@ pub struct AppState {
 
 ### 5.4 分页约定
 
-```rust
-pub const DEFAULT_PER_PAGE: i64 = 20;     // 默认每页条数
-pub const MAX_PER_PAGE: i64 = 500;        // 最大每页条数
-
-// 查询参数:
-// ?page=1&per_page=20
-```
-
-**响应格式** (以 API Key 列表为例)：
-
-```json
-{
-  "keys": [...],
-  "total": 42,
-  "page": 1,
-  "per_page": 20
-}
-```
+- 默认每页 20 条，最大 500 条
+- 查询参数: `?page=1&per_page=20`
+- 列表响应包含 `total`、`page`、`per_page` 字段
 
 ---
 
@@ -866,68 +768,31 @@ pub const MAX_PER_PAGE: i64 = 500;        // 最大每页条数
 
 所有数据库模型遵循 **Entity + Changeset** 模式：
 
-```rust
-// Entity: 从数据库读取的不可变结构
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct ApiKey {
-    pub id: String,
-    pub workspace_id: String,
-    pub organization_id: String,
-    pub key_hash: String,            // 永不存储明文
-    pub key_prefix: String,          // 显示用 (如 "sk-...")
-    pub name: Option<String>,
-    pub allowed_route_ids: Option<Vec<String>>,
-    pub rpm_limit: Option<i32>,
-    pub tpm_limit: Option<i32>,
-    pub rpd_limit: Option<i32>,
-    pub tpd_limit: Option<i64>,
-    pub enabled: bool,
-    pub expires_at: Option<DateTime<Utc>>,
-    pub last_used_at: Option<DateTime<Utc>>,
-    pub metadata: Option<serde_json::Value>,
-    pub creator_id: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-// Changeset: 用于创建/更新的 Builder
-#[derive(Debug, Clone, Default)]
-pub struct ApiKeyChangeset {
-    pub workspace_id: Option<String>,
-    pub name: Option<Option<String>>,     // Option<Option<T>> 区分 "未设置" 和 "设为 null"
-    pub enabled: Option<bool>,
-    // ...
-}
-
-impl ApiKeyChangeset {
-    pub fn new() -> Self { Self::default() }
-    pub fn name(mut self, v: impl Into<String>) -> Self {
-        self.name = Some(Some(v.into()));
-        self
-    }
-}
-```
+- **Entity**: 从数据库读取的不可变结构，使用 SQLx 的 `FromRow` 派生
+- **Changeset**: 用于创建/更新操作的 Builder 模式，所有字段为 `Option` 类型
+  - `Option<T>`: 区分 "未设置"（`None`，不修改该字段）
+  - `Option<Option<T>>`: 进一步区分 "设为 null"（`Some(None)`）和 "设为某值"（`Some(Some(value))`）
 
 ### 6.2 核心数据模型
 
 | 模型 | 文件 | 说明 |
 |------|------|------|
-| `ApiKey` | `models/gateway/api_keys.rs` | API 密钥 (哈希存储) |
-| `Route` | `models/gateway/routes.rs` | 路由元数据 |
-| `RouteConfig` | `models/gateway/routes.rs` | 路由配置版本 (YAML) |
-| `Provider` | `models/gateway/model_providers.rs` | LLM 提供商 |
-| `ProviderKey` | `models/gateway/provider_keys.rs` | 提供商密钥 (多密钥轮换) |
-| `ProviderModel` | `models/gateway/provider_models.rs` | 提供商模型 |
-| `ChatLog` | `models/gateway/chat_logs.rs` | 审计日志 |
-| `CreditAccount` | `models/gateway/credit_accounts.rs` | 信用账户 |
-| `CreditTransaction` | `models/gateway/credit_transactions.rs` | 信用交易 |
-| `Webhook` | `models/gateway/webhooks.rs` | Webhook 配置 |
-| `WebhookDelivery` | `models/gateway/webhook_deliveries.rs` | Webhook 投递记录 |
-| `PiiRule` | `models/gateway/pii_rules.rs` | PII 检测规则 |
-| `AlertRule` | `models/gateway/alert_rules.rs` | 预警规则 |
-| `RequestFeedback` | `models/gateway/request_feedback.rs` | 用户反馈 |
-| `Dashboard` | `models/gateway/dashboards.rs` | 自定义仪表盘 |
-| `ModelPricing` | `models/gateway/model_pricing.rs` | 模型定价 |
+| ApiKey | `models/gateway/api_keys.rs` | API 密钥 (哈希存储) |
+| Route | `models/gateway/routes.rs` | 路由元数据 |
+| RouteConfig | `models/gateway/routes.rs` | 路由配置版本 (YAML) |
+| Provider | `models/gateway/model_providers.rs` | LLM 提供商 |
+| ProviderKey | `models/gateway/provider_keys.rs` | 提供商密钥 (多密钥轮换) |
+| ProviderModel | `models/gateway/provider_models.rs` | 提供商模型 |
+| ChatLog | `models/gateway/chat_logs.rs` | 审计日志 |
+| CreditAccount | `models/gateway/credit_accounts.rs` | 信用账户 |
+| CreditTransaction | `models/gateway/credit_transactions.rs` | 信用交易 |
+| Webhook | `models/gateway/webhooks.rs` | Webhook 配置 |
+| WebhookDelivery | `models/gateway/webhook_deliveries.rs` | Webhook 投递记录 |
+| PiiRule | `models/gateway/pii_rules.rs` | PII 检测规则 |
+| AlertRule | `models/gateway/alert_rules.rs` | 预警规则 |
+| RequestFeedback | `models/gateway/request_feedback.rs` | 用户反馈 |
+| Dashboard | `models/gateway/dashboards.rs` | 自定义仪表盘 |
+| ModelPricing | `models/gateway/model_pricing.rs` | 模型定价 |
 
 ### 6.3 两级缓存架构
 
@@ -952,8 +817,9 @@ impl ApiKeyChangeset {
 │  ┌─────────────────────────────────────────────┐ │
 │  │     Redis Pub/Sub (缓存失效广播)              │ │
 │  │     ├── Channel: INVALIDATION_CHANNEL        │ │
-│  │     └── 消息: Provider(id) | ApiKey(hash)    │ │
-│  │              | Route(id) | All               │ │
+│  │     └── 消息类型:                             │ │
+│  │         Provider(id) | ApiKey(hash)           │ │
+│  │         | Route(id) | All                     │ │
 │  └─────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────┘
 ```
@@ -964,10 +830,7 @@ impl ApiKeyChangeset {
 Console 更新配置
   │
   ▼
-CacheInvalidator.invalidate(InvalidationMessage::Route(route_id))
-  │
-  ▼
-Redis PUBLISH "INVALIDATION_CHANNEL" message
+CacheInvalidator → Redis PUBLISH 失效消息
   │
   ▼
 所有 Gateway 实例订阅该 Channel
@@ -1017,18 +880,7 @@ AES-256-GCM 加密 Provider API Key
 
 ### 6.5 数据库迁移
 
-使用 SQLx 迁移系统：
-
-```
-crates/orthic-storage/migrations/
-├── 001_add_provider_key_selection.sql
-├── 20260126_cleanup_dashboard_legacy_fields.sql
-├── 20260126_migrate_dashboard_to_elements.sql
-├── 20260213_add_alert_tables.sql
-└── ...
-```
-
-Schema 定义在 `crates/orthic-storage/schema/` 目录下。
+使用 SQLx 迁移系统，迁移文件位于 `crates/orthic-storage/migrations/`。Schema 定义在 `crates/orthic-storage/schema/` 目录下。
 
 ---
 
@@ -1036,27 +888,24 @@ Schema 定义在 `crates/orthic-storage/schema/` 目录下。
 
 ### 7.1 概述
 
-每个 `RouteConfig` 的 `config_yaml` 字段存储 YAML 格式的完整路由配置。该配置由 `ParsedRouteConfig` 结构解析。
+每个 RouteConfig 的 `config_yaml` 字段存储 YAML 格式的完整路由配置。该配置由 `ParsedRouteConfig` 结构（定义于 `crates/orthic-route-protocol/src/config.rs`）解析。
 
-### 7.2 ParsedRouteConfig 结构
+### 7.2 配置段总览
 
-```rust
-// crates/orthic-route-protocol/src/config.rs
-pub struct ParsedRouteConfig {
-    pub routing: Option<RoutingConfig>,         // 路由目标 + 策略
-    pub quota: Option<QuotaConfig>,             // 配额限制
-    pub guardrails: Option<GuardrailsConfig>,   // 安全护栏
-    pub policy: Option<PolicyConfig>,           // 策略引擎
-    pub prompt: Option<PromptConfig>,           // 提示词工程
-    pub transform: Option<TransformConfig>,     // 请求/响应转换
-    pub cache: Option<CacheConfig>,             // 响应缓存
-    pub security: Option<SecurityConfig>,       // 安全配置
-    pub token_limit: Option<TokenLimitConfig>,  // Token 限制
-    pub logging: Option<LoggingConfig>,         // 日志配置
-}
-```
+ParsedRouteConfig 包含 10 个可选配置段，所有字段均为 `Option`，完全由前端/用户驱动，后端不添加默认值：
 
-所有字段均为 `Option`，完全由前端/用户驱动，后端不添加默认值。
+| 配置段 | 说明 |
+|--------|------|
+| `routing` | 路由目标、策略、重试 |
+| `quota` | 配额限制 (RPM/TPM/TPD/RPD/预算) |
+| `guardrails` | 安全护栏 (PII/注入/审核) |
+| `policy` | 策略引擎 (规则条件和动作) |
+| `prompt` | 提示词工程 (系统消息/示例) |
+| `transform` | 请求/响应转换 |
+| `cache` | 响应缓存 |
+| `security` | 安全配置 (签名验证/IP 白名单) |
+| `token_limit` | Token 限制处理 |
+| `logging` | 日志和审计配置 |
 
 ### 7.3 各配置段详解
 
@@ -1188,7 +1037,7 @@ logging:
     metadata: true
   redact:
     patterns:
-      - "\\b\\d{4}-\\d{4}-\\d{4}-\\d{4}\\b"  # 信用卡号
+      - "\\b\\d{4}-\\d{4}-\\d{4}-\\d{4}\\b"
   sampling:
     rate: 0.1                  # 10% 采样
 ```
@@ -1232,138 +1081,61 @@ logging:
 ### 8.1 整体流程
 
 ```
-Rust DTOs (带 #[derive(utoipa::ToSchema)])
+Rust DTOs (utoipa::ToSchema 注解)
     │
     ▼ cargo run --bin openapi-export
 OpenAPI 3.1 JSON (apps/orthic-dashboard/openapi-console.json)
     │
-    ▼ openapi-typescript
+    ▼ openapi-typescript CLI
 TypeScript 类型 (apps/orthic-dashboard/src/api/types/console.ts)
     │
     ▼ 前端 import
 React 组件（完全类型安全）
 ```
 
-### 8.2 后端: DTO 定义 + utoipa 注解
+### 8.2 后端: DTO 定义
 
-**DTO 文件位置**: `crates/orthic-console/src/dto/`
+所有 DTO 定义在 `crates/orthic-console/src/dto/` 目录下，每个文件对应一个业务资源：
 
-```
-dto/
-├── api_key.rs          # API Key 创建/更新/列表 DTO
-├── route.rs            # Route + RouteConfig DTO
-├── provider.rs         # Provider CRUD DTO
-├── provider_key.rs     # 多密钥管理 DTO
-├── billing.rs          # 信用账户/交易/发票 DTO
-├── webhook.rs          # Webhook DTO
-├── chat_log.rs         # 聊天日志 DTO
-├── feedback.rs         # 用户反馈 DTO
-├── dashboard.rs        # 仪表盘 DTO
-├── pii_rule.rs         # PII 规则 DTO
-├── alerts.rs           # 预警规则 DTO
-├── synthetic.rs        # 合成流量 DTO
-├── user_mgmt.rs        # 用户管理 DTO
-└── mod.rs              # 模块导出 + 分页工具
-```
+| 文件 | 内容 |
+|------|------|
+| `api_key.rs` | API Key 创建/更新/列表 DTO |
+| `route.rs` | Route + RouteConfig 管理 DTO |
+| `provider.rs` | Provider CRUD DTO |
+| `provider_key.rs` | 多密钥管理 DTO |
+| `billing.rs` | 信用账户/交易/发票 DTO |
+| `webhook.rs` | Webhook DTO |
+| `chat_log.rs` | 聊天日志 DTO |
+| `feedback.rs` | 用户反馈 DTO |
+| `dashboard.rs` | 仪表盘 DTO |
+| `pii_rule.rs` | PII 规则 DTO |
+| `alerts.rs` | 预警规则 DTO |
+| `synthetic.rs` | 合成流量 DTO |
+| `user_mgmt.rs` | 用户管理 DTO |
 
-**DTO 示例**:
-
-```rust
-// crates/orthic-console/src/dto/api_key.rs
-
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct CreateApiKeyRequest {
-    pub name: Option<String>,
-    pub allowed_route_ids: Option<Vec<String>>,
-    pub rpm_limit: Option<i32>,
-    pub tpm_limit: Option<i32>,
-    pub rpd_limit: Option<i32>,
-    pub tpd_limit: Option<i64>,
-    pub expires_at: Option<DateTime<Utc>>,
-    pub metadata: Option<serde_json::Value>,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ApiKeyResponse {
-    pub id: String,
-    pub name: Option<String>,
-    pub key_prefix: String,
-    pub enabled: bool,
-    pub allowed_route_ids: Option<Vec<String>>,
-    pub rpm_limit: Option<i32>,
-    pub tpm_limit: Option<i32>,
-    // ...
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct ApiKeyWithSecretResponse {
-    #[serde(flatten)]
-    pub key: ApiKeyResponse,
-    pub secret: String,    // 仅在创建/轮换时返回
-}
-```
+每个 DTO 结构体都标注了 `utoipa::ToSchema` 派生宏，使其自动被 OpenAPI 规范收录。
 
 ### 8.3 OpenAPI 规范生成
 
-**OpenAPI 定义**: `crates/orthic-console/src/api/openapi.rs`
+**OpenAPI 定义文件**: `crates/orthic-console/src/api/openapi.rs`
 
-```rust
-#[derive(OpenApi)]
-#[openapi(
-    info(
-        title = "Orthic Console API",
-        version = "0.1.0",
-        description = "Management console API for Orthic platform..."
-    ),
-    servers(
-        (url = "http://localhost:4000", description = "Local development"),
-        (url = "https://console-api.orthic.io", description = "Production")
-    ),
-    tags(
-        (name = "api-keys", description = "API Key management"),
-        (name = "providers", description = "LLM Provider management"),
-        (name = "routes", description = "Endpoint management"),
-        (name = "billing", description = "Billing and credits"),
-        (name = "webhooks", description = "Webhook management"),
-        (name = "chat-logs", description = "Chat log queries"),
-        (name = "pii-rules", description = "PII detection rules"),
-        (name = "alerts", description = "Alert rules and budget management"),
-        (name = "users", description = "User management"),
-        (name = "provider-keys", description = "Provider key management"),
-        (name = "dashboards", description = "Custom dashboard management"),
-        (name = "metrics", description = "Metrics query and registry"),
-        (name = "feedback", description = "User feedback on LLM responses"),
-        (name = "synthetic", description = "Synthetic traffic management")
-    ),
-    paths(...),       // 所有端点
-    components(
-        schemas(...)  // 所有 DTO Schema
-    ),
-    modifiers(&SecurityAddon)  // Bearer JWT 安全方案
-)]
-pub struct ApiDoc;
-```
+该文件通过 utoipa 的 `#[derive(OpenApi)]` 宏定义了完整的 API 规范，包含：
 
-**安全方案**:
-
-```rust
-SecurityScheme::Http(
-    HttpBuilder::new()
-        .scheme(HttpAuthScheme::Bearer)
-        .bearer_format("JWT")
-        .description(Some("JWT Bearer token from orthic-user login"))
-        .build(),
-)
-```
+- **API 信息**: 标题 "Orthic Console API"，版本 0.1.0
+- **服务器**: `http://localhost:4000`（开发）、`https://console-api.orthic.io`（生产）
+- **14 个 Tag**: api-keys, providers, routes, billing, webhooks, chat-logs, pii-rules, alerts, users, provider-keys, dashboards, metrics, feedback, synthetic
+- **安全方案**: Bearer JWT (RS256)
+- **所有 Path 操作**: 80+ 个端点
+- **所有 Schema 组件**: 80+ 个 DTO
 
 **运行时路由**:
 
-- `GET /swagger-ui/` → Swagger UI 交互页面
-- `GET /api-docs/openapi.json` → OpenAPI JSON 规范
+| 路径 | 说明 |
+|------|------|
+| `/swagger-ui/` | Swagger UI 交互页面 |
+| `/api-docs/openapi.json` | OpenAPI JSON 规范 |
 
-**离线导出** (无需启动服务器):
+**离线导出**（无需启动服务器）:
 
 ```bash
 cargo run --bin openapi-export --features openapi -p orthic-console \
@@ -1372,117 +1144,31 @@ cargo run --bin openapi-export --features openapi -p orthic-console \
 
 ### 8.4 前端: TypeScript 类型生成
 
-**package.json 脚本**:
+**生成命令**:
 
-```json
-{
-  "scripts": {
-    "generate:spec": "cd ../../ && cargo run --bin openapi-export --features openapi -p orthic-console -- -o apps/orthic-dashboard/openapi-console.json",
-    "generate:types": "openapi-typescript openapi-console.json -o src/api/types/console.ts",
-    "generate:user-types": "openapi-typescript http://localhost:3000/api-docs/openapi.json -o src/api/types/user.ts",
-    "generate-api": "npm run generate:spec && npm run generate:types"
-  }
-}
+```bash
+# 生成 OpenAPI JSON
+pnpm run generate:spec
+
+# 生成 TypeScript 类型
+pnpm run generate:types
+
+# 一步完成（Spec + Types）
+pnpm run generate-api
 ```
 
-**生成的 TypeScript 类型** (`src/api/types/console.ts`):
-
-```typescript
-// 自动生成 - 请勿手动编辑
-
-export interface paths {
-  "/keys": {
-    get: operations["list_api_keys"];
-    post: operations["create_api_key"];
-  };
-  "/keys/{id}": {
-    get: operations["get_api_key"];
-    patch: operations["update_api_key"];
-    delete: operations["delete_api_key"];
-  };
-  // ... 所有端点
-}
-
-export interface components {
-  schemas: {
-    CreateApiKeyRequest: {
-      name?: string;
-      allowed_route_ids?: string[];
-      rpm_limit?: number;
-      // ...
-    };
-    ApiKeyResponse: {
-      id: string;
-      name?: string;
-      key_prefix: string;
-      enabled: boolean;
-      // ...
-    };
-    // ... 所有 DTO
-  };
-}
-```
+生成后的 TypeScript 类型文件位于 `apps/orthic-dashboard/src/api/types/console.ts`，包含所有 `paths`、`components.schemas` 和 `operations` 的完整类型定义。**该文件为自动生成，禁止手动编辑。**
 
 ### 8.5 前端: API 客户端
 
-**Axios 客户端** (`apps/orthic-dashboard/src/api/client.ts`):
+前端 API 客户端（`apps/orthic-dashboard/src/api/client.ts`）基于 Axios 构建，具备以下特性：
 
-```typescript
-const CONSOLE_API_URL = window.__CONFIG__?.CONSOLE_API_URL || '/api/admin';
+- **Base URL**: 默认 `/api/admin`，可通过 `window.__CONFIG__.CONSOLE_API_URL` 覆盖
+- **请求拦截**: 自动从 Zustand store 注入 JWT Token 到 `Authorization` 头
+- **响应拦截**: 401 状态码自动触发登出
+- **超时**: 30 秒
 
-function createClient(baseURL: string): AxiosInstance {
-  const client = axios.create({
-    baseURL,
-    timeout: 30000,
-    headers: { 'Content-Type': 'application/json' }
-  });
-
-  // 请求拦截: 自动注入 JWT Token
-  client.interceptors.request.use((config) => {
-    const token = useAuthStore.getState().accessToken;
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  });
-
-  // 响应拦截: 401 自动登出
-  client.interceptors.response.use(
-    (response) => response,
-    async (error: AxiosError) => {
-      if (error.response?.status === 401) {
-        useAuthStore.getState().logout();
-      }
-      return Promise.reject(error);
-    }
-  );
-
-  return client;
-}
-
-export const consoleApi = createClient(CONSOLE_API_URL);
-```
-
-**类型安全的 API 包装** (`apps/orthic-dashboard/src/api/console.ts`):
-
-```typescript
-import type { components } from './types/console';
-
-export type ApiKey = components['schemas']['ApiKeyResponse'];
-export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest'];
-
-export const apiKeysApi = {
-  list: async (params?: PaginationParams) => {
-    const response = await consoleApi.get<ApiKeyListResponse>('/keys', { params });
-    return response.data;
-  },
-  create: async (data: CreateApiKeyRequest) => {
-    const response = await consoleApi.post<CreateApiKeyResponse>('/keys', data);
-    return response.data;
-  },
-  // ...
-};
-```
+API 包装函数（`apps/orthic-dashboard/src/api/console.ts`）从生成的类型文件导入类型别名，确保前后端类型一致。
 
 ### 8.6 类型安全约束规则
 
@@ -1496,17 +1182,11 @@ export const apiKeysApi = {
 
 ### 9.1 统一错误类型
 
-```rust
-// crates/orthic-common/src/orthic_error.rs
+OrthicError（`crates/orthic-common/src/orthic_error.rs`）是全项目统一的错误类型，包含：
 
-pub struct OrthicError {
-    pub code: ErrorCode,           // (错误码, HTTP 状态码) 对
-    pub message: String,
-    source: Option<Box<dyn StdError + Send + Sync>>,
-}
-
-pub struct ErrorCode(pub i32, pub StatusCode);
-```
+- **ErrorCode**: 7 位数字错误码 + 对应的 HTTP 状态码
+- **message**: 人类可读的错误描述
+- **source**: 可选的底层错误来源
 
 ### 9.2 错误码注册表 (7 位: MMM_EEEE)
 
@@ -1518,27 +1198,26 @@ pub struct ErrorCode(pub i32, pub StatusCode);
 | **103_xxxx** | Gateway 计费/配额 | 1030001 RATE_LIMITED, 1030002 QUOTA_EXCEEDED |
 | **400_xxxx** | 用户管理 | |
 | **401_xxxx** | 用户/组织 | 4010001 USER_NOT_FOUND, 4011001 ORG_NOT_FOUND |
-| **402_xxxx** | 认证/会话 | 4020001 AUTH_INVALID_CREDENTIALS, 4020002 AUTH_TOKEN_EXPIRED |
+| **402_xxxx** | 认证/会话 | 4020001 AUTH_INVALID_CREDENTIALS |
 | **403_xxxx** | RBAC | 4030001 RBAC_PERMISSION_DENIED |
 | **500_xxxx** | Console API | 5000101 CONSOLE_TOKEN_MISSING |
-| **501_xxxx** | Console API Key | |
-| **502_xxxx** | Console Route | |
-| **503_xxxx** | Console Provider | |
 | **888_xxxx** | 基础设施 | 8880001 INTERNAL, 8880002 DATABASE, 8880003 CACHE |
 | **900_xxxx** | 设置 | 9000001 SETTINGS_UNKNOWN_KEY |
 
 ### 9.3 错误自动映射 HTTP 状态码
 
-每个 `ErrorCode` 在定义时绑定 HTTP 状态码：
+每个 ErrorCode 在定义时绑定对应的 HTTP 状态码，例如：
 
-```rust
-pub const UNAUTHORIZED: ErrorCode = ErrorCode(1010001, StatusCode::UNAUTHORIZED);     // 401
-pub const RATE_LIMITED: ErrorCode = ErrorCode(1030001, StatusCode::TOO_MANY_REQUESTS); // 429
-pub const NOT_FOUND: ErrorCode = ErrorCode(1000002, StatusCode::NOT_FOUND);            // 404
-pub const INTERNAL: ErrorCode = ErrorCode(8880001, StatusCode::INTERNAL_SERVER_ERROR);  // 500
-```
+| 错误码 | 名称 | HTTP 状态 |
+|--------|------|----------|
+| 1010001 | UNAUTHORIZED | 401 |
+| 1030001 | RATE_LIMITED | 429 |
+| 1000002 | NOT_FOUND | 404 |
+| 8880001 | INTERNAL | 500 |
 
-### 9.4 JSON 错误响应格式
+### 9.4 错误响应格式
+
+**标准错误响应**:
 
 ```json
 {
@@ -1549,7 +1228,7 @@ pub const INTERNAL: ErrorCode = ErrorCode(8880001, StatusCode::INTERNAL_SERVER_E
 }
 ```
 
-Console API 可额外包含字段级验证错误：
+**带字段级验证的错误响应** (Console API):
 
 ```json
 {
@@ -1567,23 +1246,14 @@ Console API 可额外包含字段级验证错误：
 
 ## 10. 可观测性
 
-### 10.1 日志宏
+### 10.1 日志
 
-```rust
-// crates/orthic-telemetry/src/macros.rs
+日志宏定义于 `crates/orthic-telemetry/src/macros.rs`，使用 `info_!`、`debug_!`、`warn_!`、`error_!` 宏。
 
-// 基础日志 (自动注入 where_ = "文件:行号")
-info_!(user_id = 123, "processing request");
-debug_!("route resolved: {:?}", route);
-warn_!(error = %e, retry = 3, "connection failed");
-error_!(code = "E001", "critical failure");
-
-// 追踪 Span
-let span = info_span_!("handle_request", logid = %logid);
-async { /* ... */ }.instrument(span).await;
-```
-
-**`where_` 字段**: 编译时注入源文件路径和行号，例如 `where_ = "crates/orthic-gateway/src/handler.rs:42"`。
+**特性**:
+- 编译时自动注入 `where_` 字段（源文件路径和行号）
+- 结构化键值对日志
+- 追踪 Span 支持（`info_span_!` 宏）
 
 ### 10.2 Prometheus 指标
 
@@ -1599,24 +1269,9 @@ async { /* ... */ }.instrument(span).await;
 | `orthic_gateway_cost_micro_cents_total` | Counter | 成本 (微分) |
 | `orthic_gateway_time_to_first_token_seconds` | Histogram | 首 Token 延迟 |
 
-**标签维度**:
+**标签维度**: org_id, workspace_id, route_id, provider, model, status, error_type, streaming
 
-```rust
-pub struct RequestLabels<'a> {
-    pub org_id: &'a str,
-    pub workspace_id: &'a str,
-    pub route_id: &'a str,
-    pub provider: &'a str,
-    pub model: &'a str,
-    pub status: &'a str,          // "success" | "error"
-    pub error_type: &'a str,      // "rate_limit", "timeout", "provider_error"
-    pub streaming: bool,
-}
-```
-
-**配额指标**: RPM/TPM/TPD/RPD 剩余量和限制值
-
-**护栏指标**: PII、注入、审核事件（阶段/动作/结果）
+**其他指标**: 配额指标 (RPM/TPM/TPD/RPD 剩余量和限制值)、护栏指标 (PII/注入/审核事件)
 
 ### 10.3 分布式追踪
 
