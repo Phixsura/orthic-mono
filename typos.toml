@@ -16,6 +16,8 @@ Uiu = "Uiu"
 Pn = "Pn"
 # vim mode (visual inner word)
 viw = "viw"
+# India Standard Time abbreviation
+IST = "IST"
 
 [files]
 # Ignore generated files
