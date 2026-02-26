@@ -420,10 +420,7 @@ impl RequestSpan {
         let phases: &[(&str, Option<u64>)] = &[
             ("orthic.lifecycle.pipeline", lifecycle.pipeline_ms),
             ("orthic.lifecycle.provider", lifecycle.provider_request_ms),
-            (
-                "orthic.lifecycle.post_response",
-                lifecycle.post_response_ms,
-            ),
+            ("orthic.lifecycle.post_response", lifecycle.post_response_ms),
         ];
 
         let mut offset_ms: u64 = 0;
@@ -474,7 +471,8 @@ impl RequestSpan {
 
     pub fn emit_handler_spans(&self, _handlers: &[PipelineSpanData], _request_start: SystemTime) {}
 
-    pub fn emit_lifecycle_spans(&self, _lifecycle: &LifecycleSpanData, _request_start: SystemTime) {}
+    pub fn emit_lifecycle_spans(&self, _lifecycle: &LifecycleSpanData, _request_start: SystemTime) {
+    }
 
     pub fn end(self) {}
 }
@@ -583,8 +581,10 @@ mod otel_tests {
 
     /// Set up an in-memory tracer provider and return the exporter for assertions.
     /// Caller must hold OTEL_LOCK.
-    fn setup_otel() -> (SdkTracerProvider, opentelemetry_sdk::testing::trace::InMemorySpanExporter)
-    {
+    fn setup_otel() -> (
+        SdkTracerProvider,
+        opentelemetry_sdk::testing::trace::InMemorySpanExporter,
+    ) {
         let exporter = InMemorySpanExporterBuilder::new().build();
         let provider = SdkTracerProvider::builder()
             .with_span_processor(SimpleSpanProcessor::new(Box::new(exporter.clone())))
@@ -853,10 +853,7 @@ mod otel_tests {
         assert_eq!(provider.end_time, base + Duration::from_millis(25 + 180));
 
         assert_eq!(post.start_time, base + Duration::from_millis(25 + 180));
-        assert_eq!(
-            post.end_time,
-            base + Duration::from_millis(25 + 180 + 8)
-        );
+        assert_eq!(post.end_time, base + Duration::from_millis(25 + 180 + 8));
 
         // Verify duration attribute
         assert_eq!(
@@ -887,10 +884,7 @@ mod otel_tests {
         span.end();
 
         let spans = exporter.get_finished_spans().unwrap();
-        let guardrail = spans
-            .iter()
-            .find(|s| s.name.contains("guardrail"))
-            .unwrap();
+        let guardrail = spans.iter().find(|s| s.name.contains("guardrail")).unwrap();
 
         // Verify error status
         match &guardrail.status {

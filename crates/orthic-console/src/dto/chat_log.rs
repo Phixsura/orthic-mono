@@ -41,6 +41,36 @@ pub struct ChatLogStatsParams {
     pub group_by: Option<String>,
 }
 
+/// Schema-only type for handler timing entries (used by utoipa, not serialized).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg(feature = "openapi")]
+pub struct HandlerTimingEntry {
+    pub phase: String,
+    pub step: String,
+    pub handler: String,
+    pub duration_us: i64,
+    pub status: String,
+    pub parallel: bool,
+}
+
+/// Schema-only type for lifecycle timing (used by utoipa, not serialized).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg(feature = "openapi")]
+pub struct LifecycleTimingEntry {
+    pub pipeline_ms: i64,
+    pub provider_request_ms: i64,
+    pub post_response_ms: i64,
+}
+
+/// Schema-only type for retry attempt entries (used by utoipa, not serialized).
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg(feature = "openapi")]
+pub struct RetryAttemptEntry {
+    pub attempt: i32,
+    pub duration_ms: i64,
+    pub status: String,
+}
+
 /// Tool usage information in response.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -113,15 +143,19 @@ pub struct ChatLogResponse {
     pub risk_types: Option<Vec<String>>,
     /// Pipeline phase timing breakdown (e.g. pre_request_ms, pre_forward_ms).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<std::collections::HashMap<String, i64>>))]
     pub pipeline_timing: Option<serde_json::Value>,
     /// Per-handler timing breakdown (phase, step, handler, duration_us, status, parallel).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Vec<HandlerTimingEntry>>))]
     pub handler_timings: Option<serde_json::Value>,
-    /// Lifecycle timing (pipeline_ms, provider_request_ms, post_response_ms, total_ms).
+    /// Lifecycle timing (pipeline_ms, provider_request_ms, post_response_ms).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<LifecycleTimingEntry>))]
     pub lifecycle_timing: Option<serde_json::Value>,
     /// Retry attempts with per-attempt timing and status.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Vec<RetryAttemptEntry>>))]
     pub retry_attempts: Option<serde_json::Value>,
     /// Trace ID for distributed tracing.
     #[serde(skip_serializing_if = "Option::is_none")]

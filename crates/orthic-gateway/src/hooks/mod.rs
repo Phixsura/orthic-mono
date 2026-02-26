@@ -40,8 +40,11 @@ use orthic_common::OrthicError;
 use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache};
 use orthic_telemetry::{
-    debug_, info_, metrics, session::SessionContext,
-    spans::{LifecycleSpanData, PipelineSpanData, RequestSpan, SpanContext as TelemetrySpanContext},
+    debug_, info_, metrics,
+    session::SessionContext,
+    spans::{
+        LifecycleSpanData, PipelineSpanData, RequestSpan, SpanContext as TelemetrySpanContext,
+    },
     warn_,
 };
 use std::sync::Arc;

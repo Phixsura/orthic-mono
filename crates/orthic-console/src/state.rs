@@ -10,9 +10,9 @@ use std::sync::Arc;
 use crate::config::Config;
 use crate::middleware::JwtValidator;
 use crate::service::{
-    AlertService, ApiKeyService, AuditLogService, BillingService, CacheInvalidator,
-    ChatLogService, DashboardService, FeedbackService, PiiRuleService, ProviderKeyService,
-    ProviderService, RouteService, UserMgmtService, WebhookService,
+    AlertService, ApiKeyService, AuditLogService, BillingService, CacheInvalidator, ChatLogService,
+    DashboardService, FeedbackService, PiiRuleService, ProviderKeyService, ProviderService,
+    RouteService, UserMgmtService, WebhookService,
 };
 
 /// Application state shared across all routes.
