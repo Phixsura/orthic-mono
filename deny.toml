@@ -6,9 +6,7 @@ db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 # RUSTSEC-2023-0071: rsa crate timing sidechannel - comes from sqlx-mysql transitive dep
 # We only use postgres, not mysql. No fix available upstream yet.
-# RUSTSEC-2025-0134: rustls-pemfile is unmaintained - comes from reqwest/hyper-rustls
-# No replacement available yet in the ecosystem, safe to ignore for now.
-ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2025-0134"]
+ignore = ["RUSTSEC-2023-0071"]
 
 [licenses]
 allow = [
