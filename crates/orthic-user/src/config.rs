@@ -74,7 +74,7 @@ fn default_host() -> String {
 }
 
 fn default_port() -> u16 {
-    3000
+    3100
 }
 
 impl Default for ServerConfig {
@@ -546,7 +546,7 @@ mod tests {
         server.port = 0;
         assert!(server.validate().is_err());
 
-        server.port = 3000;
+        server.port = 3100;
         server.host = "".into();
         assert!(server.validate().is_err());
     }

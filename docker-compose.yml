@@ -1,19 +1,40 @@
-version: '3.8'
+# =============================================================================
+# Orthic Platform - Local Development Stack
+# =============================================================================
+#
+# Usage:
+#   docker compose up -d                    # Start full stack
+#   docker compose up -d gateway            # Start gateway + infra only
+#   docker compose up -d console            # Start console + infra only
+#   docker compose up -d postgres redis     # Start infra only
+#   docker compose --profile nginx up -d    # Start with nginx reverse proxy
+#   docker compose down                     # Stop everything
+#   docker compose logs -f gateway          # Tail gateway logs
+#
+# First time setup:
+#   cp .env.example .env                    # Copy and edit environment vars
+#   docker compose up -d                    # Start everything
+#
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Infrastructure
+# ---------------------------------------------------------------------------
 
 services:
   postgres:
     image: postgres:16-alpine
     container_name: orthic-postgres
     environment:
-      POSTGRES_USER: orthic
-      POSTGRES_PASSWORD: orthic123
-      POSTGRES_DB: orthic
+      POSTGRES_USER: ${POSTGRES_USER:-orthic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orthic123}
+      POSTGRES_DB: ${POSTGRES_DB:-orthic}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U orthic -d orthic"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orthic} -d ${POSTGRES_DB:-orthic}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -25,11 +46,198 @@ services:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Database Migration
+  # ---------------------------------------------------------------------------
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.migrate
+    container_name: orthic-migrate
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Application Services
+  # ---------------------------------------------------------------------------
+
+  gateway:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.gateway
+    container_name: orthic-gateway
+    ports:
+      - "8080:8080"
+      - "9091:9091"  # metrics
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      ORTHIC_DATABASE__URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      ORTHIC_REDIS__URL: "redis://redis:6379"
+      ORTHIC_SERVER__HOST: "0.0.0.0"
+      ORTHIC_SERVER__PORT: "8080"
+      ORTHIC_ENCRYPTION__ENABLED: "true"
+      ORTHIC_ENCRYPTION__DEK_STRATEGY: "single"
+      ORTHIC_ENCRYPTION__MASTER_KEY_SOURCE: "config"
+      ORTHIC_ENCRYPTION__MASTER_KEY: "${ENCRYPTION_KEY:-bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=}"
+      ORTHIC_METRICS__ENABLED: "true"
+      ORTHIC_METRICS__PORT: "9091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  user-http:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.user
+    container_name: orthic-user-http
+    ports:
+      - "3100:3100"
+    entrypoint: ["/usr/local/bin/orthic-user-http"]
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      REDIS_URL: "redis://redis:6379"
+      JWT_SECRET: "${JWT_SECRET:-orthic-dev-jwt-secret-change-in-production-32!}"
+      JWT_ISSUER: "${JWT_ISSUER:-orthic}"
+      JWT_AUDIENCE: "${JWT_AUDIENCE:-orthic}"
+      SERVER_PORT: "3100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  user-grpc:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.user
+    container_name: orthic-user-grpc
+    ports:
+      - "50051:50051"
+    entrypoint: ["/usr/local/bin/orthic-user-grpc"]
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      REDIS_URL: "redis://redis:6379"
+      JWT_SECRET: "${JWT_SECRET:-orthic-dev-jwt-secret-change-in-production-32!}"
+      SERVER_PORT: "50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  console:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.console
+    container_name: orthic-console
+    ports:
+      - "3200:3200"
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      REDIS_URL: "redis://redis:6379"
+      JWT_SECRET: "${JWT_SECRET:-orthic-dev-jwt-secret-change-in-production-32!}"
+      SERVER_PORT: "3200"
+      CORS_ORIGINS: "http://localhost:3300,http://localhost:3200"
+      ENCRYPTION_KEY: "${ENCRYPTION_KEY:-bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3200/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.dashboard
+    container_name: orthic-dashboard
+    ports:
+      - "3300:3300"
+    environment:
+      VITE_USER_API_URL: "http://localhost:3100/api/iam"
+      VITE_CONSOLE_API_URL: "http://localhost:3200/api/admin"
+      VITE_GATEWAY_API_URL: "http://localhost:8080/v1"
+    depends_on:
+      console:
+        condition: service_healthy
+      user-http:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Nginx Reverse Proxy (optional, use --profile nginx)
+  # ---------------------------------------------------------------------------
+
+  nginx:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.nginx-gateway
+    container_name: orthic-nginx
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    environment:
+      GATEWAY_HOST: gateway
+      GATEWAY_PORT: 8080
+      USER_HOST: user-http
+      USER_PORT: 3100
+      CONSOLE_HOST: console
+      CONSOLE_PORT: 3200
+    depends_on:
+      gateway:
+        condition: service_healthy
+      user-http:
+        condition: service_healthy
+      console:
+        condition: service_healthy
+    profiles:
+      - nginx
+    restart: unless-stopped
 
 volumes:
   postgres_data:

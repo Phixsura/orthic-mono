@@ -3,7 +3,7 @@ env: production
 
 server:
   host: "0.0.0.0"
-  port: 3002
+  port: 3200
 
 database:
   url: ""  # Required via environment variable

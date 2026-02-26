@@ -23,7 +23,7 @@ receivers:
         - job_name: 'orthic-gateway'
           scrape_interval: 15s
           static_configs:
-            - targets: ['orthic-gateway:9090']
+            - targets: ['orthic-gateway:9091']
           metric_relabel_configs:
             # Rename orthic_* to orthic_gateway_* for consistency
             - source_labels: [__name__]
