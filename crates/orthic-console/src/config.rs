@@ -85,7 +85,7 @@ fn default_host() -> String {
 }
 
 fn default_port() -> u16 {
-    3002
+    3200
 }
 
 impl Default for ServerConfig {
@@ -544,7 +544,7 @@ mod tests {
     fn test_default_config() {
         let config = Config::default();
         assert!(!config.env.is_empty());
-        assert_eq!(config.server.port, 3002);
+        assert_eq!(config.server.port, 3200);
     }
 
     #[test]
@@ -607,7 +607,7 @@ mod tests {
         server.port = 0;
         assert!(server.validate().is_err());
 
-        server.port = 3002;
+        server.port = 3200;
         server.host = "".into();
         assert!(server.validate().is_err());
     }

@@ -28,7 +28,7 @@ spec:
           imagePullPolicy: {{ .Values.dashboard.image.pullPolicy | default "IfNotPresent" }}
           ports:
             - name: http
-              containerPort: 80
+              containerPort: {{ .Values.dashboard.service.port }}
               protocol: TCP
           env:
             - name: VITE_API_BASE_URL

@@ -41,7 +41,7 @@ spec:
               protocol: TCP
             {{- if or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled }}
             - name: metrics
-              containerPort: {{ .Values.observability.prometheus.metricsPort | default 9090 }}
+              containerPort: {{ .Values.observability.prometheus.metricsPort | default 9091 }}
               protocol: TCP
             {{- end }}
           env:
@@ -84,7 +84,7 @@ spec:
             - name: ORTHIC_METRICS__ENABLED
               value: "true"
             - name: ORTHIC_METRICS__PORT
-              value: {{ .Values.observability.prometheus.metricsPort | default 9090 | quote }}
+              value: {{ .Values.observability.prometheus.metricsPort | default 9091 | quote }}
             {{- end }}
             {{- end }}
           {{- if ((.Values.gateway).sidecar).enabled }}

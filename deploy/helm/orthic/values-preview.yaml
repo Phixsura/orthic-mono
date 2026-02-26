@@ -1,0 +1,109 @@
+# =============================================================================
+# Orthic - Preview / Swim-Lane Deployment
+# =============================================================================
+# Lightweight deployment for PR previews and feature branch testing.
+# Deploys full stack with minimal resources in an isolated namespace.
+#
+# Usage:
+#   helm install preview-pr-123 ./deploy/helm/orthic \
+#     -f deploy/helm/orthic/values-preview.yaml \
+#     --namespace preview-pr-123 \
+#     --create-namespace \
+#     --set ingress.host="pr-123.preview.orthic.local" \
+#     --set secrets.jwt.value="<jwt-secret>" \
+#     --set secrets.encryption.masterKey="<master-key>"
+# =============================================================================
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: Always
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  sidecar:
+    enabled: false
+
+user:
+  enabled: true
+  http:
+    enabled: true
+    replicaCount: 1
+    image:
+      pullPolicy: Always
+    resources:
+      limits:
+        cpu: 250m
+        memory: 128Mi
+      requests:
+        cpu: 25m
+        memory: 32Mi
+  grpc:
+    enabled: false
+
+console:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: Always
+  resources:
+    limits:
+      cpu: 250m
+      memory: 128Mi
+    requests:
+      cpu: 25m
+      memory: 32Mi
+
+dashboard:
+  enabled: false
+
+syntheticWorker:
+  enabled: false
+
+migration:
+  image:
+    pullPolicy: Always
+
+ingress:
+  enabled: true
+  className: nginx
+  host: preview.orthic.local
+
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: preview123
+    username: orthic
+    password: preview123
+    database: orthic
+  primary:
+    persistence:
+      size: 1Gi
+    resources:
+      limits:
+        cpu: 500m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+
+redis:
+  enabled: true
+  master:
+    persistence:
+      size: 256Mi
+    resources:
+      limits:
+        cpu: 200m
+        memory: 128Mi
+      requests:
+        cpu: 25m
+        memory: 32Mi
+
+observability:
+  enabled: false
