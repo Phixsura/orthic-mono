@@ -6,4 +6,23 @@
 # This comes from sqlx-mysql as a transitive dependency.
 # We only use PostgreSQL, not MySQL, so this doesn't affect us.
 # No fix is available upstream yet.
-ignore = ["RUSTSEC-2023-0071"]
+#
+# RUSTSEC-2025-0052: async-std is unmaintained
+# Transitive dep via wiremock (test only). No runtime impact.
+#
+# RUSTSEC-2026-0001: rkyv unsoundness in archived types
+# Transitive dep via rend. We don't use rkyv directly.
+#
+# RUSTSEC-2026-0007: bytes integer overflow in BytesMut::reserve
+# Requires extremely large allocations (>isize::MAX). Not reachable
+# in our usage patterns. Awaiting upstream fix.
+#
+# RUSTSEC-2026-0009: rkyv DoS via stack exhaustion in deserialization
+# Transitive dep. We don't deserialize untrusted rkyv data.
+ignore = [
+    "RUSTSEC-2023-0071",
+    "RUSTSEC-2025-0052",
+    "RUSTSEC-2026-0001",
+    "RUSTSEC-2026-0007",
+    "RUSTSEC-2026-0009",
+]

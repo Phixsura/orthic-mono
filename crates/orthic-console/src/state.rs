@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::config::Config;
 use crate::middleware::JwtValidator;
 use crate::service::{
-    AlertService, ApiKeyService, BillingService, CacheInvalidator, ChatLogService,
+    AlertService, ApiKeyService, AuditLogService, BillingService, CacheInvalidator, ChatLogService,
     DashboardService, FeedbackService, PiiRuleService, ProviderKeyService, ProviderService,
     RouteService, UserMgmtService, WebhookService,
 };
@@ -44,6 +44,7 @@ pub struct AppState {
     pub provider_key_service: ProviderKeyService,
     pub billing_service: BillingService,
     pub webhook_service: WebhookService,
+    pub audit_log_service: AuditLogService,
     pub chat_log_service: ChatLogService,
     pub feedback_service: FeedbackService,
     pub pii_rule_service: PiiRuleService,
@@ -71,6 +72,7 @@ impl AppState {
         let provider_key_service = ProviderKeyService::new(store.clone(), encryption.clone());
         let billing_service = BillingService::new(store.clone());
         let webhook_service = WebhookService::new(store.clone());
+        let audit_log_service = AuditLogService::new(store.clone());
         let chat_log_service = ChatLogService::new(store.clone());
         let feedback_service = FeedbackService::new(store.clone());
         let pii_rule_service = PiiRuleService::new(store.clone());
@@ -91,6 +93,7 @@ impl AppState {
             provider_key_service,
             billing_service,
             webhook_service,
+            audit_log_service,
             chat_log_service,
             feedback_service,
             pii_rule_service,

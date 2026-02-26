@@ -42,7 +42,6 @@ import { ExportDialog } from './components/ExportDialog';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResponsiveReactGridLayout, WidthProvider, type LayoutItem } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
-import 'react-resizable/css/styles.css';
 import './dashboard-grid.css';
 
 // Responsive grid layout with auto width detection

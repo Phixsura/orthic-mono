@@ -55,6 +55,9 @@ const MetricsExplorerPage = lazy(() =>
 const LogsPage = lazy(() =>
   import('@/pages/Logs').then((m) => ({ default: m.LogsPage }))
 );
+const SessionsPage = lazy(() =>
+  import('@/pages/Sessions').then((m) => ({ default: m.SessionsPage }))
+);
 const SettingsPage = lazy(() =>
   import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
 );
@@ -313,6 +316,14 @@ function App() {
           element={
             <Suspense fallback={<PageLoader />}>
               <LogsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="sessions"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <SessionsPage />
             </Suspense>
           }
         />

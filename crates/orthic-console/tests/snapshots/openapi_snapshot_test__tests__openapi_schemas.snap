@@ -633,6 +633,16 @@ expression: schemas
           "null"
         ]
       },
+      "handler_timings": {
+        "description": "Per-handler timing breakdown (phase, step, handler, duration_us, status, parallel).",
+        "items": {
+          "$ref": "#/components/schemas/HandlerTimingEntry"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "is_streaming": {
         "type": [
           "boolean",
@@ -644,6 +654,17 @@ expression: schemas
         "type": [
           "integer",
           "null"
+        ]
+      },
+      "lifecycle_timing": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/components/schemas/LifecycleTimingEntry",
+            "description": "Lifecycle timing (pipeline_ms, provider_request_ms, post_response_ms)."
+          }
         ]
       },
       "logid": {
@@ -658,6 +679,20 @@ expression: schemas
       "organization_id": {
         "type": [
           "string",
+          "null"
+        ]
+      },
+      "pipeline_timing": {
+        "additionalProperties": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "description": "Pipeline phase timing breakdown (e.g. pre_request_ms, pre_forward_ms).",
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": [
+          "object",
           "null"
         ]
       },
@@ -685,6 +720,16 @@ expression: schemas
           "null"
         ]
       },
+      "retry_attempts": {
+        "description": "Retry attempts with per-attempt timing and status.",
+        "items": {
+          "$ref": "#/components/schemas/RetryAttemptEntry"
+        },
+        "type": [
+          "array",
+          "null"
+        ]
+      },
       "risk_level": {
         "type": [
           "string",
@@ -701,6 +746,20 @@ expression: schemas
         ]
       },
       "route_id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "session_id": {
+        "description": "Session ID for multi-request grouping.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "span_id": {
+        "description": "Span ID for this request.",
         "type": [
           "string",
           "null"
@@ -743,6 +802,13 @@ expression: schemas
         },
         "type": [
           "array",
+          "null"
+        ]
+      },
+      "trace_id": {
+        "description": "Trace ID for distributed tracing.",
+        "type": [
+          "string",
           "null"
         ]
       },
@@ -1993,6 +2059,39 @@ expression: schemas
       }
     ]
   },
+  "HandlerTimingEntry": {
+    "description": "Schema-only type for handler timing entries (used by utoipa, not serialized).",
+    "properties": {
+      "duration_us": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "handler": {
+        "type": "string"
+      },
+      "parallel": {
+        "type": "boolean"
+      },
+      "phase": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "step": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "phase",
+      "step",
+      "handler",
+      "duration_us",
+      "status",
+      "parallel"
+    ],
+    "type": "object"
+  },
   "HealthResponse": {
     "description": "Health check response (liveness probe).",
     "properties": {
@@ -2228,6 +2327,29 @@ expression: schemas
       "least_cost"
     ],
     "type": "string"
+  },
+  "LifecycleTimingEntry": {
+    "description": "Schema-only type for lifecycle timing (used by utoipa, not serialized).",
+    "properties": {
+      "pipeline_ms": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "post_response_ms": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "provider_request_ms": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "pipeline_ms",
+      "provider_request_ms",
+      "post_response_ms"
+    ],
+    "type": "object"
   },
   "ListChatLogsResponse": {
     "description": "Paginated chat logs response (matches orthic-gateway format).",
@@ -2870,6 +2992,28 @@ expression: schemas
     },
     "required": [
       "version"
+    ],
+    "type": "object"
+  },
+  "RetryAttemptEntry": {
+    "description": "Schema-only type for retry attempt entries (used by utoipa, not serialized).",
+    "properties": {
+      "attempt": {
+        "format": "int32",
+        "type": "integer"
+      },
+      "duration_ms": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "status": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "attempt",
+      "duration_ms",
+      "status"
     ],
     "type": "object"
   },

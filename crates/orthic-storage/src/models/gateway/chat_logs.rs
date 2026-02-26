@@ -65,6 +65,12 @@ pub struct ChatLog {
     // Custom metadata (X-Orthic-Meta-* headers)
     pub metadata: Option<serde_json::Value>,
 
+    // Trace context
+    pub trace_id: Option<String>,
+    pub span_id: Option<String>,
+    pub parent_span_id: Option<String>,
+    pub session_id: Option<String>,
+
     // Chain hash for tamper-evident audit trail
     pub chain_hash: Option<String>,
     pub previous_hash: Option<String>,
@@ -123,6 +129,12 @@ pub struct ChatLogChangeset {
 
     // Custom metadata
     pub metadata: Option<Option<serde_json::Value>>,
+
+    // Trace context
+    pub trace_id: Option<Option<String>>,
+    pub span_id: Option<Option<String>>,
+    pub parent_span_id: Option<Option<String>>,
+    pub session_id: Option<Option<String>>,
 
     // Chain hash for tamper-evident audit trail
     pub chain_hash: Option<Option<String>>,
@@ -262,6 +274,26 @@ impl ChatLogChangeset {
 
     pub fn metadata(mut self, v: Option<serde_json::Value>) -> Self {
         self.metadata = Some(v);
+        self
+    }
+
+    pub fn trace_id(mut self, v: Option<String>) -> Self {
+        self.trace_id = Some(v);
+        self
+    }
+
+    pub fn span_id(mut self, v: Option<String>) -> Self {
+        self.span_id = Some(v);
+        self
+    }
+
+    pub fn parent_span_id(mut self, v: Option<String>) -> Self {
+        self.parent_span_id = Some(v);
+        self
+    }
+
+    pub fn session_id(mut self, v: Option<String>) -> Self {
+        self.session_id = Some(v);
         self
     }
 

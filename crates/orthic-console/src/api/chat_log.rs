@@ -9,7 +9,8 @@
 
 use crate::dto::chat_log::{
     ChatLogResponse, ChatLogStatsEntry, ChatLogsStatsResponse, ListChatLogsParams,
-    ListChatLogsResponse, PaginationResponse, PeriodResponse,
+    ListChatLogsResponse, ListSessionsParams, ListSessionsResponse, PaginationResponse,
+    PeriodResponse, SessionDetailResponse, SessionResponse,
 };
 use crate::middleware::UserContext;
 use crate::service::{ChatLogStatsQuery, ListChatLogsQuery};
@@ -29,6 +30,8 @@ pub fn chat_log_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/", get(list_chat_logs))
         .route("/stats", get(get_chat_logs_stats))
+        .route("/sessions", get(list_sessions))
+        .route("/sessions/{session_id}", get(get_session))
         .route("/logid/{logid}", get(get_chat_log_by_logid))
         .route("/routes/{route_id}/logs", get(list_logs_by_route))
         .route("/{logid}", get(get_chat_log))
@@ -58,6 +61,8 @@ async fn list_chat_logs(
         limit: params.limit,
         offset: params.offset,
         order: params.order,
+        trace_id: params.trace_id,
+        session_id: params.session_id,
     };
 
     match service.list_chat_logs(&user.user_id, query).await {
@@ -127,6 +132,52 @@ async fn get_chat_log(
 
     match service.get_chat_log(&user.user_id, &logid).await {
         Ok(log) => Json(ChatLogResponse::from(log)).into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// GET /api/chat-logs/sessions - List sessions with pagination.
+async fn list_sessions(
+    State(state): State<Arc<AppState>>,
+    Extension(user): Extension<UserContext>,
+    Query(params): Query<ListSessionsParams>,
+) -> impl IntoResponse {
+    let service = state.chat_log_service.clone();
+    match service
+        .list_sessions(&user.user_id, params.limit, params.offset)
+        .await
+    {
+        Ok(result) => {
+            let has_more = result.offset + result.limit < result.total;
+            let response = ListSessionsResponse {
+                data: result
+                    .items
+                    .into_iter()
+                    .map(SessionResponse::from)
+                    .collect(),
+                pagination: PaginationResponse {
+                    total: result.total,
+                    limit: result.limit,
+                    offset: result.offset,
+                    has_more,
+                },
+            };
+            Json(response).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+/// GET /api/chat-logs/sessions/:session_id - Get session detail with all requests.
+async fn get_session(
+    State(state): State<Arc<AppState>>,
+    Extension(user): Extension<UserContext>,
+    Path(session_id): Path<String>,
+) -> impl IntoResponse {
+    let service = state.chat_log_service.clone();
+
+    match service.get_session(&user.user_id, &session_id).await {
+        Ok(detail) => Json(SessionDetailResponse::from(detail)).into_response(),
         Err(e) => e.into_response(),
     }
 }

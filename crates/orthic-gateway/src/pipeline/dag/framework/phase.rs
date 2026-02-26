@@ -1,5 +1,6 @@
 //! Phase containing one or more steps.
 
+use super::step::HandlerTiming;
 use super::{Execution, Step};
 use futures::future::join_all;
 use orthic_common::OrthicError;
@@ -51,30 +52,52 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
         self
     }
 
-    /// Execute all steps in this phase.
-    pub async fn execute(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    /// Execute all steps in this phase, returning timing data.
+    pub async fn execute(&self, ctx: &Ctx) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
         debug!(phase = self.name, "executing phase");
 
-        match self.execution {
+        let (result, mut timings) = match self.execution {
             Execution::Sequential => self.execute_sequential(ctx).await,
             Execution::Parallel => self.execute_parallel(ctx).await,
+        };
+
+        // Fill in phase name on all timings
+        let phase_name = self.name;
+        for t in &mut timings {
+            t.phase = phase_name.to_string();
         }
+
+        (result, timings)
     }
 
-    async fn execute_sequential(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    async fn execute_sequential(
+        &self,
+        ctx: &Ctx,
+    ) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
+        let mut all_timings = Vec::new();
+
         for step in &self.steps {
             debug!(phase = self.name, step = step.name(), "executing step");
-            step.execute(ctx).await?;
+            let (result, timings) = step.execute(ctx).await;
+            all_timings.extend(timings);
+            if let Err(e) = result {
+                return (Err(e), all_timings);
+            }
         }
-        Ok(())
+        (Ok(()), all_timings)
     }
 
-    async fn execute_parallel(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    async fn execute_parallel(
+        &self,
+        ctx: &Ctx,
+    ) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
         debug!(
             phase = self.name,
             step_count = self.steps.len(),
             "executing steps in parallel"
         );
+
+        let phase_name = self.name;
 
         // Execute all steps concurrently
         let futures: Vec<_> = self
@@ -82,21 +105,24 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
             .iter()
             .map(|step| async move {
                 debug!(
-                    phase = self.name,
+                    phase = phase_name,
                     step = step.name(),
                     "executing step (parallel)"
                 );
-                (step.name(), step.execute(ctx).await)
+                let (result, timings) = step.execute(ctx).await;
+                (step.name(), result, timings)
             })
             .collect();
 
         let results = join_all(futures).await;
 
-        // Collect all errors from all steps
-        let errors: Vec<OrthicError> = results
-            .into_iter()
-            .filter_map(|(name, result)| match result {
-                Ok(()) => None,
+        let mut all_timings = Vec::new();
+        let mut errors = Vec::new();
+
+        for (name, result, timings) in results {
+            all_timings.extend(timings);
+            match result {
+                Ok(()) => {}
                 Err(errs) => {
                     debug!(
                         phase = self.name,
@@ -104,17 +130,17 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
                         error_count = errs.len(),
                         "step failed in parallel execution"
                     );
-                    Some(errs)
+                    errors.extend(errs);
                 }
-            })
-            .flatten()
-            .collect();
+            }
+        }
 
-        if errors.is_empty() {
+        let result = if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
-        }
+        };
+        (result, all_timings)
     }
 
     /// Notify all steps of success (parallel).
