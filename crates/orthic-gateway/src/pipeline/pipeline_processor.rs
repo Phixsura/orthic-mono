@@ -354,20 +354,53 @@ impl PipelineProcessor {
     /// Execute both pre_request and pre_forward phases.
     async fn exec(&self, ctx: &PipelineContext, auth: bool) -> Result<(), OrthicError> {
         let pipe = self.pipeline(auth);
+        let mut all_timings = Vec::new();
 
         // Phase 1: pre_request (identity & validation)
-        pipe.execute_pre_request(ctx).await.map_err(|e| {
+        let t0 = std::time::Instant::now();
+        let pre_request_timings = pipe.execute_pre_request(ctx).await.map_err(|e| {
+            // Store partial timing before returning error
+            let pre_request_ms = t0.elapsed().as_millis() as u64;
+            let mut timing = serde_json::Map::new();
+            timing.insert("pre_request_ms".into(), pre_request_ms.into());
+            ctx.insert("pipeline_timing", serde_json::Value::Object(timing));
             let err = e.first_error();
             OrthicError::new(err.code, err.message.clone())
         })?;
-        debug_!(logid = %ctx.logid, "pre_request completed");
+        let pre_request_ms = t0.elapsed().as_millis() as u64;
+        all_timings.extend(pre_request_timings);
+        debug_!(logid = %ctx.logid, pre_request_ms = pre_request_ms, "pre_request completed");
 
         // Phase 2: pre_forward (resource reservation)
-        pipe.execute_pre_forward(ctx).await.map_err(|e| {
+        let t1 = std::time::Instant::now();
+        let pre_forward_timings = pipe.execute_pre_forward(ctx).await.map_err(|e| {
+            // Store partial timing before returning error
+            let pre_forward_ms = t1.elapsed().as_millis() as u64;
+            let mut timing = serde_json::Map::new();
+            timing.insert("pre_request_ms".into(), pre_request_ms.into());
+            timing.insert("pre_forward_ms".into(), pre_forward_ms.into());
+            ctx.insert("pipeline_timing", serde_json::Value::Object(timing));
+            // Store partial handler timings
+            if let Ok(val) = serde_json::to_value(&all_timings) {
+                ctx.insert("handler_timings", val);
+            }
             let err = e.first_error();
             OrthicError::new(err.code, err.message.clone())
         })?;
-        debug_!(logid = %ctx.logid, "pre_forward completed");
+        let pre_forward_ms = t1.elapsed().as_millis() as u64;
+        all_timings.extend(pre_forward_timings);
+        debug_!(logid = %ctx.logid, pre_forward_ms = pre_forward_ms, "pre_forward completed");
+
+        // Store phase-level timing
+        let mut timing = serde_json::Map::new();
+        timing.insert("pre_request_ms".into(), pre_request_ms.into());
+        timing.insert("pre_forward_ms".into(), pre_forward_ms.into());
+        ctx.insert("pipeline_timing", serde_json::Value::Object(timing));
+
+        // Store handler-level timing
+        if let Ok(val) = serde_json::to_value(&all_timings) {
+            ctx.insert("handler_timings", val);
+        }
 
         Ok(())
     }

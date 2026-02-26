@@ -1,6 +1,7 @@
 //! The main Pipeline structure.
 
 use super::error::PipelineError;
+use super::step::HandlerTiming;
 use super::Phase;
 use orthic_common::OrthicError;
 use tracing::{debug, warn};
@@ -35,41 +36,56 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
         PipelineBuilder::new()
     }
 
-    /// Execute pre-request phases.
+    /// Execute pre-request phases, returning handler timings on success.
     ///
     /// This includes authentication, rate limiting, and content filtering.
-    pub async fn execute_pre_request(&self, ctx: &Ctx) -> Result<(), PipelineError> {
+    pub async fn execute_pre_request(
+        &self,
+        ctx: &Ctx,
+    ) -> Result<Vec<HandlerTiming>, PipelineError> {
         debug!("executing pre_request phases");
+        let mut all_timings = Vec::new();
 
         for phase in &self.pre_request {
-            phase.execute(ctx).await.map_err(first_error)?;
+            let (result, timings) = phase.execute(ctx).await;
+            all_timings.extend(timings);
+            result.map_err(first_error)?;
         }
 
-        Ok(())
+        Ok(all_timings)
     }
 
-    /// Execute pre-forward phases.
+    /// Execute pre-forward phases, returning handler timings on success.
     ///
     /// This includes quota and credit checks.
-    pub async fn execute_pre_forward(&self, ctx: &Ctx) -> Result<(), PipelineError> {
+    pub async fn execute_pre_forward(
+        &self,
+        ctx: &Ctx,
+    ) -> Result<Vec<HandlerTiming>, PipelineError> {
         debug!("executing pre_forward phases");
+        let mut all_timings = Vec::new();
 
         for phase in &self.pre_forward {
-            phase.execute(ctx).await.map_err(first_error)?;
+            let (result, timings) = phase.execute(ctx).await;
+            all_timings.extend(timings);
+            result.map_err(first_error)?;
         }
 
-        Ok(())
+        Ok(all_timings)
     }
 
-    /// Execute post-response phases.
+    /// Execute post-response phases, returning handler timings.
     ///
     /// This includes billing, usage recording, and audit logging.
     /// Errors in post-response are logged but don't fail the request.
-    pub async fn execute_post_response(&self, ctx: &Ctx) {
+    pub async fn execute_post_response(&self, ctx: &Ctx) -> Vec<HandlerTiming> {
         debug!("executing post_response phases");
+        let mut all_timings = Vec::new();
 
         for phase in &self.post_response {
-            if let Err(errors) = phase.execute(ctx).await {
+            let (result, timings) = phase.execute(ctx).await;
+            all_timings.extend(timings);
+            if let Err(errors) = result {
                 for e in errors {
                     warn!(
                         phase = phase.name(),
@@ -79,6 +95,8 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
                 }
             }
         }
+
+        all_timings
     }
 
     /// Notify all phases of success.

@@ -19,7 +19,9 @@ pub mod framework;
 pub use context::PipelineContext;
 
 // Re-export generic framework types
-pub use framework::{BoxHandler, Execution, Handler, Phase, Pipeline, PipelineBuilder, Step};
+pub use framework::{
+    BoxHandler, Execution, Handler, HandlerTiming, Phase, Pipeline, PipelineBuilder, Step,
+};
 
 // Type aliases for gateway-specific pipeline
 pub type GatewayPipeline = Pipeline<PipelineContext>;

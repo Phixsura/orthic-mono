@@ -1,33 +1,48 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { chatLogsApi, ChatLog } from '@/api/console';
 import { Card, Button, StatusBadge, Modal, ModalFooter } from '@/components/ui';
-import { Search, RefreshCw, Eye, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
+import { Search, RefreshCw, Eye, ChevronLeft, ChevronRight, Clock, AlertTriangle, X, GitCompare } from 'lucide-react';
+import { PipelineWaterfall } from '@/components/trace/PipelineWaterfall';
+import { RequestWaterfall } from '@/components/trace/RequestWaterfall';
+import { TraceComparison } from '@/components/trace/TraceComparison';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 
 export function LogsPage() {
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sessionFilter, setSessionFilter] = useState<string>(searchParams.get('session_id') || '');
   const [page, setPage] = useState(1);
   const [selectedLog, setSelectedLog] = useState<ChatLog | null>(null);
+  const [compareSelection, setCompareSelection] = useState<ChatLog[]>([]);
+  const [showComparison, setShowComparison] = useState(false);
   const pageSize = 20;
 
+  // Debounce search input and reset page
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   // Fetch logs
-  const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['chat-logs', page, pageSize, statusFilter],
-    queryFn: async () => {
-      try {
-        return await chatLogsApi.list({
-          page,
-          per_page: pageSize,
-          ...(statusFilter !== 'all' && { status: statusFilter }),
-        });
-      } catch {
-        return { data: [], total: 0, page: 1, per_page: pageSize, total_pages: 0 };
-      }
-    },
+  const { data, isLoading, refetch, isFetching, error } = useQuery({
+    queryKey: ['chat-logs', page, pageSize, statusFilter, debouncedSearch, sessionFilter],
+    queryFn: () =>
+      chatLogsApi.list({
+        page,
+        per_page: pageSize,
+        ...(statusFilter !== 'all' && { status: statusFilter }),
+        ...(debouncedSearch && { logid: debouncedSearch }),
+        ...(sessionFilter && { session_id: sessionFilter }),
+      }),
     refetchInterval: 30000,
   });
 
@@ -44,15 +59,7 @@ export function LogsPage() {
     }
   };
 
-  const filteredLogs = data?.data?.filter((log) => {
-    if (!search) return true;
-    const searchLower = search.toLowerCase();
-    return (
-      log.logid?.toLowerCase().includes(searchLower) ||
-      log.model?.toLowerCase().includes(searchLower) ||
-      log.api_key_id?.toLowerCase().includes(searchLower)
-    );
-  });
+  const logs = data?.data;
 
   return (
     <div className="space-y-6">
@@ -80,15 +87,72 @@ export function LogsPage() {
             <option value="pending">{t('logs.pending')}</option>
           </select>
         </div>
-        <Button
-          variant="secondary"
-          onClick={() => refetch()}
-          loading={isFetching}
-          icon={<RefreshCw className="h-4 w-4" />}
-        >
-          {t('common.refresh')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {compareSelection.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">
+                {compareSelection.length}/2 selected
+              </span>
+              {compareSelection.length === 2 && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setShowComparison(true)}
+                  icon={<GitCompare className="h-3.5 w-3.5" />}
+                >
+                  Compare
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setCompareSelection([])}
+              >
+                Clear
+              </Button>
+            </div>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() => refetch()}
+            loading={isFetching}
+            icon={<RefreshCw className="h-4 w-4" />}
+          >
+            {t('common.refresh')}
+          </Button>
+        </div>
       </div>
+
+      {/* Session filter badge */}
+      {sessionFilter && (
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-slate-500">Filtered by session:</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 font-mono text-xs text-indigo-700">
+            {sessionFilter.length > 24 ? `${sessionFilter.slice(0, 12)}...${sessionFilter.slice(-8)}` : sessionFilter}
+            <button
+              onClick={() => {
+                setSessionFilter('');
+                setSearchParams({});
+                setPage(1);
+              }}
+              className="ml-1 rounded-full p-0.5 hover:bg-indigo-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
+      )}
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{t('logs.fetchError', 'Failed to load logs. Check that the console API is running.')}</span>
+          <Button variant="secondary" size="sm" onClick={() => refetch()} className="ml-auto">
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      )}
 
       {/* Logs Table */}
       <Card padding="none">
@@ -96,6 +160,9 @@ export function LogsPage() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
+                <th className="w-10 px-3 py-3">
+                  <span className="sr-only">Compare</span>
+                </th>
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.requestId')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('logs.model')}</th>
                 <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500">{t('common.status')}</th>
@@ -109,6 +176,7 @@ export function LogsPage() {
               {isLoading ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <tr key={i}>
+                    <td className="px-3 py-3"><div className="h-3.5 w-3.5 animate-pulse rounded bg-slate-100" /></td>
                     <td className="px-4 py-3"><div className="h-4 w-32 animate-pulse rounded bg-slate-100" /></td>
                     <td className="px-4 py-3"><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>
                     <td className="px-4 py-3"><div className="h-5 w-16 animate-pulse rounded-full bg-slate-100" /></td>
@@ -118,9 +186,26 @@ export function LogsPage() {
                     <td className="px-4 py-3"><div className="h-8 w-8 animate-pulse rounded bg-slate-100" /></td>
                   </tr>
                 ))
-              ) : filteredLogs && filteredLogs.length > 0 ? (
-                filteredLogs.map((log) => (
-                  <tr key={log.logid} className="hover:bg-slate-50 transition-colors">
+              ) : logs && logs.length > 0 ? (
+                logs.map((log) => {
+                  const isSelected = compareSelection.some((s) => s.logid === log.logid);
+                  return (
+                  <tr key={log.logid} className={`hover:bg-slate-50 transition-colors ${isSelected ? 'bg-indigo-50/50' : ''}`}>
+                    <td className="px-3 py-3">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => {
+                          if (isSelected) {
+                            setCompareSelection((prev) => prev.filter((s) => s.logid !== log.logid));
+                          } else if (compareSelection.length < 2) {
+                            setCompareSelection((prev) => [...prev, log]);
+                          }
+                        }}
+                        disabled={!isSelected && compareSelection.length >= 2}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{log.logid?.slice(0, 12)}...</code>
                     </td>
@@ -149,10 +234,11 @@ export function LogsPage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center">
+                  <td colSpan={8} className="px-6 py-12 text-center">
                     <div className="text-slate-500">
                       <Clock className="mx-auto h-12 w-12 text-slate-300" />
                       <p className="mt-4 text-lg font-medium text-slate-900">{t('logs.noLogsFound')}</p>
@@ -258,6 +344,38 @@ export function LogsPage() {
               )}
             </div>
 
+            {/* Pipeline Timing */}
+            {selectedLog.pipeline_timing && Object.keys(selectedLog.pipeline_timing).length > 0 && (
+              <div>
+                <p className="text-xs font-medium uppercase text-slate-500">{t('logs.pipelineTiming', 'Pipeline Timing')}</p>
+                <div className="mt-2 space-y-1.5">
+                  {Object.entries(selectedLog.pipeline_timing).map(([phase, ms]) => {
+                    const totalLatency = selectedLog.latency_ms || 1;
+                    const pct = Math.min(100, ((ms as number) / totalLatency) * 100);
+                    const label = phase.replace(/_ms$/, '').replace(/_/g, ' ');
+                    return (
+                      <div key={phase} className="flex items-center gap-3">
+                        <span className="w-28 text-xs text-slate-500 capitalize">{label}</span>
+                        <div className="flex-1 h-4 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-indigo-500"
+                            style={{ width: `${Math.max(2, pct)}%` }}
+                          />
+                        </div>
+                        <span className="w-14 text-right text-xs font-mono text-slate-600">{ms as number}ms</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Handler-Level Waterfall */}
+            <PipelineWaterfall log={selectedLog} />
+
+            {/* Request Lifecycle Waterfall */}
+            <RequestWaterfall log={selectedLog} />
+
             {/* Error Message */}
             {selectedLog.error_message && (
               <div>
@@ -290,6 +408,38 @@ export function LogsPage() {
             <ModalFooter>
               <Button variant="secondary" onClick={() => setSelectedLog(null)}>
                 {t('common.cancel')}
+              </Button>
+            </ModalFooter>
+          </div>
+        )}
+      </Modal>
+
+      {/* Trace Comparison Modal */}
+      <Modal
+        isOpen={showComparison && compareSelection.length === 2}
+        onClose={() => setShowComparison(false)}
+        title="Trace Comparison"
+        size="xl"
+      >
+        {compareSelection.length === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+                <span className="font-medium text-indigo-600">A:</span>
+                <code className="font-mono">{compareSelection[0].logid?.slice(0, 12)}...</code>
+              </span>
+              <span className="text-slate-300">vs</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                <span className="font-medium text-amber-600">B:</span>
+                <code className="font-mono">{compareSelection[1].logid?.slice(0, 12)}...</code>
+              </span>
+            </div>
+            <TraceComparison logA={compareSelection[0]} logB={compareSelection[1]} />
+            <ModalFooter>
+              <Button variant="secondary" onClick={() => setShowComparison(false)}>
+                Close
               </Button>
             </ModalFooter>
           </div>

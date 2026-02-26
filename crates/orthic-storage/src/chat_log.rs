@@ -39,6 +39,10 @@ pub struct ChatLogQuery {
     pub metadata_key: Option<String>,
     /// Filter by metadata key-value (JSONB contains)
     pub metadata_filter: Option<serde_json::Value>,
+    /// Filter by trace ID
+    pub trace_id: Option<String>,
+    /// Filter by session ID
+    pub session_id: Option<String>,
 }
 
 /// Aggregated statistics for chat logs.
@@ -53,6 +57,22 @@ pub struct ChatLogStats {
     pub total_cost_microcents: i64,
     pub avg_latency_ms: Option<f64>,
     pub p95_latency_ms: Option<i32>,
+}
+
+/// Summary of a session (grouped by session_id).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SessionSummary {
+    pub session_id: String,
+    pub request_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    pub total_cost_microcents: i64,
+    pub avg_latency_ms: Option<f64>,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub models: Option<Vec<String>>,
+    pub first_request_at: chrono::DateTime<Utc>,
+    pub last_request_at: chrono::DateTime<Utc>,
 }
 
 /// Group by options for stats.
@@ -83,8 +103,9 @@ impl ChatLogStore {
                  latency_ms, ttft_ms,
                  status, status_code, error_message,
                  risk_level, risk_types, metadata,
+                 trace_id, span_id, parent_span_id, session_id,
                  chain_hash, previous_hash)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
             RETURNING id
             "#,
         )
@@ -113,6 +134,10 @@ impl ChatLogStore {
         .bind(&entry.risk_level)
         .bind(&entry.risk_types)
         .bind(&entry.metadata)
+        .bind(&entry.trace_id)
+        .bind(&entry.span_id)
+        .bind(&entry.parent_span_id)
+        .bind(&entry.session_id)
         .bind(&entry.chain_hash)
         .bind(&entry.previous_hash)
         .fetch_one(&self.pool)
@@ -131,7 +156,9 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
+                   risk_level, risk_types, metadata,
+                   trace_id, span_id, parent_span_id, session_id,
+                   chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1
             "#,
@@ -163,7 +190,9 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
+                   risk_level, risk_types, metadata,
+                   trace_id, span_id, parent_span_id, session_id,
+                   chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1 AND workspace_id = $2
             "#,
@@ -198,7 +227,9 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
+                   risk_level, risk_types, metadata,
+                   trace_id, span_id, parent_span_id, session_id,
+                   chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE 1=1
             "#,
@@ -301,7 +332,20 @@ impl ChatLogStore {
         if let Some(ref filter) = query.metadata_filter {
             sql.push_str(&format!(" AND metadata @> ${param_idx}"));
             bindings.push(QueryBinding::Json(filter.clone()));
-            let _ = param_idx; // Silence unused warning
+            param_idx += 1;
+        }
+
+        // Trace context filters
+        if let Some(ref v) = query.trace_id {
+            sql.push_str(&format!(" AND trace_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.session_id {
+            sql.push_str(&format!(" AND session_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            let _ = param_idx;
         }
 
         sql.push_str(&format!(" ORDER BY created_at {order}"));
@@ -338,7 +382,9 @@ impl ChatLogStore {
                    tokens_in, tokens_out, tokens_total,
                    cost_microcents, latency_ms, ttft_ms,
                    status, status_code, error_message,
-                   risk_level, risk_types, metadata, chain_hash, previous_hash, created_at
+                   risk_level, risk_types, metadata,
+                   trace_id, span_id, parent_span_id, session_id,
+                   chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE route_id = $1 AND workspace_id = $2
             ORDER BY created_at DESC
@@ -458,7 +504,20 @@ impl ChatLogStore {
         if let Some(ref filter) = query.metadata_filter {
             sql.push_str(&format!(" AND metadata @> ${param_idx}"));
             bindings.push(QueryBinding::Json(filter.clone()));
-            let _ = param_idx; // Silence unused warning
+            param_idx += 1;
+        }
+
+        // Trace context filters
+        if let Some(ref v) = query.trace_id {
+            sql.push_str(&format!(" AND trace_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            param_idx += 1;
+        }
+
+        if let Some(ref v) = query.session_id {
+            sql.push_str(&format!(" AND session_id = ${param_idx}"));
+            bindings.push(QueryBinding::String(v.clone()));
+            let _ = param_idx;
         }
 
         let mut sqlx_query = sqlx::query_as::<_, (i64,)>(&sql);
@@ -574,6 +633,92 @@ impl ChatLogStore {
         Ok(rows)
     }
 
+    /// List sessions grouped by session_id with aggregate stats.
+    ///
+    /// Returns one row per session with request count, token totals, cost, latency,
+    /// and time range. Only includes logs that have a session_id.
+    pub async fn list_sessions(
+        &self,
+        organization_id: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<SessionSummary>, StorageError> {
+        let rows = sqlx::query_as::<_, SessionSummary>(
+            r#"
+            SELECT
+                session_id,
+                COUNT(*) as request_count,
+                COALESCE(SUM(tokens_in), 0)::int8 as total_tokens_in,
+                COALESCE(SUM(tokens_out), 0)::int8 as total_tokens_out,
+                COALESCE(SUM(cost_microcents), 0)::int8 as total_cost_microcents,
+                AVG(latency_ms)::float8 as avg_latency_ms,
+                COUNT(*) FILTER (WHERE status = 'success') as success_count,
+                COUNT(*) FILTER (WHERE status != 'success') as error_count,
+                array_agg(DISTINCT model) FILTER (WHERE model IS NOT NULL) as models,
+                MIN(created_at) as first_request_at,
+                MAX(created_at) as last_request_at
+            FROM chat_logs
+            WHERE session_id IS NOT NULL AND organization_id = $1
+            GROUP BY session_id
+            ORDER BY MAX(created_at) DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(organization_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows)
+    }
+
+    /// Count distinct sessions for an organization.
+    pub async fn count_sessions(&self, organization_id: &str) -> Result<i64, StorageError> {
+        let row: (i64,) = sqlx::query_as(
+            r#"
+            SELECT COUNT(DISTINCT session_id)
+            FROM chat_logs
+            WHERE session_id IS NOT NULL AND organization_id = $1
+            "#,
+        )
+        .bind(organization_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(row.0)
+    }
+
+    /// Get all requests for a specific session, ordered chronologically.
+    pub async fn get_session_requests(
+        &self,
+        session_id: &str,
+        organization_id: &str,
+    ) -> Result<Vec<ChatLog>, StorageError> {
+        sqlx::query_as::<_, ChatLog>(
+            r#"
+            SELECT id, logid, api_key_id, workspace_id, organization_id,
+                   model, provider, provider_id, route_id, is_streaming,
+                   prompt_content, response_content, tools_used,
+                   fallback_used, fallback_from_route_id,
+                   tokens_in, tokens_out, tokens_total,
+                   cost_microcents, latency_ms, ttft_ms,
+                   status, status_code, error_message,
+                   risk_level, risk_types, metadata,
+                   trace_id, span_id, parent_span_id, session_id,
+                   chain_hash, previous_hash, created_at
+            FROM chat_logs
+            WHERE session_id = $1 AND organization_id = $2
+            ORDER BY created_at ASC
+            "#,
+        )
+        .bind(session_id)
+        .bind(organization_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
     /// Delete logs older than the specified time (for retention policy).
     ///
     /// Returns the number of deleted rows.
@@ -607,6 +752,26 @@ enum QueryBinding {
     DateTime(DateTime<Utc>),
     Int(i32),
     Json(serde_json::Value),
+}
+
+// Implement FromRow for SessionSummary
+impl<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> for SessionSummary {
+    fn from_row(row: &'r sqlx::postgres::PgRow) -> Result<Self, sqlx::Error> {
+        use sqlx::Row;
+        Ok(Self {
+            session_id: row.try_get("session_id")?,
+            request_count: row.try_get("request_count")?,
+            total_tokens_in: row.try_get("total_tokens_in")?,
+            total_tokens_out: row.try_get("total_tokens_out")?,
+            total_cost_microcents: row.try_get("total_cost_microcents")?,
+            avg_latency_ms: row.try_get("avg_latency_ms")?,
+            success_count: row.try_get("success_count")?,
+            error_count: row.try_get("error_count")?,
+            models: row.try_get("models")?,
+            first_request_at: row.try_get("first_request_at")?,
+            last_request_at: row.try_get("last_request_at")?,
+        })
+    }
 }
 
 // Implement FromRow for ChatLogStats
@@ -782,6 +947,8 @@ mod tests {
             user: None,
             metadata_key: None,
             metadata_filter: None,
+            trace_id: None,
+            session_id: None,
         };
 
         assert_eq!(query.api_key_id, Some("ak_test".to_string()));

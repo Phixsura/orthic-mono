@@ -24,4 +24,4 @@ pub use execution::Execution;
 pub use handler::{BoxHandler, Handler};
 pub use phase::Phase;
 pub use pipeline::{Pipeline, PipelineBuilder};
-pub use step::Step;
+pub use step::{HandlerTiming, Step};

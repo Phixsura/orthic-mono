@@ -45,7 +45,7 @@ pub use billing::{
     UsageSummary,
 };
 pub use cached::{CacheConfig, CacheMetrics, GatewayCache};
-pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy};
+pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, SessionSummary, StatsGroupBy};
 pub use encryption::{
     create_encryption_service, create_master_key_provider, DekStrategy, EncryptedData,
     EncryptionConfig, EncryptionError, EncryptionService, MasterKeySource,

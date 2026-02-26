@@ -3,7 +3,19 @@
 use super::{BoxHandler, Execution};
 use futures::future::join_all;
 use orthic_common::OrthicError;
+use std::time::Instant;
 use tracing::debug;
+
+/// Timing data for a single handler execution.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct HandlerTiming {
+    pub phase: String,
+    pub step: String,
+    pub handler: String,
+    pub duration_us: u64,
+    pub status: String,
+    pub parallel: bool,
+}
 
 /// A step in a pipeline phase containing handlers.
 ///
@@ -55,8 +67,8 @@ impl<Ctx: Send + Sync> Step<Ctx> {
         self
     }
 
-    /// Execute all handlers in this step.
-    pub async fn execute(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    /// Execute all handlers in this step, returning timing data.
+    pub async fn execute(&self, ctx: &Ctx) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
         debug!(step = self.name, "executing step");
 
         match self.execution {
@@ -65,7 +77,12 @@ impl<Ctx: Send + Sync> Step<Ctx> {
         }
     }
 
-    async fn execute_sequential(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    async fn execute_sequential(
+        &self,
+        ctx: &Ctx,
+    ) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
+        let mut timings = Vec::with_capacity(self.handlers.len());
+
         for handler in &self.handlers {
             debug!(
                 step = self.name,
@@ -73,9 +90,28 @@ impl<Ctx: Send + Sync> Step<Ctx> {
                 "executing handler"
             );
 
-            if let Err(e) = handler.handle(ctx).await {
+            let t = Instant::now();
+            let result = handler.handle(ctx).await;
+            let duration_us = t.elapsed().as_micros() as u64;
+
+            let status = match &result {
+                Ok(()) => "ok",
+                Err(_) if !handler.required() => "error_optional",
+                Err(_) => "error",
+            };
+
+            timings.push(HandlerTiming {
+                phase: String::new(), // filled by Phase
+                step: self.name.to_string(),
+                handler: handler.name().to_string(),
+                duration_us,
+                status: status.to_string(),
+                parallel: false,
+            });
+
+            if let Err(e) = result {
                 if handler.required() {
-                    return Err(vec![e]);
+                    return (Err(vec![e]), timings);
                 }
                 debug!(
                     step = self.name,
@@ -85,42 +121,62 @@ impl<Ctx: Send + Sync> Step<Ctx> {
                 );
             }
         }
-        Ok(())
+        (Ok(()), timings)
     }
 
-    async fn execute_parallel(&self, ctx: &Ctx) -> Result<(), Vec<OrthicError>> {
+    async fn execute_parallel(
+        &self,
+        ctx: &Ctx,
+    ) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
         debug!(
             step = self.name,
             handler_count = self.handlers.len(),
             "executing handlers in parallel"
         );
 
-        // Execute all handlers concurrently
+        let step_name = self.name;
+
+        // Execute all handlers concurrently with timing
         let futures: Vec<_> = self
             .handlers
             .iter()
             .map(|handler| async move {
                 debug!(
-                    step = self.name,
+                    step = step_name,
                     handler = handler.name(),
                     "executing handler (parallel)"
                 );
-                (
-                    handler.name(),
-                    handler.required(),
-                    handler.handle(ctx).await,
-                )
+                let t = Instant::now();
+                let result = handler.handle(ctx).await;
+                let duration_us = t.elapsed().as_micros() as u64;
+                (handler.name(), handler.required(), result, duration_us)
             })
             .collect();
 
         let results = join_all(futures).await;
 
-        // Collect errors from required handlers
-        let errors: Vec<OrthicError> = results
-            .into_iter()
-            .filter_map(|(name, required, result)| match result {
-                Ok(()) => None,
-                Err(e) if required => Some(e),
+        let mut timings = Vec::with_capacity(results.len());
+        let mut errors = Vec::new();
+
+        for (name, required, result, duration_us) in results {
+            let status = match &result {
+                Ok(()) => "ok",
+                Err(_) if !required => "error_optional",
+                Err(_) => "error",
+            };
+
+            timings.push(HandlerTiming {
+                phase: String::new(), // filled by Phase
+                step: self.name.to_string(),
+                handler: name.to_string(),
+                duration_us,
+                status: status.to_string(),
+                parallel: true,
+            });
+
+            match result {
+                Ok(()) => {}
+                Err(e) if required => errors.push(e),
                 Err(e) => {
                     debug!(
                         step = self.name,
@@ -128,16 +184,16 @@ impl<Ctx: Send + Sync> Step<Ctx> {
                         error = %e,
                         "optional handler failed, continuing"
                     );
-                    None
                 }
-            })
-            .collect();
+            }
+        }
 
-        if errors.is_empty() {
+        let result = if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
-        }
+        };
+        (result, timings)
     }
 
     /// Notify all handlers of success (parallel).
