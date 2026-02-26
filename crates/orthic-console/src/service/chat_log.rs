@@ -313,12 +313,20 @@ impl ChatLogService {
         let offset = offset.unwrap_or(0).max(0);
 
         let total = self.store.count_sessions(organization_id).await?;
-        let summaries = self.store.list_sessions(organization_id, limit, offset).await?;
+        let summaries = self
+            .store
+            .list_sessions(organization_id, limit, offset)
+            .await?;
 
         let items: Vec<SessionInfo> = summaries.into_iter().map(SessionInfo::from).collect();
 
         debug_!(organization_id = %organization_id, count = items.len(), total = total, "Sessions listed");
-        Ok(PaginatedSessions { items, total, limit, offset })
+        Ok(PaginatedSessions {
+            items,
+            total,
+            limit,
+            offset,
+        })
     }
 
     /// Get a session's requests by session_id.
@@ -327,7 +335,10 @@ impl ChatLogService {
         organization_id: &str,
         session_id: &str,
     ) -> ConsoleResult<SessionDetailInfo> {
-        let logs = self.store.get_session_requests(session_id, organization_id).await?;
+        let logs = self
+            .store
+            .get_session_requests(session_id, organization_id)
+            .await?;
 
         if logs.is_empty() {
             return Err(ConsoleError::not_found(&format!("session: {session_id}")));
@@ -336,8 +347,16 @@ impl ChatLogService {
         let requests: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
 
         // Compute aggregate stats
-        let total_tokens_in: i64 = requests.iter().filter_map(|r| r.tokens_in).map(|t| t as i64).sum();
-        let total_tokens_out: i64 = requests.iter().filter_map(|r| r.tokens_out).map(|t| t as i64).sum();
+        let total_tokens_in: i64 = requests
+            .iter()
+            .filter_map(|r| r.tokens_in)
+            .map(|t| t as i64)
+            .sum();
+        let total_tokens_out: i64 = requests
+            .iter()
+            .filter_map(|r| r.tokens_out)
+            .map(|t| t as i64)
+            .sum();
         let total_cost: i64 = requests.iter().filter_map(|r| r.cost_microcents).sum();
         let success_count = requests.iter().filter(|r| r.status == "success").count() as i64;
         let error_count = requests.len() as i64 - success_count;
@@ -419,19 +438,27 @@ impl From<ChatLog> for ChatLogInfo {
             .and_then(|v| serde_json::from_value::<Vec<ToolUsageInfo>>(v).ok());
 
         // Extract pipeline timing from metadata._pipeline_timing
-        let pipeline_timing = log.metadata.as_ref()
+        let pipeline_timing = log
+            .metadata
+            .as_ref()
             .and_then(|m| m.get("_pipeline_timing").cloned());
 
         // Extract handler-level timing from metadata._handler_timings
-        let handler_timings = log.metadata.as_ref()
+        let handler_timings = log
+            .metadata
+            .as_ref()
             .and_then(|m| m.get("_handler_timings").cloned());
 
         // Extract lifecycle timing from metadata._lifecycle
-        let lifecycle_timing = log.metadata.as_ref()
+        let lifecycle_timing = log
+            .metadata
+            .as_ref()
             .and_then(|m| m.get("_lifecycle").cloned());
 
         // Extract retry attempts from metadata._retry_attempts
-        let retry_attempts = log.metadata.as_ref()
+        let retry_attempts = log
+            .metadata
+            .as_ref()
             .and_then(|m| m.get("_retry_attempts").cloned());
 
         Self {

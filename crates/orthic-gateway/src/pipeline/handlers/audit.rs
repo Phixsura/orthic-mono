@@ -251,7 +251,15 @@ impl AuditHandler {
     /// Default: full detail if no sampling config.
     fn evaluate_sampling(&self, ctx: &PipelineContext, event: &AuditEvent) -> SamplingDecision {
         // Error events always get full detail
-        if event.error.is_some() || matches!(self.event_type, EventType::Error | EventType::RateLimited | EventType::QuotaExceeded | EventType::ContentBlocked) {
+        if event.error.is_some()
+            || matches!(
+                self.event_type,
+                EventType::Error
+                    | EventType::RateLimited
+                    | EventType::QuotaExceeded
+                    | EventType::ContentBlocked
+            )
+        {
             return SamplingDecision::Full("error_always_full".into());
         }
 
@@ -286,16 +294,12 @@ impl AuditHandler {
     fn matches_condition(&self, condition: &str, event: &AuditEvent) -> bool {
         match condition.trim() {
             "*" => true,
-            c if c.starts_with("latency_ms") => {
-                parse_threshold(c, "latency_ms")
-                    .map(|thresh| event.latency_ms.unwrap_or(0) > thresh as u64)
-                    .unwrap_or(false)
-            }
-            c if c.starts_with("cost_microcents") => {
-                parse_threshold(c, "cost_microcents")
-                    .map(|thresh| event.cost_microcents.unwrap_or(0) > thresh as i64)
-                    .unwrap_or(false)
-            }
+            c if c.starts_with("latency_ms") => parse_threshold(c, "latency_ms")
+                .map(|thresh| event.latency_ms.unwrap_or(0) > thresh as u64)
+                .unwrap_or(false),
+            c if c.starts_with("cost_microcents") => parse_threshold(c, "cost_microcents")
+                .map(|thresh| event.cost_microcents.unwrap_or(0) > thresh as i64)
+                .unwrap_or(false),
             c if c.starts_with("tokens_total") => {
                 let total = event.tokens_in.unwrap_or(0) + event.tokens_out.unwrap_or(0);
                 parse_threshold(c, "tokens_total")
@@ -344,7 +348,9 @@ fn should_sample(rate: f64) -> bool {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_nanos() as u64;
-            if state == 0 { state = 1; }
+            if state == 0 {
+                state = 1;
+            }
         }
         state ^= state << 13;
         state ^= state >> 7;
@@ -360,10 +366,22 @@ mod tests {
 
     #[test]
     fn test_parse_threshold() {
-        assert_eq!(parse_threshold("latency_ms > 5000", "latency_ms"), Some(5000.0));
-        assert_eq!(parse_threshold("latency_ms >5000", "latency_ms"), Some(5000.0));
-        assert_eq!(parse_threshold("cost_microcents > 100000", "cost_microcents"), Some(100000.0));
-        assert_eq!(parse_threshold("tokens_total > 10000", "tokens_total"), Some(10000.0));
+        assert_eq!(
+            parse_threshold("latency_ms > 5000", "latency_ms"),
+            Some(5000.0)
+        );
+        assert_eq!(
+            parse_threshold("latency_ms >5000", "latency_ms"),
+            Some(5000.0)
+        );
+        assert_eq!(
+            parse_threshold("cost_microcents > 100000", "cost_microcents"),
+            Some(100000.0)
+        );
+        assert_eq!(
+            parse_threshold("tokens_total > 10000", "tokens_total"),
+            Some(10000.0)
+        );
         assert_eq!(parse_threshold("invalid", "latency_ms"), None);
     }
 
@@ -372,14 +390,18 @@ mod tests {
         // rate = 1.0 should always sample (but should_sample is <, so 1.0 always true)
         let mut sampled = 0;
         for _ in 0..100 {
-            if should_sample(1.0) { sampled += 1; }
+            if should_sample(1.0) {
+                sampled += 1;
+            }
         }
         assert_eq!(sampled, 100);
 
         // rate = 0.0 should never sample
         sampled = 0;
         for _ in 0..100 {
-            if should_sample(0.0) { sampled += 1; }
+            if should_sample(0.0) {
+                sampled += 1;
+            }
         }
         assert_eq!(sampled, 0);
     }
@@ -390,7 +412,9 @@ mod tests {
         let mut sampled = 0;
         let total = 10000;
         for _ in 0..total {
-            if should_sample(0.5) { sampled += 1; }
+            if should_sample(0.5) {
+                sampled += 1;
+            }
         }
         let ratio = sampled as f64 / total as f64;
         assert!(ratio > 0.3 && ratio < 0.7, "ratio was {ratio}");
@@ -420,7 +444,10 @@ mod tests {
         assert!(!obj.contains_key("_handler_timings"));
         assert!(!obj.contains_key("_retry_attempts"));
         assert!(obj.contains_key("_lifecycle"), "lifecycle should be kept");
-        assert!(obj.contains_key("_pipeline_timing"), "pipeline_timing should be kept");
+        assert!(
+            obj.contains_key("_pipeline_timing"),
+            "pipeline_timing should be kept"
+        );
         assert!(obj.contains_key("user_key"), "user metadata should be kept");
     }
 }

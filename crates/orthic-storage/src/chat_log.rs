@@ -674,10 +674,7 @@ impl ChatLogStore {
     }
 
     /// Count distinct sessions for an organization.
-    pub async fn count_sessions(
-        &self,
-        organization_id: &str,
-    ) -> Result<i64, StorageError> {
+    pub async fn count_sessions(&self, organization_id: &str) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
             SELECT COUNT(DISTINCT session_id)

@@ -143,7 +143,10 @@ async fn list_sessions(
     Query(params): Query<ListSessionsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
-    match service.list_sessions(&user.user_id, params.limit, params.offset).await {
+    match service
+        .list_sessions(&user.user_id, params.limit, params.offset)
+        .await
+    {
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListSessionsResponse {

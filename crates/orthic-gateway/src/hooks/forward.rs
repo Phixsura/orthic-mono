@@ -141,7 +141,8 @@ impl ForwardService {
                     "forward_chat: single attempt (legacy mode)"
                 );
                 let t0 = std::time::Instant::now();
-                let result = self.forwarder
+                let result = self
+                    .forwarder
                     .chat_once(provider, request, decrypted_key_ref)
                     .await;
                 pipeline_ctx.insert("provider_request_ms", t0.elapsed().as_millis() as u64);
@@ -238,7 +239,8 @@ impl ForwardService {
                     "forward_chat_stream: single attempt (legacy mode)"
                 );
                 let t0 = std::time::Instant::now();
-                let result = self.forwarder
+                let result = self
+                    .forwarder
                     .chat_stream(provider, request, decrypted_key_ref)
                     .await;
                 pipeline_ctx.insert("provider_request_ms", t0.elapsed().as_millis() as u64);
@@ -553,9 +555,13 @@ impl ForwardService {
                         "duration_ms": attempt_ms,
                         "status": "ok"
                     }));
-                    pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
+                    pipeline_ctx.insert(
+                        "provider_request_ms",
+                        provider_t0.elapsed().as_millis() as u64,
+                    );
                     if retry_attempts.len() > 1 {
-                        pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
+                        pipeline_ctx
+                            .insert("retry_attempts", serde_json::Value::Array(retry_attempts));
                     }
                     if attempt > 0 {
                         info_!(
@@ -594,8 +600,12 @@ impl ForwardService {
                     }
 
                     if !DynamicForwarder::is_retryable_error(&e) {
-                        pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
-                        pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
+                        pipeline_ctx.insert(
+                            "provider_request_ms",
+                            provider_t0.elapsed().as_millis() as u64,
+                        );
+                        pipeline_ctx
+                            .insert("retry_attempts", serde_json::Value::Array(retry_attempts));
                         return Some(Err(e));
                     }
                     last_error = Some(e);
@@ -603,13 +613,16 @@ impl ForwardService {
             }
         }
 
-        pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
+        pipeline_ctx.insert(
+            "provider_request_ms",
+            provider_t0.elapsed().as_millis() as u64,
+        );
         if !retry_attempts.is_empty() {
             pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
         }
-        Some(Err(
-            last_error.unwrap_or(ProviderError::Request("max retries exceeded".into()))
-        ))
+        Some(Err(last_error.unwrap_or(ProviderError::Request(
+            "max retries exceeded".into(),
+        ))))
     }
 
     async fn forward_stream_with_retry(
@@ -665,9 +678,13 @@ impl ForwardService {
                         "duration_ms": attempt_ms,
                         "status": "ok"
                     }));
-                    pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
+                    pipeline_ctx.insert(
+                        "provider_request_ms",
+                        provider_t0.elapsed().as_millis() as u64,
+                    );
                     if retry_attempts.len() > 1 {
-                        pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
+                        pipeline_ctx
+                            .insert("retry_attempts", serde_json::Value::Array(retry_attempts));
                     }
                     if attempt > 0 {
                         info_!(
@@ -706,8 +723,12 @@ impl ForwardService {
                     }
 
                     if !DynamicForwarder::is_retryable_error(&e) {
-                        pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
-                        pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
+                        pipeline_ctx.insert(
+                            "provider_request_ms",
+                            provider_t0.elapsed().as_millis() as u64,
+                        );
+                        pipeline_ctx
+                            .insert("retry_attempts", serde_json::Value::Array(retry_attempts));
                         return Some(Err(e));
                     }
                     last_error = Some(e);
@@ -715,13 +736,16 @@ impl ForwardService {
             }
         }
 
-        pipeline_ctx.insert("provider_request_ms", provider_t0.elapsed().as_millis() as u64);
+        pipeline_ctx.insert(
+            "provider_request_ms",
+            provider_t0.elapsed().as_millis() as u64,
+        );
         if !retry_attempts.is_empty() {
             pipeline_ctx.insert("retry_attempts", serde_json::Value::Array(retry_attempts));
         }
-        Some(Err(
-            last_error.unwrap_or(ProviderError::Request("max retries exceeded".into()))
-        ))
+        Some(Err(last_error.unwrap_or(ProviderError::Request(
+            "max retries exceeded".into(),
+        ))))
     }
 
     /// Calculate retry delay based on backoff strategy.

@@ -53,10 +53,7 @@ impl<Ctx: Send + Sync> Phase<Ctx> {
     }
 
     /// Execute all steps in this phase, returning timing data.
-    pub async fn execute(
-        &self,
-        ctx: &Ctx,
-    ) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
+    pub async fn execute(&self, ctx: &Ctx) -> (Result<(), Vec<OrthicError>>, Vec<HandlerTiming>) {
         debug!(phase = self.name, "executing phase");
 
         let (result, mut timings) = match self.execution {
