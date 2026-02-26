@@ -51,6 +51,7 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
+          {{- if .Values.gateway.enabled }}
           # ===========================================
           # LLM Gateway Routes (/v1/*)
           # ===========================================
@@ -63,6 +64,19 @@ spec:
                   number: {{ .Values.gateway.service.port }}
 
           # ===========================================
+          # Health check (for load balancer)
+          # ===========================================
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "orthic.fullname" . }}-gateway
+                port:
+                  number: {{ .Values.gateway.service.port }}
+          {{- end }}
+
+          {{- if .Values.user.enabled }}
+          # ===========================================
           # IAM Routes (/api/iam/*)
           # ===========================================
           - path: /api/iam
@@ -72,7 +86,9 @@ spec:
                 name: {{ include "orthic.fullname" . }}-user-http
                 port:
                   number: {{ .Values.user.http.service.port }}
+          {{- end }}
 
+          {{- if .Values.console.enabled }}
           # ===========================================
           # Admin Routes (/api/admin/*)
           # ===========================================
@@ -83,17 +99,7 @@ spec:
                 name: {{ include "orthic.fullname" . }}-console
                 port:
                   number: {{ .Values.console.service.port }}
-
-          # ===========================================
-          # Health check (for load balancer)
-          # ===========================================
-          - path: /health
-            pathType: Exact
-            backend:
-              service:
-                name: {{ include "orthic.fullname" . }}-gateway
-                port:
-                  number: {{ .Values.gateway.service.port }}
+          {{- end }}
 
           {{- if .Values.dashboard.enabled }}
           # ===========================================

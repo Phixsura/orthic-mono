@@ -27,7 +27,7 @@ logging:
 
 metrics:
   enabled: true
-  port: 9090
+  port: 9091
 
 tracing:
   enabled: false  # Set to true and configure otlp_endpoint for production
