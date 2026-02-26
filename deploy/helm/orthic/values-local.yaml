@@ -1,0 +1,70 @@
+# =============================================================================
+# Orthic - Local Kubernetes Deployment
+# =============================================================================
+# For local K8s clusters (minikube, kind, docker-desktop, k3s, etc.)
+#
+# Usage:
+#   helm install orthic ./deploy/helm/orthic -f deploy/helm/orthic/values-local.yaml
+# =============================================================================
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: IfNotPresent
+  sidecar:
+    enabled: true
+    image:
+      pullPolicy: IfNotPresent
+
+user:
+  enabled: true
+  http:
+    enabled: true
+    replicaCount: 1
+    image:
+      pullPolicy: IfNotPresent
+  grpc:
+    enabled: true
+    replicaCount: 1
+    image:
+      pullPolicy: IfNotPresent
+
+console:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: IfNotPresent
+
+dashboard:
+  enabled: false
+
+migration:
+  image:
+    pullPolicy: IfNotPresent
+
+syntheticWorker:
+  enabled: false
+
+ingress:
+  enabled: false
+
+postgresql:
+  enabled: true
+  auth:
+    postgresPassword: postgres123
+    username: orthic
+    password: orthic123
+    database: orthic
+
+redis:
+  enabled: true
+
+secrets:
+  jwt:
+    value: "orthic-dev-jwt-secret-change-in-production-32!"
+  encryption:
+    masterKey: "dGVzdC1lbmNyeXB0aW9uLWtleS0zMi1ieXRlcy0xMjM="
+
+observability:
+  enabled: false

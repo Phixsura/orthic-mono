@@ -114,7 +114,7 @@ user:
 
     service:
       type: ClusterIP
-      port: 3000
+      port: 3100
 
     resources:
       limits:
@@ -127,7 +127,7 @@ user:
     livenessProbe:
       httpGet:
         path: /health
-        port: 3000
+        port: 3100
       initialDelaySeconds: 30
       periodSeconds: 30
       failureThreshold: 5
@@ -135,7 +135,7 @@ user:
     readinessProbe:
       httpGet:
         path: /health
-        port: 3000
+        port: 3100
       initialDelaySeconds: 15
       periodSeconds: 10
       failureThreshold: 6
@@ -178,7 +178,7 @@ console:
 
   service:
     type: ClusterIP
-    port: 3002
+    port: 3200
 
   # Per-service ingress (disabled when using unified ingress)
   ingress:
@@ -206,14 +206,14 @@ console:
   livenessProbe:
     httpGet:
       path: /health
-      port: 3002
+      port: 3200
     initialDelaySeconds: 10
     periodSeconds: 30
 
   readinessProbe:
     httpGet:
       path: /health
-      port: 3002
+      port: 3200
     initialDelaySeconds: 5
     periodSeconds: 10
 
@@ -231,7 +231,7 @@ dashboard:
 
   service:
     type: ClusterIP
-    port: 80
+    port: 3300
 
   resources:
     limits:
@@ -408,7 +408,7 @@ observability:
     # Prometheus URL for orthic-console to query realtime metrics
     url: "http://prometheus:9090"
     # Metrics port on Gateway
-    metricsPort: 9090
+    metricsPort: 9091
     # ServiceMonitor for Prometheus Operator
     serviceMonitor:
       enabled: false

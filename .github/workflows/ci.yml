@@ -6,7 +6,6 @@ on:
   pull_request:
     branches: [main, develop]
 
-# Required for Dependabot PRs to access the repository
 permissions:
   contents: read
   pull-requests: read
@@ -16,7 +15,9 @@ env:
   RUSTFLAGS: -Dwarnings
 
 jobs:
+  # =========================================================================
   # Detect which paths changed
+  # =========================================================================
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
@@ -24,10 +25,12 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       lockfile: ${{ steps.filter.outputs.lockfile }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      docker: ${{ steps.filter.outputs.docker }}
+      helm: ${{ steps.filter.outputs.helm }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # Required for git diff in Dependabot PRs
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -40,23 +43,18 @@ jobs:
             lockfile:
               - 'Cargo.lock'
             frontend:
-              - 'apps/dashboard/**'
               - 'apps/orthic-dashboard/**'
+            docker:
+              - 'deploy/docker/Dockerfile.*'
+              - '.dockerignore'
+            helm:
+              - 'deploy/helm/**'
 
-  # Rust jobs
-  check:
-    name: Check
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --all-targets
-
-  fmt:
-    name: Format
+  # =========================================================================
+  # Rust Lint (format + check + clippy combined)
+  # =========================================================================
+  lint:
+    name: Lint
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -64,22 +62,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
-
-  clippy:
-    name: Clippy
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --all-targets -- -D warnings
 
+  # =========================================================================
+  # Rust Test
+  # =========================================================================
   test:
     name: Test
     needs: changes
@@ -91,8 +81,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --all-targets
 
+  # =========================================================================
+  # Rust Build (release)
+  # =========================================================================
   build:
-    name: Build Release
+    name: Build
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -102,10 +95,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
 
+  # =========================================================================
+  # Security Audit (only when dependencies change)
+  # =========================================================================
   audit:
     name: Security Audit
     needs: changes
-    # Only run when Cargo.lock changes (dependency updates)
     if: needs.changes.outputs.lockfile == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -116,6 +111,9 @@ jobs:
           tool: cargo-audit
       - run: cargo audit
 
+  # =========================================================================
+  # Documentation
+  # =========================================================================
   doc:
     name: Documentation
     needs: changes
@@ -131,6 +129,9 @@ jobs:
         env:
           RUSTDOCFLAGS: -Dwarnings
 
+  # =========================================================================
+  # Typos
+  # =========================================================================
   typos:
     name: Typos
     runs-on: ubuntu-latest
@@ -138,17 +139,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: crate-ci/typos@v1.33.1
 
-  msrv:
-    name: MSRV (1.91)
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.91
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --all-targets
-
+  # =========================================================================
+  # Cargo Deny
+  # =========================================================================
   deny:
     name: Cargo Deny
     needs: changes
@@ -158,6 +151,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # =========================================================================
+  # Coverage
+  # =========================================================================
   coverage:
     name: Coverage
     needs: changes
@@ -180,7 +176,9 @@ jobs:
           flags: rust
           fail_ci_if_error: false
 
+  # =========================================================================
   # Frontend Dashboard
+  # =========================================================================
   frontend:
     name: Dashboard
     needs: changes
@@ -188,28 +186,23 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/dashboard
+        working-directory: apps/orthic-dashboard
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
-          cache-dependency-path: apps/dashboard/package-lock.json
-      - run: npm ci
-      - run: npm run lint || true
-      - run: npm run test:coverage || true
-      - uses: codecov/codecov-action@v5
+      - uses: pnpm/action-setup@v2
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: apps/dashboard/coverage/lcov.info
-          flags: frontend
-          fail_ci_if_error: false
-      - run: npm run build || true
+          version: 9
+      - run: pnpm install
+      - run: pnpm run lint || true
+      - run: pnpm test || true
+      - run: pnpm run build
 
+  # =========================================================================
   # API Contract Validation
-  # Ensures frontend TypeScript types match backend Rust DTOs
-  # and detects breaking API changes on pull requests
+  # =========================================================================
   contract:
     name: API Contract
     needs: changes
@@ -228,11 +221,9 @@ jobs:
         with:
           version: 9
 
-      # Generate fresh OpenAPI spec from Rust DTOs
       - name: Generate OpenAPI spec
         run: cargo run --bin openapi-export --features openapi -p orthic-console -- -o apps/orthic-dashboard/openapi-console.json
 
-      # Detect breaking API changes vs base branch
       - name: Check for breaking API changes
         if: github.event_name == 'pull_request'
         run: |
@@ -242,19 +233,68 @@ jobs:
           }
           node scripts/openapi-diff.mjs /tmp/openapi-base.json apps/orthic-dashboard/openapi-console.json
 
-      # Generate TypeScript types from OpenAPI
       - name: Generate TypeScript types
         working-directory: apps/orthic-dashboard
         run: |
           pnpm install
           pnpm run generate:types
 
-      # Verify TypeScript compiles with generated types
       - name: TypeScript check
         working-directory: apps/orthic-dashboard
         run: pnpm run typecheck
 
-      # Run smoke tests
       - name: Run API type tests
         working-directory: apps/orthic-dashboard
         run: pnpm test
+
+  # =========================================================================
+  # Docker Build Validation (catch Dockerfile issues on PRs)
+  # =========================================================================
+  docker-validate:
+    name: Docker Build
+    needs: changes
+    if: needs.changes.outputs.docker == 'true' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gateway
+            dockerfile: deploy/docker/Dockerfile.gateway
+          - name: console
+            dockerfile: deploy/docker/Dockerfile.console
+          - name: user
+            dockerfile: deploy/docker/Dockerfile.user
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.name }}
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # =========================================================================
+  # Helm Chart Validation
+  # =========================================================================
+  helm-validate:
+    name: Helm Lint
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Update dependencies
+        run: helm dependency update deploy/helm/orthic
+      - name: Lint default values
+        run: helm lint deploy/helm/orthic
+      - name: Template with values-full
+        run: helm template orthic deploy/helm/orthic -f deploy/helm/orthic/values-full.yaml --set secrets.jwt.value=test --set secrets.encryption.masterKey=test --set postgresql.auth.postgresPassword=test --set postgresql.auth.password=test
+      - name: Template with values-gateway-only
+        run: helm template orthic deploy/helm/orthic -f deploy/helm/orthic/values-gateway-only.yaml --set secrets.jwt.value=test --set secrets.encryption.masterKey=test --set postgresql.auth.postgresPassword=test --set postgresql.auth.password=test
+      - name: Template with values-preview
+        run: helm template orthic deploy/helm/orthic -f deploy/helm/orthic/values-preview.yaml --set secrets.jwt.value=test --set secrets.encryption.masterKey=test

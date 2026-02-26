@@ -14,7 +14,7 @@ spec:
       protocol: TCP
       name: http
     {{- if and ((.Values.observability).enabled) (or ((.Values.observability).prometheus).enabled ((.Values.observability).victoriametrics).enabled) }}
-    - port: {{ .Values.observability.prometheus.metricsPort | default 9090 }}
+    - port: {{ .Values.observability.prometheus.metricsPort | default 9091 }}
       targetPort: metrics
       protocol: TCP
       name: metrics

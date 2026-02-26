@@ -36,7 +36,7 @@ scrape_configs:
   # Direct scrape of Gateway metrics (backup/comparison)
   - job_name: 'orthic-gateway-direct'
     static_configs:
-      - targets: ['orthic-gateway:9090']
+      - targets: ['orthic-gateway:9091']
     metric_relabel_configs:
       - source_labels: [__name__]
         regex: 'orthic_.*'
@@ -60,8 +60,8 @@ scrape_configs:
     static_configs:
       - targets:
           - 'orthic-gateway:8080'
-          - 'orthic-user:3000'
-          - 'orthic-console:3002'
+          - 'orthic-user:3100'
+          - 'orthic-console:3200'
     metrics_path: /metrics
     # Only if services expose metrics
     honor_labels: true
