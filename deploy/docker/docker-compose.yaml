@@ -265,7 +265,7 @@ services:
     tmpfs:
       - /tmp:size=50M,mode=1777
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -297,7 +297,7 @@ services:
     tmpfs:
       - /tmp:size=50M,mode=1777
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3200/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -320,8 +320,8 @@ services:
       - "${HTTPS_PORT:-443}:443"
     environment:
       GATEWAY_UPSTREAM: orthic-gateway:8080
-      USER_UPSTREAM: orthic-user:3000
-      CONSOLE_UPSTREAM: orthic-console:3002
+      USER_UPSTREAM: orthic-user:3100
+      CONSOLE_UPSTREAM: orthic-console:3200
     volumes:
       # Mount SSL certificates
       - ${SSL_CERT_PATH:-./ssl/server.crt}:/etc/nginx/ssl/server.crt:ro
