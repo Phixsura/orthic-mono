@@ -339,7 +339,7 @@ fn parse_threshold(condition: &str, prefix: &str) -> Option<f64> {
 fn should_sample(rate: f64) -> bool {
     use std::cell::Cell;
     thread_local! {
-        static RNG: Cell<u64> = Cell::new(0);
+        static RNG: Cell<u64> = const { Cell::new(0) };
     }
     RNG.with(|cell| {
         let mut state = cell.get();
