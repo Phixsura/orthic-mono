@@ -1,0 +1,61 @@
+# =============================================================================
+# Orthic - Full Stack Production Deployment
+# =============================================================================
+# Usage:
+#   helm install orthic ./deploy/helm/orthic -f deploy/helm/orthic/values-full.yaml \
+#     --set secrets.jwt.value="<jwt-secret>" \
+#     --set secrets.encryption.masterKey="<master-key>" \
+#     --set postgresql.auth.postgresPassword="<pg-admin-pw>" \
+#     --set postgresql.auth.password="<pg-user-pw>"
+# =============================================================================
+
+gateway:
+  enabled: true
+  replicaCount: 2
+  sidecar:
+    enabled: true
+
+user:
+  enabled: true
+  http:
+    enabled: true
+    replicaCount: 2
+  grpc:
+    enabled: true
+    replicaCount: 2
+
+console:
+  enabled: true
+  replicaCount: 2
+
+dashboard:
+  enabled: true
+  replicaCount: 1
+
+migration:
+  image:
+    pullPolicy: IfNotPresent
+
+syntheticWorker:
+  enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  host: api.orthic.local
+  # tls:
+  #   - secretName: orthic-tls
+  #     hosts:
+  #       - api.orthic.local
+
+postgresql:
+  enabled: true
+  auth:
+    username: orthic
+    database: orthic
+
+redis:
+  enabled: true
+
+observability:
+  enabled: true

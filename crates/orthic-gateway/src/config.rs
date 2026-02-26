@@ -460,7 +460,7 @@ pub struct MetricsConfig {
 }
 
 fn default_metrics_port() -> u16 {
-    9090
+    9091
 }
 
 impl Default for MetricsConfig {
@@ -847,7 +847,7 @@ mod tests {
     fn test_default_metrics_config() {
         let config = MetricsConfig::default();
         assert!(!config.enabled);
-        assert_eq!(config.port, 9090);
+        assert_eq!(config.port, 9091);
     }
 
     #[test]

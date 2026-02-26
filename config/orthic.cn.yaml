@@ -44,7 +44,7 @@ logging:
 
 metrics:
   enabled: true
-  port: 9090
+  port: 9091
 
 tracing:
   enabled: true
