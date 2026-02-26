@@ -93,7 +93,7 @@ impl QuotaChecker {
                 workspace_id: &ctx.api_key.workspace_id,
                 quota_type: "rpm",
             };
-            metrics::set_quota_remaining(&quota_labels, (rpm_limit as i64) - (current as i64));
+            metrics::set_quota_remaining(&quota_labels, (rpm_limit as i64) - current);
             metrics::set_quota_limit(&quota_labels, rpm_limit as i64);
         }
 
