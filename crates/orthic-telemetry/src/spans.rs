@@ -18,9 +18,11 @@
 #[cfg(feature = "otel")]
 use opentelemetry::{
     global,
-    trace::{Span, SpanKind, Status, Tracer},
-    KeyValue,
+    trace::{Span, SpanKind, Status, TraceContextExt, Tracer},
+    Context as OtelContext, KeyValue,
 };
+
+use std::time::SystemTime;
 
 /// GenAI semantic convention attribute names.
 pub mod attr {
@@ -54,6 +56,17 @@ pub mod attr {
     pub const ORTHIC_PARENT_SPAN_ID: &str = "orthic.parent_span_id";
     pub const ORTHIC_SPAN_ID: &str = "orthic.span_id";
     pub const ORTHIC_SPAN_INDEX: &str = "orthic.span_index";
+
+    // Pipeline handler attributes
+    pub const ORTHIC_HANDLER_PHASE: &str = "orthic.handler.phase";
+    pub const ORTHIC_HANDLER_STEP: &str = "orthic.handler.step";
+    pub const ORTHIC_HANDLER_NAME: &str = "orthic.handler.name";
+    pub const ORTHIC_HANDLER_DURATION_US: &str = "orthic.handler.duration_us";
+    pub const ORTHIC_HANDLER_STATUS: &str = "orthic.handler.status";
+    pub const ORTHIC_HANDLER_PARALLEL: &str = "orthic.handler.parallel";
+
+    // Lifecycle phase attributes
+    pub const ORTHIC_LIFECYCLE_DURATION_MS: &str = "orthic.lifecycle.duration_ms";
 
     // Error attributes
     pub const ERROR: &str = "error";
@@ -146,6 +159,28 @@ impl SpanContext {
         self.span_index = Some(span_index);
         self
     }
+}
+
+/// Handler timing data for OTLP span export.
+///
+/// Mirrors the gateway's `HandlerTiming` struct without coupling the telemetry
+/// crate to the gateway crate.
+#[derive(Debug, Clone)]
+pub struct PipelineSpanData {
+    pub phase: String,
+    pub step: String,
+    pub handler: String,
+    pub duration_us: u64,
+    pub status: String,
+    pub parallel: bool,
+}
+
+/// Lifecycle timing data for OTLP span export.
+#[derive(Debug, Clone, Default)]
+pub struct LifecycleSpanData {
+    pub pipeline_ms: Option<u64>,
+    pub provider_request_ms: Option<u64>,
+    pub post_response_ms: Option<u64>,
 }
 
 /// A wrapper around an OpenTelemetry span for LLM requests.
@@ -286,6 +321,128 @@ impl RequestSpan {
         }
     }
 
+    /// Emit child spans for each pipeline handler timing.
+    ///
+    /// Creates OTel child spans linked to this request span, allowing
+    /// Jaeger/Tempo users to see per-handler latency breakdown. Each span
+    /// gets proper start/end timestamps so they render with visual width.
+    ///
+    /// Sequential handlers are laid out end-to-end. Parallel handlers
+    /// (same step) share the same start time; the offset advances by the
+    /// max duration in the parallel group.
+    pub fn emit_handler_spans(&self, handlers: &[PipelineSpanData], request_start: SystemTime) {
+        use std::time::Duration;
+
+        let tracer = global::tracer("orthic-gateway");
+        // We use with_remote_span_context because we cannot move `self.span` into
+        // a Context (OTel's current_with_span takes ownership). This marks children
+        // as "remote" which is semantically imprecise for in-process spans, but
+        // functionally correct — the parent-child link and trace_id propagation
+        // work properly in Jaeger/Tempo.
+        let parent_cx =
+            OtelContext::new().with_remote_span_context(self.span.span_context().clone());
+
+        let mut offset_us: u64 = 0;
+        let mut i = 0;
+
+        while i < handlers.len() {
+            let h = &handlers[i];
+
+            if h.parallel {
+                // Collect consecutive parallel handlers in the same step
+                let group_start = i;
+                let step = &h.step;
+                let mut max_dur: u64 = 0;
+                while i < handlers.len() && handlers[i].parallel && handlers[i].step == *step {
+                    max_dur = max_dur.max(handlers[i].duration_us);
+                    i += 1;
+                }
+                // Emit all handlers in this parallel group with the same start
+                for h in &handlers[group_start..i] {
+                    let start = request_start + Duration::from_micros(offset_us);
+                    let end = start + Duration::from_micros(h.duration_us);
+                    self.emit_single_handler_span(&tracer, &parent_cx, h, start, end);
+                }
+                offset_us += max_dur;
+            } else {
+                let start = request_start + Duration::from_micros(offset_us);
+                let end = start + Duration::from_micros(h.duration_us);
+                self.emit_single_handler_span(&tracer, &parent_cx, h, start, end);
+                offset_us += h.duration_us;
+                i += 1;
+            }
+        }
+    }
+
+    fn emit_single_handler_span(
+        &self,
+        tracer: &global::BoxedTracer,
+        parent_cx: &OtelContext,
+        h: &PipelineSpanData,
+        start: SystemTime,
+        end: SystemTime,
+    ) {
+        let attributes = vec![
+            KeyValue::new(attr::ORTHIC_HANDLER_PHASE, h.phase.clone()),
+            KeyValue::new(attr::ORTHIC_HANDLER_STEP, h.step.clone()),
+            KeyValue::new(attr::ORTHIC_HANDLER_NAME, h.handler.clone()),
+            KeyValue::new(attr::ORTHIC_HANDLER_DURATION_US, h.duration_us as i64),
+            KeyValue::new(attr::ORTHIC_HANDLER_STATUS, h.status.clone()),
+            KeyValue::new(attr::ORTHIC_HANDLER_PARALLEL, h.parallel),
+        ];
+
+        let builder = tracer
+            .span_builder(format!("orthic.handler.{}", h.handler))
+            .with_kind(SpanKind::Internal)
+            .with_attributes(attributes)
+            .with_start_time(start);
+
+        let mut span = tracer.build_with_context(builder, parent_cx);
+
+        if h.status == "error" {
+            span.set_status(Status::error(format!("{} failed", h.handler)));
+        }
+
+        span.end_with_timestamp(end);
+    }
+
+    /// Emit child spans for lifecycle phases (pipeline, provider, post-response).
+    ///
+    /// Phases are laid out sequentially from `request_start`, each with
+    /// proper start/end timestamps for visual width in trace UIs.
+    pub fn emit_lifecycle_spans(&self, lifecycle: &LifecycleSpanData, request_start: SystemTime) {
+        use std::time::Duration;
+
+        let tracer = global::tracer("orthic-gateway");
+        let parent_cx =
+            OtelContext::new().with_remote_span_context(self.span.span_context().clone());
+
+        let phases: &[(&str, Option<u64>)] = &[
+            ("orthic.lifecycle.pipeline", lifecycle.pipeline_ms),
+            ("orthic.lifecycle.provider", lifecycle.provider_request_ms),
+            ("orthic.lifecycle.post_response", lifecycle.post_response_ms),
+        ];
+
+        let mut offset_ms: u64 = 0;
+        for &(name, duration_ms) in phases {
+            if let Some(ms) = duration_ms {
+                let start = request_start + Duration::from_millis(offset_ms);
+                let end = start + Duration::from_millis(ms);
+                let attributes = vec![KeyValue::new(attr::ORTHIC_LIFECYCLE_DURATION_MS, ms as i64)];
+
+                let builder = tracer
+                    .span_builder(name)
+                    .with_kind(SpanKind::Internal)
+                    .with_attributes(attributes)
+                    .with_start_time(start);
+
+                let mut span = tracer.build_with_context(builder, &parent_cx);
+                span.end_with_timestamp(end);
+                offset_ms += ms;
+            }
+        }
+    }
+
     /// End the span.
     pub fn end(mut self) {
         self.span.end();
@@ -311,6 +468,11 @@ impl RequestSpan {
     pub fn set_fallback_used(&mut self, _used: bool) {}
 
     pub fn set_error(&mut self, _error_type: &str, _message: &str, _status_code: Option<i32>) {}
+
+    pub fn emit_handler_spans(&self, _handlers: &[PipelineSpanData], _request_start: SystemTime) {}
+
+    pub fn emit_lifecycle_spans(&self, _lifecycle: &LifecycleSpanData, _request_start: SystemTime) {
+    }
 
     pub fn end(self) {}
 }
@@ -348,5 +510,424 @@ mod tests {
         span.set_finish_reason("stop");
         span.set_cost(0.01);
         span.end();
+    }
+
+    #[test]
+    fn test_pipeline_span_data() {
+        let data = PipelineSpanData {
+            phase: "pre_request_auth".into(),
+            step: "auth".into(),
+            handler: "auth_handler".into(),
+            duration_us: 5000,
+            status: "ok".into(),
+            parallel: false,
+        };
+        assert_eq!(data.handler, "auth_handler");
+        assert_eq!(data.duration_us, 5000);
+    }
+
+    #[test]
+    fn test_lifecycle_span_data() {
+        let data = LifecycleSpanData {
+            pipeline_ms: Some(25),
+            provider_request_ms: Some(180),
+            post_response_ms: Some(8),
+        };
+        assert_eq!(data.pipeline_ms, Some(25));
+        assert_eq!(data.provider_request_ms, Some(180));
+    }
+
+    #[test]
+    fn test_emit_handler_spans_no_otel() {
+        let ctx = SpanContext::new("openai", "gpt-4");
+        let span = RequestSpan::start(&ctx);
+        let now = SystemTime::now();
+        let handlers = vec![PipelineSpanData {
+            phase: "pre_request".into(),
+            step: "auth".into(),
+            handler: "auth_handler".into(),
+            duration_us: 5000,
+            status: "ok".into(),
+            parallel: false,
+        }];
+        span.emit_handler_spans(&handlers, now);
+
+        let lifecycle = LifecycleSpanData {
+            pipeline_ms: Some(25),
+            provider_request_ms: Some(180),
+            ..Default::default()
+        };
+        span.emit_lifecycle_spans(&lifecycle, now);
+        span.end();
+    }
+}
+
+/// Integration tests that verify actual OTel span emission using InMemorySpanExporter.
+///
+/// These tests must run serially because they share the global OTel tracer provider.
+#[cfg(test)]
+#[cfg(feature = "otel")]
+mod otel_tests {
+    use super::*;
+    use opentelemetry_sdk::{
+        testing::trace::InMemorySpanExporterBuilder,
+        trace::{SimpleSpanProcessor, TracerProvider as SdkTracerProvider},
+    };
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    // Serialize OTel tests — global::set_tracer_provider is process-wide.
+    static OTEL_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Set up an in-memory tracer provider and return the exporter for assertions.
+    /// Caller must hold OTEL_LOCK.
+    fn setup_otel() -> (
+        SdkTracerProvider,
+        opentelemetry_sdk::testing::trace::InMemorySpanExporter,
+    ) {
+        let exporter = InMemorySpanExporterBuilder::new().build();
+        let provider = SdkTracerProvider::builder()
+            .with_span_processor(SimpleSpanProcessor::new(Box::new(exporter.clone())))
+            .build();
+        opentelemetry::global::set_tracer_provider(provider.clone());
+        (provider, exporter)
+    }
+
+    fn find_attr<'a>(
+        attrs: &'a [opentelemetry::KeyValue],
+        key: &str,
+    ) -> Option<&'a opentelemetry::Value> {
+        attrs
+            .iter()
+            .find(|kv| kv.key.as_str() == key)
+            .map(|kv| &kv.value)
+    }
+
+    #[test]
+    fn test_parent_span_emitted_with_correct_attributes() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("openai", "gpt-4")
+            .with_route("rt_123", Some("my-route"))
+            .with_api_key("key_456")
+            .with_workspace("ws_789", Some("org_abc"))
+            .with_streaming(true);
+
+        let mut span = RequestSpan::start(&ctx);
+        span.set_tokens(100, 200);
+        span.set_cost(0.015);
+        span.set_fallback_used(false);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        assert_eq!(spans.len(), 1, "expected 1 parent span");
+
+        let s = &spans[0];
+        assert_eq!(s.name, "gen_ai.chat");
+        assert_eq!(
+            find_attr(&s.attributes, attr::GEN_AI_REQUEST_MODEL),
+            Some(&opentelemetry::Value::String("gpt-4".into()))
+        );
+        assert_eq!(
+            find_attr(&s.attributes, attr::GEN_AI_USAGE_INPUT_TOKENS),
+            Some(&opentelemetry::Value::I64(100))
+        );
+        assert_eq!(
+            find_attr(&s.attributes, attr::GEN_AI_USAGE_OUTPUT_TOKENS),
+            Some(&opentelemetry::Value::I64(200))
+        );
+        assert_eq!(
+            find_attr(&s.attributes, attr::GEN_AI_USAGE_TOTAL_TOKENS),
+            Some(&opentelemetry::Value::I64(300))
+        );
+        assert_eq!(
+            find_attr(&s.attributes, attr::ORTHIC_STREAMING),
+            Some(&opentelemetry::Value::Bool(true))
+        );
+    }
+
+    #[test]
+    fn test_handler_spans_have_correct_timestamps_and_parent() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("openai", "gpt-4");
+        let span = RequestSpan::start(&ctx);
+        let parent_trace_id = span.span.span_context().trace_id();
+        let parent_span_id = span.span.span_context().span_id();
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let handlers = vec![
+            PipelineSpanData {
+                phase: "pre_request_auth".into(),
+                step: "auth".into(),
+                handler: "auth_handler".into(),
+                duration_us: 5_000, // 5ms
+                status: "ok".into(),
+                parallel: false,
+            },
+            PipelineSpanData {
+                phase: "pre_request_security".into(),
+                step: "security".into(),
+                handler: "signature_handler".into(),
+                duration_us: 2_000, // 2ms
+                status: "ok".into(),
+                parallel: false,
+            },
+        ];
+
+        span.emit_handler_spans(&handlers, base);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        // 1 parent + 2 handler child spans
+        assert_eq!(spans.len(), 3, "expected 3 spans (1 parent + 2 handlers)");
+
+        // Find handler spans by name
+        let auth_span = spans
+            .iter()
+            .find(|s| s.name.contains("auth_handler"))
+            .expect("auth_handler span missing");
+        let sig_span = spans
+            .iter()
+            .find(|s| s.name.contains("signature_handler"))
+            .expect("signature_handler span missing");
+
+        // Verify parent-child: same trace_id, parent_span_id matches parent
+        assert_eq!(auth_span.span_context.trace_id(), parent_trace_id);
+        assert_eq!(auth_span.parent_span_id, parent_span_id);
+        assert_eq!(sig_span.span_context.trace_id(), parent_trace_id);
+        assert_eq!(sig_span.parent_span_id, parent_span_id);
+
+        // Verify non-zero duration (start != end)
+        assert_ne!(
+            auth_span.start_time, auth_span.end_time,
+            "auth span should have non-zero duration"
+        );
+        assert_ne!(
+            sig_span.start_time, sig_span.end_time,
+            "sig span should have non-zero duration"
+        );
+
+        // Verify sequential layout: auth starts at base, sig starts at base+5ms
+        assert_eq!(auth_span.start_time, base);
+        assert_eq!(auth_span.end_time, base + Duration::from_micros(5_000));
+        assert_eq!(sig_span.start_time, base + Duration::from_micros(5_000));
+        assert_eq!(
+            sig_span.end_time,
+            base + Duration::from_micros(5_000 + 2_000)
+        );
+
+        // Verify attributes
+        assert_eq!(
+            find_attr(&auth_span.attributes, attr::ORTHIC_HANDLER_NAME),
+            Some(&opentelemetry::Value::String("auth_handler".into()))
+        );
+        assert_eq!(
+            find_attr(&auth_span.attributes, attr::ORTHIC_HANDLER_DURATION_US),
+            Some(&opentelemetry::Value::I64(5_000))
+        );
+    }
+
+    #[test]
+    fn test_parallel_handlers_share_start_time() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("anthropic", "claude-3");
+        let span = RequestSpan::start(&ctx);
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let handlers = vec![
+            // Sequential handler first
+            PipelineSpanData {
+                phase: "pre_request_auth".into(),
+                step: "auth".into(),
+                handler: "auth_handler".into(),
+                duration_us: 3_000,
+                status: "ok".into(),
+                parallel: false,
+            },
+            // Parallel group
+            PipelineSpanData {
+                phase: "pre_request_security".into(),
+                step: "security".into(),
+                handler: "signature_handler".into(),
+                duration_us: 8_000,
+                status: "ok".into(),
+                parallel: true,
+            },
+            PipelineSpanData {
+                phase: "pre_request_security".into(),
+                step: "security".into(),
+                handler: "injection_handler".into(),
+                duration_us: 4_000,
+                status: "ok".into(),
+                parallel: true,
+            },
+            // Sequential after parallel
+            PipelineSpanData {
+                phase: "pre_request_billing".into(),
+                step: "billing".into(),
+                handler: "billing_handler".into(),
+                duration_us: 2_000,
+                status: "ok".into(),
+                parallel: false,
+            },
+        ];
+
+        span.emit_handler_spans(&handlers, base);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        assert_eq!(spans.len(), 5, "1 parent + 4 handlers");
+
+        let sig = spans.iter().find(|s| s.name.contains("signature")).unwrap();
+        let inj = spans.iter().find(|s| s.name.contains("injection")).unwrap();
+        let billing = spans.iter().find(|s| s.name.contains("billing")).unwrap();
+
+        // Parallel handlers share same start (offset = 3000us after auth)
+        let parallel_start = base + Duration::from_micros(3_000);
+        assert_eq!(sig.start_time, parallel_start);
+        assert_eq!(inj.start_time, parallel_start);
+
+        // But end times differ based on their own durations
+        assert_eq!(sig.end_time, parallel_start + Duration::from_micros(8_000));
+        assert_eq!(inj.end_time, parallel_start + Duration::from_micros(4_000));
+
+        // Next sequential handler starts after max(8000, 4000) = 8000us
+        let billing_start = parallel_start + Duration::from_micros(8_000);
+        assert_eq!(billing.start_time, billing_start);
+        assert_eq!(
+            billing.end_time,
+            billing_start + Duration::from_micros(2_000)
+        );
+    }
+
+    #[test]
+    fn test_lifecycle_spans_sequential_layout() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("openai", "gpt-4");
+        let span = RequestSpan::start(&ctx);
+        let parent_trace_id = span.span.span_context().trace_id();
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let lifecycle = LifecycleSpanData {
+            pipeline_ms: Some(25),
+            provider_request_ms: Some(180),
+            post_response_ms: Some(8),
+        };
+
+        span.emit_lifecycle_spans(&lifecycle, base);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        assert_eq!(spans.len(), 4, "1 parent + 3 lifecycle phases");
+
+        let pipeline = spans
+            .iter()
+            .find(|s| s.name == "orthic.lifecycle.pipeline")
+            .unwrap();
+        let provider = spans
+            .iter()
+            .find(|s| s.name == "orthic.lifecycle.provider")
+            .unwrap();
+        let post = spans
+            .iter()
+            .find(|s| s.name == "orthic.lifecycle.post_response")
+            .unwrap();
+
+        // All share same trace_id
+        assert_eq!(pipeline.span_context.trace_id(), parent_trace_id);
+        assert_eq!(provider.span_context.trace_id(), parent_trace_id);
+        assert_eq!(post.span_context.trace_id(), parent_trace_id);
+
+        // Sequential layout: pipeline[0..25ms], provider[25..205ms], post[205..213ms]
+        assert_eq!(pipeline.start_time, base);
+        assert_eq!(pipeline.end_time, base + Duration::from_millis(25));
+
+        assert_eq!(provider.start_time, base + Duration::from_millis(25));
+        assert_eq!(provider.end_time, base + Duration::from_millis(25 + 180));
+
+        assert_eq!(post.start_time, base + Duration::from_millis(25 + 180));
+        assert_eq!(post.end_time, base + Duration::from_millis(25 + 180 + 8));
+
+        // Verify duration attribute
+        assert_eq!(
+            find_attr(&pipeline.attributes, attr::ORTHIC_LIFECYCLE_DURATION_MS),
+            Some(&opentelemetry::Value::I64(25))
+        );
+    }
+
+    #[test]
+    fn test_error_handler_span_has_error_status() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("openai", "gpt-4");
+        let span = RequestSpan::start(&ctx);
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let handlers = vec![PipelineSpanData {
+            phase: "pre_request_security".into(),
+            step: "security".into(),
+            handler: "guardrail_handler".into(),
+            duration_us: 10_000,
+            status: "error".into(),
+            parallel: false,
+        }];
+
+        span.emit_handler_spans(&handlers, base);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        let guardrail = spans.iter().find(|s| s.name.contains("guardrail")).unwrap();
+
+        // Verify error status
+        match &guardrail.status {
+            opentelemetry::trace::Status::Error { description } => {
+                assert!(description.contains("guardrail_handler"));
+            }
+            other => panic!("expected error status, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_lifecycle_skips_none_phases() {
+        let _guard = OTEL_LOCK.lock().unwrap();
+        let (_provider, exporter) = setup_otel();
+
+        let ctx = SpanContext::new("openai", "gpt-4");
+        let span = RequestSpan::start(&ctx);
+
+        let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let lifecycle = LifecycleSpanData {
+            pipeline_ms: Some(25),
+            provider_request_ms: None, // provider timing not available
+            post_response_ms: Some(8),
+        };
+
+        span.emit_lifecycle_spans(&lifecycle, base);
+        span.end();
+
+        let spans = exporter.get_finished_spans().unwrap();
+        // 1 parent + 2 lifecycle (provider skipped)
+        assert_eq!(spans.len(), 3);
+
+        assert!(spans.iter().any(|s| s.name == "orthic.lifecycle.pipeline"));
+        assert!(!spans.iter().any(|s| s.name == "orthic.lifecycle.provider"));
+        assert!(spans
+            .iter()
+            .any(|s| s.name == "orthic.lifecycle.post_response"));
+
+        // post_response starts at 25ms (skipping the missing provider)
+        let post = spans
+            .iter()
+            .find(|s| s.name == "orthic.lifecycle.post_response")
+            .unwrap();
+        assert_eq!(post.start_time, base + Duration::from_millis(25));
     }
 }

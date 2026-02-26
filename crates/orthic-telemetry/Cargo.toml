@@ -20,6 +20,10 @@ tracing-opentelemetry = { workspace = true, optional = true }
 # Async runtime for OTel
 tokio = { workspace = true, optional = true }
 
+[dev-dependencies]
+opentelemetry = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
+
 [features]
 default = []
 otel = ["opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "tracing-opentelemetry", "tokio"]

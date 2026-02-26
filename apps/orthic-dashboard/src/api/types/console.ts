@@ -558,19 +558,32 @@ export interface components {
       error_message?: string | null;
       fallback_from_route_id?: string | null;
       fallback_used?: boolean | null;
+      /** @description Per-handler timing breakdown (phase, step, handler, duration_us, status, parallel). */
+      handler_timings?: components["schemas"]["HandlerTimingEntry"][] | null;
       is_streaming?: boolean | null;
       /** Format: int32 */
       latency_ms?: number | null;
+      lifecycle_timing?: null | components["schemas"]["LifecycleTimingEntry"];
       logid: string;
       model?: string | null;
       organization_id?: string | null;
+      /** @description Pipeline phase timing breakdown (e.g. pre_request_ms, pre_forward_ms). */
+      pipeline_timing?: {
+        [key: string]: number;
+      } | null;
       prompt_content?: string | null;
       provider?: string | null;
       provider_id?: string | null;
       response_content?: string | null;
+      /** @description Retry attempts with per-attempt timing and status. */
+      retry_attempts?: components["schemas"]["RetryAttemptEntry"][] | null;
       risk_level?: string | null;
       risk_types?: string[] | null;
       route_id?: string | null;
+      /** @description Session ID for multi-request grouping. */
+      session_id?: string | null;
+      /** @description Span ID for this request. */
+      span_id?: string | null;
       status: string;
       /** Format: int32 */
       status_code?: number | null;
@@ -581,6 +594,8 @@ export interface components {
       /** Format: int32 */
       tokens_total?: number | null;
       tools_used?: components["schemas"]["ToolUsageResponse"][] | null;
+      /** @description Trace ID for distributed tracing. */
+      trace_id?: string | null;
       /** Format: int32 */
       ttft_ms?: number | null;
       workspace_id?: string | null;
@@ -1036,6 +1051,16 @@ export interface components {
       total_count: number;
     };
     FilterValue: string | string[];
+    /** @description Schema-only type for handler timing entries (used by utoipa, not serialized). */
+    HandlerTimingEntry: {
+      /** Format: int64 */
+      duration_us: number;
+      handler: string;
+      parallel: boolean;
+      phase: string;
+      status: string;
+      step: string;
+    };
     /** @description Health check response (liveness probe). */
     HealthResponse: {
       service: string;
@@ -1160,6 +1185,15 @@ export interface components {
      * @enum {string}
      */
     KeySelectionModeDto: "weighted" | "round_robin" | "random" | "fallback" | "least_cost";
+    /** @description Schema-only type for lifecycle timing (used by utoipa, not serialized). */
+    LifecycleTimingEntry: {
+      /** Format: int64 */
+      pipeline_ms: number;
+      /** Format: int64 */
+      post_response_ms: number;
+      /** Format: int64 */
+      provider_request_ms: number;
+    };
     /** @description Paginated chat logs response (matches orthic-gateway format). */
     ListChatLogsResponse: {
       data: components["schemas"]["ChatLogResponse"][];
@@ -1345,6 +1379,14 @@ export interface components {
        * @description Version number to restore.
        */
       version: number;
+    };
+    /** @description Schema-only type for retry attempt entries (used by utoipa, not serialized). */
+    RetryAttemptEntry: {
+      /** Format: int32 */
+      attempt: number;
+      /** Format: int64 */
+      duration_ms: number;
+      status: string;
     };
     /** @description Request to rotate a provider key. */
     RotateProviderKeyRequest: {

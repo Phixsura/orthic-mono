@@ -15,6 +15,7 @@
 
 mod alert;
 mod api_key;
+mod audit_log;
 mod billing;
 mod cache_invalidator;
 mod chat_log;
@@ -60,7 +61,7 @@ pub use webhook::{
 // M8: Chat logs, PII rules, Settings, Feedback
 pub use chat_log::{
     ChatLogInfo, ChatLogService, ChatLogStatsInfo, ChatLogStatsQuery, ListChatLogsQuery,
-    PaginatedChatLogs, ToolUsageInfo,
+    PaginatedChatLogs, PaginatedSessions, SessionDetailInfo, SessionInfo, ToolUsageInfo,
 };
 pub use feedback::{
     FeedbackInfo, FeedbackService, FeedbackStatsInfo, FeedbackStatsQuery, FeedbackSummary,
@@ -88,6 +89,9 @@ pub use user_mgmt::{InviteInfo, MemberInfo, UserMgmtService};
 
 // Alert management
 pub use alert::AlertService;
+
+// Audit log management
+pub use audit_log::{AuditLogInfo, AuditLogService, ListAuditLogsQuery, PaginatedAuditLogs};
 
 /// Convert StorageError to ConsoleError with proper HTTP status codes.
 ///

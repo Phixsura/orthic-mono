@@ -78,6 +78,12 @@ pub struct AuditEvent {
 
     // Custom metadata (from X-Orthic-Meta-* headers)
     pub metadata: Option<serde_json::Value>,
+
+    // Trace context
+    pub trace_id: Option<String>,
+    pub span_id: Option<String>,
+    pub parent_span_id: Option<String>,
+    pub session_id: Option<String>,
 }
 
 impl AuditEvent {
@@ -111,6 +117,10 @@ impl AuditEvent {
             risk_level: None,
             risk_types: None,
             metadata: None,
+            trace_id: None,
+            span_id: None,
+            parent_span_id: None,
+            session_id: None,
         }
     }
 
@@ -153,5 +163,23 @@ impl AuditEvent {
     /// Set custom metadata from X-Orthic-Meta-* headers.
     pub fn set_metadata(&mut self, metadata: serde_json::Value) {
         self.metadata = Some(metadata);
+    }
+
+    /// Strip verbose detail for sampled-down events.
+    ///
+    /// Removes handler timings, prompt/response content, and tool details
+    /// while keeping essential metadata (lifecycle timing, trace context, tokens, cost).
+    pub fn strip_detail(&mut self) {
+        self.prompt_content = None;
+        self.response_content = None;
+        self.tools_used = None;
+
+        // Remove verbose metadata keys but keep lifecycle summary
+        if let Some(ref mut meta) = self.metadata {
+            if let Some(obj) = meta.as_object_mut() {
+                obj.remove("_handler_timings");
+                obj.remove("_retry_attempts");
+            }
+        }
     }
 }

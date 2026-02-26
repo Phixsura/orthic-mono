@@ -18,6 +18,7 @@
 
 pub mod alerts;
 pub mod api_key;
+pub mod audit_log;
 pub mod billing;
 pub mod chat_log;
 pub mod dashboard;
@@ -36,6 +37,7 @@ pub mod webhook;
 
 pub use alerts::alerts_routes;
 pub use api_key::api_key_routes;
+pub use audit_log::audit_log_routes;
 pub use billing::billing_routes;
 pub use chat_log::chat_log_routes;
 pub use dashboard::dashboard_routes;
