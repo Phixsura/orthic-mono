@@ -10,8 +10,7 @@ use sha2::{Digest, Sha256};
 use std::time::SystemTime;
 
 /// All-zeros hash used as the `previous_hash` for the first entry in a chain.
-pub const GENESIS_HASH: &str =
-    "0000000000000000000000000000000000000000000000000000000000000000";
+pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 /// Maintains per-workspace chain state and computes tamper-evident hashes.
 pub struct AuditChainHasher {
@@ -318,7 +317,11 @@ mod tests {
         assert!(!result.valid);
         assert_eq!(result.first_invalid_index, Some(1));
         assert!(
-            result.error.as_deref().unwrap_or("").contains("chain link broken"),
+            result
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .contains("chain link broken"),
             "expected broken-link error, got: {:?}",
             result.error,
         );

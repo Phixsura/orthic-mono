@@ -128,7 +128,9 @@ pub struct TestSummary {
 /// This simulates what the handlers would do without going through HTTP.
 /// Records actual metrics using the orthic_telemetry::metrics module.
 pub fn execute_synthetic_test(request: &SyntheticTestRequest) -> SyntheticTestResult {
-    use orthic_telemetry::metrics::{record_request, record_request_duration, record_tokens, RequestLabels};
+    use orthic_telemetry::metrics::{
+        record_request, record_request_duration, record_tokens, RequestLabels,
+    };
 
     let deltas = Vec::new();
     let mut expected_metrics_hit = Vec::new();
@@ -225,15 +227,20 @@ pub fn validate_metrics_delta(
         ("status", "success"),
     ];
 
-    let before_val = extract_metric_value(before, "orthic_gateway_requests_total", &labels).unwrap_or(0.0);
-    let after_val = extract_metric_value(after, "orthic_gateway_requests_total", &labels).unwrap_or(0.0);
+    let before_val =
+        extract_metric_value(before, "orthic_gateway_requests_total", &labels).unwrap_or(0.0);
+    let after_val =
+        extract_metric_value(after, "orthic_gateway_requests_total", &labels).unwrap_or(0.0);
     let delta = after_val - before_val;
 
     if delta > 0.0 {
         expected_metrics_hit.push("orthic_gateway_requests_total".to_string());
         deltas.push(MetricDelta {
             name: "orthic_gateway_requests_total".to_string(),
-            labels: labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            labels: labels
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             before: before_val,
             after: after_val,
             delta,
@@ -269,7 +276,10 @@ pub fn validate_metrics_delta(
         expected_metrics_hit.push("orthic_gateway_tokens_total".to_string());
         deltas.push(MetricDelta {
             name: "orthic_gateway_tokens_total".to_string(),
-            labels: token_labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            labels: token_labels
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             before: before_input,
             after: after_input,
             delta: input_delta,
@@ -299,7 +309,10 @@ pub fn validate_metrics_delta(
             expected_metrics_hit.push("orthic_gateway_requests_total (errors)".to_string());
             deltas.push(MetricDelta {
                 name: "orthic_gateway_requests_total (errors)".to_string(),
-                labels: error_labels.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                labels: error_labels
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
                 before: before_errors,
                 after: after_errors,
                 delta: error_delta,
@@ -393,7 +406,10 @@ orthic_gateway_requests_total{provider="test",model="test-model",status="success
         assert!(result.success);
         assert!(!result.deltas.is_empty());
 
-        let request_delta = result.deltas.iter().find(|d| d.name == "orthic_gateway_requests_total");
+        let request_delta = result
+            .deltas
+            .iter()
+            .find(|d| d.name == "orthic_gateway_requests_total");
         assert!(request_delta.is_some());
         let delta = request_delta.unwrap();
         assert_eq!(delta.delta, 5.0);

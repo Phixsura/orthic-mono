@@ -5,7 +5,9 @@ use crate::routing::smart::ProviderMetrics;
 use crate::routing::{ParsedRouteConfig, ResolvedTarget, RoutingTarget};
 use async_trait::async_trait;
 use orthic_common::ErrorCode;
-use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, ProviderKey, Route, RouteConfig, StorageError};
+use orthic_storage::{
+    hash_key, ApiKey, GatewayCache, Provider, ProviderKey, Route, RouteConfig, StorageError,
+};
 use orthic_telemetry::{debug_, metrics};
 use std::sync::Arc;
 
@@ -47,7 +49,10 @@ impl AuthHandler {
     }
 
     /// Create with shared provider metrics for smart routing.
-    pub fn with_metrics(gateway_cache: Arc<GatewayCache>, provider_metrics: Arc<ProviderMetrics>) -> Self {
+    pub fn with_metrics(
+        gateway_cache: Arc<GatewayCache>,
+        provider_metrics: Arc<ProviderMetrics>,
+    ) -> Self {
         Self {
             gateway_cache,
             provider_metrics,
@@ -100,9 +105,10 @@ impl AuthHandler {
             .resolve_route(&api_key_record.workspace_id, route_name, tag)
             .await
             .map_err(|e| match e {
-                StorageError::NotFound(_) => {
-                    OrthicError::new(ErrorCode::ROUTE_NOT_FOUND, format!("route not found: {}", route_name))
-                }
+                StorageError::NotFound(_) => OrthicError::new(
+                    ErrorCode::ROUTE_NOT_FOUND,
+                    format!("route not found: {}", route_name),
+                ),
                 _ => OrthicError::from(e),
             })?;
 
@@ -141,26 +147,42 @@ impl AuthHandler {
         }
 
         // Parse complete route config from YAML
-        let parsed_config = ParsedRouteConfig::from_yaml(&route_config.config_yaml)
-            .map_err(|e| OrthicError::new(ErrorCode::INVALID_CONFIG, format!("invalid route config: {}", e)))?;
+        let parsed_config =
+            ParsedRouteConfig::from_yaml(&route_config.config_yaml).map_err(|e| {
+                OrthicError::new(
+                    ErrorCode::INVALID_CONFIG,
+                    format!("invalid route config: {}", e),
+                )
+            })?;
 
         // Use routing section for target selection
         // Always pass route_id for per-route round-robin counter isolation
-        let routing_config = parsed_config.routing.as_ref()
-            .map(|r| crate::routing::RoutingConfig::with_route_id(r.targets.clone(), route.id.clone()))
-            .unwrap_or_else(|| crate::routing::RoutingConfig::with_route_id(vec![], route.id.clone()));
+        let routing_config = parsed_config
+            .routing
+            .as_ref()
+            .map(|r| {
+                crate::routing::RoutingConfig::with_route_id(r.targets.clone(), route.id.clone())
+            })
+            .unwrap_or_else(|| {
+                crate::routing::RoutingConfig::with_route_id(vec![], route.id.clone())
+            });
 
         // Select target based on strategy
         let strategy = route_config.routing_strategy();
         let selected_target = if matches!(strategy, orthic_storage::RoutingStrategy::Smart) {
-            let smart_config = parsed_config.routing.as_ref().and_then(|r| r.smart.as_ref());
+            let smart_config = parsed_config
+                .routing
+                .as_ref()
+                .and_then(|r| r.smart.as_ref());
             routing_config
                 .select_target_smart(smart_config, Some(&self.provider_metrics))
-                .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?
+                .ok_or_else(|| {
+                    OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured")
+                })?
         } else {
-            routing_config
-                .select_target(strategy)
-                .ok_or_else(|| OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured"))?
+            routing_config.select_target(strategy).ok_or_else(|| {
+                OrthicError::new(ErrorCode::INVALID_CONFIG, "no targets configured")
+            })?
         };
 
         // Build resolved target with fallbacks if using fallback strategy
@@ -226,12 +248,12 @@ impl Handler<PipelineContext> for AuthHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
-        let api_key = ctx
-            .api_key()
-            .ok_or_else(|| {
-                metrics::record_security_check("unknown", "unknown", "unknown", "api_key", "failed", "none");
-                OrthicError::unauthorized("API key not provided")
-            })?;
+        let api_key = ctx.api_key().ok_or_else(|| {
+            metrics::record_security_check(
+                "unknown", "unknown", "unknown", "api_key", "failed", "none",
+            );
+            OrthicError::unauthorized("API key not provided")
+        })?;
 
         // Get model field from request (format: "route_name" or "route_name:tag")
         let model = ctx
@@ -280,7 +302,9 @@ impl Handler<PipelineContext> for AuthHandler {
                 ctx
             }
             Err(e) => {
-                metrics::record_security_check("unknown", "unknown", "unknown", "api_key", "failed", "none");
+                metrics::record_security_check(
+                    "unknown", "unknown", "unknown", "api_key", "failed", "none",
+                );
                 return Err(e);
             }
         };
@@ -377,5 +401,4 @@ mod tests {
         assert_eq!(name, "route");
         assert_eq!(tag, Some("v2"));
     }
-
 }

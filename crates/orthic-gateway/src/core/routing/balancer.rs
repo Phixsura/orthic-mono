@@ -41,7 +41,9 @@ impl LoadBalancer {
             // LeastConnections not yet implemented, use first endpoint
             Strategy::LeastConnections => 0,
             // WeightedRoundRobin not yet implemented, fall back to round-robin
-            Strategy::WeightedRoundRobin => self.counter.fetch_add(1, Ordering::Relaxed) % endpoints,
+            Strategy::WeightedRoundRobin => {
+                self.counter.fetch_add(1, Ordering::Relaxed) % endpoints
+            }
         }
     }
 }

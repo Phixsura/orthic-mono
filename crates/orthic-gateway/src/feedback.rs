@@ -12,7 +12,8 @@ use http::{Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use orthic_common::LogId;
 use orthic_storage::{
-    hash_key, ActorType, ChatLogStore, FeedbackStore, GatewayCache, RequestFeedbackChangeset, StorageError,
+    hash_key, ActorType, ChatLogStore, FeedbackStore, GatewayCache, RequestFeedbackChangeset,
+    StorageError,
 };
 use orthic_telemetry::{info_, warn_};
 use serde::{Deserialize, Serialize};
@@ -256,13 +257,11 @@ impl FeedbackHandler {
     /// serialization or response building fails, instead of panicking.
     fn build_json_response<T: serde::Serialize>(status: StatusCode, body: &T) -> Response<BoxBody> {
         match serde_json::to_vec(body) {
-            Ok(json_body) => {
-                Response::builder()
-                    .status(status)
-                    .header("Content-Type", "application/json")
-                    .body(BoxBody::new(http_body_util::Full::new(json_body.into())))
-                    .unwrap_or_else(|_| Self::fallback_error_response())
-            }
+            Ok(json_body) => Response::builder()
+                .status(status)
+                .header("Content-Type", "application/json")
+                .body(BoxBody::new(http_body_util::Full::new(json_body.into())))
+                .unwrap_or_else(|_| Self::fallback_error_response()),
             Err(e) => {
                 // Log serialization error and return a fallback response
                 orthic_telemetry::error_!(

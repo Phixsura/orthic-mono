@@ -72,8 +72,9 @@ impl EnvMasterKeyProvider {
     /// # Errors
     /// Returns an error if the file cannot be read or contains an invalid key.
     pub fn from_file(path: &str) -> Result<Self, EncryptionError> {
-        let encoded = std::fs::read_to_string(path)
-            .map_err(|e| EncryptionError::MasterKey(format!("failed to read key file {}: {}", path, e)))?;
+        let encoded = std::fs::read_to_string(path).map_err(|e| {
+            EncryptionError::MasterKey(format!("failed to read key file {}: {}", path, e))
+        })?;
 
         Self::from_base64(encoded.trim())
     }

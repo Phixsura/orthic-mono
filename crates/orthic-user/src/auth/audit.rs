@@ -878,7 +878,7 @@ impl AuditService {
         user_id: &str,
         days: i64,
     ) -> Result<Vec<IpAddr>, AuthError> {
-        let since = Utc::now() - Duration::days(days as i64);
+        let since = Utc::now() - Duration::days(days);
 
         let logs = self
             .store

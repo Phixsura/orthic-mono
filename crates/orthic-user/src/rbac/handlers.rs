@@ -402,14 +402,10 @@ impl<S: RoleStore + 'static> RbacHandler<S> {
     pub async fn get_role(&self, req: GetRoleRequest) -> Result<GetRoleResponse, RbacError> {
         debug_!(role_id = %req.role_id, "Getting role details");
 
-        let role = self
-            .service
-            .get_role(&req.role_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(role_id = %req.role_id, "Role not found");
-                RbacError::RoleNotFound(req.role_id.clone())
-            })?;
+        let role = self.service.get_role(&req.role_id).await?.ok_or_else(|| {
+            warn_!(role_id = %req.role_id, "Role not found");
+            RbacError::RoleNotFound(req.role_id.clone())
+        })?;
 
         let permissions = self.service.get_role_permissions(&req.role_id).await?;
 

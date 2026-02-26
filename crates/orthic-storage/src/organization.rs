@@ -470,11 +470,7 @@ impl OrganizationStore {
     }
 
     /// Check if a user is a member of a specific team.
-    pub async fn is_team_member(
-        &self,
-        team_id: &str,
-        user_id: &str,
-    ) -> Result<bool, StorageError> {
+    pub async fn is_team_member(&self, team_id: &str, user_id: &str) -> Result<bool, StorageError> {
         let row: Option<(i64,)> = sqlx::query_as(
             r#"
             SELECT 1 as is_member

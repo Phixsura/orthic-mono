@@ -229,7 +229,12 @@ impl BillingStore {
         .bind(region)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("pricing for {}:{} in {}", provider_type, model, region)))
+        .ok_or_else(|| {
+            StorageError::NotFound(format!(
+                "pricing for {}:{} in {}",
+                provider_type, model, region
+            ))
+        })
     }
 
     /// Get pricing for a model (default region: us).
@@ -240,7 +245,8 @@ impl BillingStore {
         provider_type: &str,
         model: &str,
     ) -> Result<ModelPricing, StorageError> {
-        self.get_pricing_for_region(provider_type, model, "us").await
+        self.get_pricing_for_region(provider_type, model, "us")
+            .await
     }
 
     // --------------------------------------------------------
@@ -295,7 +301,11 @@ impl BillingStore {
     }
 
     /// Check if account has sufficient balance.
-    pub async fn check_balance(&self, workspace_id: &str, amount: i64) -> Result<bool, StorageError> {
+    pub async fn check_balance(
+        &self,
+        workspace_id: &str,
+        amount: i64,
+    ) -> Result<bool, StorageError> {
         let account = self.get_or_create_account(workspace_id).await?;
         let available = account.balance + account.credit_limit.unwrap_or(0);
         Ok(available >= amount)
@@ -543,12 +553,8 @@ impl BillingStore {
         let input = input_tokens.max(0) as i64;
         let output = output_tokens.max(0) as i64;
 
-        let input_cost = input
-            .saturating_mul(pricing.input_price_per_million)
-            / 1_000_000;
-        let output_cost = output
-            .saturating_mul(pricing.output_price_per_million)
-            / 1_000_000;
+        let input_cost = input.saturating_mul(pricing.input_price_per_million) / 1_000_000;
+        let output_cost = output.saturating_mul(pricing.output_price_per_million) / 1_000_000;
         let total_cost = input_cost.saturating_add(output_cost);
 
         (input_cost, output_cost, total_cost)
@@ -583,28 +589,20 @@ impl BillingStore {
         let cache_write = cache_write_tokens.max(0) as i64;
 
         // Regular token costs
-        let input_cost = input
-            .saturating_mul(pricing.input_price_per_million)
-            / 1_000_000;
-        let output_cost = output
-            .saturating_mul(pricing.output_price_per_million)
-            / 1_000_000;
+        let input_cost = input.saturating_mul(pricing.input_price_per_million) / 1_000_000;
+        let output_cost = output.saturating_mul(pricing.output_price_per_million) / 1_000_000;
 
         // Cache read cost: use explicit price if available, else 10% of input
         let cache_read_rate = pricing
             .cache_read_price_per_million
             .unwrap_or(pricing.input_price_per_million / 10);
-        let cached_input_cost = cached_input
-            .saturating_mul(cache_read_rate)
-            / 1_000_000;
+        let cached_input_cost = cached_input.saturating_mul(cache_read_rate) / 1_000_000;
 
         // Cache write cost: use explicit price if available, else 125% of input
         let cache_write_rate = pricing
             .cache_write_price_per_million
             .unwrap_or_else(|| pricing.input_price_per_million.saturating_mul(125) / 100);
-        let cache_write_cost = cache_write
-            .saturating_mul(cache_write_rate)
-            / 1_000_000;
+        let cache_write_cost = cache_write.saturating_mul(cache_write_rate) / 1_000_000;
 
         let cached_cost = cached_input_cost.saturating_add(cache_write_cost);
         let total_cost = input_cost

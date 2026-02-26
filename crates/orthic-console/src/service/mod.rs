@@ -47,9 +47,7 @@ pub use provider::{
     CreateProviderParams, ListProvidersQuery, PaginatedProviders, ProviderService,
     UpdateProviderParams,
 };
-pub use provider_key::{
-    CreateProviderKeyParams, ProviderKeyService, UpdateProviderKeyParams,
-};
+pub use provider_key::{CreateProviderKeyParams, ProviderKeyService, UpdateProviderKeyParams};
 pub use route::{
     CreateRouteConfigParams, CreateRouteParams, ListRoutesQuery, PaginatedRoutes, RouteService,
     RouteWithConfigs, UpdateRouteConfigParams, UpdateRouteParams,

@@ -194,7 +194,10 @@ impl SimplePiiDetector {
                     match pii_type {
                         PiiType::BankAccount => {
                             // Only validate IBAN-format matches (starts with letter)
-                            let is_iban = value.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
+                            let is_iban = value
+                                .chars()
+                                .next()
+                                .is_some_and(|c| c.is_ascii_alphabetic());
                             if is_iban && !validator.validate(&value) {
                                 continue;
                             }
@@ -207,7 +210,8 @@ impl SimplePiiDetector {
                         }
                         _ => {
                             // For credit card and others, remove separators before validation
-                            let clean_value: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
+                            let clean_value: String =
+                                value.chars().filter(|c| c.is_ascii_digit()).collect();
                             if !validator.validate(&clean_value) {
                                 continue;
                             }
@@ -405,7 +409,11 @@ mod tests {
 
         // Should not match short alphanumeric strings (reduced false positives)
         let matches = detector.detect("Code: ABC123");
-        assert_eq!(matches.len(), 0, "Should not match short alphanumeric strings");
+        assert_eq!(
+            matches.len(),
+            0,
+            "Should not match short alphanumeric strings"
+        );
     }
 
     #[test]

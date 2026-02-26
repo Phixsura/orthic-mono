@@ -97,7 +97,14 @@ fn test_verify_expired_token() {
     let service = JwtService::new_hs256(b"test-secret-key-at-least-32-bytes", config);
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .expect("Failed to generate token pair");
 
     // Token should be expired (created with expiry 5 minutes in the past)
@@ -110,7 +117,14 @@ fn test_verify_refresh_token() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_xyz")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_xyz",
+        )
         .expect("Failed to generate token pair");
 
     let info = service
@@ -174,7 +188,14 @@ fn test_token_without_organization() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     let claims = service
@@ -210,7 +231,14 @@ fn test_corrupted_token_signature() {
     let service = create_test_jwt_service();
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Corrupt the signature
@@ -228,7 +256,14 @@ fn test_wrong_secret_verification() {
     let service2 = JwtService::new_hs256(b"different-secret-for-service-tw", JwtConfig::default());
 
     let pair = service1
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Token from service1 should not verify with service2

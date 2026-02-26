@@ -118,7 +118,9 @@ impl CurrencyService {
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await
-            .map_err(|e| ConsoleError::internal(format!("Failed to fetch exchange rates: {}", e)))?;
+            .map_err(|e| {
+                ConsoleError::internal(format!("Failed to fetch exchange rates: {}", e))
+            })?;
 
         if !response.status().is_success() {
             return Err(ConsoleError::internal(format!(
@@ -134,10 +136,9 @@ impl CurrencyService {
             rates: HashMap<String, f64>,
         }
 
-        let ecb_data: EcbResponse = response
-            .json()
-            .await
-            .map_err(|e| ConsoleError::internal(format!("Failed to parse exchange rates: {}", e)))?;
+        let ecb_data: EcbResponse = response.json().await.map_err(|e| {
+            ConsoleError::internal(format!("Failed to parse exchange rates: {}", e))
+        })?;
 
         // Add EUR to rates (it's the base, so rate is 1.0)
         let mut rates = ecb_data.rates;

@@ -42,10 +42,7 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
         debug!("executing pre_request phases");
 
         for phase in &self.pre_request {
-            phase
-                .execute(ctx)
-                .await
-                .map_err(first_error)?;
+            phase.execute(ctx).await.map_err(first_error)?;
         }
 
         Ok(())
@@ -58,10 +55,7 @@ impl<Ctx: Send + Sync> Pipeline<Ctx> {
         debug!("executing pre_forward phases");
 
         for phase in &self.pre_forward {
-            phase
-                .execute(ctx)
-                .await
-                .map_err(first_error)?;
+            phase.execute(ctx).await.map_err(first_error)?;
         }
 
         Ok(())
@@ -172,6 +166,8 @@ impl<Ctx: Send + Sync> Default for PipelineBuilder<Ctx> {
 fn first_error(errors: Vec<OrthicError>) -> PipelineError {
     match errors.into_iter().next() {
         Some(e) => PipelineError::Step(e),
-        None => PipelineError::Step(OrthicError::internal("pipeline phase failed with no error details")),
+        None => PipelineError::Step(OrthicError::internal(
+            "pipeline phase failed with no error details",
+        )),
     }
 }

@@ -17,7 +17,9 @@ use orthic_gateway::{
     sidecar::{OptionalSidecar, SidecarClient},
     ChatLogRetention, GatewayServer, GatewayService,
 };
-use orthic_storage::{encryption::EncryptionService, BillingStore, ChatLogStore, GatewayCache, Store};
+use orthic_storage::{
+    encryption::EncryptionService, BillingStore, ChatLogStore, GatewayCache, Store,
+};
 use orthic_telemetry::{error_, info_, warn_};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -30,10 +32,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .expect("Failed to install rustls crypto provider");
 
     // Load config: embedded -> file -> env vars
-    let config = orthic_gateway::config::load_from_args().unwrap_or_else(|e| {
-        eprintln!("config error: {e}, using defaults");
-        Config::default()
-    });
+    let config = match orthic_gateway::config::load_from_args() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("fatal: config error: {e}");
+            return Err(e.to_string().into());
+        }
+    };
 
     // Initialize logging/tracing
     let otel_enabled = init_telemetry(&config).await;
@@ -95,10 +100,7 @@ async fn init_telemetry(config: &Config) -> bool {
 }
 
 /// Run the gateway with full auth/quota/billing pipeline.
-async fn run(
-    config: Config,
-    addr: SocketAddr,
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
     // ============================================================
     // Phase 1: Configuration Validation
     // ============================================================
@@ -143,16 +145,20 @@ async fn run(
         .await
         .map_err(|e| {
             error_!(error = %e, url = %db_url, "failed to connect to database");
-            format!("database connection failed: {} - ensure PostgreSQL is running", e)
+            format!(
+                "database connection failed: {} - ensure PostgreSQL is running",
+                e
+            )
         })?;
 
     // Verify database connectivity with a simple query
-    orthic_storage::health_check(&pool)
-        .await
-        .map_err(|e| {
-            error_!(error = %e, "database health check failed");
-            format!("database health check failed: {} - ensure PostgreSQL is running and accessible", e)
-        })?;
+    orthic_storage::health_check(&pool).await.map_err(|e| {
+        error_!(error = %e, "database health check failed");
+        format!(
+            "database health check failed: {} - ensure PostgreSQL is running and accessible",
+            e
+        )
+    })?;
 
     info_!("database connected and verified");
 

@@ -86,8 +86,7 @@ pub struct CacheInvalidator {
 impl CacheInvalidator {
     /// Create a new cache invalidator with Redis connection.
     pub async fn new(redis_url: &str) -> Result<Self, String> {
-        let client = Client::open(redis_url)
-            .map_err(|e| format!("failed to open redis: {}", e))?;
+        let client = Client::open(redis_url).map_err(|e| format!("failed to open redis: {}", e))?;
         let conn = ConnectionManager::new(client)
             .await
             .map_err(|e| format!("failed to connect redis: {}", e))?;

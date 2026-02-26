@@ -12,17 +12,17 @@ use crate::pipeline::handlers::CachedResponse;
 use crate::pipeline::PipelineContext;
 use crate::quota::QuotaChecker;
 use crate::sidecar::{ForwardResponse, OptionalSidecar};
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use bytes::Bytes;
 use futures::StreamExt;
 use http::StatusCode;
+use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use orthic_route_protocol::{BackoffStrategy, RetryConfig};
 use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
     Provider, ProviderKey,
 };
 use orthic_telemetry::{debug_, info_, metrics, warn_};
-use secrecy::{ExposeSecret, zeroize::Zeroizing};
+use secrecy::{zeroize::Zeroizing, ExposeSecret};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -179,8 +179,7 @@ impl ForwardService {
                     "returning cached response as stream (cache hit)"
                 );
                 let sse_data = format!("data: {}\n\ndata: [DONE]\n\n", cached.body);
-                let stream =
-                    futures::stream::once(async move { Ok(Bytes::from(sse_data)) });
+                let stream = futures::stream::once(async move { Ok(Bytes::from(sse_data)) });
                 return Some(Ok(Box::pin(stream)));
             }
         }
@@ -465,8 +464,8 @@ impl ForwardService {
 
     /// Parse Sidecar forward response into ChatResponse.
     fn parse_sidecar_response(response: ForwardResponse) -> Result<ChatResponse, ProviderError> {
-        let status = StatusCode::from_u16(response.status_code)
-            .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let status =
+            StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
 
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
@@ -580,9 +579,9 @@ impl ForwardService {
             }
         }
 
-        Some(Err(
-            last_error.unwrap_or(ProviderError::Request("max retries exceeded".into()))
-        ))
+        Some(Err(last_error.unwrap_or(ProviderError::Request(
+            "max retries exceeded".into(),
+        ))))
     }
 
     async fn forward_stream_with_retry(
@@ -666,9 +665,9 @@ impl ForwardService {
             }
         }
 
-        Some(Err(
-            last_error.unwrap_or(ProviderError::Request("max retries exceeded".into()))
-        ))
+        Some(Err(last_error.unwrap_or(ProviderError::Request(
+            "max retries exceeded".into(),
+        ))))
     }
 
     /// Calculate retry delay based on backoff strategy.
@@ -802,7 +801,10 @@ impl ForwardService {
     ///
     /// Uses Sidecar if available and healthy, otherwise falls back to in-process decryption.
     /// Returns a `Zeroizing<String>` that will be securely zeroed when dropped.
-    async fn decrypt_key_from_provider_key(&self, provider_key: &ProviderKey) -> Option<Zeroizing<String>> {
+    async fn decrypt_key_from_provider_key(
+        &self,
+        provider_key: &ProviderKey,
+    ) -> Option<Zeroizing<String>> {
         let ciphertext_hex = &provider_key.encrypted_key;
         let nonce_b64 = &provider_key.key_nonce;
         let org_id = Some(provider_key.organization_id.as_str());

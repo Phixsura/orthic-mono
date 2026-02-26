@@ -7,10 +7,7 @@
 //! - `StrictWorkspaceId`: requires workspace_id in JWT claims (401 if missing)
 //! - `FallbackWorkspaceId`: workspace_id → org_id → user_id chain (never fails)
 
-use axum::{
-    extract::FromRequestParts,
-    http::request::Parts,
-};
+use axum::{extract::FromRequestParts, http::request::Parts};
 use std::sync::Arc;
 
 use super::auth::UserContext;

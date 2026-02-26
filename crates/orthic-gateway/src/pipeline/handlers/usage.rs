@@ -159,7 +159,6 @@ impl Handler<PipelineContext> for UsageHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::pipeline::dag::PipelineContext;
 
     #[test]
@@ -281,7 +280,13 @@ mod tests {
             ("error", 0, 0, 0, 0)
         } else {
             let (cost, fee) = ctx.cost();
-            ("success", ctx.input_tokens(), ctx.output_tokens(), cost, fee)
+            (
+                "success",
+                ctx.input_tokens(),
+                ctx.output_tokens(),
+                cost,
+                fee,
+            )
         };
 
         assert_eq!(status, "error");
@@ -306,7 +311,13 @@ mod tests {
             ("error", 0, 0, 0, 0)
         } else {
             let (cost, fee) = ctx.cost();
-            ("success", ctx.input_tokens(), ctx.output_tokens(), cost, fee)
+            (
+                "success",
+                ctx.input_tokens(),
+                ctx.output_tokens(),
+                cost,
+                fee,
+            )
         };
 
         assert_eq!(status, "success");

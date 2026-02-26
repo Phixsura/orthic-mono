@@ -5,8 +5,8 @@ use orthic_storage::{Route, RouteConfig, RouteWithDefaultConfig};
 use serde::{Deserialize, Serialize};
 
 use crate::service::{
-    CreateRouteConfigParams, CreateRouteParams, ListRoutesQuery, PaginatedRoutes,
-    RouteWithConfigs, UpdateRouteConfigParams, UpdateRouteParams,
+    CreateRouteConfigParams, CreateRouteParams, ListRoutesQuery, PaginatedRoutes, RouteWithConfigs,
+    UpdateRouteConfigParams, UpdateRouteParams,
 };
 
 // ============================================================
@@ -58,13 +58,21 @@ impl RouteFeatures {
         if let Some(cache) = config.get("cache") {
             // Check exact cache
             if let Some(exact) = cache.get("exact") {
-                if exact.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false) {
+                if exact
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
                     return true;
                 }
             }
             // Check semantic cache
             if let Some(semantic) = cache.get("semantic") {
-                if semantic.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false) {
+                if semantic
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
                     return true;
                 }
             }
@@ -150,9 +158,7 @@ impl CreateRouteRequest {
                 }
                 Some(m)
             }
-            (None, Some(t)) if !t.is_empty() => {
-                Some(serde_json::json!({ "tags": t }))
-            }
+            (None, Some(t)) if !t.is_empty() => Some(serde_json::json!({ "tags": t })),
             (m, _) => m,
         }
     }
@@ -191,9 +197,7 @@ impl UpdateRouteRequest {
                 }
                 Some(m)
             }
-            (None, Some(t)) if !t.is_empty() => {
-                Some(serde_json::json!({ "tags": t }))
-            }
+            (None, Some(t)) if !t.is_empty() => Some(serde_json::json!({ "tags": t })),
             (m, _) => m,
         };
 
@@ -397,7 +401,11 @@ impl From<RouteWithConfigs> for RouteWithConfigsResponse {
     fn from(rwc: RouteWithConfigs) -> Self {
         RouteWithConfigsResponse {
             route: RouteResponse::from(rwc.route),
-            configs: rwc.configs.into_iter().map(RouteConfigResponse::from).collect(),
+            configs: rwc
+                .configs
+                .into_iter()
+                .map(RouteConfigResponse::from)
+                .collect(),
         }
     }
 }
@@ -430,7 +438,10 @@ pub struct RouteSummaryResponse {
 impl From<RouteWithDefaultConfig> for RouteSummaryResponse {
     fn from(r: RouteWithDefaultConfig) -> Self {
         // Parse features from config YAML if available
-        let features = r.config_yaml.as_ref().map(|yaml| RouteFeatures::from_yaml(yaml));
+        let features = r
+            .config_yaml
+            .as_ref()
+            .map(|yaml| RouteFeatures::from_yaml(yaml));
 
         // Extract tags from metadata.tags if present
         let tags = r.metadata.as_ref().and_then(|m| {

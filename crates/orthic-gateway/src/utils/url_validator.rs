@@ -81,7 +81,7 @@ fn is_private_ipv4(ip: &Ipv4Addr) -> bool {
         || ip.is_broadcast()
         || ip.is_documentation()
         || ip.is_unspecified()
-        || is_cgnat(ip)       // 100.64-127.x (Carrier-Grade NAT)
+        || is_cgnat(ip) // 100.64-127.x (Carrier-Grade NAT)
 }
 
 fn is_private_ipv6(ip: &Ipv6Addr) -> bool {

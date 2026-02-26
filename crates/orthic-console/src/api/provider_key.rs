@@ -39,19 +39,13 @@ pub fn provider_key_routes() -> Router<Arc<AppState>> {
         .route("/providers/{id}/keys", post(create_provider_key))
         .route("/providers/{id}/keys/{key_id}", get(get_provider_key))
         .route("/providers/{id}/keys/{key_id}", patch(update_provider_key))
-        .route(
-            "/providers/{id}/keys/{key_id}",
-            delete(delete_provider_key),
-        )
+        .route("/providers/{id}/keys/{key_id}", delete(delete_provider_key))
         .route(
             "/providers/{id}/keys/{key_id}/rotate",
             post(rotate_provider_key),
         )
         // Key selection mode
-        .route(
-            "/providers/{id}/key-selection",
-            patch(update_key_selection),
-        )
+        .route("/providers/{id}/key-selection", patch(update_key_selection))
 }
 
 /// List all keys for a provider.
@@ -197,9 +191,7 @@ async fn delete_provider_key(
     info_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Delete provider key request");
 
     let service = state.provider_key_service.clone();
-    service
-        .delete(&workspace_id, &provider_id, &key_id)
-        .await?;
+    service.delete(&workspace_id, &provider_id, &key_id).await?;
 
     info_!(user_id = %user.user_id, provider_id = %provider_id, key_id = %key_id, "Provider key deleted");
 

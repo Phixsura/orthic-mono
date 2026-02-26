@@ -212,7 +212,8 @@ mod tests {
 
     #[test]
     fn test_create_alert_rule_request_deserialize() {
-        let json = r#"{"name":"High cost","metric":"cost.daily","condition":"gt","threshold":100.0}"#;
+        let json =
+            r#"{"name":"High cost","metric":"cost.daily","condition":"gt","threshold":100.0}"#;
         let req: CreateAlertRuleRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.name, "High cost");
         assert_eq!(req.metric, "cost.daily");

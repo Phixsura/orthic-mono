@@ -151,13 +151,27 @@ mod tests {
         assert_eq!(pairs.len(), 7);
 
         // Verify header names
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::ROUTE_ID && v == "route-123"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::PROVIDER_ID && v == "prv-456"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::FALLBACK_FROM && v == "prv-789"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::TOKENS_USED && v == "150"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::RATE_LIMIT_REMAINING && v == "50"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::CREDITS_REMAINING && v == "10000"));
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::LOGID && v == "logid-abc"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::ROUTE_ID && v == "route-123"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::PROVIDER_ID && v == "prv-456"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::FALLBACK_FROM && v == "prv-789"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::TOKENS_USED && v == "150"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::RATE_LIMIT_REMAINING && v == "50"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::CREDITS_REMAINING && v == "10000"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::LOGID && v == "logid-abc"));
     }
 
     #[test]
@@ -173,22 +187,19 @@ mod tests {
 
     #[test]
     fn test_with_rate_limit_remaining() {
-        let headers = ResponseHeaders::default()
-            .with_rate_limit_remaining(99);
+        let headers = ResponseHeaders::default().with_rate_limit_remaining(99);
         assert_eq!(headers.rate_limit_remaining, Some(99));
     }
 
     #[test]
     fn test_with_credits_remaining() {
-        let headers = ResponseHeaders::default()
-            .with_credits_remaining(50000);
+        let headers = ResponseHeaders::default().with_credits_remaining(50000);
         assert_eq!(headers.credits_remaining, Some(50000));
     }
 
     #[test]
     fn test_with_logid() {
-        let headers = ResponseHeaders::default()
-            .with_logid("log-xyz".to_string());
+        let headers = ResponseHeaders::default().with_logid("log-xyz".to_string());
         assert_eq!(headers.logid, Some("log-xyz".to_string()));
     }
 
@@ -232,6 +243,8 @@ mod tests {
             ..Default::default()
         };
         let pairs = headers.to_header_pairs();
-        assert!(pairs.iter().any(|(k, v)| *k == header_names::TOKENS_USED && v == "0"));
+        assert!(pairs
+            .iter()
+            .any(|(k, v)| *k == header_names::TOKENS_USED && v == "0"));
     }
 }

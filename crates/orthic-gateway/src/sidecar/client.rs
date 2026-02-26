@@ -152,7 +152,8 @@ impl SidecarClient {
                             debug_!(address = %client.config.address, "sidecar health check passed");
                         }
                         Ok(false) => {
-                            let failures = client.consecutive_failures.fetch_add(1, Ordering::Relaxed) + 1;
+                            let failures =
+                                client.consecutive_failures.fetch_add(1, Ordering::Relaxed) + 1;
                             warn_!(
                                 address = %client.config.address,
                                 failures = failures,
@@ -164,7 +165,8 @@ impl SidecarClient {
                             }
                         }
                         Err(e) => {
-                            let failures = client.consecutive_failures.fetch_add(1, Ordering::Relaxed) + 1;
+                            let failures =
+                                client.consecutive_failures.fetch_add(1, Ordering::Relaxed) + 1;
                             warn_!(
                                 address = %client.config.address,
                                 error = %e,
@@ -293,12 +295,10 @@ impl SidecarClient {
                 self.mark_healthy();
                 Ok(())
             }
-            Ok(false) => {
-                Err(SidecarError::Unhealthy("health check returned unhealthy".into()))
-            }
-            Err(e) => {
-                Err(e)
-            }
+            Ok(false) => Err(SidecarError::Unhealthy(
+                "health check returned unhealthy".into(),
+            )),
+            Err(e) => Err(e),
         }
     }
 
@@ -442,7 +442,9 @@ impl SidecarClient {
             .into_inner();
 
         if !response.success {
-            let error = response.error.unwrap_or_else(|| "unknown error".to_string());
+            let error = response
+                .error
+                .unwrap_or_else(|| "unknown error".to_string());
             warn_!(
                 key_id = %key_id,
                 error = %error,
@@ -480,10 +482,8 @@ impl SidecarClient {
 
         let is_healthy = response.status == "healthy" && response.key_loaded;
 
-        self.last_health_check.store(
-            Instant::now().elapsed().as_secs(),
-            Ordering::Relaxed,
-        );
+        self.last_health_check
+            .store(Instant::now().elapsed().as_secs(), Ordering::Relaxed);
 
         if !is_healthy {
             warn_!(
@@ -520,7 +520,7 @@ impl SidecarClient {
     /// * `org_id` - Organization ID (for org-specific DEKs)
     /// * `encrypted_key` - Hex-encoded ciphertext
     /// * `key_nonce` - Base64-encoded nonce
-    /// * `endpoint_url` - Target URL (e.g., "https://api.openai.com/v1/chat/completions")
+    /// * `endpoint_url` - Target URL (e.g., `<https://api.openai.com/v1/chat/completions>`)
     /// * `headers` - Request headers (Authorization will be added by Sidecar)
     /// * `body` - Request body bytes
     /// * `timeout_ms` - Optional request timeout in milliseconds
@@ -576,7 +576,9 @@ impl SidecarClient {
             .into_inner();
 
         if !response.success {
-            let error = response.error.unwrap_or_else(|| "unknown error".to_string());
+            let error = response
+                .error
+                .unwrap_or_else(|| "unknown error".to_string());
             warn_!(
                 key_id = %key_id,
                 error = %error,
@@ -653,17 +655,14 @@ impl SidecarClient {
         let mut client = client.clone();
         let key_id_owned = key_id.to_string();
 
-        let response = client
-            .forward_stream_request(request)
-            .await
-            .map_err(|e| {
-                warn_!(
-                    key_id = %key_id_owned,
-                    error = %e,
-                    "sidecar forward stream request failed"
-                );
-                SidecarError::Forward(e.to_string())
-            })?;
+        let response = client.forward_stream_request(request).await.map_err(|e| {
+            warn_!(
+                key_id = %key_id_owned,
+                error = %e,
+                "sidecar forward stream request failed"
+            );
+            SidecarError::Forward(e.to_string())
+        })?;
 
         debug_!(
             key_id = %key_id_owned,
@@ -671,28 +670,26 @@ impl SidecarClient {
         );
 
         // Convert gRPC stream to byte stream
-        let stream = response.into_inner().map(move |result| {
-            match result {
-                Ok(chunk) => {
-                    if let Some(error) = chunk.error {
-                        warn_!(
-                            key_id = %key_id_owned,
-                            error = %error,
-                            "stream chunk error"
-                        );
-                        Err(SidecarError::Forward(error))
-                    } else {
-                        Ok(Bytes::from(chunk.data))
-                    }
-                }
-                Err(e) => {
+        let stream = response.into_inner().map(move |result| match result {
+            Ok(chunk) => {
+                if let Some(error) = chunk.error {
                     warn_!(
                         key_id = %key_id_owned,
-                        error = %e,
-                        "stream receive error"
+                        error = %error,
+                        "stream chunk error"
                     );
-                    Err(SidecarError::Forward(e.to_string()))
+                    Err(SidecarError::Forward(error))
+                } else {
+                    Ok(Bytes::from(chunk.data))
                 }
+            }
+            Err(e) => {
+                warn_!(
+                    key_id = %key_id_owned,
+                    error = %e,
+                    "stream receive error"
+                );
+                Err(SidecarError::Forward(e.to_string()))
             }
         });
 

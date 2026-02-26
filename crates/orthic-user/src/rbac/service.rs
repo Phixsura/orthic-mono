@@ -74,18 +74,15 @@ impl<S: RoleStore> RbacService<S> {
     ) -> Result<RoleAssignment, RbacError> {
         debug_!(user_id = %user_id, role_id = %role_id, scope_type = %scope_type, "Assigning role");
 
-        let role = self
-            .store
-            .get_role_by_id(role_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(role_id = %role_id, "Role not found for assignment");
-                RbacError::RoleNotFound(role_id.to_string())
-            })?;
+        let role = self.store.get_role_by_id(role_id).await?.ok_or_else(|| {
+            warn_!(role_id = %role_id, "Role not found for assignment");
+            RbacError::RoleNotFound(role_id.to_string())
+        })?;
 
         self.validate_scope(&role, scope_type, scope_id)?;
 
-        let assignment = self.store
+        let assignment = self
+            .store
             .assign_role(user_id, role_id, scope_type, scope_id, assigned_by)
             .await?;
 

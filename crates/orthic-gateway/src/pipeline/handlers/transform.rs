@@ -40,11 +40,13 @@ impl RequestTransformHandler {
         // Get org_id, workspace_id and route_id for metrics
         let (org_id, workspace_id, route_id) = ctx
             .auth()
-            .map(|a| (
-                a.api_key.organization_id.clone(),
-                a.api_key.workspace_id.clone(),
-                a.route.id.clone(),
-            ))
+            .map(|a| {
+                (
+                    a.api_key.organization_id.clone(),
+                    a.api_key.workspace_id.clone(),
+                    a.route.id.clone(),
+                )
+            })
             .unwrap_or_default();
 
         // Store parameter overrides in extensions
@@ -64,14 +66,23 @@ impl RequestTransformHandler {
                 overrides.insert("presence_penalty".to_string(), serde_json::json!(presence));
             }
             if let Some(frequency) = params.frequency_penalty {
-                overrides.insert("frequency_penalty".to_string(), serde_json::json!(frequency));
+                overrides.insert(
+                    "frequency_penalty".to_string(),
+                    serde_json::json!(frequency),
+                );
             }
 
             if !overrides.is_empty() {
                 ctx.insert("params_override", overrides.clone());
                 applied_transforms.push(format!("params_override: {} fields", overrides.len()));
                 // Record transform metric for params override
-                metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "request", "param_override");
+                metrics::record_transform_operation(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "request",
+                    "param_override",
+                );
             }
         }
 
@@ -82,7 +93,13 @@ impl RequestTransformHandler {
                     ctx.insert("max_tokens_limit", max as u32);
                     applied_transforms.push(format!("max_tokens_limit: {}", max));
                     // Record transform metric for max_tokens constraint
-                    metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "request", "param_constrain");
+                    metrics::record_transform_operation(
+                        &org_id,
+                        &workspace_id,
+                        &route_id,
+                        "request",
+                        "param_constrain",
+                    );
                 }
             }
         }
@@ -93,13 +110,25 @@ impl RequestTransformHandler {
                 ctx.insert("message_limit", limit as usize);
                 applied_transforms.push(format!("message_limit: {}", limit));
                 // Record transform metric for message limit
-                metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "request", "message_truncate");
+                metrics::record_transform_operation(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "request",
+                    "message_truncate",
+                );
             }
             if let Some(limit) = messages.max_content_length {
                 ctx.insert("max_content_length", limit as usize);
                 applied_transforms.push(format!("max_content_length: {}", limit));
                 // Record transform metric for content length limit
-                metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "request", "message_truncate");
+                metrics::record_transform_operation(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "request",
+                    "message_truncate",
+                );
             }
         }
 
@@ -185,11 +214,13 @@ impl ResponseTransformHandler {
         // Get org_id, workspace_id and route_id for metrics
         let (org_id, workspace_id, route_id) = ctx
             .auth()
-            .map(|a| (
-                a.api_key.organization_id.clone(),
-                a.api_key.workspace_id.clone(),
-                a.route.id.clone(),
-            ))
+            .map(|a| {
+                (
+                    a.api_key.organization_id.clone(),
+                    a.api_key.workspace_id.clone(),
+                    a.route.id.clone(),
+                )
+            })
             .unwrap_or_default();
 
         // Store normalize flag
@@ -197,7 +228,13 @@ impl ResponseTransformHandler {
             ctx.insert("normalize_response", true);
             applied_transforms.push("normalize".to_string());
             // Record transform metric for normalize
-            metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "response", "normalize");
+            metrics::record_transform_operation(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "response",
+                "normalize",
+            );
         }
 
         // Store fields to exclude
@@ -206,7 +243,13 @@ impl ResponseTransformHandler {
                 ctx.insert("strip_response_fields", fields.clone());
                 applied_transforms.push(format!("exclude_fields: {:?}", fields));
                 // Record transform metric for exclude_fields
-                metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "response", "field_filter");
+                metrics::record_transform_operation(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "response",
+                    "field_filter",
+                );
             }
         }
 
@@ -216,7 +259,13 @@ impl ResponseTransformHandler {
                 ctx.insert("include_response_fields", fields.clone());
                 applied_transforms.push(format!("include_fields: {:?}", fields));
                 // Record transform metric for include_fields
-                metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "response", "field_filter");
+                metrics::record_transform_operation(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "response",
+                    "field_filter",
+                );
             }
         }
 
@@ -225,7 +274,13 @@ impl ResponseTransformHandler {
             ctx.insert("jsonata_transform", jsonata.clone());
             applied_transforms.push("jsonata".to_string());
             // Record transform metric for jsonata
-            metrics::record_transform_operation(&org_id, &workspace_id, &route_id, "response", "jsonata");
+            metrics::record_transform_operation(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "response",
+                "jsonata",
+            );
         }
 
         // Handle disclaimer injection
@@ -240,8 +295,11 @@ impl ResponseTransformHandler {
                     .get::<Vec<String>>("liability_findings")
                     .unwrap_or_default();
 
-                if should_inject(disclaimer.conditional.as_ref(), has_liability, &liability_types)
-                {
+                if should_inject(
+                    disclaimer.conditional.as_ref(),
+                    has_liability,
+                    &liability_types,
+                ) {
                     let text = disclaimer
                         .custom_text
                         .as_deref()

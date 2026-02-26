@@ -20,7 +20,9 @@ macro_rules! define_compatible_provider {
 
         impl $struct_name {
             pub fn new(cfg: $crate::traits::ProviderConfig) -> Self {
-                Self { inner: super::CompatibleAdapter::new(cfg) }
+                Self {
+                    inner: super::CompatibleAdapter::new(cfg),
+                }
             }
 
             pub fn with_api_key(api_key: String) -> Self {
@@ -35,13 +37,21 @@ macro_rules! define_compatible_provider {
 
         #[async_trait::async_trait]
         impl $crate::Provider for $struct_name {
-            fn name(&self) -> &str { $provider_name }
+            fn name(&self) -> &str {
+                $provider_name
+            }
 
-            async fn chat(&self, req: &$crate::ChatRequest) -> Result<$crate::ChatResponse, $crate::ProviderError> {
+            async fn chat(
+                &self,
+                req: &$crate::ChatRequest,
+            ) -> Result<$crate::ChatResponse, $crate::ProviderError> {
                 self.inner.chat(req).await
             }
 
-            async fn chat_stream(&self, req: &$crate::ChatRequest) -> Result<$crate::ChatStream, $crate::ProviderError> {
+            async fn chat_stream(
+                &self,
+                req: &$crate::ChatRequest,
+            ) -> Result<$crate::ChatStream, $crate::ProviderError> {
                 self.inner.chat_stream(req).await
             }
         }
@@ -55,7 +65,9 @@ macro_rules! define_compatible_provider {
 
         impl $struct_name {
             pub fn new(cfg: $crate::traits::ProviderConfig) -> Self {
-                Self { inner: super::CompatibleAdapter::new(cfg) }
+                Self {
+                    inner: super::CompatibleAdapter::new(cfg),
+                }
             }
 
             pub fn with_url(url: String) -> Self {
@@ -70,13 +82,21 @@ macro_rules! define_compatible_provider {
 
         #[async_trait::async_trait]
         impl $crate::Provider for $struct_name {
-            fn name(&self) -> &str { $provider_name }
+            fn name(&self) -> &str {
+                $provider_name
+            }
 
-            async fn chat(&self, req: &$crate::ChatRequest) -> Result<$crate::ChatResponse, $crate::ProviderError> {
+            async fn chat(
+                &self,
+                req: &$crate::ChatRequest,
+            ) -> Result<$crate::ChatResponse, $crate::ProviderError> {
                 self.inner.chat(req).await
             }
 
-            async fn chat_stream(&self, req: &$crate::ChatRequest) -> Result<$crate::ChatStream, $crate::ProviderError> {
+            async fn chat_stream(
+                &self,
+                req: &$crate::ChatRequest,
+            ) -> Result<$crate::ChatStream, $crate::ProviderError> {
                 self.inner.chat_stream(req).await
             }
         }
@@ -84,14 +104,26 @@ macro_rules! define_compatible_provider {
 }
 
 // Cloud API providers (OpenAI-compatible with API key)
-mod deepseek { define_compatible_provider!(cloud DeepSeek, "deepseek", "https://api.deepseek.com/v1"); }
-mod moonshot { define_compatible_provider!(cloud Moonshot, "moonshot", "https://api.moonshot.cn/v1"); }
-mod qwen { define_compatible_provider!(cloud Qwen, "qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1"); }
-mod zhipu { define_compatible_provider!(cloud Zhipu, "zhipu", "https://open.bigmodel.cn/api/paas/v4"); }
+mod deepseek {
+    define_compatible_provider!(cloud DeepSeek, "deepseek", "https://api.deepseek.com/v1");
+}
+mod moonshot {
+    define_compatible_provider!(cloud Moonshot, "moonshot", "https://api.moonshot.cn/v1");
+}
+mod qwen {
+    define_compatible_provider!(cloud Qwen, "qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1");
+}
+mod zhipu {
+    define_compatible_provider!(cloud Zhipu, "zhipu", "https://open.bigmodel.cn/api/paas/v4");
+}
 
 // Local inference providers (OpenAI-compatible with URL)
-mod tgi { define_compatible_provider!(local Tgi, "tgi"); }
-mod vllm { define_compatible_provider!(local Vllm, "vllm"); }
+mod tgi {
+    define_compatible_provider!(local Tgi, "tgi");
+}
+mod vllm {
+    define_compatible_provider!(local Vllm, "vllm");
+}
 
 pub use deepseek::DeepSeek;
 pub use moonshot::Moonshot;

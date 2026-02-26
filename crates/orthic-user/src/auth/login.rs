@@ -229,7 +229,6 @@ impl LoginService {
         }
     }
 
-
     /// Authenticate user with email and password.
     ///
     /// Returns:
@@ -285,7 +284,7 @@ impl LoginService {
                     &request.user_agent,
                     "user_not_found",
                 )
-                    .await;
+                .await;
                 return Err(AuthError::InvalidCredentials);
             }
         };
@@ -300,7 +299,7 @@ impl LoginService {
                 &request.user_agent,
                 "no_password_set",
             )
-                .await;
+            .await;
             return Err(AuthError::InvalidCredentials);
         }
 
@@ -314,7 +313,7 @@ impl LoginService {
                 &request.user_agent,
                 &format!("account_status: {:?}", e),
             )
-                .await;
+            .await;
             return Err(e);
         }
 
@@ -346,7 +345,7 @@ impl LoginService {
             request.ip_address,
             request.user_agent,
         )
-            .await
+        .await
     }
 
     /// API-only authentication (direct JWT issuance without session).
@@ -463,7 +462,7 @@ impl LoginService {
         // Get the default workspace for the organization
         let workspace_id = if let (Some(org), ws_store) = (&org_id, &self.workspace_store) {
             ws_store
-                .get_default_workspace(org,&user.id)
+                .get_default_workspace(org, &user.id)
                 .await
                 .ok()
                 .flatten()
@@ -547,7 +546,7 @@ impl LoginService {
             user_agent,
             "invalid_password",
         )
-            .await;
+        .await;
 
         // Increment failed login count
         let new_count = self

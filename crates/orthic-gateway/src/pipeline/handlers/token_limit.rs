@@ -5,8 +5,8 @@
 
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::pipeline::tokenizer::Tokenizer;
-use orthic_providers::Message;
 use async_trait::async_trait;
+use orthic_providers::Message;
 use orthic_route_protocol::TokenLimitStrategy;
 use orthic_telemetry::{debug_, info_, warn_};
 
@@ -364,7 +364,8 @@ mod tests {
             },
             Message {
                 role: Role::User,
-                content: "This is message 2 with more content that should be truncated.".to_string(),
+                content: "This is message 2 with more content that should be truncated."
+                    .to_string(),
             },
         ];
 

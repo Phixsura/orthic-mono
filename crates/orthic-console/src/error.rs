@@ -42,14 +42,21 @@ pub struct ConsoleError {
 impl ConsoleError {
     /// Create from an OrthicError.
     pub fn new(inner: OrthicError) -> Self {
-        Self { inner, details: None }
+        Self {
+            inner,
+            details: None,
+        }
     }
 
     /// Create with validation field details.
     pub fn with_details(inner: OrthicError, details: Vec<ValidationError>) -> Self {
         Self {
             inner,
-            details: if details.is_empty() { None } else { Some(details) },
+            details: if details.is_empty() {
+                None
+            } else {
+                Some(details)
+            },
         }
     }
 

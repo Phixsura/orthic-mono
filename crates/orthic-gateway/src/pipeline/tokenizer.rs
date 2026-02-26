@@ -3,8 +3,8 @@
 //! Provides accurate token counting for billing pre-authorization.
 //! Uses the same tokenizers as OpenAI models.
 
-use orthic_providers::Message;
 use once_cell::sync::Lazy;
+use orthic_providers::Message;
 use std::collections::HashMap;
 use tiktoken_rs::{cl100k_base, o200k_base, CoreBPE};
 

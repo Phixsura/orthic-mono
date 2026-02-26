@@ -1746,6 +1746,5 @@ async fn test_synthetic() {}
 /// - `GET /swagger-ui/` - Swagger UI
 /// - `GET /api-docs/openapi.json` - OpenAPI JSON specification
 pub fn openapi_routes() -> SwaggerUi {
-    SwaggerUi::new("/swagger-ui")
-        .url("/api-docs/openapi.json", ApiDoc::openapi())
+    SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi())
 }

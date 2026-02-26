@@ -185,7 +185,10 @@ impl FeedbackService {
         logid: &str,
         workspace_id: &str,
     ) -> ConsoleResult<Option<FeedbackInfo>> {
-        let feedback = self.feedback_store.get_by_logid(logid, workspace_id).await?;
+        let feedback = self
+            .feedback_store
+            .get_by_logid(logid, workspace_id)
+            .await?;
 
         Ok(feedback.map(|f| FeedbackInfo {
             id: f.id,

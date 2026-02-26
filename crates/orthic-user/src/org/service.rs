@@ -161,13 +161,10 @@ impl OrganizationService {
     ) -> Result<Organization, UserError> {
         debug_!(owner_id = %owner_id, name = %name, "Creating organization");
         // Verify owner exists
-        self.user_store
-            .get_by_id(owner_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(owner_id = %owner_id, "Create organization failed: owner not found");
-                UserError::NotFound(owner_id.to_string())
-            })?;
+        self.user_store.get_by_id(owner_id).await?.ok_or_else(|| {
+            warn_!(owner_id = %owner_id, "Create organization failed: owner not found");
+            UserError::NotFound(owner_id.to_string())
+        })?;
 
         let org = self
             .org_store
@@ -230,7 +227,8 @@ impl OrganizationService {
             }
         }
 
-        let updated = self.org_store
+        let updated = self
+            .org_store
             .update(
                 id,
                 UpdateOrganization {
@@ -340,13 +338,10 @@ impl OrganizationService {
         invited_by: Option<&str>,
     ) -> Result<OrganizationMember, UserError> {
         // Verify user exists
-        self.user_store
-            .get_by_id(user_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(user_id = %user_id, "Add member failed: user not found");
-                UserError::NotFound(user_id.to_string())
-            })?;
+        self.user_store.get_by_id(user_id).await?.ok_or_else(|| {
+            warn_!(user_id = %user_id, "Add member failed: user not found");
+            UserError::NotFound(user_id.to_string())
+        })?;
 
         // Check member limit
         let members = self.org_store.get_members(org_id).await?;
@@ -367,7 +362,8 @@ impl OrganizationService {
             });
         }
 
-        let member = self.org_store
+        let member = self
+            .org_store
             .add_member(org_id, user_id, role, invited_by)
             .await?;
 
@@ -531,7 +527,8 @@ impl OrganizationService {
 
         let expires_at = Utc::now() + self.config.invitation_expires_in;
 
-        let invitation = self.org_store
+        let invitation = self
+            .org_store
             .create_invitation(org_id, role, email, max_uses, Some(expires_at), created_by)
             .await?;
 
@@ -582,13 +579,14 @@ impl OrganizationService {
         self.org_store.use_invitation(&invitation.id).await?;
 
         // Add member (using internal method since authorization was via invitation)
-        let member = self.add_member_internal(
-            &invitation.organization_id,
-            user_id,
-            &invitation.role,
-            Some(&invitation.created_by),
-        )
-        .await?;
+        let member = self
+            .add_member_internal(
+                &invitation.organization_id,
+                user_id,
+                &invitation.role,
+                Some(&invitation.created_by),
+            )
+            .await?;
 
         info_!(org_id = %invitation.organization_id, user_id = %user_id, "Invitation accepted");
         Ok(member)
@@ -707,7 +705,7 @@ impl OrganizationService {
         // Fetch the user's default workspace in this organization
         let workspace_id = if let Some(ws_store) = &self.workspace_store {
             ws_store
-                .get_default_workspace(org_id,user_id)
+                .get_default_workspace(org_id, user_id)
                 .await
                 .ok()
                 .flatten()
@@ -716,7 +714,13 @@ impl OrganizationService {
             None
         };
         let token = jwt_service
-            .issue_token_with_org(user_id, Some(&user.email), org_id, workspace_id.as_deref(), role.as_deref())
+            .issue_token_with_org(
+                user_id,
+                Some(&user.email),
+                org_id,
+                workspace_id.as_deref(),
+                role.as_deref(),
+            )
             .map_err(|e| UserError::Internal(e.to_string()))?;
 
         info_!(user_id = %user_id, org_id = %org_id, "Organization switched");

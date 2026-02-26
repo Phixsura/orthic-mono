@@ -203,7 +203,10 @@ async fn create_dashboard(
 
     let dashboard = service.create_dashboard(params).await?;
 
-    Ok((StatusCode::CREATED, Json(DashboardResponse::from(dashboard))))
+    Ok((
+        StatusCode::CREATED,
+        Json(DashboardResponse::from(dashboard)),
+    ))
 }
 
 /// List dashboards for the current workspace.
@@ -310,7 +313,10 @@ async fn duplicate_dashboard(
         .duplicate_dashboard(&id, &request.new_title, &user.user_id, request.project_id)
         .await?;
 
-    Ok((StatusCode::CREATED, Json(DashboardResponse::from(dashboard))))
+    Ok((
+        StatusCode::CREATED,
+        Json(DashboardResponse::from(dashboard)),
+    ))
 }
 
 /// Import a Grafana dashboard.
@@ -337,7 +343,10 @@ async fn import_grafana(
         )
         .await?;
 
-    Ok((StatusCode::CREATED, Json(DashboardResponse::from(dashboard))))
+    Ok((
+        StatusCode::CREATED,
+        Json(DashboardResponse::from(dashboard)),
+    ))
 }
 
 /// Export a dashboard as Grafana JSON.
@@ -392,7 +401,10 @@ async fn create_version(
         .create_version(&id, request.message, &user.user_id)
         .await?;
 
-    Ok((StatusCode::CREATED, Json(DashboardVersionResponse::from(version))))
+    Ok((
+        StatusCode::CREATED,
+        Json(DashboardVersionResponse::from(version)),
+    ))
 }
 
 /// Get a specific version.
