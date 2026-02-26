@@ -533,6 +533,17 @@ impl Store {
         .ok_or_else(|| StorageError::NotFound(format!("api_key: {key_id}")))
     }
 
+    /// Get API key hash by ID (for cache invalidation).
+    pub async fn get_api_key_hash(&self, id: &str) -> Result<String, StorageError> {
+        let row: (String,) =
+            sqlx::query_as("SELECT key_hash FROM api_keys WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?
+                .ok_or_else(|| StorageError::NotFound(format!("api_key: {id}")))?;
+        Ok(row.0)
+    }
+
     /// List API keys with filtering, pagination, and count.
     ///
     /// Supports filtering by enabled status and name substring.

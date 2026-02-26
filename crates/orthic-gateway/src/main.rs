@@ -30,10 +30,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .expect("Failed to install rustls crypto provider");
 
     // Load config: embedded -> file -> env vars
-    let config = orthic_gateway::config::load_from_args().unwrap_or_else(|e| {
-        eprintln!("config error: {e}, using defaults");
-        Config::default()
-    });
+    let config = match orthic_gateway::config::load_from_args() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("fatal: config error: {e}");
+            return Err(e.to_string().into());
+        }
+    };
 
     // Initialize logging/tracing
     let otel_enabled = init_telemetry(&config).await;
