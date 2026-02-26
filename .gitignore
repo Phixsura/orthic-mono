@@ -82,6 +82,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!apps/orthic-dashboard/src/lib/
 lib64/
 parts/
 sdist/

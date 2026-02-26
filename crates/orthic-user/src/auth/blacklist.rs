@@ -25,9 +25,9 @@
 //! ```
 
 use async_trait::async_trait;
+use orthic_telemetry::warn_;
 #[cfg(feature = "redis")]
 use orthic_telemetry::{debug_, info_};
-use orthic_telemetry::warn_;
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -237,7 +237,14 @@ response:
         assert_eq!(request.params.as_ref().unwrap().temperature, Some(0.7));
         assert_eq!(request.params.as_ref().unwrap().max_tokens, Some(4096));
         assert_eq!(
-            request.constraints.as_ref().unwrap().temperature.as_ref().unwrap().max,
+            request
+                .constraints
+                .as_ref()
+                .unwrap()
+                .temperature
+                .as_ref()
+                .unwrap()
+                .max,
             Some(1.0)
         );
         assert_eq!(
@@ -274,7 +281,11 @@ response:
         assert_eq!(disclaimer.enabled, Some(true));
         assert_eq!(disclaimer.disclaimer_type, Some(DisclaimerType::Medical));
         assert_eq!(disclaimer.position, Some(DisclaimerPosition::Append));
-        assert!(disclaimer.conditional.unwrap().on_liability_detected.unwrap());
+        assert!(disclaimer
+            .conditional
+            .unwrap()
+            .on_liability_detected
+            .unwrap());
     }
 
     #[test]
@@ -308,7 +319,10 @@ response:
 "#;
         let config: TransformConfig = serde_yaml::from_str(yaml).unwrap();
         let disclaimer = config.response.unwrap().disclaimer.unwrap();
-        assert_eq!(disclaimer.custom_text.as_deref(), Some("Custom disclaimer text here."));
+        assert_eq!(
+            disclaimer.custom_text.as_deref(),
+            Some("Custom disclaimer text here.")
+        );
         assert_eq!(disclaimer.position, Some(DisclaimerPosition::Prepend));
         assert!(disclaimer.disclaimer_type.is_none());
     }
@@ -325,7 +339,13 @@ response:
         - legal_advice
 "#;
         let config: TransformConfig = serde_yaml::from_str(yaml).unwrap();
-        let cond = config.response.unwrap().disclaimer.unwrap().conditional.unwrap();
+        let cond = config
+            .response
+            .unwrap()
+            .disclaimer
+            .unwrap()
+            .conditional
+            .unwrap();
         assert!(cond.on_liability_detected.unwrap());
         let types = cond.liability_types.unwrap();
         assert_eq!(types.len(), 2);

@@ -74,11 +74,7 @@ impl DatabaseWriter {
     }
 
     /// Convert AuditEvent to ChatLogChangeset, attaching chain hash fields.
-    fn to_chat_log(
-        event: &AuditEvent,
-        chain_hash: &str,
-        previous_hash: &str,
-    ) -> ChatLogChangeset {
+    fn to_chat_log(event: &AuditEvent, chain_hash: &str, previous_hash: &str) -> ChatLogChangeset {
         let status = match event.event_type {
             EventType::Request | EventType::Response | EventType::AuthSuccess => "success",
             EventType::AuthFailure => "auth_failure",
@@ -242,12 +238,10 @@ impl DatabaseWriter {
                 );
                 Ok(()) // Don't fail the request due to audit backpressure
             }
-            Err(mpsc::error::TrySendError::Closed(_)) => {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "audit database writer task died",
-                ))
-            }
+            Err(mpsc::error::TrySendError::Closed(_)) => Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "audit database writer task died",
+            )),
         }
     }
 }

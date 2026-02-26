@@ -88,8 +88,8 @@ pub fn gen_api_key() -> String {
 /// Uses HMAC-SHA256 with a static salt to prevent rainbow table attacks.
 /// SECURITY: The salt prevents precomputed hash attacks.
 pub fn hash_key(key: &str) -> String {
-    let mut mac = HmacSha256::new_from_slice(API_KEY_HASH_SALT)
-        .expect("HMAC can take key of any size");
+    let mut mac =
+        HmacSha256::new_from_slice(API_KEY_HASH_SALT).expect("HMAC can take key of any size");
     mac.update(key.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

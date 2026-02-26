@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// Redaction mode for PII handling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedactionMode {
-    /// Irreversible: Replace PII with indexed placeholders like [PII_EMAIL_1]
+    /// Irreversible: Replace PII with indexed placeholders like `[PII_EMAIL_1]`
     Irreversible,
     /// Reversible: Replace PII with encrypted tokens, store mapping for later restoration
     Reversible,
@@ -40,8 +40,8 @@ impl PiiRedactor {
 
     /// Redact PII matches from text.
     ///
-    /// For irreversible mode: replaces with indexed placeholders like [PII_EMAIL_1], [PII_PHONE_2]
-    /// For reversible mode: replaces with unique tokens like [PII_REV_abc123] and builds restore map
+    /// For irreversible mode: replaces with indexed placeholders like `[PII_EMAIL_1]`, `[PII_PHONE_2]`
+    /// For reversible mode: replaces with unique tokens like `[PII_REV_abc123]` and builds restore map
     pub fn redact(&self, text: &str, matches: &[PiiMatch]) -> RedactionResult {
         if matches.is_empty() {
             return RedactionResult {

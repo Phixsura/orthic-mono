@@ -62,8 +62,10 @@ pub async fn run(client: &ApiClient, args: LogsArgs) -> Result<()> {
                     } else {
                         timestamp
                     };
-                    let status_code =
-                        item.get("status_code").and_then(|s| s.as_i64()).unwrap_or(0);
+                    let status_code = item
+                        .get("status_code")
+                        .and_then(|s| s.as_i64())
+                        .unwrap_or(0);
                     let status = if (200..300).contains(&status_code) {
                         "ok"
                     } else {
@@ -74,14 +76,8 @@ pub async fn run(client: &ApiClient, args: LogsArgs) -> Result<()> {
                         .get("total_tokens")
                         .and_then(|t| t.as_i64())
                         .unwrap_or(0);
-                    let latency = item
-                        .get("latency_ms")
-                        .and_then(|l| l.as_i64())
-                        .unwrap_or(0);
-                    let cost = item
-                        .get("cost_usd")
-                        .and_then(|c| c.as_f64())
-                        .unwrap_or(0.0);
+                    let latency = item.get("latency_ms").and_then(|l| l.as_i64()).unwrap_or(0);
+                    let cost = item.get("cost_usd").and_then(|c| c.as_f64()).unwrap_or(0.0);
 
                     println!(
                         "{:<20} {:<12} {:<20} {:<10} {:<8}ms ${:<.4}",

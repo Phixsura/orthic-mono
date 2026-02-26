@@ -200,7 +200,10 @@ impl SyntheticTrafficWorker {
         // Update database with batch stats
         if batch_stats.total_requests > 0 {
             self.store
-                .increment_synthetic_requests(&config.workspace_id, batch_stats.total_requests as i64)
+                .increment_synthetic_requests(
+                    &config.workspace_id,
+                    batch_stats.total_requests as i64,
+                )
                 .await?;
 
             // Update session stats
@@ -262,7 +265,10 @@ impl SyntheticTrafficWorker {
         let start = Instant::now();
 
         // Look up scenario template from database or use defaults
-        let template = self.store.get_synthetic_scenario(&scenario.scenario_id).await?;
+        let template = self
+            .store
+            .get_synthetic_scenario(&scenario.scenario_id)
+            .await?;
 
         let (latency_range, tokens_range, error_rate, error_type) = match template {
             Some(t) => {
@@ -297,7 +303,10 @@ impl SyntheticTrafficWorker {
                     })
                     .unwrap_or([100, 500]);
 
-                let error_rate = cfg.get("error_rate").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let error_rate = cfg
+                    .get("error_rate")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 let error_type = cfg
                     .get("error_type")
                     .and_then(|v| v.as_str())
@@ -412,7 +421,11 @@ impl SyntheticTrafficWorker {
         };
         orthic_telemetry::metrics::record_request(&labels);
         orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
-        orthic_telemetry::metrics::record_tokens(&labels, input_tokens as u32, output_tokens as u32);
+        orthic_telemetry::metrics::record_tokens(
+            &labels,
+            input_tokens as u32,
+            output_tokens as u32,
+        );
 
         // Write success usage record to database
         let usage = UsageRecordChangeset::new()

@@ -5,8 +5,8 @@
 
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::routing::{PromptConfig, SystemPromptConfig, SystemPromptMode};
-use orthic_providers::{Message, Role};
 use async_trait::async_trait;
+use orthic_providers::{Message, Role};
 use orthic_telemetry::{debug_, info_, metrics};
 use std::collections::HashMap;
 
@@ -139,10 +139,7 @@ impl PromptHandler {
                             if matches!(m.role, Role::System) {
                                 Message {
                                     role: Role::System,
-                                    content: format!(
-                                        "{}\n\n{}",
-                                        system_message.content, m.content
-                                    ),
+                                    content: format!("{}\n\n{}", system_message.content, m.content),
                                 }
                             } else {
                                 m.clone()
@@ -219,11 +216,8 @@ impl Handler<PipelineContext> for PromptHandler {
         };
 
         // Inject system prompt
-        let modified_messages = Self::inject_system_prompt(
-            original_messages,
-            system_prompt,
-            &prompt_config.variables,
-        );
+        let modified_messages =
+            Self::inject_system_prompt(original_messages, system_prompt, &prompt_config.variables);
 
         let mode = system_prompt.mode.unwrap_or(SystemPromptMode::Prepend);
 

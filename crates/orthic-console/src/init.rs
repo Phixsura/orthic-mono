@@ -13,13 +13,13 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 
+#[cfg(feature = "openapi")]
+use crate::api::openapi_routes;
 use crate::api::{
     alerts_routes, api_key_routes, billing_routes, chat_log_routes, dashboard_routes,
     feedback_routes, health_routes, metrics_routes, pii_rule_routes, provider_key_routes,
     provider_routes, route_routes, synthetic_routes, user_mgmt_routes, webhook_routes,
 };
-#[cfg(feature = "openapi")]
-use crate::api::openapi_routes;
 use crate::config::{self, Config};
 use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
 use crate::service::CacheInvalidator;
@@ -102,7 +102,9 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
         error_!("Redis is required in production for cache invalidation");
         anyhow::bail!("redis.url is required in production");
     } else {
-        warn_!("Redis not configured - cache invalidation disabled (acceptable in development only)");
+        warn_!(
+            "Redis not configured - cache invalidation disabled (acceptable in development only)"
+        );
         CacheInvalidator::noop()
     };
 
@@ -186,11 +188,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([
-            header::AUTHORIZATION,
-            header::CONTENT_TYPE,
-            header::ACCEPT,
-        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
         .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
     // Build main router with state

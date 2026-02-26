@@ -37,8 +37,7 @@ pub enum MasterKeySource {
 /// Uses AES-256-GCM encryption with:
 /// - Master key from config or file
 /// - Optional DEK per organization for multi-tenant isolation
-#[derive(Debug, Clone, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct EncryptionConfig {
     /// Enable API key encryption.
     #[serde(default)]
@@ -59,7 +58,6 @@ pub struct EncryptionConfig {
     #[serde(default)]
     pub master_key_file: Option<String>,
 }
-
 
 impl EncryptionConfig {
     /// Check if encryption is enabled and properly configured.

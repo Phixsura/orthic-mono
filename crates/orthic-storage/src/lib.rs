@@ -37,7 +37,9 @@ mod webhook;
 mod workspace;
 
 // Explicit re-exports (prefer explicit over glob for clarity)
-pub use audit::{AuditAction, AuditActorType, AuditLogQuery, AuditResourceType, AuditStatus, AuditStore};
+pub use audit::{
+    AuditAction, AuditActorType, AuditLogQuery, AuditResourceType, AuditStatus, AuditStore,
+};
 pub use billing::{
     BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
     UsageSummary,
@@ -49,7 +51,9 @@ pub use encryption::{
     EncryptionConfig, EncryptionError, EncryptionService, MasterKeySource,
 };
 pub use error::StorageError;
-pub use feedback::{FeedbackHistoryQuery, FeedbackQuery, FeedbackStats, FeedbackStatsGroupBy, FeedbackStore};
+pub use feedback::{
+    FeedbackHistoryQuery, FeedbackQuery, FeedbackStats, FeedbackStatsGroupBy, FeedbackStore,
+};
 pub use id::{gen_id, hash_key, IdPrefix};
 pub use organization::OrganizationStore;
 pub use pii_rule::PiiRuleStore;

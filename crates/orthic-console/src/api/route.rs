@@ -143,7 +143,9 @@ async fn update_route(
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.route_service.clone();
 
-    let route = service.update(&workspace_id, &id, request.into_params()).await?;
+    let route = service
+        .update(&workspace_id, &id, request.into_params())
+        .await?;
 
     Ok(Json(RouteResponse::from(route)))
 }
@@ -264,7 +266,12 @@ async fn copy_route_config(
     let creator_id = user.user_id.clone();
 
     let config = service
-        .copy_config(&workspace_id, &params.config_id, &request.new_tag, &creator_id)
+        .copy_config(
+            &workspace_id,
+            &params.config_id,
+            &request.new_tag,
+            &creator_id,
+        )
         .await?;
 
     Ok((StatusCode::CREATED, Json(RouteConfigResponse::from(config))))

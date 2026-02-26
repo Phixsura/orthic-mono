@@ -304,7 +304,10 @@ where
 
         // Check for OAuth errors
         if let Some(error) = params.error.clone() {
-            let message = params.error_description.clone().unwrap_or_else(|| error.clone());
+            let message = params
+                .error_description
+                .clone()
+                .unwrap_or_else(|| error.clone());
             warn_!(provider = %provider.as_str(), error = %error, "OAuth callback error from provider");
             return Ok(CallbackResponse::Error {
                 code: error,
@@ -484,7 +487,7 @@ where
 
         // Generate token pair
         // TODO: M6 - Determine workspace_id from user context
-        let token_pair = self.jwt_service. generate_token_pair(
+        let token_pair = self.jwt_service.generate_token_pair(
             user_id,
             email,
             None,   // org_id

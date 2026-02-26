@@ -4,7 +4,9 @@
 //! cache invalidation via Redis Pub/Sub.
 
 use orthic_common::{ErrorCode, OrthicError};
-use orthic_storage::{hash_key, ApiKey, GatewayCache, Provider, Route, RouteConfig, StorageError, Store};
+use orthic_storage::{
+    hash_key, ApiKey, GatewayCache, Provider, Route, RouteConfig, StorageError, Store,
+};
 use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 
@@ -105,7 +107,10 @@ impl ApiKeyAuth {
         // Get the provider (cached)
         let provider_id = route_config.primary_provider_id.as_ref().ok_or_else(|| {
             warn_!(route_id = %route.id, "Route config has no primary provider");
-            OrthicError::new(ErrorCode::PROVIDER_NOT_FOUND, "route has no provider configured")
+            OrthicError::new(
+                ErrorCode::PROVIDER_NOT_FOUND,
+                "route has no provider configured",
+            )
         })?;
 
         let provider = self

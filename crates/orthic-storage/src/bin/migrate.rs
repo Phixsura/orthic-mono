@@ -228,7 +228,13 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
 
     // Skip if name looks like a constraint keyword
     let reserved = [
-        "primary", "foreign", "unique", "check", "constraint", "index", "key",
+        "primary",
+        "foreign",
+        "unique",
+        "check",
+        "constraint",
+        "index",
+        "key",
     ];
     if reserved.contains(&name.to_lowercase().as_str()) {
         return None;
@@ -240,8 +246,20 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
 
     // Data type keywords that should stop parsing
     let stop_keywords = [
-        "not", "null", "default", "primary", "references", "unique", "check", "constraint",
-        "generated", "collate", "on", "cascade", "restrict", "set",
+        "not",
+        "null",
+        "default",
+        "primary",
+        "references",
+        "unique",
+        "check",
+        "constraint",
+        "generated",
+        "collate",
+        "on",
+        "cascade",
+        "restrict",
+        "set",
     ];
 
     while i < parts.len() {
@@ -266,9 +284,31 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
 
     // Validate data type - should contain valid SQL type keywords
     let valid_types = [
-        "varchar", "character", "text", "int", "integer", "bigint", "smallint", "serial",
-        "boolean", "bool", "timestamp", "timestamptz", "date", "time", "numeric", "decimal",
-        "real", "double", "float", "uuid", "jsonb", "json", "bytea", "array", "[]",
+        "varchar",
+        "character",
+        "text",
+        "int",
+        "integer",
+        "bigint",
+        "smallint",
+        "serial",
+        "boolean",
+        "bool",
+        "timestamp",
+        "timestamptz",
+        "date",
+        "time",
+        "numeric",
+        "decimal",
+        "real",
+        "double",
+        "float",
+        "uuid",
+        "jsonb",
+        "json",
+        "bytea",
+        "array",
+        "[]",
     ];
 
     let type_lower = data_type.to_lowercase();
@@ -288,8 +328,15 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
         let after_default = &col_str[default_pos + 9..];
         // Find end of default value (next keyword or end)
         let end_keywords = [
-            " not ", " null", " primary", " references", " unique", " check", " constraint",
-            " generated", ",",
+            " not ",
+            " null",
+            " primary",
+            " references",
+            " unique",
+            " check",
+            " constraint",
+            " generated",
+            ",",
         ];
         let mut end_pos = after_default.len();
         for keyword in &end_keywords {
@@ -546,10 +593,7 @@ async fn main() -> anyhow::Result<()> {
 
                     if !exists {
                         let alter_sql = generate_add_column(table_name, col);
-                        print!(
-                            "  [ADD] {}.{} ({})...",
-                            table_name, col.name, col.data_type
-                        );
+                        print!("  [ADD] {}.{} ({})...", table_name, col.name, col.data_type);
 
                         match sqlx::raw_sql(&alter_sql).execute(&pool).await {
                             Ok(_) => {
@@ -571,7 +615,11 @@ async fn main() -> anyhow::Result<()> {
                 }
 
                 if added == 0 {
-                    println!("  [OK] {} - up to date ({} cols)", table_name, table.columns.len());
+                    println!(
+                        "  [OK] {} - up to date ({} cols)",
+                        table_name,
+                        table.columns.len()
+                    );
                 }
             } else {
                 // Table doesn't exist - create it
@@ -769,7 +817,13 @@ mod tests {
         let col_str = "-- Fallback information fallback_used BOOLEAN";
         let col = parse_single_column(col_str);
         // After stripping comments, this becomes empty or invalid
-        assert!(col.is_none() || col.as_ref().map(|c| c.name.starts_with("-")).unwrap_or(true) == false);
+        assert!(
+            col.is_none()
+                || !col
+                    .as_ref()
+                    .map(|c| c.name.starts_with("-"))
+                    .unwrap_or(true)
+        );
     }
 
     #[test]

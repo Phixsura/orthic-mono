@@ -253,7 +253,10 @@ async fn list_persisted_models(
 
     debug_!(provider_id = %id, model_count = models.len(), "Persisted models listed");
     Ok(Json(ListPersistedModelsResponse {
-        models: models.into_iter().map(ProviderModelResponse::from).collect(),
+        models: models
+            .into_iter()
+            .map(ProviderModelResponse::from)
+            .collect(),
     }))
 }
 
@@ -276,7 +279,10 @@ async fn refresh_models(
 
     info_!(provider_id = %id, model_count = models.len(), "Models refreshed");
     Ok(Json(RefreshModelsResponse {
-        models: models.into_iter().map(ProviderModelResponse::from).collect(),
+        models: models
+            .into_iter()
+            .map(ProviderModelResponse::from)
+            .collect(),
         refreshed_at: chrono::Utc::now(),
     }))
 }

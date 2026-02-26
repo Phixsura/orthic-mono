@@ -17,9 +17,9 @@ use orthic_storage::AlertRuleChangeset;
 use std::sync::Arc;
 
 use crate::dto::alerts::{
-    AlertHistoryListResponse, AlertHistoryQueryParams, AlertHistoryResponse,
-    AlertRuleListResponse, AlertRuleQueryParams, AlertRuleResponse, BudgetStatusResponse,
-    CreateAlertRuleRequest, UpdateAlertRuleRequest,
+    AlertHistoryListResponse, AlertHistoryQueryParams, AlertHistoryResponse, AlertRuleListResponse,
+    AlertRuleQueryParams, AlertRuleResponse, BudgetStatusResponse, CreateAlertRuleRequest,
+    UpdateAlertRuleRequest,
 };
 use crate::error::ConsoleResult;
 use crate::middleware::{FallbackWorkspaceId, UserContext};
@@ -47,7 +47,10 @@ async fn get_budget_status(
     FallbackWorkspaceId(workspace_id): FallbackWorkspaceId,
     State(state): State<Arc<AppState>>,
 ) -> ConsoleResult<Json<BudgetStatusResponse>> {
-    let status = state.billing_service.get_budget_status(&workspace_id).await?;
+    let status = state
+        .billing_service
+        .get_budget_status(&workspace_id)
+        .await?;
 
     let response = BudgetStatusResponse {
         daily_limit: status.daily_limit,

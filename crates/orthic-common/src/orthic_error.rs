@@ -769,12 +769,24 @@ mod tests {
         assert_eq!(ErrorCode::UNAUTHORIZED.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(ErrorCode::FORBIDDEN.status(), StatusCode::FORBIDDEN);
         assert_eq!(ErrorCode::KEY_EXPIRED.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(ErrorCode::ENDPOINT_NOT_FOUND.status(), StatusCode::NOT_FOUND);
-        assert_eq!(ErrorCode::PROVIDER_NOT_FOUND.status(), StatusCode::NOT_FOUND);
-        assert_eq!(ErrorCode::MODEL_NOT_SUPPORTED.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            ErrorCode::ENDPOINT_NOT_FOUND.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            ErrorCode::PROVIDER_NOT_FOUND.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            ErrorCode::MODEL_NOT_SUPPORTED.status(),
+            StatusCode::BAD_REQUEST
+        );
         assert_eq!(ErrorCode::ROUTE_NOT_FOUND.status(), StatusCode::NOT_FOUND);
         assert_eq!(ErrorCode::ROUTE_DISABLED.status(), StatusCode::FORBIDDEN);
-        assert_eq!(ErrorCode::ROUTE_CONFIG_INACTIVE.status(), StatusCode::FORBIDDEN);
+        assert_eq!(
+            ErrorCode::ROUTE_CONFIG_INACTIVE.status(),
+            StatusCode::FORBIDDEN
+        );
     }
 
     #[test]
@@ -786,42 +798,86 @@ mod tests {
 
     #[test]
     fn test_error_code_http_status_mapping_billing() {
-        assert_eq!(ErrorCode::RATE_LIMITED.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(ErrorCode::QUOTA_EXCEEDED.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(ErrorCode::INSUFFICIENT_CREDITS.status(), StatusCode::PAYMENT_REQUIRED);
-        assert_eq!(ErrorCode::BUDGET_EXCEEDED.status(), StatusCode::PAYMENT_REQUIRED);
+        assert_eq!(
+            ErrorCode::RATE_LIMITED.status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            ErrorCode::QUOTA_EXCEEDED.status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            ErrorCode::INSUFFICIENT_CREDITS.status(),
+            StatusCode::PAYMENT_REQUIRED
+        );
+        assert_eq!(
+            ErrorCode::BUDGET_EXCEEDED.status(),
+            StatusCode::PAYMENT_REQUIRED
+        );
     }
 
     #[test]
     fn test_error_code_http_status_mapping_system() {
-        assert_eq!(ErrorCode::INTERNAL.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(ErrorCode::DATABASE.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            ErrorCode::INTERNAL.status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            ErrorCode::DATABASE.status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
         assert_eq!(ErrorCode::CACHE.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(ErrorCode::PROVIDER_ERROR.status(), StatusCode::BAD_GATEWAY);
-        assert_eq!(ErrorCode::PROVIDER_TIMEOUT.status(), StatusCode::GATEWAY_TIMEOUT);
-        assert_eq!(ErrorCode::PROVIDER_RATE_LIMITED.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(ErrorCode::PROVIDER_UNAVAILABLE.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            ErrorCode::PROVIDER_TIMEOUT.status(),
+            StatusCode::GATEWAY_TIMEOUT
+        );
+        assert_eq!(
+            ErrorCode::PROVIDER_RATE_LIMITED.status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            ErrorCode::PROVIDER_UNAVAILABLE.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(ErrorCode::NETWORK.status(), StatusCode::BAD_GATEWAY);
-        assert_eq!(ErrorCode::PIPELINE.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            ErrorCode::PIPELINE.status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 
     #[test]
     fn test_error_category_ranges() {
         // User management (401_xxxx)
-        assert!(ErrorCode::USER_NOT_FOUND.code() >= 4010000 && ErrorCode::USER_NOT_FOUND.code() < 4020000);
+        assert!(
+            ErrorCode::USER_NOT_FOUND.code() >= 4010000
+                && ErrorCode::USER_NOT_FOUND.code() < 4020000
+        );
         assert!(ErrorCode::USER_ALREADY_EXISTS.code() >= 4010000);
-        assert!(ErrorCode::ORG_NOT_FOUND.code() >= 4011000 && ErrorCode::ORG_NOT_FOUND.code() < 4012000);
+        assert!(
+            ErrorCode::ORG_NOT_FOUND.code() >= 4011000 && ErrorCode::ORG_NOT_FOUND.code() < 4012000
+        );
 
         // Auth (402_xxxx)
-        assert!(ErrorCode::AUTH_INVALID_CREDENTIALS.code() >= 4020000 && ErrorCode::AUTH_INVALID_CREDENTIALS.code() < 4030000);
+        assert!(
+            ErrorCode::AUTH_INVALID_CREDENTIALS.code() >= 4020000
+                && ErrorCode::AUTH_INVALID_CREDENTIALS.code() < 4030000
+        );
         assert!(ErrorCode::AUTH_TOKEN_EXPIRED.code() >= 4020000);
         assert!(ErrorCode::AUTH_MFA_REQUIRED.code() >= 4020000);
 
         // RBAC (403_xxxx)
-        assert!(ErrorCode::RBAC_PERMISSION_DENIED.code() >= 4030000 && ErrorCode::RBAC_PERMISSION_DENIED.code() < 4040000);
+        assert!(
+            ErrorCode::RBAC_PERMISSION_DENIED.code() >= 4030000
+                && ErrorCode::RBAC_PERMISSION_DENIED.code() < 4040000
+        );
 
         // Settings (900_xxxx)
-        assert!(ErrorCode::SETTINGS_UNKNOWN_KEY.code() >= 9000000 && ErrorCode::SETTINGS_UNKNOWN_KEY.code() < 9010000);
+        assert!(
+            ErrorCode::SETTINGS_UNKNOWN_KEY.code() >= 9000000
+                && ErrorCode::SETTINGS_UNKNOWN_KEY.code() < 9010000
+        );
     }
 
     #[test]

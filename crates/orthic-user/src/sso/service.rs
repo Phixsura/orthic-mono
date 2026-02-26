@@ -118,7 +118,8 @@ where
         organization_id: &str,
     ) -> Result<Vec<IdentityProvider>, AuthError> {
         debug_!(org_id = %organization_id, "Fetching active identity providers");
-        let providers = self.idp_store
+        let providers = self
+            .idp_store
             .get_active_by_organization(organization_id)
             .await?;
         debug_!(org_id = %organization_id, count = providers.len(), "Found identity providers");
@@ -142,14 +143,10 @@ where
         debug_!(idp_id = %idp_id, redirect_url = ?redirect_url, "Initiating SSO login");
 
         // Get IdP configuration
-        let idp = self
-            .idp_store
-            .get_by_id(idp_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(idp_id = %idp_id, "SSO login failed: identity provider not found");
-                AuthError::SsoFailed("Identity provider not found".to_string())
-            })?;
+        let idp = self.idp_store.get_by_id(idp_id).await?.ok_or_else(|| {
+            warn_!(idp_id = %idp_id, "SSO login failed: identity provider not found");
+            AuthError::SsoFailed("Identity provider not found".to_string())
+        })?;
 
         // Verify IdP is active
         if idp.status != IdpStatus::Active.as_str() {

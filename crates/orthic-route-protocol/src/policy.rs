@@ -43,25 +43,15 @@ pub struct PolicyRule {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PolicyCondition {
     /// Match when model equals a specific value.
-    ModelIs {
-        model: String,
-    },
+    ModelIs { model: String },
     /// Match when model is in a list.
-    ModelIn {
-        models: Vec<String>,
-    },
+    ModelIn { models: Vec<String> },
     /// Match when provider equals a specific value.
-    ProviderIs {
-        provider: String,
-    },
+    ProviderIs { provider: String },
     /// Match when provider is in a list.
-    ProviderIn {
-        providers: Vec<String>,
-    },
+    ProviderIn { providers: Vec<String> },
     /// Match when route equals a specific value.
-    RouteIs {
-        route: String,
-    },
+    RouteIs { route: String },
     /// Match when input contains PII of specified types.
     InputContainsPii {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,35 +65,19 @@ pub enum PolicyCondition {
         liability_types: Option<Vec<String>>,
     },
     /// Match when output risk score is above threshold.
-    OutputRiskAbove {
-        threshold: f64,
-    },
+    OutputRiskAbove { threshold: f64 },
     /// Match when estimated cost is above threshold (USD).
-    EstimatedCostAbove {
-        threshold_usd: f64,
-    },
+    EstimatedCostAbove { threshold_usd: f64 },
     /// Match when budget usage percentage is above threshold.
-    BudgetUsageAbove {
-        threshold_percent: f64,
-    },
+    BudgetUsageAbove { threshold_percent: f64 },
     /// Match when estimated token count is above threshold.
-    TokenCountAbove {
-        threshold: i32,
-    },
+    TokenCountAbove { threshold: i32 },
     /// Match when client IP is in a range (CIDR notation).
-    IpInRange {
-        ranges: Vec<String>,
-    },
+    IpInRange { ranges: Vec<String> },
     /// Match when a specific header contains a pattern.
-    HeaderContains {
-        header: String,
-        pattern: String,
-    },
+    HeaderContains { header: String, pattern: String },
     /// Match during specific hours (UTC).
-    TimeInRange {
-        start_hour: u8,
-        end_hour: u8,
-    },
+    TimeInRange { start_hour: u8, end_hour: u8 },
 }
 
 /// An action to execute when policy conditions match.
@@ -123,9 +97,7 @@ pub enum PolicyAction {
         types: Option<Vec<String>>,
     },
     /// Inject a disclaimer into the response.
-    InjectDisclaimer {
-        template: String,
-    },
+    InjectDisclaimer { template: String },
     /// Route to a specific provider/model.
     RouteToProvider {
         provider_id: String,
@@ -133,10 +105,7 @@ pub enum PolicyAction {
         model: Option<String>,
     },
     /// Downgrade to a cheaper model.
-    DowngradeModel {
-        from: String,
-        to: String,
-    },
+    DowngradeModel { from: String, to: String },
     /// Flag request for review (non-blocking).
     FlagForReview,
     /// Log an event at specified level.
@@ -147,18 +116,11 @@ pub enum PolicyAction {
         message: Option<String>,
     },
     /// Send a webhook notification.
-    WebhookNotify {
-        url: String,
-    },
+    WebhookNotify { url: String },
     /// Set a custom response header.
-    SetHeader {
-        key: String,
-        value: String,
-    },
+    SetHeader { key: String, value: String },
     /// Throttle the request rate.
-    ThrottleRate {
-        rpm: i32,
-    },
+    ThrottleRate { rpm: i32 },
 }
 
 #[cfg(test)]
@@ -287,7 +249,9 @@ rules:
 
     #[test]
     fn test_policy_action_serde() {
-        let action = PolicyAction::Block { message: Some("test".to_string()) };
+        let action = PolicyAction::Block {
+            message: Some("test".to_string()),
+        };
         let json = serde_json::to_string(&action).unwrap();
         assert!(json.contains("block"));
     }

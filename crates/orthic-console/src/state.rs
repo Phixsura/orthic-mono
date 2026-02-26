@@ -66,7 +66,8 @@ impl AppState {
 
         let api_key_service = ApiKeyService::new(store.clone(), cache_invalidator.clone());
         let route_service = RouteService::new(store.clone(), cache_invalidator.clone());
-        let provider_service = ProviderService::new(store.clone(), encryption.clone(), cache_invalidator.clone());
+        let provider_service =
+            ProviderService::new(store.clone(), encryption.clone(), cache_invalidator.clone());
         let provider_key_service = ProviderKeyService::new(store.clone(), encryption.clone());
         let billing_service = BillingService::new(store.clone());
         let webhook_service = WebhookService::new(store.clone());

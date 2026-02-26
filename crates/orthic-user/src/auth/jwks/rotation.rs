@@ -5,12 +5,12 @@ use std::sync::Arc;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{DateTime, Utc};
 use jsonwebtoken::Algorithm;
+use orthic_telemetry::{error_, info_};
 use rsa::pkcs8::DecodePublicKey;
 use rsa::traits::PublicKeyParts;
 use rsa::RsaPublicKey;
 use tokio::sync::RwLock;
 use tokio::time;
-use orthic_telemetry::{error_, info_};
 
 use super::{Jwk, Jwks, JwksError, KeyPair, KeyRotationConfig};
 
@@ -162,7 +162,8 @@ impl KeyRotationService {
 
         info_!(
             "Started key rotation task (interval: {} days, grace period: {} days)",
-            rotation_days, grace_days
+            rotation_days,
+            grace_days
         );
     }
 

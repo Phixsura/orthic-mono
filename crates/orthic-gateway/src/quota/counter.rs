@@ -104,7 +104,10 @@ impl QuotaCounter {
     /// Create a new quota counter with a specific timezone.
     pub fn with_timezone(redis: ConnectionManager, timezone: &str) -> Self {
         let tz = timezone.parse().unwrap_or(Tz::UTC);
-        Self { redis, timezone: tz }
+        Self {
+            redis,
+            timezone: tz,
+        }
     }
 
     /// Connect to Redis and create a quota counter.

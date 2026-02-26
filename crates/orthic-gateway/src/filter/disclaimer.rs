@@ -76,16 +76,14 @@ mod tests {
 
     #[test]
     fn test_inject_append() {
-        let result =
-            inject_disclaimer("Hello world", "\n\nDisclaimer", DisclaimerPosition::Append);
+        let result = inject_disclaimer("Hello world", "\n\nDisclaimer", DisclaimerPosition::Append);
         assert!(result.starts_with("Hello world"));
         assert!(result.ends_with("Disclaimer"));
     }
 
     #[test]
     fn test_inject_prepend() {
-        let result =
-            inject_disclaimer("Hello world", "Disclaimer", DisclaimerPosition::Prepend);
+        let result = inject_disclaimer("Hello world", "Disclaimer", DisclaimerPosition::Prepend);
         assert!(result.starts_with("Disclaimer"));
         assert!(result.ends_with("Hello world"));
     }

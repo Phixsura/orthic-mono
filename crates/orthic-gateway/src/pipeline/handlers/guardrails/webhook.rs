@@ -29,7 +29,10 @@ impl From<&CustomGuardrail> for WebhookConfig {
     fn from(guardrail: &CustomGuardrail) -> Self {
         Self {
             url: guardrail.endpoint.clone(),
-            method: guardrail.method.clone().unwrap_or_else(|| "POST".to_string()),
+            method: guardrail
+                .method
+                .clone()
+                .unwrap_or_else(|| "POST".to_string()),
             timeout_ms: guardrail.timeout_ms.unwrap_or(5000) as u64,
             headers: guardrail.headers.clone().unwrap_or_default(),
         }
@@ -114,7 +117,9 @@ impl WebhookClient {
 
         let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
-            .map_err(|e| WebhookError::Config(format!("failed to load TLS root certificates: {}", e)))?
+            .map_err(|e| {
+                WebhookError::Config(format!("failed to load TLS root certificates: {}", e))
+            })?
             .https_or_http()
             .enable_http1()
             .enable_http2()
@@ -200,11 +205,7 @@ impl WebhookClient {
             .to_bytes();
 
         serde_json::from_slice(&body).map_err(|e| {
-            WebhookError::Deserialize(format!(
-                "{}: {}",
-                e,
-                String::from_utf8_lossy(&body)
-            ))
+            WebhookError::Deserialize(format!("{}: {}", e, String::from_utf8_lossy(&body)))
         })
     }
 }

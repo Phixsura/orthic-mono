@@ -39,10 +39,7 @@ pub fn webhook_routes() -> Router<Arc<AppState>> {
         .route("/webhooks/{id}", delete(delete_webhook))
         .route("/webhooks/{id}/test", post(test_webhook))
         .route("/webhooks/{id}/deliveries", get(list_deliveries))
-        .route(
-            "/webhooks/{id}/deliveries/{delivery_id}",
-            get(get_delivery),
-        )
+        .route("/webhooks/{id}/deliveries/{delivery_id}", get(get_delivery))
 }
 
 /// POST /webhooks

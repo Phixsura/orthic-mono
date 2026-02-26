@@ -5,10 +5,10 @@
 //! new access tokens.
 
 use chrono::{DateTime, Duration, Utc};
-use orthic_telemetry::{debug_, warn_};
 use jsonwebtoken::{
     decode, encode, Algorithm, DecodingKey, EncodingKey, Header, TokenData, Validation,
 };
+use orthic_telemetry::{debug_, warn_};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -120,6 +120,7 @@ impl Claims {
     ///
     /// The `claims_version` should be fetched from Redis via `ClaimsRefreshService`
     /// to ensure the token reflects the current permission state.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_with_version(
         user_id: &str,
         email: &str,
@@ -513,7 +514,14 @@ mod tests {
     fn test_refresh_token_generation() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                None,
+                None,
+                vec![],
+                "sess_789",
+            )
             .unwrap();
 
         // Refresh token should have a family
@@ -612,7 +620,14 @@ mod tests {
     fn test_token_with_no_organization() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                None,
+                None,
+                vec![],
+                "sess_789",
+            )
             .unwrap();
 
         let claims = service
@@ -679,7 +694,14 @@ mod tests {
     fn test_invalid_token_signature() {
         let service = test_service();
         let pair = service
-            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_789")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                None,
+                None,
+                vec![],
+                "sess_789",
+            )
             .unwrap();
 
         // Modify the token (corrupting signature)

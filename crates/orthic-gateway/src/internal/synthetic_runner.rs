@@ -430,13 +430,8 @@ impl SyntheticRunner {
 
                 if let Some((template, overrides)) = scenario {
                     // Generate and send request
-                    if let Err(e) = Self::generate_request(
-                        &config,
-                        &template,
-                        overrides,
-                        &forwarder,
-                    )
-                    .await
+                    if let Err(e) =
+                        Self::generate_request(&config, &template, overrides, &forwarder).await
                     {
                         debug_!(
                             workspace_id = %config.workspace_id,
@@ -499,7 +494,9 @@ impl SyntheticRunner {
                 } else {
                     overrides.error_type
                 },
-                response_content: overrides.response_content.or(template.config.response_content.clone()),
+                response_content: overrides
+                    .response_content
+                    .or(template.config.response_content.clone()),
             }
         } else {
             template.config.clone()
@@ -593,7 +590,9 @@ pub async fn start_synthetic_traffic(
         .started_at(Some(chrono::Utc::now()))
         .requests_sent(0);
 
-    store.upsert_synthetic_config(workspace_id, changeset).await?;
+    store
+        .upsert_synthetic_config(workspace_id, changeset)
+        .await?;
 
     info_!(
         workspace_id = %workspace_id,
@@ -774,7 +773,10 @@ mod tests {
             .iter()
             .filter(|t| t.scenario_type == "success")
             .count();
-        assert!(success_count >= 3, "Should have at least 3 success scenarios");
+        assert!(
+            success_count >= 3,
+            "Should have at least 3 success scenarios"
+        );
     }
 
     #[test]
@@ -896,11 +898,11 @@ mod tests {
     fn test_interval_calculation() {
         // Test that interval_ms is correctly calculated from RPM
         let test_cases = vec![
-            (60, 1000),    // 60 RPM = 1 request per second = 1000ms interval
-            (120, 500),    // 120 RPM = 2 requests per second = 500ms interval
-            (30, 2000),    // 30 RPM = 0.5 requests per second = 2000ms interval
-            (1, 60000),    // 1 RPM = 60000ms interval
-            (1000, 60),    // 1000 RPM = 60ms interval
+            (60, 1000), // 60 RPM = 1 request per second = 1000ms interval
+            (120, 500), // 120 RPM = 2 requests per second = 500ms interval
+            (30, 2000), // 30 RPM = 0.5 requests per second = 2000ms interval
+            (1, 60000), // 1 RPM = 60000ms interval
+            (1000, 60), // 1000 RPM = 60ms interval
         ];
 
         for (rpm, expected_interval) in test_cases {
@@ -925,7 +927,7 @@ mod tests {
 
     #[test]
     fn test_weight_sum_validation() {
-        let scenarios = vec![
+        let scenarios = [
             ScenarioConfig {
                 scenario_id: "scn_success_fast".to_string(),
                 weight: 0.7,
@@ -1021,7 +1023,10 @@ mod tests {
 
         assert_eq!(merged.latency_ms, [50, 100]); // From overrides
         assert_eq!(merged.tokens, [200, 400]); // From overrides
-        assert_eq!(merged.response_content, Some("template response".to_string())); // From template
+        assert_eq!(
+            merged.response_content,
+            Some("template response".to_string())
+        ); // From template
     }
 
     #[test]

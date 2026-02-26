@@ -159,7 +159,10 @@ impl SessionService {
             // SECURITY (MED-005 fix): Use atomic create to prevent race condition
             let result = self
                 .store
-                .atomic_create_if_under_limit(create_session.clone(), self.config.max_sessions_per_user)
+                .atomic_create_if_under_limit(
+                    create_session.clone(),
+                    self.config.max_sessions_per_user,
+                )
                 .await?;
 
             match result {
@@ -172,7 +175,10 @@ impl SessionService {
                     );
                     return Ok((session, token_pair));
                 }
-                AtomicCreateResult::LimitExceeded { active_count, limit } => {
+                AtomicCreateResult::LimitExceeded {
+                    active_count,
+                    limit,
+                } => {
                     if self.config.revoke_oldest_on_limit {
                         // Revoke oldest session and retry
                         self.revoke_oldest_session(user_id).await?;
