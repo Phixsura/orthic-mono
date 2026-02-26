@@ -288,7 +288,10 @@ async fn list_invitations_handler(
     };
     let response = handler.list_invitations(&claims.sub, request).await?;
 
-    debug_!(invitation_count = response.invitations.len(), "Invitations listed");
+    debug_!(
+        invitation_count = response.invitations.len(),
+        "Invitations listed"
+    );
     Ok(Json(response))
 }
 

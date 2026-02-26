@@ -152,7 +152,10 @@ impl RoutingConfig {
     ///
     /// Uses per-route counters when route_id is set, otherwise falls back to a global counter.
     fn select_round_robin(&self) -> Option<&RoutingTarget> {
-        let key = self.route_id.clone().unwrap_or_else(|| "_global_".to_string());
+        let key = self
+            .route_id
+            .clone()
+            .unwrap_or_else(|| "_global_".to_string());
         let counter = ROUND_ROBIN_COUNTERS
             .entry(key)
             .or_insert_with(|| AtomicUsize::new(0));
@@ -188,7 +191,11 @@ impl ResolvedTarget {
     }
 
     /// Create a resolved target with fallbacks.
-    pub fn with_fallbacks(provider_id: String, model: String, fallbacks: Vec<RoutingTarget>) -> Self {
+    pub fn with_fallbacks(
+        provider_id: String,
+        model: String,
+        fallbacks: Vec<RoutingTarget>,
+    ) -> Self {
         Self {
             provider_id,
             model,

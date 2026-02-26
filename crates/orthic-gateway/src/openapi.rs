@@ -1079,7 +1079,9 @@ fn list_models() {}
 
 /// Get the OpenAPI JSON specification.
 pub fn openapi_json() -> String {
-    ApiDoc::openapi().to_json().unwrap_or_else(|_| "{}".to_string())
+    ApiDoc::openapi()
+        .to_json()
+        .unwrap_or_else(|_| "{}".to_string())
 }
 
 /// Get the Swagger UI HTML page.

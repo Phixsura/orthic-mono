@@ -7,15 +7,15 @@
 //! Note: Management API has been moved to orthic-console crate.
 
 use crate::config::HttpClientConfig;
+use crate::core::server::BoxBody;
+use crate::core::ProxyService;
 use crate::feedback::FeedbackHandler;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
-use crate::core::server::BoxBody;
-use crate::core::ProxyService;
-use orthic_providers::ProviderRegistry;
 use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use orthic_common::LogId;
+use orthic_providers::ProviderRegistry;
 use orthic_storage::{encryption::EncryptionService, hash_key, BillingStore, GatewayCache};
 use orthic_telemetry::{debug_, info_, info_span_, warn_};
 use serde::Serialize;
@@ -225,7 +225,9 @@ impl GatewayService {
             }
 
             // Handle health check endpoints
-            if method == Method::GET && (path == "/health" || path == "/livez" || path == "/healthz") {
+            if method == Method::GET
+                && (path == "/health" || path == "/livez" || path == "/healthz")
+            {
                 return self.handle_health();
             }
 
@@ -360,7 +362,16 @@ impl GatewayService {
             StatusCode::SERVICE_UNAVAILABLE
         };
 
-        let json = serde_json::to_vec(&response).unwrap_or_default();
+        let json = match serde_json::to_vec(&response) {
+            Ok(j) => j,
+            Err(e) => {
+                warn_!(error = %e, "failed to serialize readiness response");
+                return json_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    r#"{"status":"error","message":"internal serialization error"}"#,
+                );
+            }
+        };
         json_response(status_code, json)
     }
 
@@ -400,17 +411,17 @@ impl GatewayService {
         // Delegate to ProxyService
         self.proxy.handle(req).await.unwrap_or_else(|_| {
             // This should never happen as ProxyService returns Infallible
-            json_response(StatusCode::INTERNAL_SERVER_ERROR, r#"{"error":"internal error"}"#)
+            json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                r#"{"error":"internal error"}"#,
+            )
         })
     }
 
     /// Handle GET /v1/models endpoint.
     ///
     /// Returns OpenAI-compatible list of available routes for the authenticated user.
-    async fn handle_list_models(
-        &self,
-        req: &Request<hyper::body::Incoming>,
-    ) -> Response<BoxBody> {
+    async fn handle_list_models(&self, req: &Request<hyper::body::Incoming>) -> Response<BoxBody> {
         // Extract API key from Authorization header
         let api_key = match req
             .headers()
@@ -474,14 +485,15 @@ impl GatewayService {
         };
 
         // Filter routes based on allowed_route_ids if specified
-        let filtered_routes: Vec<_> = if let Some(ref allowed_ids) = api_key_record.allowed_route_ids {
-            routes
-                .into_iter()
-                .filter(|r| r.enabled && allowed_ids.contains(&r.id))
-                .collect()
-        } else {
-            routes.into_iter().filter(|r| r.enabled).collect()
-        };
+        let filtered_routes: Vec<_> =
+            if let Some(ref allowed_ids) = api_key_record.allowed_route_ids {
+                routes
+                    .into_iter()
+                    .filter(|r| r.enabled && allowed_ids.contains(&r.id))
+                    .collect()
+            } else {
+                routes.into_iter().filter(|r| r.enabled).collect()
+            };
 
         // Convert to OpenAI format
         let models: Vec<ModelObject> = filtered_routes
@@ -499,7 +511,18 @@ impl GatewayService {
             data: models,
         };
 
-        let json = serde_json::to_vec(&response).unwrap_or_default();
+        let json = match serde_json::to_vec(&response) {
+            Ok(j) => j,
+            Err(e) => {
+                warn_!(error = %e, "failed to serialize models response");
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to serialize response",
+                    "server_error",
+                    "internal_error",
+                );
+            }
+        };
         json_response(StatusCode::OK, json)
     }
 }
@@ -517,7 +540,12 @@ fn json_response(status: StatusCode, body: impl Into<bytes::Bytes>) -> Response<
 }
 
 /// Build JSON error response in OpenAI format.
-fn error_response(status: StatusCode, message: &str, error_type: &str, code: &str) -> Response<BoxBody> {
+fn error_response(
+    status: StatusCode,
+    message: &str,
+    error_type: &str,
+    code: &str,
+) -> Response<BoxBody> {
     let body = format!(
         r#"{{"error":{{"message":"{}","type":"{}","code":"{}"}}}}"#,
         message, error_type, code
@@ -550,37 +578,108 @@ impl GatewayServer {
         use hyper::server::conn::http1;
         use hyper::service::service_fn;
         use hyper_util::rt::TokioIo;
-        use orthic_telemetry::{error_, info_};
+        use orthic_telemetry::{error_, info_, warn_};
         use std::sync::atomic::Ordering;
         use tokio::net::TcpListener;
 
         let listener = TcpListener::bind(self.addr).await?;
         info_!(addr = %self.addr, "gateway server started");
 
-        loop {
-            let (stream, _) = listener.accept().await?;
-            let io = TokioIo::new(stream);
-            let svc = self.service.clone();
-            let active_conns = self.active_connections.clone();
-
-            // Increment active connections
-            let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
-            orthic_telemetry::metrics::set_active_connections("gateway", count);
-
-            tokio::spawn(async move {
-                let svc = service_fn(move |req| {
-                    let svc = svc.clone();
-                    async move { svc.handle(req).await }
-                });
-
-                if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
-                    error_!(error = %e, "connection error");
+        let shutdown = async {
+            let ctrl_c = tokio::signal::ctrl_c();
+            #[cfg(unix)]
+            {
+                let mut sigterm =
+                    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                        .expect("failed to install SIGTERM handler");
+                tokio::select! {
+                    _ = ctrl_c => info_!("received SIGINT, shutting down"),
+                    _ = sigterm.recv() => info_!("received SIGTERM, shutting down"),
                 }
+            }
+            #[cfg(not(unix))]
+            {
+                ctrl_c.await.ok();
+                info_!("received SIGINT, shutting down");
+            }
+        };
+        tokio::pin!(shutdown);
 
-                // Decrement active connections when done
-                let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
-                orthic_telemetry::metrics::set_active_connections("gateway", count);
-            });
+        // Connection tracking for drain
+        let inflight = Arc::new(tokio::sync::Notify::new());
+
+        loop {
+            tokio::select! {
+                result = listener.accept() => {
+                    let (stream, _) = result?;
+                    let io = TokioIo::new(stream);
+                    let svc = self.service.clone();
+                    let active_conns = self.active_connections.clone();
+                    let done_notify = inflight.clone();
+
+                    let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
+                    orthic_telemetry::metrics::set_active_connections("gateway", count);
+
+                    tokio::spawn(async move {
+                        let svc = service_fn(move |req| {
+                            let svc = svc.clone();
+                            async move { svc.handle(req).await }
+                        });
+
+                        if let Err(e) = http1::Builder::new()
+                            .keep_alive(true)
+                            .header_read_timeout(std::time::Duration::from_secs(30))
+                            .serve_connection(io, svc)
+                            .await
+                        {
+                            error_!(error = %e, "connection error");
+                        }
+
+                        let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
+                        orthic_telemetry::metrics::set_active_connections("gateway", count);
+                        if count == 0 {
+                            done_notify.notify_waiters();
+                        }
+                    });
+                }
+                _ = &mut shutdown => {
+                    break;
+                }
+            }
         }
+
+        // Drain: wait for in-flight connections to finish (max 30s)
+        let active = self.active_connections.load(Ordering::Relaxed);
+        if active > 0 {
+            info_!(
+                active_connections = active,
+                "draining in-flight connections (max 30s)"
+            );
+            let drain_deadline = tokio::time::sleep(std::time::Duration::from_secs(30));
+            tokio::pin!(drain_deadline);
+
+            loop {
+                if self.active_connections.load(Ordering::Relaxed) == 0 {
+                    info_!("all connections drained");
+                    break;
+                }
+                tokio::select! {
+                    _ = inflight.notified() => {
+                        if self.active_connections.load(Ordering::Relaxed) == 0 {
+                            info_!("all connections drained");
+                            break;
+                        }
+                    }
+                    _ = &mut drain_deadline => {
+                        let remaining = self.active_connections.load(Ordering::Relaxed);
+                        warn_!(remaining = remaining, "drain timeout, forcing shutdown");
+                        break;
+                    }
+                }
+            }
+        }
+
+        info_!("gateway server stopped");
+        Ok(())
     }
 }

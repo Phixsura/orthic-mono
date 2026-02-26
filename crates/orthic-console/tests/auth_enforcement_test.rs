@@ -160,10 +160,7 @@ async fn test_all_protected_routes_require_auth() {
     }
 
     if !failures.is_empty() {
-        panic!(
-            "Auth enforcement failures:\n{}",
-            failures.join("\n")
-        );
+        panic!("Auth enforcement failures:\n{}", failures.join("\n"));
     }
 }
 

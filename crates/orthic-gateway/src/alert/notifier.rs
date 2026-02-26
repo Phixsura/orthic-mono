@@ -160,13 +160,10 @@ impl AlertNotifier {
             .body(Full::new(Bytes::from(body)))
             .map_err(|e| format!("failed to build request: {}", e))?;
 
-        let response = tokio::time::timeout(
-            Duration::from_secs(10),
-            self.client.request(request),
-        )
-        .await
-        .map_err(|_| "alert webhook request timed out".to_string())?
-        .map_err(|e| format!("alert webhook request failed: {}", e))?;
+        let response = tokio::time::timeout(Duration::from_secs(10), self.client.request(request))
+            .await
+            .map_err(|_| "alert webhook request timed out".to_string())?
+            .map_err(|e| format!("alert webhook request failed: {}", e))?;
 
         let status = response.status();
         if status.is_success() {
@@ -251,7 +248,9 @@ impl AlertNotifier {
                     webhook_url,
                     channel,
                 } => {
-                    let _ = self.send_slack(webhook_url, channel.as_deref(), event).await;
+                    let _ = self
+                        .send_slack(webhook_url, channel.as_deref(), event)
+                        .await;
                 }
             }
         }
@@ -388,7 +387,10 @@ mod tests {
         let body = AlertNotifier::build_slack_payload(&event, None);
         let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-        assert!(payload["text"].as_str().unwrap().contains(":rotating_light:"));
+        assert!(payload["text"]
+            .as_str()
+            .unwrap()
+            .contains(":rotating_light:"));
         assert!(payload.get("channel").is_none());
     }
 
@@ -398,8 +400,12 @@ mod tests {
         let notifier = AlertNotifier::try_new().unwrap();
 
         // Insert some entries
-        notifier.cooldowns.insert("key1".to_string(), Instant::now());
-        notifier.cooldowns.insert("key2".to_string(), Instant::now());
+        notifier
+            .cooldowns
+            .insert("key1".to_string(), Instant::now());
+        notifier
+            .cooldowns
+            .insert("key2".to_string(), Instant::now());
         assert_eq!(notifier.cooldowns.len(), 2);
 
         // Cleanup with a very large max_age should retain all

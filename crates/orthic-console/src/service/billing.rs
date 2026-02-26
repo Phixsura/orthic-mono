@@ -159,8 +159,7 @@ impl BillingService {
         let account = self
             .billing_store
             .get_or_create_account(workspace_id)
-            .await
-            ?;
+            .await?;
 
         let available = account.balance + account.credit_limit.unwrap_or(0);
 
@@ -184,7 +183,10 @@ impl BillingService {
 
     /// Check if account has sufficient balance.
     pub async fn check_balance(&self, workspace_id: &str, amount: i64) -> ConsoleResult<bool> {
-        Ok(self.billing_store.check_balance(workspace_id, amount).await?)
+        Ok(self
+            .billing_store
+            .check_balance(workspace_id, amount)
+            .await?)
     }
 
     /// Get budget status for a workspace.
@@ -192,7 +194,10 @@ impl BillingService {
     /// Budget limits are stored in `credit_accounts.metadata` as JSON:
     /// `{"daily_budget": <microcents>, "monthly_budget": <microcents>}`
     pub async fn get_budget_status(&self, workspace_id: &str) -> ConsoleResult<BudgetStatus> {
-        let account = self.billing_store.get_or_create_account(workspace_id).await?;
+        let account = self
+            .billing_store
+            .get_or_create_account(workspace_id)
+            .await?;
         let daily_spend = self.billing_store.get_daily_spend(workspace_id).await?;
         let monthly_spend = self.billing_store.get_monthly_spend(workspace_id).await?;
 
@@ -235,8 +240,7 @@ impl BillingService {
                 params.reference_id.as_deref(),
                 params.description.as_deref(),
             )
-            .await
-            ?;
+            .await?;
 
         Ok(TransactionInfo {
             id: txn.id,
@@ -264,8 +268,7 @@ impl BillingService {
         let all_txns = self
             .billing_store
             .get_transactions(workspace_id, limit, 0)
-            .await
-            ?;
+            .await?;
 
         // Apply filters
         let filtered: Vec<TransactionInfo> = all_txns
@@ -354,8 +357,7 @@ impl BillingService {
                 let summary = self
                     .billing_store
                     .get_usage_summary(workspace_id, start, end)
-                    .await
-                    ?;
+                    .await?;
 
                 // Determine status based on time
                 let status = if end <= now {
@@ -445,8 +447,7 @@ impl BillingService {
         let summary = self
             .billing_store
             .get_usage_summary(workspace_id, period_start, period_end)
-            .await
-            ?;
+            .await?;
 
         let now = Utc::now();
         let status = if period_end <= now {
@@ -572,13 +573,14 @@ mod tests {
     fn test_credit_account_available_calculation() {
         // Test that available = balance + credit_limit
         let balance = 500_000_000i64;
-        let credit_limit = Some(100_000_000i64);
-        let available = balance + credit_limit.unwrap_or(0);
+        let credit_limit = 100_000_000i64;
+        let available = balance + credit_limit;
 
         assert_eq!(available, 600_000_000);
 
-        // Test with no credit limit
-        let available_no_limit = balance + None.unwrap_or(0);
+        // Test with no credit limit (zero credit)
+        let no_credit: i64 = 0;
+        let available_no_limit = balance + no_credit;
         assert_eq!(available_no_limit, 500_000_000);
     }
 

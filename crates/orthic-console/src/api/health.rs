@@ -101,11 +101,7 @@ pub async fn ready_check(State(state): State<Arc<AppState>>) -> impl IntoRespons
 
     // Service is ready only when all dependencies are healthy
     let all_healthy = db_status.connected && redis_status.connected;
-    let status = if all_healthy {
-        "ok"
-    } else {
-        "degraded"
-    };
+    let status = if all_healthy { "ok" } else { "degraded" };
     let status_code = if all_healthy {
         StatusCode::OK
     } else {

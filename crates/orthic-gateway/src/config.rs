@@ -62,7 +62,6 @@ pub struct Config {
     pub sidecar: SidecarConfigYaml,
 }
 
-
 fn default_env() -> String {
     if cfg!(debug_assertions) {
         "development".into()
@@ -920,11 +919,23 @@ mod tests {
         };
         let sidecar = yaml_config.to_sidecar_config();
         assert_eq!(sidecar.address, "http://127.0.0.1:50051");
-        assert_eq!(sidecar.connect_timeout, std::time::Duration::from_millis(3000));
-        assert_eq!(sidecar.request_timeout, std::time::Duration::from_millis(5000));
+        assert_eq!(
+            sidecar.connect_timeout,
+            std::time::Duration::from_millis(3000)
+        );
+        assert_eq!(
+            sidecar.request_timeout,
+            std::time::Duration::from_millis(5000)
+        );
         assert!(!sidecar.health_check_enabled);
-        assert_eq!(sidecar.health_check_interval, std::time::Duration::from_secs(60));
-        assert_eq!(sidecar.reconnect_interval, std::time::Duration::from_secs(10));
+        assert_eq!(
+            sidecar.health_check_interval,
+            std::time::Duration::from_secs(60)
+        );
+        assert_eq!(
+            sidecar.reconnect_interval,
+            std::time::Duration::from_secs(10)
+        );
         assert_eq!(sidecar.max_failures, 5);
     }
 
@@ -940,7 +951,10 @@ mod tests {
 
     #[test]
     fn test_rate_limit_algorithm_default() {
-        assert_eq!(RateLimitAlgorithm::default(), RateLimitAlgorithm::FixedWindow);
+        assert_eq!(
+            RateLimitAlgorithm::default(),
+            RateLimitAlgorithm::FixedWindow
+        );
     }
 
     #[test]
@@ -955,8 +969,8 @@ mod tests {
 
     #[test]
     fn test_embedded_config_is_valid_yaml() {
-        let config: Config = serde_yaml::from_str(EMBEDDED_CONFIG)
-            .expect("embedded config should be valid YAML");
+        let config: Config =
+            serde_yaml::from_str(EMBEDDED_CONFIG).expect("embedded config should be valid YAML");
         assert!(!config.env.is_empty());
     }
 

@@ -104,7 +104,10 @@ impl PricingService {
     }
 
     /// Create or update pricing entry.
-    pub async fn upsert(&self, changeset: ModelPricingChangeset) -> Result<ModelPricing, OrthicError> {
+    pub async fn upsert(
+        &self,
+        changeset: ModelPricingChangeset,
+    ) -> Result<ModelPricing, OrthicError> {
         let id = gen_pricing_id();
         let now = Utc::now();
 
@@ -154,19 +157,42 @@ impl PricingService {
             "#,
         )
         .bind(&id)
-        .bind(changeset.provider_type.as_ref().ok_or_else(|| OrthicError::invalid_param("provider_type required"))?)
-        .bind(changeset.model_id.as_ref().ok_or_else(|| OrthicError::invalid_param("model_id required"))?)
+        .bind(
+            changeset
+                .provider_type
+                .as_ref()
+                .ok_or_else(|| OrthicError::invalid_param("provider_type required"))?,
+        )
+        .bind(
+            changeset
+                .model_id
+                .as_ref()
+                .ok_or_else(|| OrthicError::invalid_param("model_id required"))?,
+        )
         .bind(changeset.display_name.flatten())
         .bind(changeset.region.as_ref().unwrap_or(&self.region.code))
         .bind(changeset.currency.as_ref().unwrap_or(&self.region.currency))
-        .bind(changeset.input_price_per_million.ok_or_else(|| OrthicError::invalid_param("input_price_per_million required"))?)
-        .bind(changeset.output_price_per_million.ok_or_else(|| OrthicError::invalid_param("output_price_per_million required"))?)
+        .bind(
+            changeset
+                .input_price_per_million
+                .ok_or_else(|| OrthicError::invalid_param("input_price_per_million required"))?,
+        )
+        .bind(
+            changeset
+                .output_price_per_million
+                .ok_or_else(|| OrthicError::invalid_param("output_price_per_million required"))?,
+        )
         .bind(changeset.cache_read_price_per_million.flatten())
         .bind(changeset.cache_write_price_per_million.flatten())
         .bind(changeset.context_window.flatten())
         .bind(changeset.max_output_tokens.flatten())
         .bind(changeset.supports_vision.flatten().unwrap_or(false))
-        .bind(changeset.supports_function_calling.flatten().unwrap_or(true))
+        .bind(
+            changeset
+                .supports_function_calling
+                .flatten()
+                .unwrap_or(true),
+        )
         .bind(changeset.supports_streaming.flatten().unwrap_or(true))
         .bind(changeset.source.as_deref().unwrap_or("manual"))
         .bind(changeset.source_url.flatten())
@@ -190,8 +216,9 @@ impl PricingService {
         let started_at = Utc::now();
 
         // Read all JSON files in the pricing directory
-        let entries = std::fs::read_dir(pricing_path)
-            .map_err(|e| OrthicError::internal(format!("Failed to read pricing directory: {}", e)))?;
+        let entries = std::fs::read_dir(pricing_path).map_err(|e| {
+            OrthicError::internal(format!("Failed to read pricing directory: {}", e))
+        })?;
 
         for entry in entries.flatten() {
             let path = entry.path();
@@ -224,7 +251,9 @@ impl PricingService {
         };
 
         // Record sync history
-        let _ = self.record_sync_history(&result, "static_file", None, started_at).await;
+        let _ = self
+            .record_sync_history(&result, "static_file", None, started_at)
+            .await;
 
         Ok(result)
     }
@@ -296,7 +325,10 @@ impl PricingService {
             };
 
             // Check if pricing already exists and is the same
-            if let Some(existing) = self.get_pricing(&provider_pricing.provider, &model_id).await? {
+            if let Some(existing) = self
+                .get_pricing(&provider_pricing.provider, &model_id)
+                .await?
+            {
                 if existing.input_price_per_million == model_info.input_price_per_million
                     && existing.output_price_per_million == model_info.output_price_per_million
                 {
@@ -361,7 +393,10 @@ impl PricingService {
     }
 
     /// Get sync history.
-    pub async fn get_sync_history(&self, limit: i32) -> Result<Vec<PricingSyncHistory>, OrthicError> {
+    pub async fn get_sync_history(
+        &self,
+        limit: i32,
+    ) -> Result<Vec<PricingSyncHistory>, OrthicError> {
         let history = sqlx::query_as::<_, PricingSyncHistory>(
             r#"
             SELECT * FROM pricing_sync_history

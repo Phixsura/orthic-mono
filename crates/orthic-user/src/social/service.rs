@@ -479,14 +479,10 @@ where
         let social_accounts = self.social_account_store.find_by_user_id(user_id).await?;
 
         // Get user to check if they have password
-        let _user = self
-            .user_store
-            .get_by_id(user_id)
-            .await?
-            .ok_or_else(|| {
-                warn_!(user_id = %user_id, "Unlink failed: user not found");
-                AuthError::SocialLoginFailed("User not found".into())
-            })?;
+        let _user = self.user_store.get_by_id(user_id).await?.ok_or_else(|| {
+            warn_!(user_id = %user_id, "Unlink failed: user not found");
+            AuthError::SocialLoginFailed("User not found".into())
+        })?;
 
         let password_hash = self.user_store.get_password_hash(user_id).await?;
         let has_password = password_hash.is_some();

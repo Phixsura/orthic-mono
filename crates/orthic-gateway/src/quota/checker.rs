@@ -381,7 +381,12 @@ impl QuotaChecker {
         ctx: &RouteAuthContext,
         client_ip: Option<&str>,
     ) -> Result<(), OrthicError> {
-        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+        let policy = match ctx
+            .parsed_config
+            .quota
+            .as_ref()
+            .and_then(|q| q.policy.as_ref())
+        {
             Some(p) => p,
             None => return Ok(()), // No policy configured, use standard check
         };
@@ -487,7 +492,12 @@ impl QuotaChecker {
         output_tokens: i32,
         client_ip: Option<&str>,
     ) -> Result<(), OrthicError> {
-        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+        let policy = match ctx
+            .parsed_config
+            .quota
+            .as_ref()
+            .and_then(|q| q.policy.as_ref())
+        {
             Some(p) => p,
             None => return Ok(()), // No policy configured
         };
@@ -558,7 +568,12 @@ impl QuotaChecker {
     ///
     /// MEDIUM-001 fix: Logs rollback failures to aid debugging stuck counters.
     pub async fn rollback_request_policy(&self, ctx: &RouteAuthContext, client_ip: Option<&str>) {
-        let policy = match ctx.parsed_config.quota.as_ref().and_then(|q| q.policy.as_ref()) {
+        let policy = match ctx
+            .parsed_config
+            .quota
+            .as_ref()
+            .and_then(|q| q.policy.as_ref())
+        {
             Some(p) => p,
             None => return,
         };

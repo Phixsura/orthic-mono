@@ -73,12 +73,7 @@ impl CacheLookupHandler {
             let compiled_patterns: Vec<Regex> = config
                 .ignore_patterns
                 .as_ref()
-                .map(|patterns| {
-                    patterns
-                        .iter()
-                        .filter_map(|p| Regex::new(p).ok())
-                        .collect()
-                })
+                .map(|patterns| patterns.iter().filter_map(|p| Regex::new(p).ok()).collect())
                 .unwrap_or_default();
 
             // Remove ignored keys (supports nested paths like "metadata.trace_id")
@@ -261,17 +256,16 @@ impl Handler<PipelineContext> for CacheLookupHandler {
         let cache_seed = ctx.get::<String>("cache_seed");
 
         // Generate cache key
-        let cache_key =
-            match Self::generate_cache_key(ctx, exact_config, cache_seed.as_deref()) {
-                Some(k) => k,
-                None => {
-                    debug_!(
-                        logid = %ctx.logid,
-                        "could not generate cache key, skipping lookup"
-                    );
-                    return Ok(());
-                }
-            };
+        let cache_key = match Self::generate_cache_key(ctx, exact_config, cache_seed.as_deref()) {
+            Some(k) => k,
+            None => {
+                debug_!(
+                    logid = %ctx.logid,
+                    "could not generate cache key, skipping lookup"
+                );
+                return Ok(());
+            }
+        };
 
         // Get org_id, workspace and route for metrics
         let (org_id, workspace_id, route_id) = ctx
@@ -599,8 +593,8 @@ impl Handler<PipelineContext> for CacheStoreHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::backend::test_backend::InMemoryCache;
+    use super::*;
 
     #[tokio::test]
     async fn test_cache_key_generation() {

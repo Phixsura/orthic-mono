@@ -222,7 +222,10 @@ impl PiiValidator for IdCardCnValidator {
 
         // Check for suspicious patterns (all same digit, sequential)
         let first_17: String = value.chars().take(17).collect();
-        if first_17.chars().all(|c| c == first_17.chars().next().unwrap_or('0')) {
+        if first_17
+            .chars()
+            .all(|c| c == first_17.chars().next().unwrap_or('0'))
+        {
             return 0.3;
         }
 

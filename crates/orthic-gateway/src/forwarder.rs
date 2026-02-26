@@ -21,15 +21,15 @@
 //! - Simulates latency and token counts from provider.metadata
 
 use crate::config::HttpClientConfig;
-use orthic_providers::{
-    ChatRequest, ChatResponse, ChatStream, Choice, Message, ProviderError, Role, Usage,
-};
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
 use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
+use orthic_providers::{
+    ChatRequest, ChatResponse, ChatStream, Choice, Message, ProviderError, Role, Usage,
+};
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
 use rand::Rng;
@@ -267,9 +267,9 @@ impl DynamicForwarder {
                     "timeout" => Err(ProviderError::Timeout),
                     "rate_limit" => Err(ProviderError::RateLimited),
                     "auth" => Err(ProviderError::Auth("Mock auth error".to_string())),
-                    "unavailable" => {
-                        Err(ProviderError::Unavailable("Mock service unavailable".to_string()))
-                    }
+                    "unavailable" => Err(ProviderError::Unavailable(
+                        "Mock service unavailable".to_string(),
+                    )),
                     _ => Err(ProviderError::Request("Mock server error".to_string())),
                 };
             }
@@ -590,7 +590,7 @@ impl DynamicForwarder {
     fn resolve_api_key(&self, provider: &Provider) -> Option<String> {
         // First try decoding encrypted key from database (base64 encoded for now)
         if let Some(ref encrypted) = provider.api_key_encrypted {
-            use base64::{Engine, engine::general_purpose::STANDARD};
+            use base64::{engine::general_purpose::STANDARD, Engine};
             if let Ok(decoded) = STANDARD.decode(encrypted) {
                 if let Ok(key) = String::from_utf8(decoded) {
                     debug_!(

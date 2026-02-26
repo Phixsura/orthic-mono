@@ -436,7 +436,9 @@ pub async fn require_workspace_middleware(mut request: Request<Body>, next: Next
     }
 
     // Inject workspace ID into extensions
-    request.extensions_mut().insert(WorkspaceContext { workspace_id });
+    request
+        .extensions_mut()
+        .insert(WorkspaceContext { workspace_id });
 
     next.run(request).await
 }

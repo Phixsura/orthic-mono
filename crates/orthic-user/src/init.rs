@@ -17,7 +17,10 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 
-use crate::auth::{AuditService, JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService, PasswordHasher, PasswordResetConfig, PasswordResetService, SessionConfig, SessionService};
+use crate::auth::{
+    AuditService, JwtConfig, JwtService, LoginConfig, LoginService, MfaConfig, MfaService,
+    PasswordHasher, PasswordResetConfig, PasswordResetService, SessionConfig, SessionService,
+};
 use crate::config::{self, Config, JwtAlgorithm};
 use crate::store::{
     InMemoryMfaTokenStore, PgAuthAuditStore, PgOrganizationStore, PgResetTokenStore,
@@ -219,19 +222,17 @@ async fn init_services(config: &Config, pool: PgPool) -> anyhow::Result<Services
 
     // Create login service
     let login_config = LoginConfig::default();
-    let login_service = Arc::new(
-        LoginService::new(
-            user_store.clone(),
-            session_service.clone(),
-            org_store.clone(),
-            mfa_token_store.clone(),
-            password_hasher.clone(),
-            jwt_service.clone(),
-            workspace_store.clone(),
-            audit_service.clone(),
-            login_config,
-        )
-    );
+    let login_service = Arc::new(LoginService::new(
+        user_store.clone(),
+        session_service.clone(),
+        org_store.clone(),
+        mfa_token_store.clone(),
+        password_hasher.clone(),
+        jwt_service.clone(),
+        workspace_store.clone(),
+        audit_service.clone(),
+        login_config,
+    ));
 
     // Create MFA service
     let mfa_config = MfaConfig::default();

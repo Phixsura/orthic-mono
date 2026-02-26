@@ -83,11 +83,12 @@ impl CompatibleAdapter {
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = resp.status();
-        let body = timeout(timeout_duration, resp.collect())
-            .await
-            .map_err(|_| ProviderError::Timeout)?
-            .map_err(|e| ProviderError::Request(e.to_string()))?
-            .to_bytes();
+        let body = timeout(
+            timeout_duration,
+            crate::collect_body_limited(resp.into_body()),
+        )
+        .await
+        .map_err(|_| ProviderError::Timeout)??;
 
         Ok((status, body))
     }
@@ -193,11 +194,7 @@ impl Provider for CompatibleAdapter {
         let status = resp.status();
 
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-            let body = resp
-                .collect()
-                .await
-                .map_err(|e| ProviderError::Request(e.to_string()))?
-                .to_bytes();
+            let body = crate::collect_body_limited(resp.into_body()).await?;
             return Err(ProviderError::Auth(
                 String::from_utf8_lossy(&body).to_string(),
             ));
@@ -208,11 +205,7 @@ impl Provider for CompatibleAdapter {
         }
 
         if !status.is_success() {
-            let body = resp
-                .collect()
-                .await
-                .map_err(|e| ProviderError::Request(e.to_string()))?
-                .to_bytes();
+            let body = crate::collect_body_limited(resp.into_body()).await?;
             return Err(ProviderError::Request(format!(
                 "status {}: {}",
                 status,

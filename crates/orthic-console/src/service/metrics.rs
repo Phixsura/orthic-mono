@@ -54,14 +54,13 @@ pub enum MetricType {
     Gauge,
 
     /// Histogram: Data distribution, auto-generates _bucket/_count/_sum
-    /// Query: histogram_quantile(φ, rate(..._bucket[interval]))
+    /// Query: `histogram_quantile(φ, rate(..._bucket[interval]))`
     Histogram,
 
     /// Summary: Client-side computed quantiles
     /// Query: Direct query with quantile label
     Summary,
 }
-
 
 // ==================== Metric Metadata ====================
 
@@ -93,9 +92,7 @@ impl MetricMetadata {
     /// Generate human-readable display name from metric name
     fn generate_display_name(name: &str) -> String {
         // Remove prefix and suffix, convert to title case
-        let name = name
-            .strip_prefix("orthic_gateway_")
-            .unwrap_or(name);
+        let name = name.strip_prefix("orthic_gateway_").unwrap_or(name);
 
         // Remove common suffixes
         let name = name
@@ -218,20 +215,49 @@ impl MetricRegistry {
         ]);
 
         // 2. API Key 指标 (3个)
-        register_metrics!(registry, ApiKey, [
-            (Counter, "orthic_gateway_api_key_requests_total", "Requests per API key",
-                ["org_id", "workspace_id", "api_key_id", "status"]),
-            (Counter, "orthic_gateway_api_key_tokens_total", "Tokens per API key",
-                ["org_id", "workspace_id", "api_key_id", "direction"]),
-            (Counter, "orthic_gateway_api_key_cost_micro_cents_total", "Cost per API key",
-                ["org_id", "workspace_id", "api_key_id"]),
-        ]);
+        register_metrics!(
+            registry,
+            ApiKey,
+            [
+                (
+                    Counter,
+                    "orthic_gateway_api_key_requests_total",
+                    "Requests per API key",
+                    ["org_id", "workspace_id", "api_key_id", "status"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_api_key_tokens_total",
+                    "Tokens per API key",
+                    ["org_id", "workspace_id", "api_key_id", "direction"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_api_key_cost_micro_cents_total",
+                    "Cost per API key",
+                    ["org_id", "workspace_id", "api_key_id"]
+                ),
+            ]
+        );
 
         // 3. Security 指标 (1个)
-        register_metrics!(registry, Security, [
-            (Counter, "orthic_gateway_security_checks_total", "Security check results",
-                ["org_id", "workspace_id", "route_id", "check_type", "result", "failure_reason"]),
-        ]);
+        register_metrics!(
+            registry,
+            Security,
+            [(
+                Counter,
+                "orthic_gateway_security_checks_total",
+                "Security check results",
+                [
+                    "org_id",
+                    "workspace_id",
+                    "route_id",
+                    "check_type",
+                    "result",
+                    "failure_reason"
+                ]
+            ),]
+        );
 
         // 4. Guardrails 指标 (2个)
         register_metrics!(registry, Guardrails, [
@@ -245,20 +271,44 @@ impl MetricRegistry {
         ]);
 
         // 5. Prompt Engineering 指标 (2个)
-        register_metrics!(registry, Prompt, [
-            (Counter, "orthic_gateway_prompt_operations_total", "Prompt engineering operations",
-                ["org_id", "workspace_id", "route_id", "operation"]),
-            (Counter, "orthic_gateway_prompt_tokens_injected_total", "Tokens added by prompt engineering",
-                ["org_id", "workspace_id", "route_id", "source"]),
-        ]);
+        register_metrics!(
+            registry,
+            Prompt,
+            [
+                (
+                    Counter,
+                    "orthic_gateway_prompt_operations_total",
+                    "Prompt engineering operations",
+                    ["org_id", "workspace_id", "route_id", "operation"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_prompt_tokens_injected_total",
+                    "Tokens added by prompt engineering",
+                    ["org_id", "workspace_id", "route_id", "source"]
+                ),
+            ]
+        );
 
         // 6. Transform 指标 (2个)
-        register_metrics!(registry, Transform, [
-            (Counter, "orthic_gateway_transform_operations_total", "Transform operations",
-                ["org_id", "workspace_id", "route_id", "stage", "operation"]),
-            (Counter, "orthic_gateway_message_truncation_total", "Message truncation events",
-                ["org_id", "workspace_id", "route_id", "reason", "strategy"]),
-        ]);
+        register_metrics!(
+            registry,
+            Transform,
+            [
+                (
+                    Counter,
+                    "orthic_gateway_transform_operations_total",
+                    "Transform operations",
+                    ["org_id", "workspace_id", "route_id", "stage", "operation"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_message_truncation_total",
+                    "Message truncation events",
+                    ["org_id", "workspace_id", "route_id", "reason", "strategy"]
+                ),
+            ]
+        );
 
         // 7. Cache 指标 (4个)
         register_metrics!(registry, Cache, [
@@ -274,44 +324,152 @@ impl MetricRegistry {
         ]);
 
         // 8. Quota 指标 (10个)
-        register_metrics!(registry, Quota, [
-            (Gauge, "orthic_gateway_quota_remaining_gauge", "Remaining quota (workspace level)",
-                ["org_id", "workspace_id", "quota_type"]),
-            (Gauge, "orthic_gateway_quota_limit_gauge", "Quota limit",
-                ["org_id", "workspace_id", "quota_type"]),
-            (Counter, "orthic_gateway_quota_exceeded_total", "Quota exceeded events",
-                ["org_id", "workspace_id", "quota_type"]),
-            (Gauge, "orthic_gateway_budget_used_gauge", "Current budget usage (micro_cents)",
-                ["org_id", "workspace_id", "budget_type"]),
-            (Gauge, "orthic_gateway_budget_limit_gauge", "Budget limit (micro_cents)",
-                ["org_id", "workspace_id", "budget_type"]),
-            (Counter, "orthic_gateway_budget_alert_triggered_total", "Budget alert triggers",
-                ["org_id", "workspace_id", "budget_type", "threshold"]),
-            (Gauge, "orthic_gateway_api_key_quota_remaining_gauge", "Remaining quota (API key level)",
-                ["org_id", "workspace_id", "api_key_id", "quota_type"]),
-            (Gauge, "orthic_gateway_concurrency_current_gauge", "Current concurrent requests",
-                ["org_id", "workspace_id", "route_id"]),
-            (Gauge, "orthic_gateway_concurrency_queue_size_gauge", "Current queue size",
-                ["org_id", "workspace_id", "route_id"]),
-            (Counter, "orthic_gateway_concurrency_queue_timeout_total", "Queue timeout events",
-                ["org_id", "workspace_id", "route_id"]),
-        ]);
+        register_metrics!(
+            registry,
+            Quota,
+            [
+                (
+                    Gauge,
+                    "orthic_gateway_quota_remaining_gauge",
+                    "Remaining quota (workspace level)",
+                    ["org_id", "workspace_id", "quota_type"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_quota_limit_gauge",
+                    "Quota limit",
+                    ["org_id", "workspace_id", "quota_type"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_quota_exceeded_total",
+                    "Quota exceeded events",
+                    ["org_id", "workspace_id", "quota_type"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_budget_used_gauge",
+                    "Current budget usage (micro_cents)",
+                    ["org_id", "workspace_id", "budget_type"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_budget_limit_gauge",
+                    "Budget limit (micro_cents)",
+                    ["org_id", "workspace_id", "budget_type"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_budget_alert_triggered_total",
+                    "Budget alert triggers",
+                    ["org_id", "workspace_id", "budget_type", "threshold"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_api_key_quota_remaining_gauge",
+                    "Remaining quota (API key level)",
+                    ["org_id", "workspace_id", "api_key_id", "quota_type"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_concurrency_current_gauge",
+                    "Current concurrent requests",
+                    ["org_id", "workspace_id", "route_id"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_concurrency_queue_size_gauge",
+                    "Current queue size",
+                    ["org_id", "workspace_id", "route_id"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_concurrency_queue_timeout_total",
+                    "Queue timeout events",
+                    ["org_id", "workspace_id", "route_id"]
+                ),
+            ]
+        );
 
         // 9. Routing 指标 (6个)
-        register_metrics!(registry, Routing, [
-            (Counter, "orthic_gateway_route_matches_total", "Route match count",
-                ["org_id", "workspace_id", "route_id"]),
-            (Counter, "orthic_gateway_routing_decisions_total", "Routing strategy decisions",
-                ["org_id", "workspace_id", "route_id", "strategy", "selected_provider", "selected_model", "selection_reason"]),
-            (Counter, "orthic_gateway_semantic_routing_matches_total", "Semantic routing intent matches",
-                ["org_id", "workspace_id", "route_id", "intent", "target_provider", "target_model"]),
-            (Gauge, "orthic_gateway_smart_routing_score_gauge", "Smart routing candidate score",
-                ["org_id", "workspace_id", "route_id", "candidate_provider", "candidate_model", "score_type"]),
-            (Counter, "orthic_gateway_fallbacks_total", "Fallback events",
-                ["org_id", "workspace_id", "route_id", "from_provider", "to_provider", "reason"]),
-            (Counter, "orthic_gateway_retries_total", "Retry attempts",
-                ["org_id", "workspace_id", "route_id", "provider", "attempt", "reason"]),
-        ]);
+        register_metrics!(
+            registry,
+            Routing,
+            [
+                (
+                    Counter,
+                    "orthic_gateway_route_matches_total",
+                    "Route match count",
+                    ["org_id", "workspace_id", "route_id"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_routing_decisions_total",
+                    "Routing strategy decisions",
+                    [
+                        "org_id",
+                        "workspace_id",
+                        "route_id",
+                        "strategy",
+                        "selected_provider",
+                        "selected_model",
+                        "selection_reason"
+                    ]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_semantic_routing_matches_total",
+                    "Semantic routing intent matches",
+                    [
+                        "org_id",
+                        "workspace_id",
+                        "route_id",
+                        "intent",
+                        "target_provider",
+                        "target_model"
+                    ]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_smart_routing_score_gauge",
+                    "Smart routing candidate score",
+                    [
+                        "org_id",
+                        "workspace_id",
+                        "route_id",
+                        "candidate_provider",
+                        "candidate_model",
+                        "score_type"
+                    ]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_fallbacks_total",
+                    "Fallback events",
+                    [
+                        "org_id",
+                        "workspace_id",
+                        "route_id",
+                        "from_provider",
+                        "to_provider",
+                        "reason"
+                    ]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_retries_total",
+                    "Retry attempts",
+                    [
+                        "org_id",
+                        "workspace_id",
+                        "route_id",
+                        "provider",
+                        "attempt",
+                        "reason"
+                    ]
+                ),
+            ]
+        );
 
         // 10. Provider 指标 (4个)
         register_metrics!(registry, Provider, [
@@ -329,20 +487,44 @@ impl MetricRegistry {
         ]);
 
         // 11. Logging 指标 (2个)
-        register_metrics!(registry, Logging, [
-            (Counter, "orthic_gateway_logging_sampled_total", "Logging sampling decisions",
-                ["org_id", "workspace_id", "route_id", "decision", "rule"]),
-            (Counter, "orthic_gateway_logging_redacted_total", "Redaction events",
-                ["org_id", "workspace_id", "route_id", "field_type"]),
-        ]);
+        register_metrics!(
+            registry,
+            Logging,
+            [
+                (
+                    Counter,
+                    "orthic_gateway_logging_sampled_total",
+                    "Logging sampling decisions",
+                    ["org_id", "workspace_id", "route_id", "decision", "rule"]
+                ),
+                (
+                    Counter,
+                    "orthic_gateway_logging_redacted_total",
+                    "Redaction events",
+                    ["org_id", "workspace_id", "route_id", "field_type"]
+                ),
+            ]
+        );
 
         // 12. 系统指标 (2个)
-        register_metrics!(registry, System, [
-            (Gauge, "orthic_gateway_active_requests_gauge", "In-flight requests",
-                ["org_id", "workspace_id", "provider"]),
-            (Gauge, "orthic_gateway_active_connections_gauge", "Active connections to providers",
-                ["provider"]),
-        ]);
+        register_metrics!(
+            registry,
+            System,
+            [
+                (
+                    Gauge,
+                    "orthic_gateway_active_requests_gauge",
+                    "In-flight requests",
+                    ["org_id", "workspace_id", "provider"]
+                ),
+                (
+                    Gauge,
+                    "orthic_gateway_active_connections_gauge",
+                    "Active connections to providers",
+                    ["provider"]
+                ),
+            ]
+        );
 
         registry
     }
@@ -372,11 +554,9 @@ impl MetricRegistry {
     pub fn to_info_list(&self) -> Vec<MetricInfo> {
         let mut list: Vec<MetricInfo> = self.metrics.values().map(|m| m.to_info()).collect();
         // Sort by category, then by name for consistent ordering
-        list.sort_by(|a, b| {
-            match (a.category as u8).cmp(&(b.category as u8)) {
-                std::cmp::Ordering::Equal => a.name.cmp(&b.name),
-                other => other,
-            }
+        list.sort_by(|a, b| match (a.category as u8).cmp(&(b.category as u8)) {
+            std::cmp::Ordering::Equal => a.name.cmp(&b.name),
+            other => other,
         });
         list
     }
@@ -496,7 +676,9 @@ impl PromQLBuilder {
             // ==================== Counter ====================
             (MetricType::Counter, "rate") => self.build_counter_rate(req, &rate_interval)?,
 
-            (MetricType::Counter, "increase") => self.build_counter_increase(req, &rate_interval)?,
+            (MetricType::Counter, "increase") => {
+                self.build_counter_increase(req, &rate_interval)?
+            }
 
             (MetricType::Counter, agg @ ("sum" | "avg" | "max" | "min")) => {
                 // Counter aggregation needs increase() first
@@ -727,7 +909,10 @@ impl PromQLBuilder {
 
         // Add quantile filter
         let mut filters = req.filters.clone().unwrap_or_default();
-        filters.insert("quantile".to_string(), FilterValue::Single(quantile.to_string()));
+        filters.insert(
+            "quantile".to_string(),
+            FilterValue::Single(quantile.to_string()),
+        );
 
         let selector = self.build_selector(&req.metric, &Some(filters));
 
@@ -770,14 +955,20 @@ impl PromQLBuilder {
                         }
                         FilterValue::Multiple(vals) => {
                             // Filter out "*" and empty values
-                            let filtered: Vec<&String> = vals
-                                .iter()
-                                .filter(|v| !v.is_empty() && *v != "*")
-                                .collect();
+                            let filtered: Vec<&String> =
+                                vals.iter().filter(|v| !v.is_empty() && *v != "*").collect();
                             if filtered.is_empty() {
                                 None
                             } else {
-                                Some(format!("{}=~\"{}\"", k, filtered.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("|")))
+                                Some(format!(
+                                    "{}=~\"{}\"",
+                                    k,
+                                    filtered
+                                        .iter()
+                                        .map(|s| s.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join("|")
+                                ))
                             }
                         }
                     }
@@ -792,12 +983,7 @@ impl PromQLBuilder {
         selector
     }
 
-    fn apply_aggregation(
-        &self,
-        expr: &str,
-        group_by: Option<&Vec<String>>,
-        agg: &str,
-    ) -> String {
+    fn apply_aggregation(&self, expr: &str, group_by: Option<&Vec<String>>, agg: &str) -> String {
         match group_by {
             Some(labels) if !labels.is_empty() => {
                 format!("{} by ({}) ({})", agg, labels.join(","), expr)
@@ -1181,13 +1367,20 @@ mod tests {
             distinct_by: None,
             group_by: None,
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
         };
         let q1 = builder.build(&req1).unwrap();
-        assert!(q1.contains("rate(orthic_gateway_requests_total[60s])"), "场景1失败: {}", q1);
+        assert!(
+            q1.contains("rate(orthic_gateway_requests_total[60s])"),
+            "场景1失败: {}",
+            q1
+        );
 
         // 场景2: Counter by provider
         let req2 = MetricsQueryRequest {
@@ -1196,7 +1389,10 @@ mod tests {
             distinct_by: None,
             group_by: Some(vec!["provider".into()]),
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
@@ -1211,13 +1407,20 @@ mod tests {
             distinct_by: None,
             group_by: None,
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
         };
         let q3 = builder.build(&req3).unwrap();
-        assert!(q3.contains("increase(orthic_gateway_requests_total[60s])"), "场景3失败: {}", q3);
+        assert!(
+            q3.contains("increase(orthic_gateway_requests_total[60s])"),
+            "场景3失败: {}",
+            q3
+        );
 
         // 场景4: Gauge avg (使用新命名 _gauge 后缀)
         let req4 = MetricsQueryRequest {
@@ -1226,13 +1429,20 @@ mod tests {
             distinct_by: None,
             group_by: None,
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: None,
             limit: None,
             order_by: None,
         };
         let q4 = builder.build(&req4).unwrap();
-        assert_eq!(q4, "avg(orthic_gateway_active_connections_gauge)", "场景4失败: {}", q4);
+        assert_eq!(
+            q4, "avg(orthic_gateway_active_connections_gauge)",
+            "场景4失败: {}",
+            q4
+        );
 
         // 场景5: Gauge by provider
         let req5 = MetricsQueryRequest {
@@ -1241,13 +1451,20 @@ mod tests {
             distinct_by: None,
             group_by: Some(vec!["provider".into()]),
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: None,
             limit: None,
             order_by: None,
         };
         let q5 = builder.build(&req5).unwrap();
-        assert_eq!(q5, "avg by (provider) (orthic_gateway_active_connections_gauge)", "场景5失败: {}", q5);
+        assert_eq!(
+            q5, "avg by (provider) (orthic_gateway_active_connections_gauge)",
+            "场景5失败: {}",
+            q5
+        );
 
         // 场景6: Histogram p99 (使用新命名 _histogram 后缀)
         let req6 = MetricsQueryRequest {
@@ -1256,7 +1473,10 @@ mod tests {
             distinct_by: None,
             group_by: None,
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
@@ -1273,7 +1493,10 @@ mod tests {
             distinct_by: None,
             group_by: Some(vec!["provider".into()]),
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
@@ -1289,14 +1512,21 @@ mod tests {
             distinct_by: None,
             group_by: None,
             filters: None,
-            time_range: TimeRange { start: "now-1h".into(), end: "now".into() },
+            time_range: TimeRange {
+                start: "now-1h".into(),
+                end: "now".into(),
+            },
             step: Some("1m".into()),
             limit: None,
             order_by: None,
         };
         let q8 = builder.build(&req8).unwrap();
         assert!(q8.contains("_sum[60s]"), "场景8失败 - 缺少 _sum: {}", q8);
-        assert!(q8.contains("_count[60s]"), "场景8失败 - 缺少 _count: {}", q8);
+        assert!(
+            q8.contains("_count[60s]"),
+            "场景8失败 - 缺少 _count: {}",
+            q8
+        );
         assert!(q8.contains(") / ("), "场景8失败 - 缺少除法: {}", q8);
     }
 }

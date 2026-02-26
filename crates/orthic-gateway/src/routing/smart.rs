@@ -215,7 +215,11 @@ impl ProviderMetrics {
     }
 
     /// Check if a target passes the configured constraints.
-    fn passes_constraints(&self, target: &RoutingTarget, constraints: Option<&SmartConstraints>) -> bool {
+    fn passes_constraints(
+        &self,
+        target: &RoutingTarget,
+        constraints: Option<&SmartConstraints>,
+    ) -> bool {
         let constraints = match constraints {
             Some(c) => c,
             None => return true,
@@ -350,7 +354,9 @@ mod tests {
             pm.record_success("cheap", "gpt-3.5", 100, 1_000, 100);
         }
 
-        let best = pm.select_best(&targets, SmartOptimizeFor::Cost, None).unwrap();
+        let best = pm
+            .select_best(&targets, SmartOptimizeFor::Cost, None)
+            .unwrap();
         assert_eq!(best, 1, "should pick cheaper provider");
     }
 
@@ -367,7 +373,9 @@ mod tests {
             pm.record_success("fast", "model-b", 50, 1000, 100);
         }
 
-        let best = pm.select_best(&targets, SmartOptimizeFor::Latency, None).unwrap();
+        let best = pm
+            .select_best(&targets, SmartOptimizeFor::Latency, None)
+            .unwrap();
         assert_eq!(best, 1, "should pick faster provider");
     }
 
@@ -389,7 +397,9 @@ mod tests {
             pm.record_success("reliable", "model-b", 100, 1000, 100);
         }
 
-        let best = pm.select_best(&targets, SmartOptimizeFor::Quality, None).unwrap();
+        let best = pm
+            .select_best(&targets, SmartOptimizeFor::Quality, None)
+            .unwrap();
         assert_eq!(best, 1, "should pick more reliable provider");
     }
 
@@ -413,7 +423,9 @@ mod tests {
             pm.record_failure("balanced-b", "model-b", 50);
         }
 
-        let best = pm.select_best(&targets, SmartOptimizeFor::Balanced, None).unwrap();
+        let best = pm
+            .select_best(&targets, SmartOptimizeFor::Balanced, None)
+            .unwrap();
         // A should win: better cost + quality outweighs worse latency
         assert_eq!(best, 0, "balanced should favor overall best");
     }
@@ -481,7 +493,10 @@ mod tests {
         // new-provider has no data, gets exploration bonus (0.15)
         // established has latency_score = 1.0 - 3000/10000 = 0.7, no exploration bonus
         // So established (0.7) should beat new-provider (0.15)
-        assert_eq!(best, 0, "established provider should still win over cold start with mediocre perf");
+        assert_eq!(
+            best, 0,
+            "established provider should still win over cold start with mediocre perf"
+        );
 
         // But if established is terrible, cold start should win
         let pm2 = ProviderMetrics::new();
@@ -489,10 +504,15 @@ mod tests {
             pm2.record_success("established", "model-a", 9500, 9_000_000, 100);
         }
 
-        let best2 = pm2.select_best(&targets, SmartOptimizeFor::Latency, None).unwrap();
+        let best2 = pm2
+            .select_best(&targets, SmartOptimizeFor::Latency, None)
+            .unwrap();
         // established: latency_score = 1.0 - 9500/10000 = 0.05
         // new-provider: exploration bonus = 0.15
-        assert_eq!(best2, 1, "cold start provider should beat terrible established");
+        assert_eq!(
+            best2, 1,
+            "cold start provider should beat terrible established"
+        );
     }
 
     #[test]

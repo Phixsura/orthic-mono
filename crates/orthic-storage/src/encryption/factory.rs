@@ -20,9 +20,10 @@ pub async fn create_master_key_provider(
     match config.master_key_source {
         MasterKeySource::Config => {
             info_!("creating MasterKeyProvider from config");
-            let key = config.master_key.as_ref().ok_or_else(|| {
-                EncryptionError::MasterKey("master_key not configured".into())
-            })?;
+            let key = config
+                .master_key
+                .as_ref()
+                .ok_or_else(|| EncryptionError::MasterKey("master_key not configured".into()))?;
             let provider = EnvMasterKeyProvider::from_base64(key)?;
             Ok(Arc::new(provider))
         }

@@ -1,7 +1,7 @@
 //! OpenTelemetry GenAI Semantic Conventions Spans.
 //!
 //! Provides span recording following the OpenTelemetry GenAI semantic conventions (v1.37+).
-//! See: https://opentelemetry.io/docs/specs/semconv/gen-ai/
+//! See: <https://opentelemetry.io/docs/specs/semconv/gen-ai/>
 //!
 //! # Example
 //!
@@ -204,10 +204,7 @@ impl RequestSpan {
             attributes.push(KeyValue::new(attr::ORTHIC_ORGANIZATION_ID, org_id.clone()));
         }
         if let Some(ref provider_id) = ctx.provider_id {
-            attributes.push(KeyValue::new(
-                attr::ORTHIC_PROVIDER_ID,
-                provider_id.clone(),
-            ));
+            attributes.push(KeyValue::new(attr::ORTHIC_PROVIDER_ID, provider_id.clone()));
         }
 
         // Session tracking attributes

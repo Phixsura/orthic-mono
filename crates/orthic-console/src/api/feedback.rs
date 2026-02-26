@@ -27,10 +27,7 @@ pub fn feedback_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/", post(submit_feedback).get(list_feedback))
         .route("/stats", get(get_feedback_stats))
-        .route(
-            "/{request_id}",
-            get(get_feedback).delete(delete_feedback),
-        )
+        .route("/{request_id}", get(get_feedback).delete(delete_feedback))
 }
 
 /// POST /api/feedback - Submit feedback for a request.

@@ -102,8 +102,13 @@ impl FeedbackStore {
             // Save to history before update
             let actor_type = created_by_type.parse().unwrap();
             self.save_history(
-                RequestFeedbackHistoryChangeset::from_feedback(old, "update", created_by_id, actor_type)
-                    .with_changed_fields(self.detect_changes(old, &entry)),
+                RequestFeedbackHistoryChangeset::from_feedback(
+                    old,
+                    "update",
+                    created_by_id,
+                    actor_type,
+                )
+                .with_changed_fields(self.detect_changes(old, &entry)),
             )
             .await?;
         }
@@ -152,11 +157,7 @@ impl FeedbackStore {
     }
 
     /// Detect which fields changed between old and new.
-    fn detect_changes(
-        &self,
-        old: &RequestFeedback,
-        new: &RequestFeedbackChangeset,
-    ) -> Vec<String> {
+    fn detect_changes(&self, old: &RequestFeedback, new: &RequestFeedbackChangeset) -> Vec<String> {
         let mut changed = Vec::new();
 
         if let Some(rating) = new.rating {

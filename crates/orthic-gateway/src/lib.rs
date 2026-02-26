@@ -22,8 +22,8 @@ pub mod alert;
 pub mod audit;
 pub mod auth;
 pub mod config;
-pub mod core;
 pub mod context_store;
+pub mod core;
 pub mod error;
 pub mod feedback;
 pub mod filter;
@@ -48,5 +48,8 @@ pub use forwarder::DynamicForwarder;
 pub use gateway::{GatewayServer, GatewayService, ModelListResponse, ModelObject};
 pub use hooks::EnterpriseHooks;
 pub use retention::ChatLogRetention;
-pub use routing::{MetricsSnapshot, ProviderMetrics, ResolvedTarget, RouteAuthContext, RoutingConfig, RoutingTarget};
+pub use routing::{
+    MetricsSnapshot, ProviderMetrics, ResolvedTarget, RouteAuthContext, RoutingConfig,
+    RoutingTarget,
+};
 pub use sidecar::{OptionalSidecar, SidecarClient, SidecarConfig, SidecarError};

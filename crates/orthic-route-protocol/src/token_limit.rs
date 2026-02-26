@@ -150,6 +150,9 @@ fallback_model: "gpt-4-turbo-128k"
         assert_eq!(config.effective_preserve_start_ratio(), 0.3);
         assert_eq!(config.effective_preserve_end_ratio(), 0.3);
         assert!(config.should_include_marker());
-        assert_eq!(config.effective_truncation_marker(), "[...content truncated...]");
+        assert_eq!(
+            config.effective_truncation_marker(),
+            "[...content truncated...]"
+        );
     }
 }

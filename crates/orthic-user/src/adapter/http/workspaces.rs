@@ -243,7 +243,10 @@ async fn list_workspaces_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     Ok(Json(ListWorkspacesResponse {
-        workspaces: workspaces.into_iter().map(WorkspaceResponse::from).collect(),
+        workspaces: workspaces
+            .into_iter()
+            .map(WorkspaceResponse::from)
+            .collect(),
     }))
 }
 
@@ -401,7 +404,8 @@ async fn delete_workspace_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if role.as_deref() != Some("owner") {
-        return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+        return Err(ApiError::new(
+            ErrorCode::RBAC_PERMISSION_DENIED,
             "Only owners can delete workspaces".to_string(),
         ));
     }
@@ -414,7 +418,8 @@ async fn delete_workspace_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if workspace.workspace_type == "personal" {
-        return Err(ApiError::new(ErrorCode::INVALID_PARAM,
+        return Err(ApiError::new(
+            ErrorCode::INVALID_PARAM,
             "Personal workspaces cannot be deleted".to_string(),
         ));
     }
@@ -447,7 +452,8 @@ async fn list_workspace_members_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if !has_access {
-        return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+        return Err(ApiError::new(
+            ErrorCode::RBAC_PERMISSION_DENIED,
             "You don't have access to this workspace".to_string(),
         ));
     }
@@ -492,12 +498,14 @@ async fn add_workspace_member_handler(
     match role.as_deref() {
         Some("owner") | Some("admin") => {}
         Some(_) => {
-            return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+            return Err(ApiError::new(
+                ErrorCode::RBAC_PERMISSION_DENIED,
                 "Only owners and admins can add members".to_string(),
             ));
         }
         None => {
-            return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+            return Err(ApiError::new(
+                ErrorCode::RBAC_PERMISSION_DENIED,
                 "You don't have access to this workspace".to_string(),
             ));
         }
@@ -511,7 +519,8 @@ async fn add_workspace_member_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if workspace.workspace_type == "personal" {
-        return Err(ApiError::new(ErrorCode::INVALID_PARAM,
+        return Err(ApiError::new(
+            ErrorCode::INVALID_PARAM,
             "Cannot add members to personal workspaces".to_string(),
         ));
     }
@@ -556,12 +565,14 @@ async fn remove_workspace_member_handler(
     match role.as_deref() {
         Some("owner") | Some("admin") => {}
         Some(_) => {
-            return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+            return Err(ApiError::new(
+                ErrorCode::RBAC_PERMISSION_DENIED,
                 "Only owners and admins can remove members".to_string(),
             ));
         }
         None => {
-            return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+            return Err(ApiError::new(
+                ErrorCode::RBAC_PERMISSION_DENIED,
                 "You don't have access to this workspace".to_string(),
             ));
         }
@@ -575,7 +586,8 @@ async fn remove_workspace_member_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if target_role.as_deref() == Some("owner") {
-        return Err(ApiError::new(ErrorCode::INVALID_PARAM,
+        return Err(ApiError::new(
+            ErrorCode::INVALID_PARAM,
             "Cannot remove the owner from a workspace".to_string(),
         ));
     }
@@ -609,7 +621,8 @@ async fn update_workspace_member_role_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if role.as_deref() != Some("owner") {
-        return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+        return Err(ApiError::new(
+            ErrorCode::RBAC_PERMISSION_DENIED,
             "Only owners can change member roles".to_string(),
         ));
     }
@@ -622,7 +635,8 @@ async fn update_workspace_member_role_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if target_role.as_deref() == Some("owner") {
-        return Err(ApiError::new(ErrorCode::INVALID_PARAM,
+        return Err(ApiError::new(
+            ErrorCode::INVALID_PARAM,
             "Cannot change the owner's role".to_string(),
         ));
     }
@@ -664,7 +678,8 @@ async fn switch_workspace_handler(
         .map_err(|e| ApiError::new(ErrorCode::INTERNAL, e.to_string()))?;
 
     if !has_access {
-        return Err(ApiError::new(ErrorCode::RBAC_PERMISSION_DENIED,
+        return Err(ApiError::new(
+            ErrorCode::RBAC_PERMISSION_DENIED,
             "You don't have access to this workspace".to_string(),
         ));
     }
@@ -682,9 +697,10 @@ async fn switch_workspace_handler(
         })?;
 
     // Get session ID - required for token generation
-    let session_id = claims.sid.as_deref().ok_or_else(|| {
-        ApiError::new(ErrorCode::INTERNAL, "Missing session ID in claims")
-    })?;
+    let session_id = claims
+        .sid
+        .as_deref()
+        .ok_or_else(|| ApiError::new(ErrorCode::INTERNAL, "Missing session ID in claims"))?;
 
     // Generate new tokens with the new workspace context
     let token_pair = state
@@ -880,9 +896,10 @@ async fn cancel_invitation_handler(
         .cancel_invitation(&path.invitation_id)
         .await
         .map_err(|e| match e {
-            orthic_storage::StorageError::NotFound(_) => {
-                ApiError::new(ErrorCode::NOT_FOUND, "Invitation not found or already responded")
-            }
+            orthic_storage::StorageError::NotFound(_) => ApiError::new(
+                ErrorCode::NOT_FOUND,
+                "Invitation not found or already responded",
+            ),
             _ => ApiError::new(ErrorCode::INTERNAL, e.to_string()),
         })?;
 
@@ -1009,8 +1026,14 @@ pub fn workspaces_routes(state: AppState) -> Router {
         .route("/{workspace_id}", put(update_workspace_handler))
         .route("/{workspace_id}", delete(delete_workspace_handler))
         // Members
-        .route("/{workspace_id}/members", get(list_workspace_members_handler))
-        .route("/{workspace_id}/members", post(add_workspace_member_handler))
+        .route(
+            "/{workspace_id}/members",
+            get(list_workspace_members_handler),
+        )
+        .route(
+            "/{workspace_id}/members",
+            post(add_workspace_member_handler),
+        )
         .route(
             "/{workspace_id}/members/{user_id}",
             delete(remove_workspace_member_handler),
@@ -1024,10 +1047,7 @@ pub fn workspaces_routes(state: AppState) -> Router {
             "/{workspace_id}/invitations",
             post(create_invitation_handler),
         )
-        .route(
-            "/{workspace_id}/invitations",
-            get(list_invitations_handler),
-        )
+        .route("/{workspace_id}/invitations", get(list_invitations_handler))
         .route(
             "/{workspace_id}/invitations/{invitation_id}",
             delete(cancel_invitation_handler),

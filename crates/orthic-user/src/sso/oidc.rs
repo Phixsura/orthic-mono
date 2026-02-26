@@ -198,12 +198,10 @@ impl OidcProvider {
         debug_!(idp_id = %self.idp.id, "Verifying ID token");
         let client = self.ensure_client().await?;
 
-        let id_token = token_response
-            .id_token()
-            .ok_or_else(|| {
-                warn_!(idp_id = %self.idp.id, "No ID token in response");
-                AuthError::SsoFailed("No ID token in response".to_string())
-            })?;
+        let id_token = token_response.id_token().ok_or_else(|| {
+            warn_!(idp_id = %self.idp.id, "No ID token in response");
+            AuthError::SsoFailed("No ID token in response".to_string())
+        })?;
 
         // Create verifier
         let verifier: CoreIdTokenVerifier<'_> = client.id_token_verifier();
@@ -226,7 +224,7 @@ impl OidcProvider {
                 AuthError::SsoFailed(format!("ID token verification failed: {}", e))
             })?;
 
-        debug_!(idp_id = %self.idp.id, subject = %claims.subject(), "ID token verified");
+        debug_!(idp_id = %self.idp.id, subject = ?claims.subject(), "ID token verified");
         Ok(claims.clone())
     }
 
@@ -348,13 +346,10 @@ impl SsoProvider for OidcProvider {
         }
 
         // Get authorization code
-        let code = callback_params
-            .code
-            .as_ref()
-            .ok_or_else(|| {
-                warn_!(idp_id = %self.idp.id, "No authorization code in callback");
-                AuthError::SsoFailed("No authorization code in callback".to_string())
-            })?;
+        let code = callback_params.code.as_ref().ok_or_else(|| {
+            warn_!(idp_id = %self.idp.id, "No authorization code in callback");
+            AuthError::SsoFailed("No authorization code in callback".to_string())
+        })?;
 
         // Get PKCE verifier from callback params (populated from state store)
         let pkce_verifier = callback_params

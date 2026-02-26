@@ -94,12 +94,8 @@ impl DecryptionServiceImpl {
     ) -> Result<[u8; 32], Box<dyn std::error::Error>> {
         match config.key_source.as_str() {
             "env" => {
-                let key_hex = std::env::var(&config.key_env_var).map_err(|_| {
-                    format!(
-                        "Environment variable {} not set",
-                        config.key_env_var
-                    )
-                })?;
+                let key_hex = std::env::var(&config.key_env_var)
+                    .map_err(|_| format!("Environment variable {} not set", config.key_env_var))?;
                 Self::parse_key_hex(&key_hex)
             }
             "file" => {
@@ -110,7 +106,11 @@ impl DecryptionServiceImpl {
                 let key_hex = tokio::fs::read_to_string(path).await?;
                 Self::parse_key_hex(key_hex.trim())
             }
-            _ => Err(format!("Unknown key source: {}. Supported sources: 'env', 'file'", config.key_source).into()),
+            _ => Err(format!(
+                "Unknown key source: {}. Supported sources: 'env', 'file'",
+                config.key_source
+            )
+            .into()),
         }
     }
 
@@ -131,8 +131,7 @@ impl DecryptionServiceImpl {
 
     /// Decrypt a ciphertext using AES-256-GCM.
     fn decrypt(&self, ciphertext: &[u8], nonce: &[u8; 12]) -> Result<Vec<u8>, String> {
-        let cipher =
-            Aes256Gcm::new_from_slice(&self.master_key.key).map_err(|e| e.to_string())?;
+        let cipher = Aes256Gcm::new_from_slice(&self.master_key.key).map_err(|e| e.to_string())?;
 
         let nonce = Nonce::from_slice(nonce);
 
@@ -151,16 +150,19 @@ impl DecryptionServiceImpl {
     /// This is an internal helper used by both legacy and proxy modes.
     /// Returns a `Zeroizing<String>` that will be securely zeroed when dropped.
     #[allow(clippy::result_large_err)]
-    fn decrypt_api_key(&self, encrypted_key: &str, key_nonce: &str) -> Result<Zeroizing<String>, Status> {
+    fn decrypt_api_key(
+        &self,
+        encrypted_key: &str,
+        key_nonce: &str,
+    ) -> Result<Zeroizing<String>, Status> {
         // Parse the encrypted key (hex-encoded ciphertext)
-        let ciphertext = hex::decode(encrypted_key).map_err(|e| {
-            Status::invalid_argument(format!("Invalid ciphertext hex: {}", e))
-        })?;
+        let ciphertext = hex::decode(encrypted_key)
+            .map_err(|e| Status::invalid_argument(format!("Invalid ciphertext hex: {}", e)))?;
 
         // Parse the nonce (base64-encoded)
-        let nonce_bytes = STANDARD.decode(key_nonce).map_err(|e| {
-            Status::invalid_argument(format!("Invalid nonce base64: {}", e))
-        })?;
+        let nonce_bytes = STANDARD
+            .decode(key_nonce)
+            .map_err(|e| Status::invalid_argument(format!("Invalid nonce base64: {}", e)))?;
 
         if nonce_bytes.len() != 12 {
             return Err(Status::invalid_argument(format!(
@@ -173,13 +175,12 @@ impl DecryptionServiceImpl {
         nonce.copy_from_slice(&nonce_bytes);
 
         // Decrypt
-        let mut plaintext = self.decrypt(&ciphertext, &nonce).map_err(|e| {
-            Status::internal(format!("Decryption failed: {}", e))
-        })?;
+        let mut plaintext = self
+            .decrypt(&ciphertext, &nonce)
+            .map_err(|e| Status::internal(format!("Decryption failed: {}", e)))?;
 
-        let api_key = String::from_utf8(plaintext.clone()).map_err(|e| {
-            Status::internal(format!("Decrypted data is not valid UTF-8: {}", e))
-        })?;
+        let api_key = String::from_utf8(plaintext.clone())
+            .map_err(|e| Status::internal(format!("Decrypted data is not valid UTF-8: {}", e)))?;
 
         // Zeroize the plaintext bytes
         plaintext.zeroize();
@@ -273,13 +274,12 @@ impl DecryptionService for DecryptionServiceImpl {
         );
 
         // Parse the encrypted key
-        let ciphertext = hex::decode(&req.encrypted_key).map_err(|e| {
-            Status::invalid_argument(format!("Invalid ciphertext: {}", e))
-        })?;
+        let ciphertext = hex::decode(&req.encrypted_key)
+            .map_err(|e| Status::invalid_argument(format!("Invalid ciphertext: {}", e)))?;
 
-        let nonce_bytes = STANDARD.decode(&req.key_nonce).map_err(|e| {
-            Status::invalid_argument(format!("Invalid nonce: {}", e))
-        })?;
+        let nonce_bytes = STANDARD
+            .decode(&req.key_nonce)
+            .map_err(|e| Status::invalid_argument(format!("Invalid nonce: {}", e)))?;
 
         if nonce_bytes.len() != 12 {
             return Err(Status::invalid_argument("Invalid nonce length"));
@@ -291,9 +291,8 @@ impl DecryptionService for DecryptionServiceImpl {
         // Decrypt
         match self.decrypt(&ciphertext, &nonce) {
             Ok(mut plaintext) => {
-                let api_key = String::from_utf8(plaintext.clone()).map_err(|_| {
-                    Status::internal("Decrypted data is not valid UTF-8")
-                })?;
+                let api_key = String::from_utf8(plaintext.clone())
+                    .map_err(|_| Status::internal("Decrypted data is not valid UTF-8"))?;
 
                 // Zeroize plaintext bytes immediately
                 plaintext.zeroize();
@@ -376,9 +375,10 @@ impl DecryptionService for DecryptionServiceImpl {
 
         // 2. Build HTTP request with decrypted Authorization header
         // The auth_header will be zeroized when it goes out of scope
-        let method = req.method.parse::<reqwest::Method>().map_err(|e| {
-            Status::invalid_argument(format!("Invalid HTTP method: {}", e))
-        })?;
+        let method = req
+            .method
+            .parse::<reqwest::Method>()
+            .map_err(|e| Status::invalid_argument(format!("Invalid HTTP method: {}", e)))?;
 
         let timeout = req
             .timeout_ms
@@ -440,9 +440,10 @@ impl DecryptionService for DecryptionServiceImpl {
             }
         }
 
-        let body = response.bytes().await.map_err(|e| {
-            Status::internal(format!("Failed to read response body: {}", e))
-        })?;
+        let body = response
+            .bytes()
+            .await
+            .map_err(|e| Status::internal(format!("Failed to read response body: {}", e)))?;
 
         let elapsed_ms = start.elapsed().as_millis();
 
@@ -471,7 +472,8 @@ impl DecryptionService for DecryptionServiceImpl {
     ///
     /// Returns a stream of SSE chunks from the provider.
     /// Plaintext API key NEVER leaves this process.
-    type ForwardStreamRequestStream = Pin<Box<dyn tokio_stream::Stream<Item = Result<StreamChunk, Status>> + Send>>;
+    type ForwardStreamRequestStream =
+        Pin<Box<dyn tokio_stream::Stream<Item = Result<StreamChunk, Status>> + Send>>;
 
     async fn forward_stream_request(
         &self,
@@ -490,9 +492,10 @@ impl DecryptionService for DecryptionServiceImpl {
         let api_key = self.decrypt_api_key(&req.encrypted_key, &req.key_nonce)?;
 
         // 2. Build HTTP request with zeroizing Authorization header
-        let method = req.method.parse::<reqwest::Method>().map_err(|e| {
-            Status::invalid_argument(format!("Invalid HTTP method: {}", e))
-        })?;
+        let method = req
+            .method
+            .parse::<reqwest::Method>()
+            .map_err(|e| Status::invalid_argument(format!("Invalid HTTP method: {}", e)))?;
 
         let timeout = req
             .timeout_ms
@@ -619,22 +622,26 @@ impl DecryptionService for DecryptionServiceImpl {
                             error = %e,
                             "Error reading stream chunk"
                         );
-                        let _ = tx.send(Ok(StreamChunk {
-                            data: Vec::new(),
-                            is_final: true,
-                            error: Some(format!("Stream error: {}", e)),
-                        })).await;
+                        let _ = tx
+                            .send(Ok(StreamChunk {
+                                data: Vec::new(),
+                                is_final: true,
+                                error: Some(format!("Stream error: {}", e)),
+                            }))
+                            .await;
                         break;
                     }
                 }
             }
 
             // Send final chunk
-            let _ = tx.send(Ok(StreamChunk {
-                data: Vec::new(),
-                is_final: true,
-                error: None,
-            })).await;
+            let _ = tx
+                .send(Ok(StreamChunk {
+                    data: Vec::new(),
+                    is_final: true,
+                    error: None,
+                }))
+                .await;
 
             info!(
                 key_id = %key_id,

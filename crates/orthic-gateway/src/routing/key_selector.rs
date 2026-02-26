@@ -34,11 +34,7 @@ impl ProviderKeySelector {
     /// Select a provider key based on the provider's selection mode.
     ///
     /// Returns None if no available keys exist.
-    pub async fn select(
-        &self,
-        provider_id: &str,
-        mode: KeySelectionMode,
-    ) -> Option<ProviderKey> {
+    pub async fn select(&self, provider_id: &str, mode: KeySelectionMode) -> Option<ProviderKey> {
         // Get enabled, healthy keys within cost limits
         let keys = match self.store.list_enabled_provider_keys(provider_id).await {
             Ok(keys) => keys,

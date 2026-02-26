@@ -90,9 +90,7 @@ impl UserMgmtService {
             Some(_) => Err(ConsoleError::forbidden(
                 "admin or owner role required for this operation",
             )),
-            None => Err(ConsoleError::forbidden(
-                "not a member of this workspace",
-            )),
+            None => Err(ConsoleError::forbidden("not a member of this workspace")),
         }
     }
 
@@ -110,9 +108,7 @@ impl UserMgmtService {
 
         match member {
             Some(_) => Ok(()),
-            None => Err(ConsoleError::forbidden(
-                "not a member of this workspace",
-            )),
+            None => Err(ConsoleError::forbidden("not a member of this workspace")),
         }
     }
 
@@ -178,7 +174,14 @@ impl UserMgmtService {
 
         let invitation = self
             .store
-            .create_workspace_invitation(workspace_id, inviter_id, email, role_id, &token, expires_at)
+            .create_workspace_invitation(
+                workspace_id,
+                inviter_id,
+                email,
+                role_id,
+                &token,
+                expires_at,
+            )
             .await
             .map_err(super::map_storage_error)?;
 

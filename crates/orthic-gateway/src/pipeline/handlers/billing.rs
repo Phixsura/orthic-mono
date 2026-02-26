@@ -27,7 +27,10 @@ fn fallback_billing_date() -> NaiveDate {
 
 /// Default fallback pricing when database has no pricing data.
 /// Uses conservative estimates: $1 input / $3 output per 1M tokens.
-fn default_fallback_pricing(provider_type: &str, model: &str) -> orthic_storage::models::gateway::ModelPricing {
+fn default_fallback_pricing(
+    provider_type: &str,
+    model: &str,
+) -> orthic_storage::models::gateway::ModelPricing {
     orthic_storage::models::gateway::ModelPricing {
         id: "default".to_string(),
         provider_type: provider_type.to_string(),
@@ -37,7 +40,7 @@ fn default_fallback_pricing(provider_type: &str, model: &str) -> orthic_storage:
         currency: "USD".to_string(),
         input_price_per_million: 1_000_000,  // $1 per 1M tokens
         output_price_per_million: 3_000_000, // $3 per 1M tokens
-        cache_read_price_per_million: Some(100_000),  // $0.10 per 1M (10% of input)
+        cache_read_price_per_million: Some(100_000), // $0.10 per 1M (10% of input)
         cache_write_price_per_million: Some(1_250_000), // $1.25 per 1M (125% of input)
         context_window: None,
         max_output_tokens: None,
@@ -143,13 +146,14 @@ impl Handler<PipelineContext> for BillingHandler {
         }
 
         // Calculate cost with cache token support
-        let (input_cost, output_cost, cached_cost, total_cost) = self.billing.calculate_cost_with_cache(
-            &pricing,
-            input_tokens,
-            output_tokens,
-            cached_input_tokens,
-            cache_write_tokens,
-        );
+        let (input_cost, output_cost, cached_cost, total_cost) =
+            self.billing.calculate_cost_with_cache(
+                &pricing,
+                input_tokens,
+                output_tokens,
+                cached_input_tokens,
+                cache_write_tokens,
+            );
 
         if is_byok {
             // BYOK mode: check free tier, calculate service fee
@@ -313,8 +317,14 @@ mod tests {
         assert_eq!(anthropic.model_id, "claude-3-opus");
 
         // Same fallback pricing regardless of provider
-        assert_eq!(openai.input_price_per_million, anthropic.input_price_per_million);
-        assert_eq!(openai.output_price_per_million, anthropic.output_price_per_million);
+        assert_eq!(
+            openai.input_price_per_million,
+            anthropic.input_price_per_million
+        );
+        assert_eq!(
+            openai.output_price_per_million,
+            anthropic.output_price_per_million
+        );
     }
 
     #[test]
@@ -401,13 +411,13 @@ mod tests {
         // cached_input_tokens cannot exceed input_tokens
         let input_tokens: i32 = 100;
         let raw_cached_input: i32 = 200; // exceeds input
-        let raw_cache_write: i32 = -5;   // negative
+        let raw_cache_write: i32 = -5; // negative
 
         let cached_input_tokens = raw_cached_input.max(0).min(input_tokens);
         let cache_write_tokens = raw_cache_write.max(0);
 
         assert_eq!(cached_input_tokens, 100); // clamped to input_tokens
-        assert_eq!(cache_write_tokens, 0);     // clamped to 0
+        assert_eq!(cache_write_tokens, 0); // clamped to 0
     }
 
     #[test]
