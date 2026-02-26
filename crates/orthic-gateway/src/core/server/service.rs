@@ -1,22 +1,22 @@
 //! Proxy service with hook support.
 
-use super::handler::{self, BoxBody};
 use super::super::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
-use orthic_providers::{ChatRequest, ProviderError, ProviderRegistry};
+use super::handler::{self, BoxBody};
 use bytes::Bytes;
 use futures::StreamExt;
 use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use hyper::body::Frame;
 use orthic_common::{LogId, OrthicError};
+use orthic_providers::{ChatRequest, ProviderError, ProviderRegistry};
 use orthic_telemetry::{debug_, info_span_, warn_};
-use tracing::Span;
-use sha2::{Digest, Sha256};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use tracing::Instrument;
+use tracing::Span;
 
 /// Compute SHA256 hash of data.
 fn sha2_hash(data: &[u8]) -> [u8; 32] {
@@ -116,8 +116,8 @@ impl<H: Hooks> ProxyService<H> {
                 _ => handler::not_found(),
             }
         }
-            .instrument(span)
-            .await;
+        .instrument(span)
+        .await;
 
         // Add logid header for request tracing
         if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
@@ -202,10 +202,14 @@ impl<H: Hooks> ProxyService<H> {
 
         // Helper to validate metadata key contains only safe characters (alphanumeric, hyphen, underscore)
         fn is_valid_key(key: &str) -> bool {
-            !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            !key.is_empty()
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         }
 
-        let mut metadata: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut metadata: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
         for (name, value) in req.headers() {
             if metadata.len() >= MAX_METADATA_KEYS {
                 break; // Stop collecting after limit reached
@@ -289,8 +293,7 @@ impl<H: Hooks> ProxyService<H> {
 
         // Add cache control headers to extensions
         if let Some(enabled) = cache_enabled {
-            ctx.extensions
-                .insert("cache_enabled", enabled.to_string());
+            ctx.extensions.insert("cache_enabled", enabled.to_string());
         }
         if let Some(read) = cache_read {
             ctx.extensions.insert("cache_read", read.to_string());
@@ -322,7 +325,8 @@ impl<H: Hooks> ProxyService<H> {
             let parts: Vec<&str> = tp.split('-').collect();
             if parts.len() >= 3 {
                 ctx.extensions.insert("w3c_trace_id", parts[1].to_string());
-                ctx.extensions.insert("w3c_parent_span_id", parts[2].to_string());
+                ctx.extensions
+                    .insert("w3c_parent_span_id", parts[2].to_string());
             }
             ctx.extensions.insert("traceparent", tp);
         }
@@ -351,7 +355,9 @@ impl<H: Hooks> ProxyService<H> {
         // For streaming requests, ensure stream_options.include_usage is enabled
         // so providers return token counts in the final SSE chunk
         if chat_req.stream {
-            chat_req.stream_options = Some(orthic_providers::StreamOptions { include_usage: true });
+            chat_req.stream_options = Some(orthic_providers::StreamOptions {
+                include_usage: true,
+            });
         }
 
         if chat_req.stream {
@@ -509,7 +515,12 @@ impl<H: Hooks> ProxyService<H> {
         ctx: &HookContext,
     ) -> http::response::Builder {
         // Cache headers
-        if ctx.extensions.get("cache_hit").map(|v| v == "true").unwrap_or(false) {
+        if ctx
+            .extensions
+            .get("cache_hit")
+            .map(|v| v == "true")
+            .unwrap_or(false)
+        {
             builder = builder.header("X-Cache", "HIT");
             if let Some(age) = ctx.extensions.get("cache_age") {
                 builder = builder.header("X-Cache-Age", age);

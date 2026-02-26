@@ -194,7 +194,10 @@ mod edge_auth_header {
     fn test_auth_header_bearer_only() {
         let header = "Bearer";
         let api_key = header.strip_prefix("Bearer ");
-        assert!(api_key.is_none(), "Should not match without space after Bearer");
+        assert!(
+            api_key.is_none(),
+            "Should not match without space after Bearer"
+        );
     }
 
     /// EC6: Authorization header with Bearer and space only

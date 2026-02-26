@@ -3,7 +3,7 @@
 //! Provides a unified shield that integrates PII detection, liability detection,
 //! and sensitive word filtering with a sliding window for cross-chunk detection.
 
-use crate::filter::{LiabilityDetector, SimplePiiDetector, SensitiveWordFilter};
+use crate::filter::{LiabilityDetector, SensitiveWordFilter, SimplePiiDetector};
 use crate::routing::PiiType;
 
 /// Result of output shield check on a chunk.
@@ -131,9 +131,7 @@ impl OutputShield {
                 if self.block_on_sensitive {
                     self.total_findings.extend(findings.clone());
                     self.trim_buffer();
-                    return ShieldResult::Terminate(
-                        "sensitive content detected".to_string(),
-                    );
+                    return ShieldResult::Terminate("sensitive content detected".to_string());
                 }
             }
         }
@@ -152,9 +150,7 @@ impl OutputShield {
                 if self.block_on_liability {
                     self.total_findings.extend(findings.clone());
                     self.trim_buffer();
-                    return ShieldResult::Terminate(
-                        "liability risk detected".to_string(),
-                    );
+                    return ShieldResult::Terminate("liability risk detected".to_string());
                 }
             }
         }
@@ -232,8 +228,7 @@ mod tests {
 
     #[test]
     fn test_pii_detection() {
-        let mut shield = OutputShield::new()
-            .with_pii(vec![PiiType::Email], false);
+        let mut shield = OutputShield::new().with_pii(vec![PiiType::Email], false);
 
         let result = shield.process_chunk("Contact me at test@example.com please.");
         assert!(matches!(result, ShieldResult::Warn(_)));
@@ -247,8 +242,7 @@ mod tests {
 
     #[test]
     fn test_pii_masking() {
-        let mut shield = OutputShield::new()
-            .with_pii(vec![PiiType::Email], true);
+        let mut shield = OutputShield::new().with_pii(vec![PiiType::Email], true);
 
         let result = shield.process_chunk("Contact me at test@example.com please.");
         if let ShieldResult::Modify(masked, findings) = result {
@@ -263,8 +257,7 @@ mod tests {
 
     #[test]
     fn test_liability_warning() {
-        let mut shield = OutputShield::new()
-            .with_liability(false);
+        let mut shield = OutputShield::new().with_liability(false);
 
         let result = shield.process_chunk("We offer a guaranteed lowest price on all items.");
         assert!(matches!(result, ShieldResult::Warn(_)));
@@ -278,8 +271,7 @@ mod tests {
 
     #[test]
     fn test_liability_terminate() {
-        let mut shield = OutputShield::new()
-            .with_liability(true);
+        let mut shield = OutputShield::new().with_liability(true);
 
         let result = shield.process_chunk("We offer a guaranteed lowest price on all items.");
         if let ShieldResult::Terminate(reason) = result {
@@ -354,8 +346,8 @@ mod tests {
 
     #[test]
     fn test_sensitive_word_warn_when_not_blocking() {
-        let mut shield = OutputShield::new()
-            .with_sensitive_words(vec!["forbidden".to_string()], false);
+        let mut shield =
+            OutputShield::new().with_sensitive_words(vec!["forbidden".to_string()], false);
 
         let result = shield.process_chunk("This contains a forbidden word.");
         assert!(matches!(result, ShieldResult::Warn(_)));
@@ -373,8 +365,7 @@ mod tests {
 
     #[test]
     fn test_buffer_trimming() {
-        let mut shield = OutputShield::new()
-            .with_window_size(50);
+        let mut shield = OutputShield::new().with_window_size(50);
 
         // Feed a large chunk
         let large = "a".repeat(200);
@@ -384,8 +375,7 @@ mod tests {
 
     #[test]
     fn test_multibyte_char_boundary() {
-        let mut shield = OutputShield::new()
-            .with_window_size(10);
+        let mut shield = OutputShield::new().with_window_size(10);
 
         // Chinese characters are 3 bytes each in UTF-8
         shield.process_chunk("你好世界这是测试内容啊");

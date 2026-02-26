@@ -34,7 +34,6 @@ impl RoutingStrategy {
             RoutingStrategy::Smart => "smart",
         }
     }
-
 }
 
 impl FromStr for RoutingStrategy {

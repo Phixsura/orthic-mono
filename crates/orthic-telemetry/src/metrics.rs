@@ -131,9 +131,9 @@ pub struct RequestLabels<'a> {
     pub route_id: &'a str,
     pub provider: &'a str,
     pub model: &'a str,
-    pub status: &'a str,        // "success" or "error"
-    pub error_type: &'a str,    // "none", "rate_limit", "timeout", etc.
-    pub streaming: bool,        // true = streaming, false = non-streaming
+    pub status: &'a str,     // "success" or "error"
+    pub error_type: &'a str, // "none", "rate_limit", "timeout", etc.
+    pub streaming: bool,     // true = streaming, false = non-streaming
 }
 
 impl<'a> RequestLabels<'a> {
@@ -193,11 +193,11 @@ pub struct GuardrailLabels<'a> {
     pub org_id: &'a str,
     pub workspace_id: &'a str,
     pub route_id: &'a str,
-    pub stage: &'a str,       // "input" or "output"
-    pub guard_type: &'a str,  // "pii", "injection", "sensitive_words", "moderation", "custom"
+    pub stage: &'a str,      // "input" or "output"
+    pub guard_type: &'a str, // "pii", "injection", "sensitive_words", "moderation", "custom"
     pub guard_name: &'a str,
-    pub action: &'a str,      // "block", "mask", "log_only", "passthrough"
-    pub result: &'a str,      // "triggered", "passed"
+    pub action: &'a str, // "block", "mask", "log_only", "passthrough"
+    pub result: &'a str, // "triggered", "passed"
 }
 
 /// Labels for route metrics.
@@ -247,10 +247,7 @@ fn register_metrics() {
     );
     describe_counter!(TOKENS_TOTAL, "Total tokens processed");
     describe_counter!(COST_TOTAL, "Total cost in micro-cents");
-    describe_histogram!(
-        TTFT_HISTOGRAM,
-        "Time to first token in seconds (streaming)"
-    );
+    describe_histogram!(TTFT_HISTOGRAM, "Time to first token in seconds (streaming)");
 
     // API Key Metrics
     describe_counter!(API_KEY_REQUESTS_TOTAL, "Requests per API key");
@@ -305,7 +302,10 @@ fn register_metrics() {
     // Budget Metrics
     describe_gauge!(BUDGET_USED_GAUGE, "Budget used in micro-cents");
     describe_gauge!(BUDGET_LIMIT_GAUGE, "Budget limit in micro-cents");
-    describe_counter!(BUDGET_ALERT_TRIGGERED_TOTAL, "Budget alert triggered events");
+    describe_counter!(
+        BUDGET_ALERT_TRIGGERED_TOTAL,
+        "Budget alert triggered events"
+    );
     describe_gauge!(API_KEY_QUOTA_REMAINING_GAUGE, "API key quota remaining");
 
     // Concurrency Metrics
@@ -479,7 +479,11 @@ pub fn record_provider_duration(labels: &ProviderLabels, duration_seconds: f64) 
 
 /// Set provider health status.
 pub fn set_provider_up(provider: &str, is_up: bool) {
-    gauge!(PROVIDER_UP_GAUGE, "provider" => provider.to_string()).set(if is_up { 1.0 } else { 0.0 });
+    gauge!(PROVIDER_UP_GAUGE, "provider" => provider.to_string()).set(if is_up {
+        1.0
+    } else {
+        0.0
+    });
 }
 
 // ============================================================================
@@ -705,9 +709,9 @@ pub fn record_security_check(
     org_id: &str,
     workspace_id: &str,
     route_id: &str,
-    check_type: &str,      // "signature", "ip_allowlist"
-    result: &str,          // "passed", "failed"
-    failure_reason: &str,  // "timestamp_expired", "nonce_reused", "signature_mismatch", "ip_denied", "none"
+    check_type: &str,     // "signature", "ip_allowlist"
+    result: &str,         // "passed", "failed"
+    failure_reason: &str, // "timestamp_expired", "nonce_reused", "signature_mismatch", "ip_denied", "none"
 ) {
     counter!(
         SECURITY_CHECKS_TOTAL,
@@ -810,9 +814,9 @@ pub fn record_transform_operation(
     org_id: &str,
     workspace_id: &str,
     route_id: &str,
-    stage: &str,     // "request", "response"
+    stage: &str, // "request", "response"
     operation: &str, // "param_override", "param_constrain", "message_truncate",
-                     // "role_filter", "normalize", "field_filter", "jsonata"
+                 // "role_filter", "normalize", "field_filter", "jsonata"
 ) {
     counter!(
         TRANSFORM_OPERATIONS_TOTAL,
@@ -979,10 +983,10 @@ pub fn record_routing_decision(
     org_id: &str,
     workspace_id: &str,
     route_id: &str,
-    strategy: &str,          // "single", "fallback", "weighted", "round_robin", "semantic", "smart"
+    strategy: &str, // "single", "fallback", "weighted", "round_robin", "semantic", "smart"
     selected_provider: &str,
     selected_model: &str,
-    selection_reason: &str,  // "primary", "fallback", "weight", "semantic_match", "cost_optimized", "latency_optimized"
+    selection_reason: &str, // "primary", "fallback", "weight", "semantic_match", "cost_optimized", "latency_optimized"
 ) {
     counter!(
         ROUTING_DECISIONS_TOTAL,
@@ -1130,10 +1134,7 @@ pub fn record_success(
         api_key_id,
     };
 
-    let provider_labels = ProviderLabels {
-        provider,
-        model,
-    };
+    let provider_labels = ProviderLabels { provider, model };
 
     // Core metrics
     record_request(&request_labels);
@@ -1182,10 +1183,7 @@ pub fn record_error(
         api_key_id,
     };
 
-    let provider_labels = ProviderLabels {
-        provider,
-        model,
-    };
+    let provider_labels = ProviderLabels { provider, model };
 
     // Core metrics
     record_request(&request_labels);

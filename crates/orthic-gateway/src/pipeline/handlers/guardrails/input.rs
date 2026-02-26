@@ -241,10 +241,7 @@ impl InputGuardrailHandler {
         }
 
         // Check if any words are configured
-        let has_custom_words = config
-            .custom_words
-            .as_ref()
-            .is_some_and(|v| !v.is_empty());
+        let has_custom_words = config.custom_words.as_ref().is_some_and(|v| !v.is_empty());
         let has_builtin_categories = config
             .builtin_categories
             .as_ref()
@@ -584,7 +581,10 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
         };
 
         // Check if any guardrails are enabled
-        let has_checks = guardrails.pii.as_ref().is_some_and(|p| p.enabled.unwrap_or(false))
+        let has_checks = guardrails
+            .pii
+            .as_ref()
+            .is_some_and(|p| p.enabled.unwrap_or(false))
             || guardrails
                 .injection
                 .as_ref()
@@ -597,10 +597,7 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
                 .moderation
                 .as_ref()
                 .is_some_and(|m| m.enabled.unwrap_or(false))
-            || guardrails
-                .custom
-                .as_ref()
-                .is_some_and(|c| !c.is_empty());
+            || guardrails.custom.as_ref().is_some_and(|c| !c.is_empty());
 
         if !has_checks {
             debug_!(
@@ -627,11 +624,13 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
         // Get workspace_id and route_id for metrics
         let (org_id, workspace_id, route_id) = ctx
             .auth()
-            .map(|a| (
-                a.api_key.organization_id.clone(),
-                a.api_key.workspace_id.clone(),
-                a.route.id.clone(),
-            ))
+            .map(|a| {
+                (
+                    a.api_key.organization_id.clone(),
+                    a.api_key.workspace_id.clone(),
+                    a.route.id.clone(),
+                )
+            })
             .unwrap_or_default();
 
         // Helper to record guardrail metrics
@@ -659,41 +658,48 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
                     "skipping injection detection - already checked by InjectionHandler"
                 );
             } else {
-            let start = std::time::Instant::now();
-            let result = self.check_injection(&content, injection_config).await;
-            let duration = start.elapsed().as_secs_f64();
-            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "input", "injection", duration);
-
-            if !result.passed {
-                record_guardrail_metric("injection", "triggered", "block");
-                warn_!(
-                    logid = %ctx.logid,
-                    reason = ?result.reason,
-                    findings = result.findings.len(),
-                    "input blocked by injection detection"
+                let start = std::time::Instant::now();
+                let result = self.check_injection(&content, injection_config).await;
+                let duration = start.elapsed().as_secs_f64();
+                metrics::record_guardrail_duration(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "input",
+                    "injection",
+                    duration,
                 );
-                ctx.insert("guardrail_blocked", "injection".to_string());
-                return Err(OrthicError::forbidden(
-                    result
-                        .reason
-                        .unwrap_or_else(|| "injection detected".to_string()),
-                ));
-            }
-            if !result.findings.is_empty() {
-                let action = match result.action {
-                    GuardrailAction::Mask => "mask",
-                    GuardrailAction::Warn => "log",
-                    _ => "none",
-                };
-                record_guardrail_metric("injection", "triggered", action);
-                total_findings += result.findings.len();
-                ctx.insert("guardrail_injection_detected", true);
-                if matches!(result.action, GuardrailAction::Mask) {
-                    ctx.insert("guardrail_injection_mask", true);
+
+                if !result.passed {
+                    record_guardrail_metric("injection", "triggered", "block");
+                    warn_!(
+                        logid = %ctx.logid,
+                        reason = ?result.reason,
+                        findings = result.findings.len(),
+                        "input blocked by injection detection"
+                    );
+                    ctx.insert("guardrail_blocked", "injection".to_string());
+                    return Err(OrthicError::forbidden(
+                        result
+                            .reason
+                            .unwrap_or_else(|| "injection detected".to_string()),
+                    ));
                 }
-            } else {
-                record_guardrail_metric("injection", "passed", "none");
-            }
+                if !result.findings.is_empty() {
+                    let action = match result.action {
+                        GuardrailAction::Mask => "mask",
+                        GuardrailAction::Warn => "log",
+                        _ => "none",
+                    };
+                    record_guardrail_metric("injection", "triggered", action);
+                    total_findings += result.findings.len();
+                    ctx.insert("guardrail_injection_detected", true);
+                    if matches!(result.action, GuardrailAction::Mask) {
+                        ctx.insert("guardrail_injection_mask", true);
+                    }
+                } else {
+                    record_guardrail_metric("injection", "passed", "none");
+                }
             } // end if !injection_already_checked
         }
 
@@ -702,7 +708,14 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
             let start = std::time::Instant::now();
             let result = self.check_pii(&content, pii_config).await;
             let duration = start.elapsed().as_secs_f64();
-            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "input", "pii", duration);
+            metrics::record_guardrail_duration(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "input",
+                "pii",
+                duration,
+            );
 
             if !result.passed {
                 record_guardrail_metric("pii", "triggered", "block");
@@ -739,7 +752,14 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
             let start = std::time::Instant::now();
             let result = self.check_sensitive_words(&content, sensitive_config).await;
             let duration = start.elapsed().as_secs_f64();
-            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "input", "sensitive_words", duration);
+            metrics::record_guardrail_duration(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "input",
+                "sensitive_words",
+                duration,
+            );
 
             if !result.passed {
                 record_guardrail_metric("sensitive_words", "triggered", "block");
@@ -777,11 +797,16 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
         if let Some(ref custom_guardrails) = guardrails.custom {
             for guardrail in custom_guardrails {
                 let start = std::time::Instant::now();
-                let result = self
-                    .check_custom_guardrail(&content, guardrail, ctx)
-                    .await;
+                let result = self.check_custom_guardrail(&content, guardrail, ctx).await;
                 let duration = start.elapsed().as_secs_f64();
-                metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "input", "custom", duration);
+                metrics::record_guardrail_duration(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "input",
+                    "custom",
+                    duration,
+                );
 
                 if !result.passed {
                     record_guardrail_metric("custom", "triggered", "block");
@@ -812,9 +837,18 @@ impl Handler<PipelineContext> for InputGuardrailHandler {
         // 5. Content moderation (OpenAI API)
         if let Some(ref moderation_config) = guardrails.moderation {
             let start = std::time::Instant::now();
-            let result = self.check_moderation(&content, moderation_config, ctx).await;
+            let result = self
+                .check_moderation(&content, moderation_config, ctx)
+                .await;
             let duration = start.elapsed().as_secs_f64();
-            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "input", "moderation", duration);
+            metrics::record_guardrail_duration(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "input",
+                "moderation",
+                duration,
+            );
 
             if !result.passed {
                 record_guardrail_metric("moderation", "triggered", "block");

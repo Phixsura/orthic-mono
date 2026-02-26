@@ -209,14 +209,10 @@ impl RouteService {
     pub async fn get(&self, workspace_id: &str, route_id: &str) -> ConsoleResult<RouteWithConfigs> {
         debug_!(workspace_id = %workspace_id, route_id = %route_id, "Getting route");
 
-        let route = self
-            .store
-            .get_route(route_id)
-            .await
-            .map_err(|_| {
-                warn_!(route_id = %route_id, "Route not found");
-                ConsoleError::not_found("route")
-            })?;
+        let route = self.store.get_route(route_id).await.map_err(|_| {
+            warn_!(route_id = %route_id, "Route not found");
+            ConsoleError::not_found("route")
+        })?;
 
         // Verify workspace membership
         if route.workspace_id != workspace_id {
@@ -279,7 +275,8 @@ impl RouteService {
             ..Default::default()
         };
 
-        let updated = self.store
+        let updated = self
+            .store
             .update_route(&existing.route.id, changeset)
             .await
             .map_err(ConsoleError::from)?;
@@ -333,7 +330,8 @@ impl RouteService {
         let route_info = self.get(workspace_id, route_id).await?;
 
         let creator_id = params.creator_id.clone();
-        let config = self.create_config_internal(route_id, &creator_id, params)
+        let config = self
+            .create_config_internal(route_id, &creator_id, params)
             .await?;
 
         // Invalidate cache
@@ -388,14 +386,10 @@ impl RouteService {
     ) -> ConsoleResult<RouteConfig> {
         debug_!(workspace_id = %workspace_id, config_id = %config_id, "Getting route config");
 
-        let config = self
-            .store
-            .get_route_config(config_id)
-            .await
-            .map_err(|_| {
-                warn_!(config_id = %config_id, "Route config not found");
-                ConsoleError::not_found("route_config")
-            })?;
+        let config = self.store.get_route_config(config_id).await.map_err(|_| {
+            warn_!(config_id = %config_id, "Route config not found");
+            ConsoleError::not_found("route_config")
+        })?;
 
         // Verify the route belongs to the workspace
         let route = self
@@ -480,7 +474,8 @@ impl RouteService {
             ..Default::default()
         };
 
-        let updated = self.store
+        let updated = self
+            .store
             .update_route_config(&existing.id, changeset)
             .await
             .map_err(ConsoleError::from)?;
@@ -538,7 +533,8 @@ impl RouteService {
             .await
             .map_err(|_| ConsoleError::not_found("route"))?;
 
-        let new_config = self.store
+        let new_config = self
+            .store
             .copy_route_config(source_config_id, new_tag, creator_id)
             .await
             .map_err(ConsoleError::from)?;
@@ -577,7 +573,8 @@ impl RouteService {
         }
 
         // Copy to a new 'latest' config
-        let promoted = self.store
+        let promoted = self
+            .store
             .copy_route_config(config_id, "latest", creator_id)
             .await
             .map_err(ConsoleError::from)?;

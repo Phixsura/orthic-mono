@@ -378,15 +378,13 @@ impl WorkerConfig {
 }
 
 /// VictoriaMetrics configuration for metrics queries.
-#[derive(Debug, Clone, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct VictoriaMetricsConfig {
     /// VictoriaMetrics server URL (e.g., "http://victoriametrics:8428").
     /// If not set, metrics queries will return empty results.
     #[serde(default)]
     pub url: Option<String>,
 }
-
 
 impl VictoriaMetricsConfig {
     /// Get the VictoriaMetrics URL if configured.

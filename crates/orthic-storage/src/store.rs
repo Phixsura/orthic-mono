@@ -1,21 +1,18 @@
 //! PostgreSQL-backed storage for providers, endpoints, routes, and API keys.
 
-use chrono::{DateTime, Utc};
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
 use crate::models::{
-    AlertHistoryEntry, AlertRule, AlertRuleChangeset,
-    ApiKey, ApiKeyChangeset, ApiKeyWithSecret, ByokMonthlyUsage,
-    CustomDashboard, CustomDashboardChangeset, DashboardProject, DashboardProjectChangeset,
-    DashboardVersion,
-    Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset,
-    ProviderKey, ProviderKeyChangeset,
-    Route, RouteChangeset, RouteConfig, RouteConfigChangeset,
-    RouteWithDefaultConfig, UsageRecordChangeset,
-    SyntheticScenario, SyntheticTrafficConfig, SyntheticTrafficConfigChangeset,
+    AlertHistoryEntry, AlertRule, AlertRuleChangeset, ApiKey, ApiKeyChangeset, ApiKeyWithSecret,
+    ByokMonthlyUsage, CustomDashboard, CustomDashboardChangeset, DashboardProject,
+    DashboardProjectChangeset, DashboardVersion, Provider, ProviderChangeset, ProviderKey,
+    ProviderKeyChangeset, ProviderModel, ProviderModelChangeset, Route, RouteChangeset,
+    RouteConfig, RouteConfigChangeset, RouteWithDefaultConfig, SyntheticScenario,
+    SyntheticTrafficConfig, SyntheticTrafficConfigChangeset, UsageRecordChangeset,
     WorkspaceInvitation, WorkspaceMemberWithUser,
 };
-use rust_decimal::Decimal;
 use crate::{DbPool, StorageError};
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
 
 /// Storage operations for providers, routes, and API keys.
 #[derive(Clone)]
@@ -162,7 +159,10 @@ impl Store {
     ///
     /// PERF (PERF-H002 fix): Batch fetch providers to avoid N+1 queries.
     /// Returns all found providers; missing IDs are silently ignored.
-    pub async fn get_providers_by_ids(&self, ids: &[String]) -> Result<Vec<Provider>, StorageError> {
+    pub async fn get_providers_by_ids(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<Provider>, StorageError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -535,12 +535,11 @@ impl Store {
 
     /// Get API key hash by ID (for cache invalidation).
     pub async fn get_api_key_hash(&self, id: &str) -> Result<String, StorageError> {
-        let row: (String,) =
-            sqlx::query_as("SELECT key_hash FROM api_keys WHERE id = $1")
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?
-                .ok_or_else(|| StorageError::NotFound(format!("api_key: {id}")))?;
+        let row: (String,) = sqlx::query_as("SELECT key_hash FROM api_keys WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or_else(|| StorageError::NotFound(format!("api_key: {id}")))?;
         Ok(row.0)
     }
 
@@ -1344,7 +1343,10 @@ impl Store {
     // ========================================================
 
     /// List all configs for a route.
-    pub async fn list_route_configs(&self, route_id: &str) -> Result<Vec<RouteConfig>, StorageError> {
+    pub async fn list_route_configs(
+        &self,
+        route_id: &str,
+    ) -> Result<Vec<RouteConfig>, StorageError> {
         sqlx::query_as::<_, RouteConfig>(
             r#"
             SELECT id, route_id, tag, strategy, config_yaml,
@@ -1898,7 +1900,11 @@ impl Store {
     }
 
     /// Get a dashboard project by ID, scoped to workspace.
-    pub async fn get_dashboard_project(&self, workspace_id: &str, id: &str) -> Result<DashboardProject, StorageError> {
+    pub async fn get_dashboard_project(
+        &self,
+        workspace_id: &str,
+        id: &str,
+    ) -> Result<DashboardProject, StorageError> {
         sqlx::query_as::<_, DashboardProject>(
             r#"
             SELECT id, workspace_id, organization_id, name, description,
@@ -1968,12 +1974,17 @@ impl Store {
     }
 
     /// Delete a dashboard project (and its dashboards via CASCADE), scoped to workspace.
-    pub async fn delete_dashboard_project(&self, workspace_id: &str, id: &str) -> Result<(), StorageError> {
-        let result = sqlx::query("DELETE FROM dashboard_projects WHERE id = $1 AND workspace_id = $2")
-            .bind(id)
-            .bind(workspace_id)
-            .execute(&self.pool)
-            .await?;
+    pub async fn delete_dashboard_project(
+        &self,
+        workspace_id: &str,
+        id: &str,
+    ) -> Result<(), StorageError> {
+        let result =
+            sqlx::query("DELETE FROM dashboard_projects WHERE id = $1 AND workspace_id = $2")
+                .bind(id)
+                .bind(workspace_id)
+                .execute(&self.pool)
+                .await?;
 
         if result.rows_affected() == 0 {
             return Err(StorageError::NotFound(format!("dashboard_project: {id}")));
@@ -1992,37 +2003,33 @@ impl Store {
         project_id: Option<&str>,
     ) -> Result<Vec<CustomDashboard>, StorageError> {
         match project_id {
-            Some(pid) => {
-                sqlx::query_as::<_, CustomDashboard>(
-                    r#"
+            Some(pid) => sqlx::query_as::<_, CustomDashboard>(
+                r#"
                     SELECT id, workspace_id, organization_id, project_id, title, description,
                            tags, content, version, creator_id, updated_by, created_at, updated_at
                     FROM custom_dashboards
                     WHERE workspace_id = $1 AND project_id = $2
                     ORDER BY title
                     "#,
-                )
-                .bind(workspace_id)
-                .bind(pid)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(Into::into)
-            }
-            None => {
-                sqlx::query_as::<_, CustomDashboard>(
-                    r#"
+            )
+            .bind(workspace_id)
+            .bind(pid)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into),
+            None => sqlx::query_as::<_, CustomDashboard>(
+                r#"
                     SELECT id, workspace_id, organization_id, project_id, title, description,
                            tags, content, version, creator_id, updated_by, created_at, updated_at
                     FROM custom_dashboards
                     WHERE workspace_id = $1
                     ORDER BY title
                     "#,
-                )
-                .bind(workspace_id)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(Into::into)
-            }
+            )
+            .bind(workspace_id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into),
         }
     }
 
@@ -2269,7 +2276,9 @@ impl Store {
         .bind(version)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("Dashboard version {} not found", version)))?;
+        .ok_or_else(|| {
+            StorageError::NotFound(format!("Dashboard version {} not found", version))
+        })?;
 
         Ok(v)
     }
@@ -2477,12 +2486,11 @@ impl Store {
     ) -> Result<(Vec<AlertRule>, i64), StorageError> {
         let offset = (page.saturating_sub(1)) * per_page;
 
-        let total: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM alert_rules WHERE workspace_id = $1",
-        )
-        .bind(workspace_id)
-        .fetch_one(&self.pool)
-        .await?;
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM alert_rules WHERE workspace_id = $1")
+                .bind(workspace_id)
+                .fetch_one(&self.pool)
+                .await?;
 
         let rules = sqlx::query_as::<_, AlertRule>(
             r#"
@@ -2603,13 +2611,11 @@ impl Store {
         workspace_id: &str,
         id: &str,
     ) -> Result<(), StorageError> {
-        let result = sqlx::query(
-            "DELETE FROM alert_rules WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .execute(&self.pool)
-        .await?;
+        let result = sqlx::query("DELETE FROM alert_rules WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
 
         if result.rows_affected() == 0 {
             return Err(StorageError::NotFound(format!("alert_rule: {id}")));

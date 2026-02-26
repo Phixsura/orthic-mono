@@ -77,10 +77,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_error_first_error_step() {
-        let err = PipelineError::Step(OrthicError::new(
-            ErrorCode::RATE_LIMITED,
-            "rate limited",
-        ));
+        let err = PipelineError::Step(OrthicError::new(ErrorCode::RATE_LIMITED, "rate limited"));
         let first = err.first_error();
         assert_eq!(first.code, ErrorCode::RATE_LIMITED);
         assert_eq!(first.message, "rate limited");

@@ -83,7 +83,10 @@ impl CacheBackend for RedisCache {
 
         // Set with expiration
         let ttl_secs = ttl.as_secs() as i64;
-        match conn.set_ex::<_, _, ()>(&full_key, data, ttl_secs as u64).await {
+        match conn
+            .set_ex::<_, _, ()>(&full_key, data, ttl_secs as u64)
+            .await
+        {
             Ok(()) => {
                 debug_!(
                     cache_key = %key,

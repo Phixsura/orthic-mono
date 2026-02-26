@@ -76,10 +76,7 @@ pub async fn run(args: ConfigArgs) -> Result<()> {
             Ok(())
         }
         Err(e) => {
-            eprintln!(
-                "{} Configuration validation failed\n",
-                "FAIL".red().bold()
-            );
+            eprintln!("{} Configuration validation failed\n", "FAIL".red().bold());
             eprintln!("  Error: {}", e);
             std::process::exit(1);
         }

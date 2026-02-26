@@ -3,7 +3,7 @@
 //! These tests require a PostgreSQL database connection.
 //! Run with: DATABASE_URL=postgres://... cargo test -p orthic-storage --test synthetic_test
 
-use orthic_storage::{create_pool, SyntheticTrafficConfigChangeset, Store};
+use orthic_storage::{create_pool, Store, SyntheticTrafficConfigChangeset};
 
 /// Test helper to create a test database pool.
 async fn create_test_pool() -> Option<orthic_storage::DbPool> {
@@ -24,7 +24,11 @@ async fn test_list_synthetic_scenarios_empty() {
 
     // Should not error even if table is empty
     let result = store.list_synthetic_scenarios(None).await;
-    assert!(result.is_ok(), "list_synthetic_scenarios should succeed: {:?}", result);
+    assert!(
+        result.is_ok(),
+        "list_synthetic_scenarios should succeed: {:?}",
+        result
+    );
 }
 
 #[tokio::test]
@@ -121,8 +125,7 @@ fn test_synthetic_traffic_config_changeset_scenarios() {
         {"scenario_id": "scn_error_ratelimit", "weight": 0.3}
     ]);
 
-    let changeset = SyntheticTrafficConfigChangeset::new()
-        .scenarios(scenarios.clone());
+    let changeset = SyntheticTrafficConfigChangeset::new().scenarios(scenarios.clone());
 
     assert_eq!(changeset.scenarios, Some(scenarios));
 }
@@ -178,8 +181,7 @@ fn test_synthetic_traffic_config_changeset_stats() {
         "avg_latency_ms": 250.5
     });
 
-    let changeset = SyntheticTrafficConfigChangeset::new()
-        .stats(stats.clone());
+    let changeset = SyntheticTrafficConfigChangeset::new().stats(stats.clone());
 
     assert_eq!(changeset.stats, Some(stats));
 }
@@ -283,8 +285,7 @@ fn test_stats_json_empty() {
 fn test_rpm_valid_range() {
     // Valid RPM values
     for rpm in [1, 10, 60, 100, 500, 1000] {
-        let changeset = SyntheticTrafficConfigChangeset::new()
-            .requests_per_minute(rpm);
+        let changeset = SyntheticTrafficConfigChangeset::new().requests_per_minute(rpm);
         assert_eq!(changeset.requests_per_minute, Some(rpm));
     }
 }
@@ -293,11 +294,11 @@ fn test_rpm_valid_range() {
 fn test_rpm_interval_calculation() {
     // Verify interval calculation for various RPM values
     let test_cases = vec![
-        (60, 1000),   // 60 RPM = 1000ms interval
-        (120, 500),   // 120 RPM = 500ms interval
-        (30, 2000),   // 30 RPM = 2000ms interval
-        (1, 60000),   // 1 RPM = 60000ms interval
-        (1000, 60),   // 1000 RPM = 60ms interval
+        (60, 1000), // 60 RPM = 1000ms interval
+        (120, 500), // 120 RPM = 500ms interval
+        (30, 2000), // 30 RPM = 2000ms interval
+        (1, 60000), // 1 RPM = 60000ms interval
+        (1000, 60), // 1000 RPM = 60ms interval
     ];
 
     for (rpm, expected_interval_ms) in test_cases {
@@ -314,7 +315,7 @@ fn test_rpm_interval_calculation() {
 
 #[test]
 fn test_weight_validation_sum_to_one() {
-    let scenarios = vec![
+    let scenarios = [
         serde_json::json!({"scenario_id": "a", "weight": 0.5}),
         serde_json::json!({"scenario_id": "b", "weight": 0.3}),
         serde_json::json!({"scenario_id": "c", "weight": 0.2}),
@@ -326,7 +327,11 @@ fn test_weight_validation_sum_to_one() {
         .filter_map(|w| w.as_f64())
         .sum();
 
-    assert!((total - 1.0).abs() < 0.01, "Weights should sum to 1.0, got {}", total);
+    assert!(
+        (total - 1.0).abs() < 0.01,
+        "Weights should sum to 1.0, got {}",
+        total
+    );
 }
 
 #[test]
@@ -348,7 +353,11 @@ fn test_scenario_id_format() {
     let valid_ids = ["scn_success_fast", "scn_error_ratelimit", "scn_custom_123"];
 
     for id in valid_ids {
-        assert!(id.starts_with("scn_"), "Scenario ID {} should start with scn_", id);
+        assert!(
+            id.starts_with("scn_"),
+            "Scenario ID {} should start with scn_",
+            id
+        );
     }
 }
 

@@ -242,7 +242,11 @@ impl From<ProviderKeySummary> for ProviderKeyResponse {
             enabled: pk.enabled,
             weight: pk.weight,
             priority: pk.priority,
-            health_status: pk.health_status.parse::<HealthStatus>().unwrap_or_default().into(),
+            health_status: pk
+                .health_status
+                .parse::<HealthStatus>()
+                .unwrap_or_default()
+                .into(),
             last_used_at: pk.last_used_at,
             error_count: pk.error_count,
             rate_limit_rpm: pk.rate_limit_rpm,

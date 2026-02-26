@@ -293,8 +293,8 @@ impl OpenAIModerator {
             model: self.model.as_deref(),
         };
 
-        let body = serde_json::to_vec(&request_body)
-            .map_err(|e| ModerationError::Parse(e.to_string()))?;
+        let body =
+            serde_json::to_vec(&request_body).map_err(|e| ModerationError::Parse(e.to_string()))?;
 
         let http_request = hyper::Request::builder()
             .method("POST")
@@ -392,10 +392,7 @@ impl OpenAIModerator {
         map.insert(ModerationCategory::Sexual, scores.sexual);
         map.insert(ModerationCategory::SexualMinors, scores.sexual_minors);
         map.insert(ModerationCategory::Violence, scores.violence);
-        map.insert(
-            ModerationCategory::ViolenceGraphic,
-            scores.violence_graphic,
-        );
+        map.insert(ModerationCategory::ViolenceGraphic, scores.violence_graphic);
         map
     }
 
@@ -433,10 +430,7 @@ mod tests {
             "hate/threatening"
         );
         assert_eq!(ModerationCategory::SelfHarm.api_name(), "self-harm");
-        assert_eq!(
-            ModerationCategory::SexualMinors.api_name(),
-            "sexual/minors"
-        );
+        assert_eq!(ModerationCategory::SexualMinors.api_name(), "sexual/minors");
     }
 
     #[test]

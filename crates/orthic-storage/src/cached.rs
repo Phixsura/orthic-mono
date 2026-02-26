@@ -425,7 +425,11 @@ impl GatewayCache {
     /// - Slightly higher latency (two Redis pub/sub calls)
     /// - Brief period of cache misses during write
     /// - Guaranteed consistency (no stale reads possible)
-    async fn invalidate_before_write<F, R, E>(&self, msg: InvalidationMessage, op: F) -> Result<R, E>
+    async fn invalidate_before_write<F, R, E>(
+        &self,
+        msg: InvalidationMessage,
+        op: F,
+    ) -> Result<R, E>
     where
         F: std::future::Future<Output = Result<R, E>>,
     {
@@ -542,7 +546,10 @@ impl GatewayCache {
         }
 
         self.route_misses.fetch_add(1, Ordering::Relaxed);
-        let result = self.store.resolve_route(workspace_id, name, Some(tag)).await?;
+        let result = self
+            .store
+            .resolve_route(workspace_id, name, Some(tag))
+            .await?;
         self.routes.insert(cache_key, result.clone()).await;
         Ok(result)
     }

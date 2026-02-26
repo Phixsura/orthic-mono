@@ -192,7 +192,6 @@ pub struct DashboardContent {
     pub variables: Vec<serde_json::Value>,
 }
 
-
 impl DashboardContent {
     /// Convert to serde_json::Value for storage.
     pub fn to_value(&self) -> serde_json::Value {

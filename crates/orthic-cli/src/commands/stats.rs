@@ -12,10 +12,7 @@ pub struct StatsArgs {
 }
 
 pub async fn run(client: &ApiClient, args: StatsArgs) -> Result<()> {
-    println!(
-        "Fetching usage statistics (period: {})...\n",
-        args.period
-    );
+    println!("Fetching usage statistics (period: {})...\n", args.period);
 
     match client
         .get(&format!(

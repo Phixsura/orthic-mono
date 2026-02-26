@@ -126,6 +126,7 @@ pub trait SessionStore: Send + Sync {
 
 /// Result of an atomic refresh operation.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum AtomicRefreshResult {
     /// Refresh succeeded, contains the updated session.
     Success(Session),
@@ -139,6 +140,7 @@ pub enum AtomicRefreshResult {
 
 /// Result of an atomic session create operation (MED-005 fix).
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum AtomicCreateResult {
     /// Session created successfully.
     Success(Session),

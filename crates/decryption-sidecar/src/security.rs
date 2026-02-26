@@ -159,7 +159,7 @@ fn disable_core_dumps() -> Result<(), String> {
 
 /// Clear a sensitive environment variable after reading its value.
 ///
-/// This removes the variable from /proc/[pid]/environ on Linux,
+/// This removes the variable from `/proc/<pid>/environ` on Linux,
 /// reducing the window where it could be read by an attacker.
 ///
 /// Cross-platform: Works on all platforms that support std::env.
@@ -203,7 +203,10 @@ pub fn mlock_key(key: &[u8]) -> Result<(), String> {
         let errno = std::io::Error::last_os_error();
         // mlock can fail if RLIMIT_MEMLOCK is too low - this is non-critical
         // Common on containers without elevated privileges
-        Err(format!("mlock failed (may need higher RLIMIT_MEMLOCK): {}", errno))
+        Err(format!(
+            "mlock failed (may need higher RLIMIT_MEMLOCK): {}",
+            errno
+        ))
     }
 }
 
@@ -267,7 +270,9 @@ pub fn verify_hardening() -> bool {
                     true
                 }
                 Ok(_) => {
-                    warn!("Security hardening may not be effective: /proc/self/environ is readable");
+                    warn!(
+                        "Security hardening may not be effective: /proc/self/environ is readable"
+                    );
                     false
                 }
             }

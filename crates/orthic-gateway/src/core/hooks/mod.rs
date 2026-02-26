@@ -11,10 +11,10 @@
 //! All hook methods have default empty implementations, so implementations
 //! only need to override the hooks they care about.
 
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
+use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use thiserror::Error;
 
 /// Minimal request context for hooks.

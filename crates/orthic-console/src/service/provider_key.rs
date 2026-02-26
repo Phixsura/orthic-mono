@@ -5,7 +5,10 @@
 //! - Rotate keys
 //! - Update key selection mode
 
-use orthic_storage::{EncryptionService, KeySelectionMode, ProviderChangeset, ProviderKey, ProviderKeyChangeset, Store};
+use orthic_storage::{
+    EncryptionService, KeySelectionMode, ProviderChangeset, ProviderKey, ProviderKeyChangeset,
+    Store,
+};
 use orthic_telemetry::{debug_, info_, warn_};
 use rust_decimal::Decimal;
 use std::sync::Arc;
@@ -60,10 +63,13 @@ impl ProviderKeyService {
     //
     // Helper returns Option<String> for nonce; provider_keys require a non-null
     // nonce, so callers generate a dummy nonce when encryption is disabled.
-    async fn encrypt_key(&self, org_id: Option<&str>, api_key: &str) -> ConsoleResult<(String, String)> {
-        let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
-            &self.encryption, org_id, api_key,
-        ).await?;
+    async fn encrypt_key(
+        &self,
+        org_id: Option<&str>,
+        api_key: &str,
+    ) -> ConsoleResult<(String, String)> {
+        let (encrypted, nonce) =
+            super::encryption_helper::encrypt_api_key(&self.encryption, org_id, api_key).await?;
         let nonce = nonce.unwrap_or_else(|| nanoid::nanoid!(12));
         Ok((encrypted, nonce))
     }
@@ -291,9 +297,8 @@ impl ProviderKeyService {
         let key = self.get(workspace_id, provider_id, key_id).await?;
 
         // Encrypt the new API key
-        let (encrypted_key, key_nonce) = self
-            .encrypt_key(Some(organization_id), new_api_key)
-            .await?;
+        let (encrypted_key, key_nonce) =
+            self.encrypt_key(Some(organization_id), new_api_key).await?;
 
         let key_prefix = Self::extract_key_prefix(new_api_key);
 
@@ -345,9 +350,7 @@ impl ProviderKeyService {
             .map_err(|_| ConsoleError::provider_not_found(provider_id))?;
 
         if provider.source == "platform" {
-            return Err(ConsoleError::forbidden(
-                "Cannot modify platform providers",
-            ));
+            return Err(ConsoleError::forbidden("Cannot modify platform providers"));
         }
 
         if provider.workspace_id.as_deref() != Some(workspace_id) {

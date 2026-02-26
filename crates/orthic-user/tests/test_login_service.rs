@@ -594,7 +594,8 @@ fn create_test_user(email: &str, status: UserStatus) -> User {
     }
 }
 
-async fn create_test_login_service() -> Option<(LoginService, Arc<MockUserStore>, Arc<PasswordHasher>)> {
+async fn create_test_login_service(
+) -> Option<(LoginService, Arc<MockUserStore>, Arc<PasswordHasher>)> {
     // This test requires database for WorkspaceStore and AuditService
     let db_url = match std::env::var("DATABASE_URL") {
         Ok(url) => url,

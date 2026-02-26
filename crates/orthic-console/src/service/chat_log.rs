@@ -8,9 +8,7 @@
 
 use crate::error::{ConsoleError, ConsoleResult};
 use chrono::{DateTime, Utc};
-use orthic_storage::{
-    ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy, Store,
-};
+use orthic_storage::{ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy, Store};
 use orthic_telemetry::{debug_, warn_};
 use serde::Deserialize;
 
@@ -130,7 +128,7 @@ impl ChatLogService {
             store: chat_log_store,
         }
     }
-    
+
     /// List chat logs with optional filtering and pagination.
     ///
     /// Note: organization_id is used to scope logs to the organization.
@@ -202,10 +200,7 @@ impl ChatLogService {
         // Verify ownership via organization_id
         if log.organization_id.as_deref() != Some(organization_id) {
             warn_!(organization_id = %organization_id, logid = %logid, "Chat log access denied - org mismatch");
-            return Err(ConsoleError::not_found(&format!(
-                "chat_log: {}",
-                logid
-            )));
+            return Err(ConsoleError::not_found(&format!("chat_log: {}", logid)));
         }
 
         Ok(ChatLogInfo::from(log))
@@ -293,9 +288,9 @@ impl ChatLogService {
 impl From<ChatLog> for ChatLogInfo {
     fn from(log: ChatLog) -> Self {
         // Parse tools_used from JSON
-        let tools_used = log.tools_used.and_then(|v| {
-            serde_json::from_value::<Vec<ToolUsageInfo>>(v).ok()
-        });
+        let tools_used = log
+            .tools_used
+            .and_then(|v| serde_json::from_value::<Vec<ToolUsageInfo>>(v).ok());
 
         Self {
             logid: log.logid,
@@ -527,26 +522,29 @@ mod tests {
     #[test]
     fn test_limit_bounds() {
         // Test limit clamping logic similar to list_chat_logs
-        let limit = Some(200i64).unwrap_or(20).clamp(1, 100);
+        let limit = 200i64.clamp(1, 100);
         assert_eq!(limit, 100);
 
-        let limit = Some(0i64).unwrap_or(20).clamp(1, 100);
+        let limit = 0i64.clamp(1, 100);
         assert_eq!(limit, 1);
 
-        let limit = None.unwrap_or(20i64).clamp(1, 100);
+        let limit = 20i64.clamp(1, 100);
         assert_eq!(limit, 20);
     }
 
     #[test]
     fn test_offset_bounds() {
         // Test offset max logic similar to list_chat_logs
-        let offset = Some(-10i64).unwrap_or(0).max(0);
+        let raw: i64 = -10;
+        let offset = raw.max(0);
         assert_eq!(offset, 0);
 
-        let offset = Some(50i64).unwrap_or(0).max(0);
+        let raw: i64 = 50;
+        let offset = raw.max(0);
         assert_eq!(offset, 50);
 
-        let offset = None.unwrap_or(0i64).max(0);
+        let raw: i64 = 0;
+        let offset = raw.max(0);
         assert_eq!(offset, 0);
     }
 

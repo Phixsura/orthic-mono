@@ -31,7 +31,9 @@ pub use error::ApiError;
 pub use extract::{AuthUser, ClientIp, OptionalAuthUser, UserAgent};
 pub use health::{health_routes, HealthStatus, ReadyStatus};
 pub use metrics::{init_metrics, metrics_routes};
-pub use middleware::{auth_middleware, request_logging_middleware, require_auth_middleware, RequestLogId};
+pub use middleware::{
+    auth_middleware, request_logging_middleware, require_auth_middleware, RequestLogId,
+};
 pub use openapi::openapi_routes;
 pub use organizations::organizations_routes;
 pub use sso::sso_routes;
@@ -173,7 +175,10 @@ pub fn build_router(state: AppState) -> Router {
     // Nested under /api/iam for unified gateway routing
     let protected_routes = Router::new()
         .nest("/api/iam/users", users_routes(state.clone()))
-        .nest("/api/iam/organizations", organizations_routes(state.clone()))
+        .nest(
+            "/api/iam/organizations",
+            organizations_routes(state.clone()),
+        )
         .nest(
             "/api/iam/organizations/{org_id}/sso",
             sso_routes(state.clone()),
@@ -204,11 +209,7 @@ pub fn build_router(state: AppState) -> Router {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([
-            header::AUTHORIZATION,
-            header::CONTENT_TYPE,
-            header::ACCEPT,
-        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
         .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
     Router::new()

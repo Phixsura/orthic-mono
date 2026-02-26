@@ -15,8 +15,8 @@
 //! cargo run -p orthic-console
 //! ```
 
-use orthic_console::{build_router, initialize, SyntheticTrafficWorker};
 use orthic_console::worker::WorkerHandle;
+use orthic_console::{build_router, initialize, SyntheticTrafficWorker};
 use orthic_storage::Store;
 use orthic_telemetry::info_;
 use std::sync::Arc;

@@ -229,8 +229,14 @@ concurrency:
         assert_eq!(config.rpm, Some(100));
         assert_eq!(config.tpm, Some(100000));
         assert_eq!(config.budget.as_ref().unwrap().daily_usd, Some(100.0));
-        assert_eq!(config.budget.as_ref().unwrap().action, Some(BudgetAction::Alert));
-        assert_eq!(config.concurrency.as_ref().unwrap().max_concurrent, Some(50));
+        assert_eq!(
+            config.budget.as_ref().unwrap().action,
+            Some(BudgetAction::Alert)
+        );
+        assert_eq!(
+            config.concurrency.as_ref().unwrap().max_concurrent,
+            Some(50)
+        );
     }
 
     #[test]
@@ -369,10 +375,7 @@ budget:
                 webhook_url,
                 channel,
             } => {
-                assert_eq!(
-                    webhook_url,
-                    "https://hooks.slack.com/services/T00/B00/xxx"
-                );
+                assert_eq!(webhook_url, "https://hooks.slack.com/services/T00/B00/xxx");
                 assert_eq!(channel.as_deref(), Some("#alerts"));
             }
             _ => panic!("expected Slack channel"),

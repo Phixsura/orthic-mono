@@ -72,11 +72,7 @@ impl AlertService {
     }
 
     /// Delete an alert rule.
-    pub async fn delete_rule(
-        &self,
-        workspace_id: &str,
-        id: &str,
-    ) -> ConsoleResult<()> {
+    pub async fn delete_rule(&self, workspace_id: &str, id: &str) -> ConsoleResult<()> {
         self.store
             .delete_alert_rule(workspace_id, id)
             .await

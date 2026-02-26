@@ -1,7 +1,7 @@
 //! Routing target definitions.
 
-use serde::{Deserialize, Serialize};
 use crate::RoutingStrategy;
+use serde::{Deserialize, Serialize};
 
 /// A single routing target (provider + model combination).
 #[derive(Debug, Clone, Serialize, Deserialize)]

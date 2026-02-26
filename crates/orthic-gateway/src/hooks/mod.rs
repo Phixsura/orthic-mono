@@ -33,11 +33,11 @@ use crate::forwarder::DynamicForwarder;
 use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use async_trait::async_trait;
 use bytes::Bytes;
 use forward::ForwardService;
 use orthic_common::OrthicError;
+use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache};
 use orthic_telemetry::{debug_, info_, metrics, session::SessionContext, warn_};
 use std::sync::Arc;
@@ -102,12 +102,8 @@ impl EnterpriseHooks {
         let forwarder = Arc::new(DynamicForwarder::with_config(http_config));
         let audit_logger = Arc::new(AuditLogger::with_pool(db_pool));
 
-        let processor = PipelineProcessor::with_cache(
-            gateway_cache,
-            quota.clone(),
-            billing,
-            audit_logger,
-        );
+        let processor =
+            PipelineProcessor::with_cache(gateway_cache, quota.clone(), billing, audit_logger);
 
         let forward = ForwardService::new(forwarder, quota, encryption, sidecar);
 
@@ -337,27 +333,27 @@ impl Hooks for EnterpriseHooks {
             let provider_id = pipeline_ctx
                 .get::<String>("actual_provider_id")
                 .unwrap_or_else(|| auth.provider.id.clone());
-            ctx.extensions
-                .insert(ext_keys::PROVIDER_ID, provider_id);
+            ctx.extensions.insert(ext_keys::PROVIDER_ID, provider_id);
 
             // BYOK status should also reflect actual provider after fallback
-            let is_byok = if let Some(actual_type) = pipeline_ctx.get::<String>("actual_provider_type") {
-                // Fallback occurred - check actual provider type
-                // Note: We don't have actual provider.source, so we infer from type
-                // This is a simplification - ideally we'd store actual_provider_source
-                actual_type.starts_with("byok_")
-            } else {
-                auth.provider.source == "byok"
-            };
-            ctx.extensions.insert(ext_keys::IS_BYOK, is_byok.to_string());
+            let is_byok =
+                if let Some(actual_type) = pipeline_ctx.get::<String>("actual_provider_type") {
+                    // Fallback occurred - check actual provider type
+                    // Note: We don't have actual provider.source, so we infer from type
+                    // This is a simplification - ideally we'd store actual_provider_source
+                    actual_type.starts_with("byok_")
+                } else {
+                    auth.provider.source == "byok"
+                };
+            ctx.extensions
+                .insert(ext_keys::IS_BYOK, is_byok.to_string());
         }
 
         // Store fallback info if a quota-triggered fallback occurred
         // original_provider_id is set when the original provider was rate-limited
         // and we switched to a fallback provider (route stays the same)
         if let Some(original_provider) = pipeline_ctx.get::<String>("original_provider_id") {
-            ctx.extensions
-                .insert("fallback_from", original_provider);
+            ctx.extensions.insert("fallback_from", original_provider);
         }
 
         // Store cache status
@@ -729,7 +725,9 @@ impl Hooks for EnterpriseHooks {
         request: &ChatRequest,
     ) -> Option<Result<ChatResponse, ProviderError>> {
         let pipeline_ctx = self.get_context(&ctx.logid)?;
-        self.forward.forward_chat(&ctx.logid, &pipeline_ctx, request).await
+        self.forward
+            .forward_chat(&ctx.logid, &pipeline_ctx, request)
+            .await
     }
 
     /// Forward streaming requests.

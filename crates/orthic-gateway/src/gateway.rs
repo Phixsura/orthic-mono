@@ -7,15 +7,15 @@
 //! Note: Management API has been moved to orthic-console crate.
 
 use crate::config::HttpClientConfig;
+use crate::core::server::BoxBody;
+use crate::core::ProxyService;
 use crate::feedback::FeedbackHandler;
 use crate::hooks::EnterpriseHooks;
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
-use crate::core::server::BoxBody;
-use crate::core::ProxyService;
-use orthic_providers::ProviderRegistry;
 use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use orthic_common::LogId;
+use orthic_providers::ProviderRegistry;
 use orthic_storage::{encryption::EncryptionService, hash_key, BillingStore, GatewayCache};
 use orthic_telemetry::{debug_, info_, info_span_, warn_};
 use serde::Serialize;
@@ -225,7 +225,9 @@ impl GatewayService {
             }
 
             // Handle health check endpoints
-            if method == Method::GET && (path == "/health" || path == "/livez" || path == "/healthz") {
+            if method == Method::GET
+                && (path == "/health" || path == "/livez" || path == "/healthz")
+            {
                 return self.handle_health();
             }
 
@@ -409,17 +411,17 @@ impl GatewayService {
         // Delegate to ProxyService
         self.proxy.handle(req).await.unwrap_or_else(|_| {
             // This should never happen as ProxyService returns Infallible
-            json_response(StatusCode::INTERNAL_SERVER_ERROR, r#"{"error":"internal error"}"#)
+            json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                r#"{"error":"internal error"}"#,
+            )
         })
     }
 
     /// Handle GET /v1/models endpoint.
     ///
     /// Returns OpenAI-compatible list of available routes for the authenticated user.
-    async fn handle_list_models(
-        &self,
-        req: &Request<hyper::body::Incoming>,
-    ) -> Response<BoxBody> {
+    async fn handle_list_models(&self, req: &Request<hyper::body::Incoming>) -> Response<BoxBody> {
         // Extract API key from Authorization header
         let api_key = match req
             .headers()
@@ -483,14 +485,15 @@ impl GatewayService {
         };
 
         // Filter routes based on allowed_route_ids if specified
-        let filtered_routes: Vec<_> = if let Some(ref allowed_ids) = api_key_record.allowed_route_ids {
-            routes
-                .into_iter()
-                .filter(|r| r.enabled && allowed_ids.contains(&r.id))
-                .collect()
-        } else {
-            routes.into_iter().filter(|r| r.enabled).collect()
-        };
+        let filtered_routes: Vec<_> =
+            if let Some(ref allowed_ids) = api_key_record.allowed_route_ids {
+                routes
+                    .into_iter()
+                    .filter(|r| r.enabled && allowed_ids.contains(&r.id))
+                    .collect()
+            } else {
+                routes.into_iter().filter(|r| r.enabled).collect()
+            };
 
         // Convert to OpenAI format
         let models: Vec<ModelObject> = filtered_routes
@@ -537,7 +540,12 @@ fn json_response(status: StatusCode, body: impl Into<bytes::Bytes>) -> Response<
 }
 
 /// Build JSON error response in OpenAI format.
-fn error_response(status: StatusCode, message: &str, error_type: &str, code: &str) -> Response<BoxBody> {
+fn error_response(
+    status: StatusCode,
+    message: &str,
+    error_type: &str,
+    code: &str,
+) -> Response<BoxBody> {
     let body = format!(
         r#"{{"error":{{"message":"{}","type":"{}","code":"{}"}}}}"#,
         message, error_type, code
@@ -643,7 +651,10 @@ impl GatewayServer {
         // Drain: wait for in-flight connections to finish (max 30s)
         let active = self.active_connections.load(Ordering::Relaxed);
         if active > 0 {
-            info_!(active_connections = active, "draining in-flight connections (max 30s)");
+            info_!(
+                active_connections = active,
+                "draining in-flight connections (max 30s)"
+            );
             let drain_deadline = tokio::time::sleep(std::time::Duration::from_secs(30));
             tokio::pin!(drain_deadline);
 

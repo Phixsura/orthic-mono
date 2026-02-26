@@ -334,7 +334,10 @@ mod tests {
 
         let req: StartSyntheticRequest = serde_json::from_str(json).unwrap();
         let total_weight: f64 = req.scenarios.iter().map(|s| s.weight).sum();
-        assert!((total_weight - 1.0).abs() < 0.01, "Weights should sum to 1.0");
+        assert!(
+            (total_weight - 1.0).abs() < 0.01,
+            "Weights should sum to 1.0"
+        );
     }
 
     #[test]

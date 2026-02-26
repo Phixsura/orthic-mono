@@ -383,16 +383,10 @@ impl Handler<PipelineContext> for BudgetHandler {
                         ctx.insert("budget_degraded", true);
 
                         // Store original model for logging
-                        ctx.insert(
-                            "original_model_before_degrade",
-                            current_model.clone(),
-                        );
+                        ctx.insert("original_model_before_degrade", current_model.clone());
 
                         // Add degradation header flag (defaults to true)
-                        if degrade_config
-                            .and_then(|d| d.add_header)
-                            .unwrap_or(true)
-                        {
+                        if degrade_config.and_then(|d| d.add_header).unwrap_or(true) {
                             ctx.insert("add_degradation_header", true);
                         }
                     } else {
@@ -465,9 +459,9 @@ mod tests {
     #[test]
     fn test_budget_status_calculation() {
         let status = BudgetStatus {
-            daily_used_micro_cents: 50_000_000, // $50
-            daily_limit_micro_cents: Some(100_000_000), // $100
-            monthly_used_micro_cents: 500_000_000, // $500
+            daily_used_micro_cents: 50_000_000,             // $50
+            daily_limit_micro_cents: Some(100_000_000),     // $100
+            monthly_used_micro_cents: 500_000_000,          // $500
             monthly_limit_micro_cents: Some(1_000_000_000), // $1000
             daily_exceeded: false,
             monthly_exceeded: false,
@@ -490,7 +484,7 @@ mod tests {
     #[test]
     fn test_budget_exceeded() {
         let status = BudgetStatus {
-            daily_used_micro_cents: 150_000_000, // $150
+            daily_used_micro_cents: 150_000_000,        // $150
             daily_limit_micro_cents: Some(100_000_000), // $100
             monthly_used_micro_cents: 500_000_000,
             monthly_limit_micro_cents: Some(1_000_000_000),

@@ -485,12 +485,10 @@ async fn register_handler(
 
     // Hash password
     let hasher = PasswordHasher::new();
-    let password_hash = hasher
-        .hash(&request.password)
-        .map_err(|e| {
-            error_!(error = %e, "Password hashing failed");
-            ApiError::new(ErrorCode::INTERNAL, e.to_string())
-        })?;
+    let password_hash = hasher.hash(&request.password).map_err(|e| {
+        error_!(error = %e, "Password hashing failed");
+        ApiError::new(ErrorCode::INTERNAL, e.to_string())
+    })?;
 
     // Create user
     let create = CreateUser {
@@ -501,14 +499,10 @@ async fn register_handler(
         phone: None,
     };
 
-    let user = state
-        .user_store
-        .create(create)
-        .await
-        .map_err(|e| {
-            error_!(error = %e, email = %request.email, "User creation failed");
-            ApiError::new(ErrorCode::INTERNAL, e.to_string())
-        })?;
+    let user = state.user_store.create(create).await.map_err(|e| {
+        error_!(error = %e, email = %request.email, "User creation failed");
+        ApiError::new(ErrorCode::INTERNAL, e.to_string())
+    })?;
 
     info_!(user_id = %user.id, email = %user.email, "User created");
 
@@ -535,7 +529,10 @@ async fn register_handler(
         .await
         .map_err(|e| {
             error_!(error = %e, "Failed to get platform organization");
-            ApiError::new(ErrorCode::INTERNAL, format!("Failed to get platform org: {e}"))
+            ApiError::new(
+                ErrorCode::INTERNAL,
+                format!("Failed to get platform org: {e}"),
+            )
         })?;
 
     if let Some(org) = platform_org {
@@ -551,7 +548,10 @@ async fn register_handler(
         }
 
         // 3. Create personal workspace
-        let display_name = user.display_name.clone().unwrap_or_else(|| "User".to_string());
+        let display_name = user
+            .display_name
+            .clone()
+            .unwrap_or_else(|| "User".to_string());
         let workspace_name = format!("{}'s Workspace", display_name);
         let workspace_slug = format!("personal-{}", user.id.replace("usr_", ""));
 
@@ -564,7 +564,11 @@ async fn register_handler(
             .is_default(true)
             .creator_id(&user.id);
 
-        if let Ok(workspace) = state.workspace_store.create_workspace(workspace_changeset).await {
+        if let Ok(workspace) = state
+            .workspace_store
+            .create_workspace(workspace_changeset)
+            .await
+        {
             info_!(user_id = %user.id, workspace_id = %workspace.id, "Personal workspace created");
 
             // 4. Add user as workspace owner
@@ -573,7 +577,11 @@ async fn register_handler(
                 .user_id(&user.id)
                 .role_id("role_owner");
 
-            if let Err(e) = state.workspace_store.add_workspace_member(member_changeset).await {
+            if let Err(e) = state
+                .workspace_store
+                .add_workspace_member(member_changeset)
+                .await
+            {
                 warn_!(user_id = %user.id, workspace_id = %workspace.id, error = %e, "Failed to add user as workspace owner");
             }
         }

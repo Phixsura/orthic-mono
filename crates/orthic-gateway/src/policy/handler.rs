@@ -10,6 +10,7 @@ use orthic_route_protocol::{PolicyAction, PolicyConfig};
 use orthic_telemetry::{debug_, info_, warn_};
 
 /// Pipeline handler that evaluates policy rules.
+#[derive(Default)]
 pub struct PolicyHandler;
 
 impl PolicyHandler {
@@ -27,15 +28,17 @@ impl PolicyHandler {
         let auth = ctx.auth();
 
         let model = auth.as_ref().and_then(|a| {
-            a.parsed_config.routing.as_ref().and_then(|r| {
-                r.targets.first().map(|t| t.model.clone())
-            })
+            a.parsed_config
+                .routing
+                .as_ref()
+                .and_then(|r| r.targets.first().map(|t| t.model.clone()))
         });
 
         let provider = auth.as_ref().and_then(|a| {
-            a.parsed_config.routing.as_ref().and_then(|r| {
-                r.targets.first().map(|t| t.provider_id.clone())
-            })
+            a.parsed_config
+                .routing
+                .as_ref()
+                .and_then(|r| r.targets.first().map(|t| t.provider_id.clone()))
         });
 
         let route_id = auth.as_ref().map(|a| a.route.id.clone());
@@ -66,7 +69,9 @@ impl PolicyHandler {
             budget_usage_percent: None,
             token_count,
             client_ip: ctx.get::<String>("client_ip"),
-            headers: ctx.get::<Vec<(String, String)>>("request_headers").unwrap_or_default(),
+            headers: ctx
+                .get::<Vec<(String, String)>>("request_headers")
+                .unwrap_or_default(),
             current_hour_utc,
         }
     }
