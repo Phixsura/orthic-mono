@@ -196,6 +196,20 @@ impl DatabaseWriter {
             entry = entry.metadata(Some(metadata.clone()));
         }
 
+        // Trace context
+        if event.trace_id.is_some() {
+            entry = entry.trace_id(event.trace_id.clone());
+        }
+        if event.span_id.is_some() {
+            entry = entry.span_id(event.span_id.clone());
+        }
+        if event.parent_span_id.is_some() {
+            entry = entry.parent_span_id(event.parent_span_id.clone());
+        }
+        if event.session_id.is_some() {
+            entry = entry.session_id(event.session_id.clone());
+        }
+
         entry
     }
 

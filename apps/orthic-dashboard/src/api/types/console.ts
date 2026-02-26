@@ -584,6 +584,37 @@ export interface components {
       /** Format: int32 */
       ttft_ms?: number | null;
       workspace_id?: string | null;
+      /** @description Pipeline phase timing breakdown (e.g. pre_request_ms, pre_forward_ms). */
+      pipeline_timing?: Record<string, number> | null;
+      /** @description Per-handler timing breakdown (phase, step, handler, duration_us, status, parallel). */
+      handler_timings?: {
+        phase: string;
+        step: string;
+        handler: string;
+        duration_us: number;
+        status: string;
+        parallel: boolean;
+      }[] | null;
+      /** @description Lifecycle timing (pipeline_ms, provider_request_ms, post_response_ms, total_ms). */
+      lifecycle_timing?: {
+        pipeline_ms?: number;
+        provider_request_ms?: number;
+        post_response_ms?: number;
+        total_ms?: number;
+      } | null;
+      /** @description Retry attempts with per-attempt timing and status. */
+      retry_attempts?: {
+        attempt: number;
+        duration_ms: number;
+        status: string;
+        error?: string;
+      }[] | null;
+      /** @description Trace ID for distributed tracing. */
+      trace_id?: string | null;
+      /** @description Span ID for this request. */
+      span_id?: string | null;
+      /** @description Session ID for multi-request grouping. */
+      session_id?: string | null;
     };
     /** @description Request to copy a config with a new tag. */
     CopyRouteConfigRequest: {

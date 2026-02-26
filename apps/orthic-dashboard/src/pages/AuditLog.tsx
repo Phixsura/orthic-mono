@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { consoleApi } from '@/api/client';
+import { auditLogsApi } from '@/api/console';
 import { Card, Button, StatusBadge } from '@/components/ui';
 import {
   Search,
@@ -14,34 +14,9 @@ import {
   Key,
   Settings,
   Globe,
+  AlertTriangle,
 } from 'lucide-react';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
-
-// ==================== Types ====================
-
-interface AuditEntry {
-  id: string;
-  timestamp: string;
-  user_id: string;
-  user_email: string | null;
-  action: string;
-  resource_type: string;
-  resource_id: string | null;
-  ip_address: string | null;
-  user_agent: string | null;
-  status: string;
-  details: Record<string, unknown> | null;
-}
-
-interface AuditLogResponse {
-  data: AuditEntry[];
-  total: number;
-  page: number;
-  per_page: number;
-  total_pages: number;
-}
-
-// ==================== Helpers ====================
 
 function getActionIcon(action: string) {
   if (action.includes('login') || action.includes('auth')) return Shield;
@@ -66,54 +41,35 @@ function getStatusColor(status: string): 'active' | 'inactive' | 'pending' | 'er
   }
 }
 
-// ==================== Component ====================
-
 export function AuditLogPage() {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
-  // Fetch audit logs
-  const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['audit-logs', page, pageSize, actionFilter],
-    queryFn: async () => {
-      try {
-        const params: Record<string, string | number> = {
-          page,
-          per_page: pageSize,
-        };
-        if (actionFilter !== 'all') {
-          params.action = actionFilter;
-        }
-        const response = await consoleApi.get<AuditLogResponse>('/audit-logs', { params });
-        return response.data;
-      } catch {
-        // Return empty result if endpoint not yet available
-        return {
-          data: [],
-          total: 0,
-          page: 1,
-          per_page: pageSize,
-          total_pages: 0,
-        } as AuditLogResponse;
-      }
-    },
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const { data, isLoading, refetch, isFetching, error } = useQuery({
+    queryKey: ['audit-logs', page, pageSize, actionFilter, debouncedSearch],
+    queryFn: () =>
+      auditLogsApi.list({
+        page,
+        per_page: pageSize,
+        ...(actionFilter !== 'all' && { action: actionFilter }),
+        ...(debouncedSearch && { resource_type: debouncedSearch }),
+      }),
     refetchInterval: 30000,
   });
 
-  const filteredLogs = data?.data?.filter((entry) => {
-    if (!search) return true;
-    const s = search.toLowerCase();
-    return (
-      entry.action.toLowerCase().includes(s) ||
-      entry.user_email?.toLowerCase().includes(s) ||
-      entry.resource_type.toLowerCase().includes(s) ||
-      entry.resource_id?.toLowerCase().includes(s) ||
-      entry.ip_address?.toLowerCase().includes(s)
-    );
-  });
+  const logs = data?.data;
 
   return (
     <div className="space-y-6">
@@ -155,6 +111,17 @@ export function AuditLogPage() {
         </Button>
       </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{t('auditLog.fetchError', 'Failed to load audit logs. Check that the console API is running.')}</span>
+          <Button variant="secondary" size="sm" onClick={() => refetch()} className="ml-auto">
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      )}
+
       {/* Audit Log Table */}
       <Card padding="none">
         <div className="overflow-x-auto">
@@ -185,34 +152,22 @@ export function AuditLogPage() {
               {isLoading ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <tr key={i}>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-28 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-32 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-28 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-24 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-5 w-16 animate-pulse rounded-full bg-slate-100" />
-                    </td>
+                    <td className="px-4 py-3"><div className="h-4 w-28 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-32 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-28 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>
+                    <td className="px-4 py-3"><div className="h-5 w-16 animate-pulse rounded-full bg-slate-100" /></td>
                   </tr>
                 ))
-              ) : filteredLogs && filteredLogs.length > 0 ? (
-                filteredLogs.map((entry) => {
+              ) : logs && logs.length > 0 ? (
+                logs.map((entry) => {
                   const ActionIcon = getActionIcon(entry.action);
                   return (
                     <tr key={entry.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3 text-sm text-slate-500">
-                        <span title={formatDateTime(entry.timestamp)}>
-                          {formatRelativeTime(entry.timestamp)}
+                        <span title={formatDateTime(entry.created_at)}>
+                          {formatRelativeTime(entry.created_at)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -221,7 +176,7 @@ export function AuditLogPage() {
                             <User className="h-3.5 w-3.5 text-slate-500" />
                           </div>
                           <span className="text-sm text-slate-900">
-                            {entry.user_email || entry.user_id.slice(0, 8) + '...'}
+                            {entry.actor_id.slice(0, 12)}...
                           </span>
                         </div>
                       </td>
@@ -245,7 +200,7 @@ export function AuditLogPage() {
                       </td>
                       <td className="px-4 py-3">
                         <code className="text-xs text-slate-500">
-                          {entry.ip_address || '--'}
+                          {entry.actor_ip || '--'}
                         </code>
                       </td>
                       <td className="px-4 py-3">

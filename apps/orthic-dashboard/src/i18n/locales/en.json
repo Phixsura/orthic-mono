@@ -42,6 +42,7 @@
     "gateway": "Gateway",
     "metrics": "Metrics",
     "logs": "Logs",
+    "sessions": "Sessions",
     "playground": "Playground",
     "settings": "Settings",
     "webhooks": "Webhooks",
