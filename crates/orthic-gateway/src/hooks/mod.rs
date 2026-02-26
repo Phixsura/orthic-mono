@@ -39,7 +39,11 @@ use forward::ForwardService;
 use orthic_common::OrthicError;
 use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
 use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache};
-use orthic_telemetry::{debug_, info_, metrics, session::SessionContext, warn_};
+use orthic_telemetry::{
+    debug_, info_, metrics, session::SessionContext,
+    spans::{LifecycleSpanData, PipelineSpanData, RequestSpan, SpanContext as TelemetrySpanContext},
+    warn_,
+};
 use std::sync::Arc;
 use tracing::Span;
 
@@ -155,6 +159,87 @@ fn resolve_model_provider(
         .get::<String>("actual_provider_type")
         .unwrap_or_else(|| auth.provider.provider_type.clone());
     (model, provider_type)
+}
+
+/// Emit OTLP spans for handler/lifecycle timing when OTel is initialized.
+///
+/// Creates a parent request span following GenAI semantic conventions, then
+/// emits child spans for each pipeline handler and lifecycle phase. This
+/// gives Jaeger/Tempo users a full span hierarchy for each LLM request.
+fn emit_otel_spans(pipeline_ctx: &PipelineContext, usage: &Usage) {
+    use std::time::{Duration, SystemTime};
+
+    let auth = match pipeline_ctx.auth() {
+        Some(a) => a,
+        None => return,
+    };
+
+    let (model, provider_type) = resolve_model_provider(pipeline_ctx, auth);
+
+    let span_ctx = TelemetrySpanContext::new(&provider_type, &model)
+        .with_route(&auth.route.id, Some(&auth.route.name))
+        .with_api_key(&auth.api_key.id)
+        .with_workspace(
+            &auth.api_key.workspace_id,
+            Some(&auth.api_key.organization_id),
+        )
+        .with_streaming(pipeline_ctx.is_stream())
+        .with_synthetic(pipeline_ctx.is_synthetic())
+        .with_session(
+            pipeline_ctx.get::<String>("session_id").as_deref(),
+            pipeline_ctx.get::<String>("trace_id").as_deref(),
+            pipeline_ctx.get::<String>("parent_span_id").as_deref(),
+        );
+
+    let mut span = RequestSpan::start(&span_ctx);
+    span.set_tokens(usage.input_tokens, usage.output_tokens);
+
+    let (provider_cost, service_fee) = pipeline_ctx.cost();
+    span.set_cost((provider_cost + service_fee) as f64 / 1_000_000.0);
+
+    let fallback_used = pipeline_ctx.get::<String>("original_provider_id").is_some();
+    span.set_fallback_used(fallback_used);
+
+    // Reconstruct request start time from elapsed duration
+    let elapsed_ms = pipeline_ctx.elapsed_ms() as u64;
+    let request_start = SystemTime::now() - Duration::from_millis(elapsed_ms);
+
+    // Emit handler timing child spans
+    if let Some(timings) = pipeline_ctx.get::<serde_json::Value>("handler_timings") {
+        let span_data = extract_pipeline_spans(&timings);
+        span.emit_handler_spans(&span_data, request_start);
+    }
+
+    // Emit lifecycle phase child spans
+    let lifecycle_data = LifecycleSpanData {
+        pipeline_ms: pipeline_ctx.get::<u64>("pipeline_ms"),
+        provider_request_ms: pipeline_ctx.get::<u64>("provider_request_ms"),
+        post_response_ms: pipeline_ctx.get::<u64>("post_response_ms"),
+    };
+    span.emit_lifecycle_spans(&lifecycle_data, request_start);
+
+    span.end();
+}
+
+/// Convert handler timing JSON to PipelineSpanData.
+fn extract_pipeline_spans(timings: &serde_json::Value) -> Vec<PipelineSpanData> {
+    timings
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|t| {
+                    Some(PipelineSpanData {
+                        phase: t["phase"].as_str()?.to_string(),
+                        step: t["step"].as_str()?.to_string(),
+                        handler: t["handler"].as_str()?.to_string(),
+                        duration_us: t["duration_us"].as_u64()?,
+                        status: t["status"].as_str()?.to_string(),
+                        parallel: t["parallel"].as_bool().unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[async_trait]
@@ -320,7 +405,9 @@ impl Hooks for EnterpriseHooks {
             "enterprise before_forward: executing unified DAG pipeline"
         );
 
+        let pipeline_t0 = std::time::Instant::now();
         self.processor.run(&pipeline_ctx).await?;
+        pipeline_ctx.insert("pipeline_ms", pipeline_t0.elapsed().as_millis() as u64);
 
         // Store context in HookContext extensions
         if let Some(auth) = pipeline_ctx.auth() {
@@ -512,8 +599,28 @@ impl Hooks for EnterpriseHooks {
             warn_!(error = %e, "failed to record usage");
         }
 
+        let post_t0 = std::time::Instant::now();
         if let Err(e) = self.processor.finalize(&pipeline_ctx, "success").await {
             warn_!(error = %e, "billing finalization failed");
+        }
+        pipeline_ctx.insert("post_response_ms", post_t0.elapsed().as_millis() as u64);
+
+        // Assemble lifecycle timing for audit
+        {
+            let mut lifecycle = serde_json::json!({
+                "total_ms": pipeline_ctx.elapsed_ms() as u64,
+            });
+            let obj = lifecycle.as_object_mut().unwrap();
+            if let Some(v) = pipeline_ctx.get::<u64>("pipeline_ms") {
+                obj.insert("pipeline_ms".into(), v.into());
+            }
+            if let Some(v) = pipeline_ctx.get::<u64>("provider_request_ms") {
+                obj.insert("provider_request_ms".into(), v.into());
+            }
+            if let Some(v) = pipeline_ctx.get::<u64>("post_response_ms") {
+                obj.insert("post_response_ms".into(), v.into());
+            }
+            pipeline_ctx.insert("lifecycle", lifecycle);
         }
 
         // Record success metrics
@@ -584,6 +691,9 @@ impl Hooks for EnterpriseHooks {
                 "GenAI response metrics"
             );
         }
+
+        // Emit OTLP spans for handler timing visibility in Jaeger/Tempo
+        emit_otel_spans(&pipeline_ctx, usage);
 
         info_!(
             logid = %ctx.logid,

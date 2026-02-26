@@ -2,7 +2,7 @@
 //!
 //! Note: Response format is aligned with orthic-gateway for consistency.
 
-use crate::service::{ChatLogInfo, ChatLogStatsInfo};
+use crate::service::{ChatLogInfo, ChatLogStatsInfo, SessionDetailInfo, SessionInfo};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,8 @@ pub struct ListChatLogsParams {
     /// Offset for pagination (default 0).
     pub offset: Option<i64>,
     pub order: Option<String>,
+    pub trace_id: Option<String>,
+    pub session_id: Option<String>,
 }
 
 /// Query parameters for chat log stats.
@@ -109,6 +111,27 @@ pub struct ChatLogResponse {
     pub risk_level: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub risk_types: Option<Vec<String>>,
+    /// Pipeline phase timing breakdown (e.g. pre_request_ms, pre_forward_ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pipeline_timing: Option<serde_json::Value>,
+    /// Per-handler timing breakdown (phase, step, handler, duration_us, status, parallel).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handler_timings: Option<serde_json::Value>,
+    /// Lifecycle timing (pipeline_ms, provider_request_ms, post_response_ms, total_ms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifecycle_timing: Option<serde_json::Value>,
+    /// Retry attempts with per-attempt timing and status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_attempts: Option<serde_json::Value>,
+    /// Trace ID for distributed tracing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    /// Span ID for this request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub span_id: Option<String>,
+    /// Session ID for multi-request grouping.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -209,6 +232,13 @@ impl From<ChatLogInfo> for ChatLogResponse {
             error_message: info.error_message,
             risk_level: info.risk_level,
             risk_types: info.risk_types,
+            pipeline_timing: info.pipeline_timing,
+            handler_timings: info.handler_timings,
+            lifecycle_timing: info.lifecycle_timing,
+            retry_attempts: info.retry_attempts,
+            trace_id: info.trace_id,
+            span_id: info.span_id,
+            session_id: info.session_id,
             created_at: info.created_at,
         }
     }
@@ -226,6 +256,90 @@ impl From<ChatLogStatsInfo> for ChatLogStatsEntry {
             total_cost_usd: microcents_to_usd(stats.total_cost_microcents),
             avg_latency_ms: stats.avg_latency_ms,
             p95_latency_ms: stats.p95_latency_ms,
+        }
+    }
+}
+
+/// Query parameters for listing sessions.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ListSessionsParams {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+/// Session summary response.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub struct SessionResponse {
+    pub session_id: String,
+    pub request_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    pub total_cost_usd: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avg_latency_ms: Option<f64>,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub models: Vec<String>,
+    pub first_request_at: DateTime<Utc>,
+    pub last_request_at: DateTime<Utc>,
+}
+
+/// Paginated sessions list response.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub struct ListSessionsResponse {
+    pub data: Vec<SessionResponse>,
+    pub pagination: PaginationResponse,
+}
+
+/// Session detail response with all requests.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub struct SessionDetailResponse {
+    pub session_id: String,
+    pub request_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    pub total_cost_usd: f64,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub requests: Vec<ChatLogResponse>,
+}
+
+impl From<SessionInfo> for SessionResponse {
+    fn from(s: SessionInfo) -> Self {
+        Self {
+            session_id: s.session_id,
+            request_count: s.request_count,
+            total_tokens_in: s.total_tokens_in,
+            total_tokens_out: s.total_tokens_out,
+            total_cost_usd: microcents_to_usd(s.total_cost_microcents),
+            avg_latency_ms: s.avg_latency_ms,
+            success_count: s.success_count,
+            error_count: s.error_count,
+            models: s.models,
+            first_request_at: s.first_request_at,
+            last_request_at: s.last_request_at,
+        }
+    }
+}
+
+impl From<SessionDetailInfo> for SessionDetailResponse {
+    fn from(d: SessionDetailInfo) -> Self {
+        Self {
+            session_id: d.session_id,
+            request_count: d.request_count,
+            total_tokens_in: d.total_tokens_in,
+            total_tokens_out: d.total_tokens_out,
+            total_cost_usd: microcents_to_usd(d.total_cost_microcents),
+            success_count: d.success_count,
+            error_count: d.error_count,
+            requests: d.requests.into_iter().map(ChatLogResponse::from).collect(),
         }
     }
 }

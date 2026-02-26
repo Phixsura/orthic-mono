@@ -723,6 +723,8 @@ export const chatLogsApi = {
       status?: string;
       start_date?: string;
       end_date?: string;
+      session_id?: string;
+      trace_id?: string;
     }
   ): Promise<PaginatedResponse<ChatLog>> => {
     // Convert page/per_page to limit/offset for backend
@@ -744,6 +746,118 @@ export const chatLogsApi = {
 
   get: async (id: string) => {
     const response = await consoleApi.get<ChatLog & { request: unknown; response: unknown }>(`/chat-logs/${id}`);
+    return response.data;
+  },
+};
+
+// ==================== Sessions ====================
+
+export interface Session {
+  session_id: string;
+  request_count: number;
+  total_tokens_in: number;
+  total_tokens_out: number;
+  total_cost_usd: number;
+  avg_latency_ms?: number | null;
+  success_count: number;
+  error_count: number;
+  models: string[];
+  first_request_at: string;
+  last_request_at: string;
+}
+
+export interface SessionDetail {
+  session_id: string;
+  request_count: number;
+  total_tokens_in: number;
+  total_tokens_out: number;
+  total_cost_usd: number;
+  success_count: number;
+  error_count: number;
+  requests: ChatLog[];
+}
+
+interface SessionsPaginationResponse {
+  data: Session[];
+  pagination: { total: number; limit: number; offset: number; has_more: boolean };
+}
+
+export const sessionsApi = {
+  list: async (
+    params?: PaginationParams
+  ): Promise<PaginatedResponse<Session>> => {
+    const { page = 1, per_page = 20 } = params || {};
+    const limit = per_page;
+    const offset = (page - 1) * per_page;
+    const response = await consoleApi.get<SessionsPaginationResponse>('/chat-logs/sessions', {
+      params: { limit, offset },
+    });
+    const { pagination, data } = response.data;
+    return {
+      data,
+      total: pagination.total,
+      page,
+      per_page,
+      total_pages: Math.ceil(pagination.total / per_page),
+    };
+  },
+
+  get: async (sessionId: string): Promise<SessionDetail> => {
+    const response = await consoleApi.get<SessionDetail>(`/chat-logs/sessions/${sessionId}`);
+    return response.data;
+  },
+};
+
+// ==================== Audit Logs ====================
+
+export interface AuditLogEntry {
+  id: number;
+  actor_id: string;
+  actor_type: string;
+  actor_ip?: string | null;
+  action: string;
+  resource_type: string;
+  resource_id?: string | null;
+  details?: Record<string, unknown> | null;
+  user_agent?: string | null;
+  status: string;
+  error_message?: string | null;
+  created_at: string;
+}
+
+interface AuditLogsPaginationResponse {
+  data: AuditLogEntry[];
+  pagination: { total: number; limit: number; offset: number; has_more: boolean };
+}
+
+export const auditLogsApi = {
+  list: async (
+    params?: PaginationParams & {
+      action?: string;
+      resource_type?: string;
+      status?: string;
+      start_time?: string;
+      end_time?: string;
+    }
+  ): Promise<PaginatedResponse<AuditLogEntry>> => {
+    const { page = 1, per_page = 20, ...rest } = params || {};
+    const limit = per_page;
+    const offset = (page - 1) * per_page;
+    const response = await consoleApi.get<AuditLogsPaginationResponse>('/audit-logs', {
+      params: { limit, offset, ...rest },
+    });
+    const { pagination, data } = response.data;
+    return {
+      data,
+      total: pagination.total,
+      page,
+      per_page,
+      total_pages: Math.ceil(pagination.total / per_page),
+    };
+  },
+
+  get: async (id: number) => {
+    const response = await consoleApi.get<AuditLogEntry>(`/audit-logs/${id}`);
     return response.data;
   },
 };

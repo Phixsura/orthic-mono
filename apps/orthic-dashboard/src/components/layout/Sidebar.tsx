@@ -15,6 +15,7 @@ import {
   ClipboardList,
   Bell,
   Users,
+  MessageSquare,
 } from 'lucide-react';
 
 interface NavItem {
@@ -27,6 +28,7 @@ const navItems: NavItem[] = [
   { nameKey: 'nav.metrics', path: '/metrics', icon: BarChart3 },
   { nameKey: 'nav.gateway', path: '/gateway', icon: Layers },
   { nameKey: 'nav.logs', path: '/logs', icon: FileText },
+  { nameKey: 'nav.sessions', path: '/sessions', icon: MessageSquare },
   { nameKey: 'nav.playground', path: '/playground', icon: Activity },
   { nameKey: 'nav.settings', path: '/settings', icon: Settings },
   { nameKey: 'nav.webhooks', path: '/webhooks', icon: Link2 },

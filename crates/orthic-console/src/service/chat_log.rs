@@ -8,7 +8,9 @@
 
 use crate::error::{ConsoleError, ConsoleResult};
 use chrono::{DateTime, Utc};
-use orthic_storage::{ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, StatsGroupBy, Store};
+use orthic_storage::{
+    ChatLog, ChatLogQuery, ChatLogStats, ChatLogStore, SessionSummary, StatsGroupBy, Store,
+};
 use orthic_telemetry::{debug_, warn_};
 use serde::Deserialize;
 
@@ -40,6 +42,8 @@ pub struct ListChatLogsQuery {
     /// Offset for pagination (default 0).
     pub offset: Option<i64>,
     pub order: Option<String>,
+    pub trace_id: Option<String>,
+    pub session_id: Option<String>,
 }
 
 /// Query parameters for chat log stats.
@@ -92,6 +96,18 @@ pub struct ChatLogInfo {
     pub error_message: Option<String>,
     pub risk_level: Option<String>,
     pub risk_types: Option<Vec<String>>,
+    // Pipeline timing breakdown (extracted from metadata._pipeline_timing)
+    pub pipeline_timing: Option<serde_json::Value>,
+    // Handler-level timing (extracted from metadata._handler_timings)
+    pub handler_timings: Option<serde_json::Value>,
+    // Lifecycle timing (extracted from metadata._lifecycle)
+    pub lifecycle_timing: Option<serde_json::Value>,
+    // Retry attempts (extracted from metadata._retry_attempts)
+    pub retry_attempts: Option<serde_json::Value>,
+    // Trace context
+    pub trace_id: Option<String>,
+    pub span_id: Option<String>,
+    pub session_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -164,6 +180,8 @@ impl ChatLogService {
             user: None,
             metadata_key: None,
             metadata_filter: None,
+            trace_id: query.trace_id,
+            session_id: query.session_id,
         };
 
         // Get total count
@@ -283,6 +301,114 @@ impl ChatLogService {
         debug_!(route_id = %route_id, workspace_id = %workspace_id, count = items.len(), "Chat logs by route retrieved");
         Ok(items)
     }
+
+    /// List sessions with pagination.
+    pub async fn list_sessions(
+        &self,
+        organization_id: &str,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> ConsoleResult<PaginatedSessions> {
+        let limit = limit.unwrap_or(20).clamp(1, 100);
+        let offset = offset.unwrap_or(0).max(0);
+
+        let total = self.store.count_sessions(organization_id).await?;
+        let summaries = self.store.list_sessions(organization_id, limit, offset).await?;
+
+        let items: Vec<SessionInfo> = summaries.into_iter().map(SessionInfo::from).collect();
+
+        debug_!(organization_id = %organization_id, count = items.len(), total = total, "Sessions listed");
+        Ok(PaginatedSessions { items, total, limit, offset })
+    }
+
+    /// Get a session's requests by session_id.
+    pub async fn get_session(
+        &self,
+        organization_id: &str,
+        session_id: &str,
+    ) -> ConsoleResult<SessionDetailInfo> {
+        let logs = self.store.get_session_requests(session_id, organization_id).await?;
+
+        if logs.is_empty() {
+            return Err(ConsoleError::not_found(&format!("session: {session_id}")));
+        }
+
+        let requests: Vec<ChatLogInfo> = logs.into_iter().map(ChatLogInfo::from).collect();
+
+        // Compute aggregate stats
+        let total_tokens_in: i64 = requests.iter().filter_map(|r| r.tokens_in).map(|t| t as i64).sum();
+        let total_tokens_out: i64 = requests.iter().filter_map(|r| r.tokens_out).map(|t| t as i64).sum();
+        let total_cost: i64 = requests.iter().filter_map(|r| r.cost_microcents).sum();
+        let success_count = requests.iter().filter(|r| r.status == "success").count() as i64;
+        let error_count = requests.len() as i64 - success_count;
+
+        Ok(SessionDetailInfo {
+            session_id: session_id.to_string(),
+            request_count: requests.len() as i64,
+            total_tokens_in,
+            total_tokens_out,
+            total_cost_microcents: total_cost,
+            success_count,
+            error_count,
+            requests,
+        })
+    }
+}
+
+/// Session summary info.
+#[derive(Debug, Clone)]
+pub struct SessionInfo {
+    pub session_id: String,
+    pub request_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    pub total_cost_microcents: i64,
+    pub avg_latency_ms: Option<f64>,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub models: Vec<String>,
+    pub first_request_at: DateTime<Utc>,
+    pub last_request_at: DateTime<Utc>,
+}
+
+impl From<SessionSummary> for SessionInfo {
+    fn from(s: SessionSummary) -> Self {
+        Self {
+            session_id: s.session_id,
+            request_count: s.request_count,
+            total_tokens_in: s.total_tokens_in,
+            total_tokens_out: s.total_tokens_out,
+            total_cost_microcents: s.total_cost_microcents,
+            avg_latency_ms: s.avg_latency_ms,
+            success_count: s.success_count,
+            error_count: s.error_count,
+            models: s.models.unwrap_or_default(),
+            first_request_at: s.first_request_at,
+            last_request_at: s.last_request_at,
+        }
+    }
+}
+
+/// Session detail with all requests.
+#[derive(Debug, Clone)]
+pub struct SessionDetailInfo {
+    pub session_id: String,
+    pub request_count: i64,
+    pub total_tokens_in: i64,
+    pub total_tokens_out: i64,
+    pub total_cost_microcents: i64,
+    pub success_count: i64,
+    pub error_count: i64,
+    pub requests: Vec<ChatLogInfo>,
+}
+
+/// Paginated sessions result.
+#[derive(Debug, Clone)]
+pub struct PaginatedSessions {
+    pub items: Vec<SessionInfo>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
 }
 
 impl From<ChatLog> for ChatLogInfo {
@@ -291,6 +417,22 @@ impl From<ChatLog> for ChatLogInfo {
         let tools_used = log
             .tools_used
             .and_then(|v| serde_json::from_value::<Vec<ToolUsageInfo>>(v).ok());
+
+        // Extract pipeline timing from metadata._pipeline_timing
+        let pipeline_timing = log.metadata.as_ref()
+            .and_then(|m| m.get("_pipeline_timing").cloned());
+
+        // Extract handler-level timing from metadata._handler_timings
+        let handler_timings = log.metadata.as_ref()
+            .and_then(|m| m.get("_handler_timings").cloned());
+
+        // Extract lifecycle timing from metadata._lifecycle
+        let lifecycle_timing = log.metadata.as_ref()
+            .and_then(|m| m.get("_lifecycle").cloned());
+
+        // Extract retry attempts from metadata._retry_attempts
+        let retry_attempts = log.metadata.as_ref()
+            .and_then(|m| m.get("_retry_attempts").cloned());
 
         Self {
             logid: log.logid,
@@ -318,6 +460,13 @@ impl From<ChatLog> for ChatLogInfo {
             error_message: log.error_message,
             risk_level: log.risk_level,
             risk_types: log.risk_types,
+            pipeline_timing,
+            handler_timings,
+            lifecycle_timing,
+            retry_attempts,
+            trace_id: log.trace_id,
+            span_id: log.span_id,
+            session_id: log.session_id,
             created_at: log.created_at,
         }
     }
@@ -379,6 +528,8 @@ mod tests {
             limit: Some(50),
             offset: Some(10),
             order: Some("desc".to_string()),
+            trace_id: None,
+            session_id: None,
         };
 
         assert_eq!(query.logid, Some("log_123".to_string()));
@@ -432,6 +583,13 @@ mod tests {
             error_message: None,
             risk_level: Some("low".to_string()),
             risk_types: None,
+            pipeline_timing: None,
+            handler_timings: None,
+            lifecycle_timing: None,
+            retry_attempts: None,
+            trace_id: None,
+            span_id: None,
+            session_id: None,
             created_at: now,
         };
 
@@ -490,6 +648,13 @@ mod tests {
             error_message: None,
             risk_level: None,
             risk_types: None,
+            pipeline_timing: None,
+            handler_timings: None,
+            lifecycle_timing: None,
+            retry_attempts: None,
+            trace_id: None,
+            span_id: None,
+            session_id: None,
             created_at: now,
         }];
 
