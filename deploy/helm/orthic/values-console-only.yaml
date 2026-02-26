@@ -1,0 +1,45 @@
+# =============================================================================
+# Orthic - Console Only Deployment
+# =============================================================================
+# Deploys only the admin console + infrastructure (PostgreSQL, Redis).
+# Gateway and user services are disabled.
+#
+# Usage:
+#   helm install orthic ./deploy/helm/orthic -f deploy/helm/orthic/values-console-only.yaml \
+#     --set secrets.jwt.value="<jwt-secret>" \
+#     --set secrets.encryption.masterKey="<master-key>"
+# =============================================================================
+
+gateway:
+  enabled: false
+
+user:
+  enabled: false
+
+console:
+  enabled: true
+  replicaCount: 2
+
+dashboard:
+  enabled: true
+  replicaCount: 1
+
+syntheticWorker:
+  enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  host: console.orthic.local
+
+postgresql:
+  enabled: true
+  auth:
+    username: orthic
+    database: orthic
+
+redis:
+  enabled: true
+
+observability:
+  enabled: false

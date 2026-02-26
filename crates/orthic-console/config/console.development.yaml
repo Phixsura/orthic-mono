@@ -3,7 +3,7 @@ env: development
 
 server:
   host: "0.0.0.0"
-  port: 3002
+  port: 3200
 
 database:
   url: "postgres://localhost:5432/orthic"
@@ -27,9 +27,9 @@ logging:
 cors:
   enabled: true
   origins:
-    - "http://localhost:3000"
-    - "http://localhost:3001"
-    - "http://localhost:3002"
+    - "http://localhost:3100"
+    - "http://localhost:3200"
+    - "http://localhost:3200"
 
 # Provider API key encryption
 # For development only - DO NOT use this key in production!

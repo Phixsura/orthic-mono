@@ -317,6 +317,7 @@ impl From<StorageError> for ApiError {
             StorageError::InvalidOperation(msg) => {
                 ApiError::new(ErrorCode::INVALID_PARAM, msg.clone())
             }
+            StorageError::Conflict(msg) => ApiError::new(ErrorCode::INVALID_PARAM, msg.clone()),
             StorageError::Database(_)
             | StorageError::Serialization(_)
             | StorageError::Pool(_)

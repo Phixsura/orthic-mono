@@ -13,35 +13,24 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 3300,
     proxy: {
-      // =============================================================================
-      // 统一 Ingress 路由设计
-      // =============================================================================
-      // 后端服务已直接接受完整路径，无需 rewrite
-      //   /api/iam/*   -> orthic-user (身份认证)
-      //   /api/admin/* -> orthic-console (管理控制台)
+      // Unified Ingress routing:
+      //   /api/iam/*   -> orthic-user   (IAM)
+      //   /api/admin/* -> orthic-console (Admin)
       //   /v1/*        -> orthic-gateway (LLM API)
-      // =============================================================================
 
-      // orthic-user service (身份认证)
-      // 通过 OrbStack Ingress 访问，需要设置正确的 Host header
       '/api/iam': {
-        target: process.env.ORTHIC_USER_URL || 'http://www.k8s.orb.local:80',
+        target: process.env.ORTHIC_USER_URL || 'http://localhost:3100',
         changeOrigin: true,
-        headers: { Host: 'orthic.local' },
       },
-      // orthic-console service (管理控制台)
       '/api/admin': {
-        target: process.env.ORTHIC_CONSOLE_URL || 'http://www.k8s.orb.local:80',
+        target: process.env.ORTHIC_CONSOLE_URL || 'http://localhost:3200',
         changeOrigin: true,
-        headers: { Host: 'orthic.local' },
       },
-      // orthic-gateway service (LLM API)
       '/v1': {
-        target: process.env.ORTHIC_GATEWAY_URL || 'http://www.k8s.orb.local:80',
+        target: process.env.ORTHIC_GATEWAY_URL || 'http://localhost:8080',
         changeOrigin: true,
-        headers: { Host: 'orthic.local' },
       },
     },
   },

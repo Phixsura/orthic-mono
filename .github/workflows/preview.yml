@@ -1,0 +1,195 @@
+name: Preview Deploy
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  packages: write
+
+env:
+  NAMESPACE_PREFIX: preview-pr
+
+jobs:
+  # =========================================================================
+  # Deploy preview environment when 'preview' label is added
+  # =========================================================================
+  deploy:
+    name: Deploy Preview
+    if: github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'preview')
+    runs-on: ubuntu-latest
+    environment:
+      name: preview-pr-${{ github.event.pull_request.number }}
+      url: http://pr-${{ github.event.pull_request.number }}.preview.orthic.local
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set preview tag
+        id: tag
+        run: echo "tag=pr-${{ github.event.pull_request.number }}-$(echo ${{ github.sha }} | head -c 7)" >> "$GITHUB_OUTPUT"
+
+      # Build and push images with preview tag
+      - name: Build gateway
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.gateway
+          push: true
+          tags: ghcr.io/${{ github.repository }}/orthic-gateway:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build user
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.user
+          push: true
+          tags: ghcr.io/${{ github.repository }}/orthic-user:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build console
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.console
+          push: true
+          tags: ghcr.io/${{ github.repository }}/orthic-console:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build migrate
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: deploy/docker/Dockerfile.migrate
+          push: true
+          tags: ghcr.io/${{ github.repository }}/orthic-migrate:${{ steps.tag.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Deploy to preview namespace
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Set up kubeconfig
+        if: env.KUBECONFIG_B64 != ''
+        env:
+          KUBECONFIG_B64: ${{ secrets.PREVIEW_KUBECONFIG }}
+        run: |
+          mkdir -p ~/.kube
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
+
+      - name: Deploy to preview
+        if: env.KUBECONFIG_B64 != '' || hashFiles('~/.kube/config') != ''
+        env:
+          KUBECONFIG_B64: ${{ secrets.PREVIEW_KUBECONFIG }}
+        run: |
+          NAMESPACE="${NAMESPACE_PREFIX}-${{ github.event.pull_request.number }}"
+          TAG="${{ steps.tag.outputs.tag }}"
+          REGISTRY="ghcr.io/${{ github.repository }}"
+
+          helm dependency update deploy/helm/orthic
+
+          helm upgrade --install "preview-pr-${{ github.event.pull_request.number }}" \
+            deploy/helm/orthic \
+            -f deploy/helm/orthic/values-preview.yaml \
+            --namespace "$NAMESPACE" \
+            --create-namespace \
+            --set gateway.image.repository="$REGISTRY/orthic-gateway" \
+            --set gateway.image.tag="$TAG" \
+            --set user.http.image.repository="$REGISTRY/orthic-user" \
+            --set user.http.image.tag="$TAG" \
+            --set console.image.repository="$REGISTRY/orthic-console" \
+            --set console.image.tag="$TAG" \
+            --set migration.image.repository="$REGISTRY/orthic-migrate" \
+            --set migration.image.tag="$TAG" \
+            --set ingress.host="pr-${{ github.event.pull_request.number }}.preview.orthic.local" \
+            --set secrets.jwt.value="${{ secrets.PREVIEW_JWT_SECRET }}" \
+            --set secrets.encryption.masterKey="${{ secrets.PREVIEW_ENCRYPTION_KEY }}" \
+            --wait \
+            --timeout 10m
+
+      - name: Comment PR with preview URL
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = `## Preview Environment
+
+            | Service | URL |
+            |---------|-----|
+            | Gateway | \`http://pr-${{ github.event.pull_request.number }}.preview.orthic.local/v1\` |
+            | IAM | \`http://pr-${{ github.event.pull_request.number }}.preview.orthic.local/api/iam\` |
+            | Console | \`http://pr-${{ github.event.pull_request.number }}.preview.orthic.local/api/admin\` |
+
+            **Image tag:** \`${{ steps.tag.outputs.tag }}\`
+            **Namespace:** \`${process.env.NAMESPACE_PREFIX}-${{ github.event.pull_request.number }}\`
+
+            > Preview will be cleaned up when this PR is closed.`;
+
+            // Find existing comment
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: ${{ github.event.pull_request.number }},
+            });
+            const existing = comments.find(c => c.body.includes('## Preview Environment'));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: ${{ github.event.pull_request.number }},
+                body,
+              });
+            }
+
+  # =========================================================================
+  # Cleanup preview environment when PR is closed
+  # =========================================================================
+  cleanup:
+    name: Cleanup Preview
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up kubeconfig
+        if: env.KUBECONFIG_B64 != ''
+        env:
+          KUBECONFIG_B64: ${{ secrets.PREVIEW_KUBECONFIG }}
+        run: |
+          mkdir -p ~/.kube
+          echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Uninstall preview
+        if: env.KUBECONFIG_B64 != '' || hashFiles('~/.kube/config') != ''
+        env:
+          KUBECONFIG_B64: ${{ secrets.PREVIEW_KUBECONFIG }}
+        run: |
+          NAMESPACE="${NAMESPACE_PREFIX}-${{ github.event.pull_request.number }}"
+          helm uninstall "preview-pr-${{ github.event.pull_request.number }}" --namespace "$NAMESPACE" 2>/dev/null || true
+          kubectl delete namespace "$NAMESPACE" 2>/dev/null || true

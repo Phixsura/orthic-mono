@@ -1,3 +1,4 @@
+{{- if .Values.console.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -165,3 +166,4 @@ spec:
           limits:
             memory: "256Mi"
             cpu: "200m"
+{{- end }}

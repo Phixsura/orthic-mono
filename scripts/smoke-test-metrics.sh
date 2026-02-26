@@ -23,7 +23,7 @@ set -e
 
 # Configuration
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
-CONSOLE_URL="${CONSOLE_URL:-http://localhost:3002}"
+CONSOLE_URL="${CONSOLE_URL:-http://localhost:3200}"
 DURATION="${DURATION:-60}"
 
 # Colors for output
