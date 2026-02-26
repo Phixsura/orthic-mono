@@ -360,7 +360,16 @@ impl GatewayService {
             StatusCode::SERVICE_UNAVAILABLE
         };
 
-        let json = serde_json::to_vec(&response).unwrap_or_default();
+        let json = match serde_json::to_vec(&response) {
+            Ok(j) => j,
+            Err(e) => {
+                warn_!(error = %e, "failed to serialize readiness response");
+                return json_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    r#"{"status":"error","message":"internal serialization error"}"#,
+                );
+            }
+        };
         json_response(status_code, json)
     }
 
@@ -499,7 +508,18 @@ impl GatewayService {
             data: models,
         };
 
-        let json = serde_json::to_vec(&response).unwrap_or_default();
+        let json = match serde_json::to_vec(&response) {
+            Ok(j) => j,
+            Err(e) => {
+                warn_!(error = %e, "failed to serialize models response");
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to serialize response",
+                    "server_error",
+                    "internal_error",
+                );
+            }
+        };
         json_response(StatusCode::OK, json)
     }
 }
@@ -550,37 +570,105 @@ impl GatewayServer {
         use hyper::server::conn::http1;
         use hyper::service::service_fn;
         use hyper_util::rt::TokioIo;
-        use orthic_telemetry::{error_, info_};
+        use orthic_telemetry::{error_, info_, warn_};
         use std::sync::atomic::Ordering;
         use tokio::net::TcpListener;
 
         let listener = TcpListener::bind(self.addr).await?;
         info_!(addr = %self.addr, "gateway server started");
 
-        loop {
-            let (stream, _) = listener.accept().await?;
-            let io = TokioIo::new(stream);
-            let svc = self.service.clone();
-            let active_conns = self.active_connections.clone();
-
-            // Increment active connections
-            let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
-            orthic_telemetry::metrics::set_active_connections("gateway", count);
-
-            tokio::spawn(async move {
-                let svc = service_fn(move |req| {
-                    let svc = svc.clone();
-                    async move { svc.handle(req).await }
-                });
-
-                if let Err(e) = http1::Builder::new().serve_connection(io, svc).await {
-                    error_!(error = %e, "connection error");
+        let shutdown = async {
+            let ctrl_c = tokio::signal::ctrl_c();
+            #[cfg(unix)]
+            {
+                let mut sigterm =
+                    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                        .expect("failed to install SIGTERM handler");
+                tokio::select! {
+                    _ = ctrl_c => info_!("received SIGINT, shutting down"),
+                    _ = sigterm.recv() => info_!("received SIGTERM, shutting down"),
                 }
+            }
+            #[cfg(not(unix))]
+            {
+                ctrl_c.await.ok();
+                info_!("received SIGINT, shutting down");
+            }
+        };
+        tokio::pin!(shutdown);
 
-                // Decrement active connections when done
-                let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
-                orthic_telemetry::metrics::set_active_connections("gateway", count);
-            });
+        // Connection tracking for drain
+        let inflight = Arc::new(tokio::sync::Notify::new());
+
+        loop {
+            tokio::select! {
+                result = listener.accept() => {
+                    let (stream, _) = result?;
+                    let io = TokioIo::new(stream);
+                    let svc = self.service.clone();
+                    let active_conns = self.active_connections.clone();
+                    let done_notify = inflight.clone();
+
+                    let count = active_conns.fetch_add(1, Ordering::Relaxed) + 1;
+                    orthic_telemetry::metrics::set_active_connections("gateway", count);
+
+                    tokio::spawn(async move {
+                        let svc = service_fn(move |req| {
+                            let svc = svc.clone();
+                            async move { svc.handle(req).await }
+                        });
+
+                        if let Err(e) = http1::Builder::new()
+                            .keep_alive(true)
+                            .header_read_timeout(std::time::Duration::from_secs(30))
+                            .serve_connection(io, svc)
+                            .await
+                        {
+                            error_!(error = %e, "connection error");
+                        }
+
+                        let count = active_conns.fetch_sub(1, Ordering::Relaxed) - 1;
+                        orthic_telemetry::metrics::set_active_connections("gateway", count);
+                        if count == 0 {
+                            done_notify.notify_waiters();
+                        }
+                    });
+                }
+                _ = &mut shutdown => {
+                    break;
+                }
+            }
         }
+
+        // Drain: wait for in-flight connections to finish (max 30s)
+        let active = self.active_connections.load(Ordering::Relaxed);
+        if active > 0 {
+            info_!(active_connections = active, "draining in-flight connections (max 30s)");
+            let drain_deadline = tokio::time::sleep(std::time::Duration::from_secs(30));
+            tokio::pin!(drain_deadline);
+
+            loop {
+                if self.active_connections.load(Ordering::Relaxed) == 0 {
+                    info_!("all connections drained");
+                    break;
+                }
+                tokio::select! {
+                    _ = inflight.notified() => {
+                        if self.active_connections.load(Ordering::Relaxed) == 0 {
+                            info_!("all connections drained");
+                            break;
+                        }
+                    }
+                    _ = &mut drain_deadline => {
+                        let remaining = self.active_connections.load(Ordering::Relaxed);
+                        warn_!(remaining = remaining, "drain timeout, forcing shutdown");
+                        break;
+                    }
+                }
+            }
+        }
+
+        info_!("gateway server stopped");
+        Ok(())
     }
 }

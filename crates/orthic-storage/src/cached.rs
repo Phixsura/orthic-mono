@@ -260,8 +260,32 @@ impl GatewayCache {
                                             tracing::debug!("invalidated api_key cache");
                                         }
                                         InvalidationMessage::Route(key) => {
-                                            routes.invalidate(&key).await;
-                                            tracing::debug!("invalidated route cache: {}", key);
+                                            // Prefix-based invalidation: key is "workspace_id:route_name"
+                                            // but cache keys are "workspace_id:route_name:tag".
+                                            // Invalidate all entries matching this prefix.
+                                            let prefix = format!("{}:", key);
+                                            routes.invalidate(&key).await; // exact match (if any)
+                                            routes.run_pending_tasks().await;
+                                            // Collect keys to invalidate (avoid borrow issues)
+                                            let to_invalidate: Vec<String> = routes
+                                                .iter()
+                                                .filter_map(|(k, _)| {
+                                                    if k.starts_with(&prefix) {
+                                                        Some((*k).clone())
+                                                    } else {
+                                                        None
+                                                    }
+                                                })
+                                                .collect();
+                                            let count = to_invalidate.len();
+                                            for k in &to_invalidate {
+                                                routes.invalidate(k).await;
+                                            }
+                                            tracing::debug!(
+                                                key = %key,
+                                                tags_invalidated = count,
+                                                "invalidated route cache"
+                                            );
                                         }
                                         InvalidationMessage::All => {
                                             providers.invalidate_all();
@@ -317,31 +341,45 @@ impl GatewayCache {
     /// Check health of all dependencies (database and Redis).
     ///
     /// Returns a tuple of (database_ok, redis_ok, errors).
+    /// Each check has a 5-second timeout to prevent probe hangs.
     pub async fn health_check(&self) -> (bool, bool, Vec<String>) {
         let mut errors = Vec::new();
+        let timeout_dur = Duration::from_secs(5);
 
-        // Check database connectivity
-        let db_ok = match sqlx::query("SELECT 1")
-            .execute(self.store.pool())
-            .await
+        // Check database connectivity (with timeout)
+        let db_ok = match tokio::time::timeout(
+            timeout_dur,
+            sqlx::query("SELECT 1").execute(self.store.pool()),
+        )
+        .await
         {
-            Ok(_) => true,
-            Err(e) => {
+            Ok(Ok(_)) => true,
+            Ok(Err(e)) => {
                 errors.push(format!("database: {}", e));
+                false
+            }
+            Err(_) => {
+                errors.push("database: health check timed out (5s)".to_string());
                 false
             }
         };
 
-        // Check Redis connectivity
+        // Check Redis connectivity (with timeout)
         let redis_ok = {
             let mut redis = self.redis.clone();
-            match redis::cmd("PING")
-                .query_async::<()>(&mut redis)
-                .await
+            match tokio::time::timeout(
+                timeout_dur,
+                redis::cmd("PING").query_async::<()>(&mut redis),
+            )
+            .await
             {
-                Ok(_) => true,
-                Err(e) => {
+                Ok(Ok(_)) => true,
+                Ok(Err(e)) => {
                     errors.push(format!("redis: {}", e));
+                    false
+                }
+                Err(_) => {
+                    errors.push("redis: health check timed out (5s)".to_string());
                     false
                 }
             }
@@ -639,13 +677,25 @@ impl GatewayCache {
         self.store.record_usage(u).await
     }
 
-    /// Revoke API key (without hash - TTL will handle invalidation).
+    /// Revoke API key by ID.
+    ///
+    /// Looks up the key_hash first to properly invalidate the cache.
+    /// Falls back to revoking without cache invalidation if lookup fails.
     pub async fn revoke_api_key(&self, id: &str) -> Result<(), StorageError> {
+        if let Ok(hash) = self.store.get_api_key_hash(id).await {
+            return self.revoke_api_key_with_hash(id, &hash).await;
+        }
         self.store.revoke_api_key(id).await
     }
 
-    /// Delete API key (without hash - TTL will handle invalidation).
+    /// Delete API key by ID.
+    ///
+    /// Looks up the key_hash first to properly invalidate the cache.
+    /// Falls back to deleting without cache invalidation if lookup fails.
     pub async fn delete_api_key(&self, id: &str) -> Result<(), StorageError> {
+        if let Ok(hash) = self.store.get_api_key_hash(id).await {
+            return self.delete_api_key_with_hash(id, &hash).await;
+        }
         self.store.delete_api_key(id).await
     }
 }
