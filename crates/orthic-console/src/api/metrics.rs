@@ -291,7 +291,7 @@ struct VmQueryData {
 #[derive(Debug, Deserialize)]
 struct VmResult {
     metric: HashMap<String, String>,
-    value: Option<(f64, String)>,      // For instant queries
+    value: Option<(f64, String)>,       // For instant queries
     values: Option<Vec<(f64, String)>>, // For range queries
 }
 
@@ -471,11 +471,10 @@ async fn list_labels(
         url = format!("{}?start={}&end={}", url, start, end);
     }
 
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e)))?;
+    let response =
+        client.get(&url).send().await.map_err(|e| {
+            ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e))
+        })?;
 
     let vm_response: VmLabelsResponse = response
         .json()
@@ -484,7 +483,9 @@ async fn list_labels(
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
-            vm_response.error.unwrap_or_else(|| "Unknown error".to_string()),
+            vm_response
+                .error
+                .unwrap_or_else(|| "Unknown error".to_string()),
         ));
     }
 
@@ -517,11 +518,10 @@ async fn list_label_values(
         url = format!("{}?start={}&end={}", url, start, end);
     }
 
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e)))?;
+    let response =
+        client.get(&url).send().await.map_err(|e| {
+            ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e))
+        })?;
 
     let vm_response: VmLabelsResponse = response
         .json()
@@ -530,7 +530,9 @@ async fn list_label_values(
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
-            vm_response.error.unwrap_or_else(|| "Unknown error".to_string()),
+            vm_response
+                .error
+                .unwrap_or_else(|| "Unknown error".to_string()),
         ));
     }
 
@@ -579,7 +581,9 @@ async fn execute_query(
                     (
                         k.clone(),
                         match v {
-                            FilterValue::Single(s) => crate::service::FilterValue::Single(s.clone()),
+                            FilterValue::Single(s) => {
+                                crate::service::FilterValue::Single(s.clone())
+                            }
                             FilterValue::Multiple(m) => {
                                 crate::service::FilterValue::Multiple(m.clone())
                             }
@@ -636,11 +640,15 @@ async fn execute_query(
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
-            vm_response.error.unwrap_or_else(|| "Unknown error".to_string()),
+            vm_response
+                .error
+                .unwrap_or_else(|| "Unknown error".to_string()),
         ));
     }
 
-    let data = vm_response.data.ok_or_else(|| ConsoleError::internal("No data in response"))?;
+    let data = vm_response
+        .data
+        .ok_or_else(|| ConsoleError::internal("No data in response"))?;
 
     // Convert VictoriaMetrics response to our format
     let (result, series) = if is_range_query {
@@ -673,10 +681,12 @@ async fn execute_query(
             .map(|r| {
                 let value = r
                     .value
-                    .map(|(_, v)| v.parse::<f64>().unwrap_or_else(|e| {
-                        warn_!(raw = %v, error = %e, "failed to parse metric value as f64");
-                        0.0
-                    }))
+                    .map(|(_, v)| {
+                        v.parse::<f64>().unwrap_or_else(|e| {
+                            warn_!(raw = %v, error = %e, "failed to parse metric value as f64");
+                            0.0
+                        })
+                    })
                     .unwrap_or(0.0);
                 MetricResult {
                     labels: r.metric,
@@ -701,4 +711,3 @@ async fn execute_query(
         series,
     })
 }
-

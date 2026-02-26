@@ -9,13 +9,8 @@ use sqlx::FromRow;
 
 // Re-export shared types from orthic-route-protocol
 pub use orthic_route_protocol::{
+    LogLevel, LoggingConfig, ParsedRouteConfig, RetryConfig, RoutingConfig, RoutingStrategy,
     RoutingTarget,
-    RoutingConfig,
-    RetryConfig,
-    ParsedRouteConfig,
-    LogLevel,
-    LoggingConfig,
-    RoutingStrategy,
 };
 
 /// Type alias for backwards compatibility

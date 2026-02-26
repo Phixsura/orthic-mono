@@ -607,7 +607,10 @@ output:
         let input = config.input.unwrap();
         assert_eq!(input.pii.as_ref().unwrap().enabled, Some(true));
         assert_eq!(input.pii.as_ref().unwrap().action, Some(PiiAction::Mask));
-        assert_eq!(input.injection.as_ref().unwrap().action, Some(InjectionAction::Block));
+        assert_eq!(
+            input.injection.as_ref().unwrap().action,
+            Some(InjectionAction::Block)
+        );
 
         let output = config.output.unwrap();
         assert_eq!(output.content_filter.as_ref().unwrap().enabled, Some(true));

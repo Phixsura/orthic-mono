@@ -111,7 +111,8 @@ impl ApiKeyService {
             .expires_at(params.expires_at)
             .metadata(params.metadata);
 
-        let key = self.store
+        let key = self
+            .store
             .create_api_key(changeset)
             .await
             .map_err(ConsoleError::from)?;
@@ -255,7 +256,11 @@ impl ApiKeyService {
     /// then revokes the old key.
     ///
     /// Returns the new key with its secret (only returned once).
-    pub async fn rotate(&self, workspace_id: &str, key_id: &str) -> ConsoleResult<ApiKeyWithSecret> {
+    pub async fn rotate(
+        &self,
+        workspace_id: &str,
+        key_id: &str,
+    ) -> ConsoleResult<ApiKeyWithSecret> {
         debug_!(workspace_id = %workspace_id, key_id = %key_id, "Rotating API key");
 
         // Get existing key

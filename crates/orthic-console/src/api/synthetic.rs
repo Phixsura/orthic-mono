@@ -80,10 +80,7 @@ async fn get_status(
         },
     };
 
-    orthic_telemetry::debug_!(
-        workspace_id = workspace_id,
-        "synthetic status queried"
-    );
+    orthic_telemetry::debug_!(workspace_id = workspace_id, "synthetic status queried");
 
     Ok(Json(response))
 }
@@ -154,10 +151,7 @@ async fn start_traffic(
     if !(0.99..=1.01).contains(&total_weight) {
         return Ok(Json(SyntheticActionResponse {
             success: false,
-            message: format!(
-                "Scenario weights must sum to 1.0, got {}",
-                total_weight
-            ),
+            message: format!("Scenario weights must sum to 1.0, got {}", total_weight),
         }));
     }
 
@@ -203,22 +197,17 @@ async fn stop_traffic(
     // Update config to stop running
     match state.store.stop_synthetic_traffic(&workspace_id).await {
         Ok(_) => {
-            orthic_telemetry::info_!(
-                workspace_id = workspace_id,
-                "synthetic traffic stopped"
-            );
+            orthic_telemetry::info_!(workspace_id = workspace_id, "synthetic traffic stopped");
 
             Ok(Json(SyntheticActionResponse {
                 success: true,
                 message: "Synthetic traffic stopped".to_string(),
             }))
         }
-        Err(orthic_storage::StorageError::NotFound(_)) => {
-            Ok(Json(SyntheticActionResponse {
-                success: false,
-                message: "No synthetic traffic config found for this workspace".to_string(),
-            }))
-        }
+        Err(orthic_storage::StorageError::NotFound(_)) => Ok(Json(SyntheticActionResponse {
+            success: false,
+            message: "No synthetic traffic config found for this workspace".to_string(),
+        })),
         Err(e) => Err(ConsoleError::internal(e.to_string())),
     }
 }
@@ -252,10 +241,7 @@ async fn update_config(
         if !(0.99..=1.01).contains(&total_weight) {
             return Ok(Json(SyntheticActionResponse {
                 success: false,
-                message: format!(
-                    "Scenario weights must sum to 1.0, got {}",
-                    total_weight
-                ),
+                message: format!("Scenario weights must sum to 1.0, got {}", total_weight),
             }));
         }
     }
@@ -286,23 +272,18 @@ async fn update_config(
         .await
     {
         Ok(_) => {
-            orthic_telemetry::info_!(
-                workspace_id = workspace_id,
-                "synthetic config updated"
-            );
+            orthic_telemetry::info_!(workspace_id = workspace_id, "synthetic config updated");
 
             Ok(Json(SyntheticActionResponse {
                 success: true,
                 message: "Synthetic traffic configuration updated".to_string(),
             }))
         }
-        Err(orthic_storage::StorageError::NotFound(_)) => {
-            Ok(Json(SyntheticActionResponse {
-                success: false,
-                message: "No synthetic traffic config found. Start synthetic traffic first."
-                    .to_string(),
-            }))
-        }
+        Err(orthic_storage::StorageError::NotFound(_)) => Ok(Json(SyntheticActionResponse {
+            success: false,
+            message: "No synthetic traffic config found. Start synthetic traffic first."
+                .to_string(),
+        })),
         Err(e) => Err(ConsoleError::internal(e.to_string())),
     }
 }
@@ -439,7 +420,10 @@ async fn test_request(
                 })
                 .unwrap_or([100, 500]);
 
-            let error_rate = config.get("error_rate").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let error_rate = config
+                .get("error_rate")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
 
             let error_type = config
                 .get("error_type")
@@ -476,20 +460,20 @@ async fn test_request(
     };
 
     // Apply overrides if provided
-    let (latency_range, tokens_range, error_rate, error_type) = if let Some(overrides) = req.overrides
-    {
-        (
-            overrides.latency_ms.unwrap_or(latency_range),
-            overrides
-                .tokens
-                .map(|t| [t[0], t[1]])
-                .unwrap_or(tokens_range),
-            overrides.error_rate.unwrap_or(error_rate),
-            overrides.error_type.unwrap_or(error_type),
-        )
-    } else {
-        (latency_range, tokens_range, error_rate, error_type)
-    };
+    let (latency_range, tokens_range, error_rate, error_type) =
+        if let Some(overrides) = req.overrides {
+            (
+                overrides.latency_ms.unwrap_or(latency_range),
+                overrides
+                    .tokens
+                    .map(|t| [t[0], t[1]])
+                    .unwrap_or(tokens_range),
+                overrides.error_rate.unwrap_or(error_rate),
+                overrides.error_type.unwrap_or(error_type),
+            )
+        } else {
+            (latency_range, tokens_range, error_rate, error_type)
+        };
 
     // Start timing
     let start = Instant::now();

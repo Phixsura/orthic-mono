@@ -170,7 +170,7 @@ pub struct CacheStoreConfig {
 impl Default for CacheStoreConfig {
     fn default() -> Self {
         Self {
-            max_ttl_secs: 60 * 60 * 24 * 365, // 365 days
+            max_ttl_secs: 60 * 60 * 24 * 365,   // 365 days
             default_ttl_secs: 60 * 60 * 24 * 7, // 7 days
             max_retries: 3,
         }

@@ -296,7 +296,10 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
         };
 
         // Check if any guardrails are enabled
-        let has_checks = guardrails.pii.as_ref().is_some_and(|p| p.enabled.unwrap_or(false))
+        let has_checks = guardrails
+            .pii
+            .as_ref()
+            .is_some_and(|p| p.enabled.unwrap_or(false))
             || guardrails
                 .content_filter
                 .as_ref()
@@ -326,11 +329,13 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
         // Get workspace_id and route_id for metrics
         let (org_id, workspace_id, route_id) = ctx
             .auth()
-            .map(|a| (
-                a.api_key.organization_id.clone(),
-                a.api_key.workspace_id.clone(),
-                a.route.id.clone(),
-            ))
+            .map(|a| {
+                (
+                    a.api_key.organization_id.clone(),
+                    a.api_key.workspace_id.clone(),
+                    a.route.id.clone(),
+                )
+            })
             .unwrap_or_default();
 
         // Helper to record guardrail metrics
@@ -353,7 +358,14 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
             let start = std::time::Instant::now();
             let result = self.check_pii(&content, pii_config).await;
             let duration = start.elapsed().as_secs_f64();
-            metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "output", "pii", duration);
+            metrics::record_guardrail_duration(
+                &org_id,
+                &workspace_id,
+                &route_id,
+                "output",
+                "pii",
+                duration,
+            );
 
             if !result.passed {
                 record_guardrail_metric("pii", "triggered", "block");
@@ -391,11 +403,16 @@ impl Handler<PipelineContext> for OutputGuardrailHandler {
         if let Some(ref custom_guardrails) = guardrails.custom {
             for guardrail in custom_guardrails {
                 let start = std::time::Instant::now();
-                let result = self
-                    .check_custom_guardrail(&content, guardrail, ctx)
-                    .await;
+                let result = self.check_custom_guardrail(&content, guardrail, ctx).await;
                 let duration = start.elapsed().as_secs_f64();
-                metrics::record_guardrail_duration(&org_id, &workspace_id, &route_id, "output", "custom", duration);
+                metrics::record_guardrail_duration(
+                    &org_id,
+                    &workspace_id,
+                    &route_id,
+                    "output",
+                    "custom",
+                    duration,
+                );
 
                 if !result.passed {
                     record_guardrail_metric("custom", "triggered", "block");

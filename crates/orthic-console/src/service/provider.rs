@@ -9,7 +9,9 @@
 //! - List available models from provider
 
 use orthic_common::OrthicError;
-use orthic_storage::{EncryptionService, Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset, Store};
+use orthic_storage::{
+    EncryptionService, Provider, ProviderChangeset, ProviderModel, ProviderModelChangeset, Store,
+};
 use orthic_telemetry::{debug_, info_, warn_};
 use reqwest::Client;
 use serde::Deserialize;
@@ -89,8 +91,16 @@ pub struct ProviderService {
 
 impl ProviderService {
     /// Create a new Provider service.
-    pub fn new(store: Store, encryption: Option<Arc<EncryptionService>>, cache: CacheInvalidator) -> Self {
-        Self { store, encryption, cache }
+    pub fn new(
+        store: Store,
+        encryption: Option<Arc<EncryptionService>>,
+        cache: CacheInvalidator,
+    ) -> Self {
+        Self {
+            store,
+            encryption,
+            cache,
+        }
     }
 
     // Encryption/decryption delegated to encryption_helper module.
@@ -120,8 +130,11 @@ impl ProviderService {
         let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
             Some(key) => {
                 let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
-                    &self.encryption, Some(&params.organization_id), key,
-                ).await?;
+                    &self.encryption,
+                    Some(&params.organization_id),
+                    key,
+                )
+                .await?;
                 (Some(encrypted), nonce)
             }
             None => (None, None),
@@ -247,9 +260,9 @@ impl ProviderService {
         let (api_key_encrypted, api_key_nonce) = match params.api_key.as_ref() {
             Some(key) => {
                 let org_id = provider.organization_id.as_deref();
-                let (encrypted, nonce) = super::encryption_helper::encrypt_api_key(
-                    &self.encryption, org_id, key,
-                ).await?;
+                let (encrypted, nonce) =
+                    super::encryption_helper::encrypt_api_key(&self.encryption, org_id, key)
+                        .await?;
                 (Some(encrypted), nonce)
             }
             None => (None, None),
@@ -337,10 +350,7 @@ impl ProviderService {
     ) -> TestConnectionResponse {
         debug_!(base_url = %base_url, "Testing provider connection");
 
-        let client = match Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-        {
+        let client = match Client::builder().timeout(Duration::from_secs(10)).build() {
             Ok(c) => c,
             Err(e) => {
                 warn_!(error = %e, "Failed to build HTTP client for provider test");
@@ -352,7 +362,9 @@ impl ProviderService {
             }
         };
 
-        let response = self.test_openai_connection(&client, base_url, api_key).await;
+        let response = self
+            .test_openai_connection(&client, base_url, api_key)
+            .await;
 
         if response.success {
             info_!(base_url = %base_url, model_count = ?response.models.as_ref().map(|m| m.len()), "Provider connection test successful");
@@ -434,7 +446,9 @@ impl ProviderService {
 
         let encrypted_key = provider.api_key_encrypted.as_ref().ok_or_else(|| {
             warn_!(provider_id = %provider_id, "Provider has no API key configured");
-            ConsoleError::from(OrthicError::provider_connection_failed("Provider has no API key configured"))
+            ConsoleError::from(OrthicError::provider_connection_failed(
+                "Provider has no API key configured",
+            ))
         })?;
 
         let api_key = super::encryption_helper::decrypt_api_key(
@@ -442,7 +456,8 @@ impl ProviderService {
             provider.organization_id.as_deref(),
             encrypted_key,
             provider.api_key_nonce.as_deref(),
-        ).await?;
+        )
+        .await?;
 
         let response = self
             .test_connection(&provider.mode, &provider.base_url, &api_key)
@@ -454,8 +469,11 @@ impl ProviderService {
             Ok(models)
         } else {
             Err(OrthicError::provider_connection_failed(
-                response.error.unwrap_or_else(|| "Unknown error".to_string()),
-            ).into())
+                response
+                    .error
+                    .unwrap_or_else(|| "Unknown error".to_string()),
+            )
+            .into())
         }
     }
 
@@ -518,7 +536,10 @@ impl ProviderService {
         // Upsert each discovered model
         for model in api_models {
             // Preserve existing enabled state if model already exists
-            let enabled = existing_map.get(&model.id).map(|m| m.enabled).unwrap_or(true);
+            let enabled = existing_map
+                .get(&model.id)
+                .map(|m| m.enabled)
+                .unwrap_or(true);
 
             let changeset = ProviderModelChangeset::new()
                 .provider_id(provider_id)

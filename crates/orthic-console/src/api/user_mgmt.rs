@@ -184,7 +184,10 @@ async fn update_user_status(
 
     let response = UserActionResponse {
         success: true,
-        message: format!("Status updated to {} for user {}", req.status, target_user_id),
+        message: format!(
+            "Status updated to {} for user {}",
+            req.status, target_user_id
+        ),
     };
 
     Ok(Json(response))

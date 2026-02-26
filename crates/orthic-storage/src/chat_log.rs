@@ -172,7 +172,11 @@ impl ChatLogStore {
         .bind(workspace_id)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("chat_log by logid: {logid} for workspace: {workspace_id}")))
+        .ok_or_else(|| {
+            StorageError::NotFound(format!(
+                "chat_log by logid: {logid} for workspace: {workspace_id}"
+            ))
+        })
     }
 
     /// List chat logs with optional filters.
@@ -638,7 +642,10 @@ mod tests {
             .tokens_out(Some(500))
             .latency_ms(Some(1234));
 
-        assert_eq!(entry.logid, Some("log_12345678901234567890123456789012".to_string()));
+        assert_eq!(
+            entry.logid,
+            Some("log_12345678901234567890123456789012".to_string())
+        );
         assert_eq!(entry.status, Some("success".to_string()));
         assert_eq!(entry.api_key_id, Some(Some("ak_test".to_string())));
         assert_eq!(entry.model, Some(Some("gpt-4o".to_string())));
@@ -672,7 +679,10 @@ mod tests {
                 "injection_detected".to_string(),
             ]));
 
-        assert_eq!(entry.logid, Some("log_45678901234567890123456789012345".to_string()));
+        assert_eq!(
+            entry.logid,
+            Some("log_45678901234567890123456789012345".to_string())
+        );
         assert_eq!(entry.status, Some("error".to_string()));
         assert_eq!(entry.organization_id, Some(Some("org_123".to_string())));
         assert_eq!(entry.workspace_id, Some(Some("ws_456".to_string())));
@@ -703,7 +713,10 @@ mod tests {
             .logid("log_min1234567890123456789012345678")
             .status("success");
 
-        assert_eq!(entry.logid, Some("log_min1234567890123456789012345678".to_string()));
+        assert_eq!(
+            entry.logid,
+            Some("log_min1234567890123456789012345678".to_string())
+        );
         assert_eq!(entry.status, Some("success".to_string()));
         assert!(entry.api_key_id.is_none());
         assert!(entry.organization_id.is_none());

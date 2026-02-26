@@ -7,8 +7,7 @@ use figment::{
 use serde::{Deserialize, Serialize};
 
 /// Sidecar configuration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SidecarConfig {
     /// Server configuration.
     pub server: ServerConfig,
@@ -120,7 +119,6 @@ impl Default for TelemetryConfig {
         }
     }
 }
-
 
 impl SidecarConfig {
     /// Load configuration from file and environment.

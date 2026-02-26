@@ -201,7 +201,9 @@ impl PipelineContext {
     /// This method will panic if called before authentication is complete.
     #[deprecated(since = "0.2.0", note = "Use auth() and handle None case instead")]
     pub fn auth_context(&self) -> &RouteAuthContext {
-        self.auth.get().expect("auth context not set - ensure auth handler runs before this point")
+        self.auth
+            .get()
+            .expect("auth context not set - ensure auth handler runs before this point")
     }
 
     /// Get authentication context or return an error.
@@ -362,7 +364,8 @@ impl PipelineContext {
     pub fn set_estimated_tokens(&self, input: i32, output: i32) {
         // SECURITY: Prevent negative token injection
         // Use SeqCst to ensure both values are visible together
-        self.estimated_input_tokens.store(input.max(0), Ordering::SeqCst);
+        self.estimated_input_tokens
+            .store(input.max(0), Ordering::SeqCst);
         self.estimated_output_tokens
             .store(output.max(0), Ordering::SeqCst);
     }
@@ -386,7 +389,8 @@ impl PipelineContext {
 
         // SECURITY: Prevent negative cost injection
         // Use SeqCst to ensure both values are visible together
-        self.provider_cost.store(provider_cost.max(0), Ordering::SeqCst);
+        self.provider_cost
+            .store(provider_cost.max(0), Ordering::SeqCst);
         self.service_fee.store(service_fee.max(0), Ordering::SeqCst);
     }
 
@@ -405,9 +409,7 @@ impl PipelineContext {
     /// Mark that fallback was used.
     /// Sets original_route_id and updates auth with new context.
     pub fn set_fallback(&self, original_route_id: &str, new_auth: RouteAuthContext) {
-        let _ = self
-            .original_route_id
-            .set(original_route_id.to_string());
+        let _ = self.original_route_id.set(original_route_id.to_string());
         // Note: Cannot update auth if already set (OnceLock limitation)
         // For fallback, we update is_byok atomically
         self.is_byok
@@ -798,11 +800,11 @@ mod tests {
         ctx.insert("string_val", "hello".to_string());
         ctx.insert("int_val", 42i32);
         ctx.insert("bool_val", true);
-        ctx.insert("float_val", 3.14f64);
+        ctx.insert("float_val", std::f64::consts::PI);
 
         assert_eq!(ctx.get::<String>("string_val"), Some("hello".to_string()));
         assert_eq!(ctx.get::<i32>("int_val"), Some(42));
         assert_eq!(ctx.get::<bool>("bool_val"), Some(true));
-        assert_eq!(ctx.get::<f64>("float_val"), Some(3.14));
+        assert_eq!(ctx.get::<f64>("float_val"), Some(std::f64::consts::PI));
     }
 }

@@ -261,6 +261,7 @@ impl NonceCacheBackend for RedisNonceCache {
 /// SECURITY (MED-001 fix): When using Redis, includes an in-memory fallback cache
 /// to prevent "fail open" behavior during Redis outages.
 #[derive(Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum NonceCache {
     InMemory(InMemoryNonceCache),
     /// Redis cache with local fallback for resilience (MED-001 fix)
@@ -299,7 +300,8 @@ impl NonceCache {
 
     /// Try to insert a nonce. Returns true if the nonce was new.
     pub async fn try_insert(&self, nonce: &str) -> bool {
-        self.try_insert_with_ttl(nonce, DEFAULT_NONCE_TTL_SECS).await
+        self.try_insert_with_ttl(nonce, DEFAULT_NONCE_TTL_SECS)
+            .await
     }
 
     /// Try to insert a nonce with custom TTL. Returns true if the nonce was new.
@@ -562,14 +564,7 @@ impl Handler<PipelineContext> for SignatureHandler {
 
         // 3. Verify signature
         if let Err(e) = self.verify_signature(
-            api_key,
-            &method,
-            &path,
-            &timestamp,
-            &nonce,
-            &body_hash,
-            &signature,
-            algorithm,
+            api_key, &method, &path, &timestamp, &nonce, &body_hash, &signature, algorithm,
         ) {
             warn_!(
                 logid = %ctx.logid,

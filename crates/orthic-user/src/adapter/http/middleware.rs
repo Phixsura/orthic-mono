@@ -7,7 +7,7 @@
 use axum::{
     body::{to_bytes, Body},
     extract::State,
-    http::{header::AUTHORIZATION, header::HeaderValue, Request, StatusCode},
+    http::{header::HeaderValue, header::AUTHORIZATION, Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -476,7 +476,14 @@ mod tests {
         let jwt_service = test_jwt_service();
 
         let token_pair = jwt_service
-            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_456")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                None,
+                None,
+                vec![],
+                "sess_456",
+            )
             .unwrap();
 
         let app = Router::new()
@@ -544,7 +551,14 @@ mod tests {
         let jwt_service = test_jwt_service();
 
         let token_pair = jwt_service
-            .generate_token_pair("usr_123", "test@example.com", None, None, vec![], "sess_456")
+            .generate_token_pair(
+                "usr_123",
+                "test@example.com",
+                None,
+                None,
+                vec![],
+                "sess_456",
+            )
             .unwrap();
 
         let app = Router::new().route("/test", get(protected_handler)).layer(

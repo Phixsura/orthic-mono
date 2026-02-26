@@ -18,7 +18,14 @@ fn test_jwt_rejects_tampering() {
     let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Tamper with the token payload
@@ -41,7 +48,14 @@ fn test_jwt_rejects_wrong_algorithm() {
 
     // Token from one service shouldn't work with another
     let pair = service_hs256
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     let result = service_hs256_different.verify_access_token(&pair.access_token.token);
@@ -178,7 +192,14 @@ fn test_token_expiration_is_enforced() {
     let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", config);
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Expired token should fail verification
@@ -205,7 +226,14 @@ fn test_issuer_validation() {
     );
 
     let pair = service1
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Token with different issuer should fail
@@ -221,7 +249,14 @@ fn test_refresh_token_type_validation() {
     let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Access token should not work as refresh token
@@ -351,7 +386,14 @@ fn test_token_not_leaked_in_url() {
     let service = JwtService::new_hs256(b"secret-key-at-least-32-bytes-long", JwtConfig::default());
 
     let pair = service
-        .generate_token_pair("user_123", "test@example.com", None, None, vec![], "sess_abc")
+        .generate_token_pair(
+            "user_123",
+            "test@example.com",
+            None,
+            None,
+            vec![],
+            "sess_abc",
+        )
         .unwrap();
 
     // Tokens should be safe for Bearer header (no special URL chars that need encoding)

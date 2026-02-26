@@ -165,9 +165,12 @@ impl Anthropic {
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = resp.status();
-        let body = timeout(timeout_duration, crate::collect_body_limited(resp.into_body()))
-            .await
-            .map_err(|_| ProviderError::Timeout)??;
+        let body = timeout(
+            timeout_duration,
+            crate::collect_body_limited(resp.into_body()),
+        )
+        .await
+        .map_err(|_| ProviderError::Timeout)??;
 
         Ok((status, body))
     }
@@ -275,10 +278,7 @@ impl Provider for Anthropic {
 
 impl Anthropic {
     /// Convert Anthropic SSE event to OpenAI-compatible SSE format.
-    fn convert_stream_chunk(
-        bytes: Bytes,
-        stream_model: &Arc<std::sync::Mutex<String>>,
-    ) -> Bytes {
+    fn convert_stream_chunk(bytes: Bytes, stream_model: &Arc<std::sync::Mutex<String>>) -> Bytes {
         let text = String::from_utf8_lossy(&bytes);
         let mut output = String::new();
 
@@ -326,7 +326,10 @@ impl Anthropic {
             .as_secs()
     }
 
-    fn convert_event_to_openai(event: &AnthropicStreamEvent, model: &str) -> Option<OpenAIStreamChunk> {
+    fn convert_event_to_openai(
+        event: &AnthropicStreamEvent,
+        model: &str,
+    ) -> Option<OpenAIStreamChunk> {
         match event.event_type.as_str() {
             "content_block_delta" => {
                 let delta = event.delta.as_ref()?;
@@ -348,23 +351,21 @@ impl Anthropic {
                     usage: None,
                 })
             }
-            "message_start" => {
-                Some(OpenAIStreamChunk {
-                    id: "chatcmpl-stream".to_string(),
-                    object: "chat.completion.chunk".to_string(),
-                    created: Self::now_epoch(),
-                    model: model.to_string(),
-                    choices: vec![OpenAIStreamChoice {
-                        index: 0,
-                        delta: OpenAIDelta {
-                            role: Some("assistant".to_string()),
-                            content: None,
-                        },
-                        finish_reason: None,
-                    }],
-                    usage: None,
-                })
-            }
+            "message_start" => Some(OpenAIStreamChunk {
+                id: "chatcmpl-stream".to_string(),
+                object: "chat.completion.chunk".to_string(),
+                created: Self::now_epoch(),
+                model: model.to_string(),
+                choices: vec![OpenAIStreamChoice {
+                    index: 0,
+                    delta: OpenAIDelta {
+                        role: Some("assistant".to_string()),
+                        content: None,
+                    },
+                    finish_reason: None,
+                }],
+                usage: None,
+            }),
             "message_delta" => {
                 // Anthropic sends usage in message_delta (final event before message_stop)
                 let usage = event.usage.as_ref().map(|u| {

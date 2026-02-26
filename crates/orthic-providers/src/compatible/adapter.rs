@@ -83,9 +83,12 @@ impl CompatibleAdapter {
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let status = resp.status();
-        let body = timeout(timeout_duration, crate::collect_body_limited(resp.into_body()))
-            .await
-            .map_err(|_| ProviderError::Timeout)??;
+        let body = timeout(
+            timeout_duration,
+            crate::collect_body_limited(resp.into_body()),
+        )
+        .await
+        .map_err(|_| ProviderError::Timeout)??;
 
         Ok((status, body))
     }

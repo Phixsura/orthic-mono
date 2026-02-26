@@ -114,10 +114,7 @@ impl DashboardService {
     // ========================================================
 
     /// List all dashboard projects for a workspace.
-    pub async fn list_projects(
-        &self,
-        workspace_id: &str,
-    ) -> ConsoleResult<Vec<DashboardProject>> {
+    pub async fn list_projects(&self, workspace_id: &str) -> ConsoleResult<Vec<DashboardProject>> {
         debug_!(workspace_id = %workspace_id, "Listing dashboard projects");
 
         self.store
@@ -146,7 +143,11 @@ impl DashboardService {
     }
 
     /// Get a dashboard project by ID, scoped to workspace.
-    pub async fn get_project(&self, workspace_id: &str, id: &str) -> ConsoleResult<DashboardProject> {
+    pub async fn get_project(
+        &self,
+        workspace_id: &str,
+        id: &str,
+    ) -> ConsoleResult<DashboardProject> {
         self.store
             .get_dashboard_project(workspace_id, id)
             .await
@@ -280,7 +281,9 @@ impl DashboardService {
 
         // Validate project exists in same workspace
         if let Some(ref project_id) = params.project_id {
-            self.store.get_dashboard_project(&params.workspace_id, project_id).await?;
+            self.store
+                .get_dashboard_project(&params.workspace_id, project_id)
+                .await?;
         }
 
         let changeset = CustomDashboardChangeset::new()
@@ -314,7 +317,9 @@ impl DashboardService {
         // Validate project exists in same workspace if changing project
         if let Some(ref project_id) = params.project_id {
             let dashboard = self.store.get_dashboard(id).await?;
-            self.store.get_dashboard_project(&dashboard.workspace_id, project_id).await?;
+            self.store
+                .get_dashboard_project(&dashboard.workspace_id, project_id)
+                .await?;
         }
 
         let mut changeset = CustomDashboardChangeset::new();
@@ -382,7 +387,9 @@ impl DashboardService {
 
         // Validate target project exists in same workspace
         if let Some(ref project_id) = target_project_id {
-            self.store.get_dashboard_project(&source.workspace_id, project_id).await?;
+            self.store
+                .get_dashboard_project(&source.workspace_id, project_id)
+                .await?;
         }
 
         let project_id = target_project_id.or(source.project_id);
@@ -684,7 +691,10 @@ impl DashboardService {
         );
 
         // Get the version to restore
-        let version_to_restore = self.store.get_dashboard_version(dashboard_id, version).await?;
+        let version_to_restore = self
+            .store
+            .get_dashboard_version(dashboard_id, version)
+            .await?;
 
         // Get current dashboard to check version
         let current = self.store.get_dashboard(dashboard_id).await?;

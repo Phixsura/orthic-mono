@@ -4,8 +4,7 @@ use crate::routing::{InjectionAction, ModerationAction, PiiAction, SensitiveWord
 
 /// Internal guardrail action type used by handlers.
 /// Maps from protocol-specific action enums (PiiAction, InjectionAction, etc.)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GuardrailAction {
     /// Allow the content through.
     #[default]
@@ -17,7 +16,6 @@ pub enum GuardrailAction {
     /// Log a warning but allow.
     Warn,
 }
-
 
 impl From<PiiAction> for GuardrailAction {
     fn from(action: PiiAction) -> Self {

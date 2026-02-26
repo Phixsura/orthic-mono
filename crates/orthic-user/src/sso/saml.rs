@@ -72,11 +72,7 @@ impl SamlProvider {
     }
 
     /// Generate SAML AuthnRequest.
-    fn generate_authn_request(
-        &self,
-        logid: &str,
-        relay_state: &str,
-    ) -> Result<String, AuthError> {
+    fn generate_authn_request(&self, logid: &str, relay_state: &str) -> Result<String, AuthError> {
         let issue_instant = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
         let idp_sso_url = self
@@ -177,9 +173,7 @@ impl SamlProvider {
                     // Check if signature is required (default: true for security)
                     if error_msg.contains("No signature found") {
                         if self.idp.saml_require_signed_response.unwrap_or(true) {
-                            warn_!(
-                                "SAML response has no signature but signature is required"
-                            );
+                            warn_!("SAML response has no signature but signature is required");
                             return Err(AuthError::SsoFailed(
                                 "Unsigned SAML response not allowed".to_string(),
                             ));
@@ -369,11 +363,7 @@ impl SsoProvider for SamlProvider {
     async fn login_url(&self, state: &str, _redirect_uri: &str) -> Result<String, AuthError> {
         debug_!(idp_id = %self.idp.id, "Generating SAML login URL");
         // Generate unique request ID
-        let logid = format!(
-            "_{}_{}",
-            generate_logid(),
-            Utc::now().timestamp_millis()
-        );
+        let logid = format!("_{}_{}", generate_logid(), Utc::now().timestamp_millis());
 
         // State is used as RelayState in SAML
         let url = self.generate_authn_request(&logid, state)?;
@@ -388,13 +378,10 @@ impl SsoProvider for SamlProvider {
         debug_!(idp_id = %self.idp.id, "Processing SAML authentication callback");
 
         // Get SAML Response
-        let saml_response = callback_params
-            .saml_response
-            .as_ref()
-            .ok_or_else(|| {
-                warn_!(idp_id = %self.idp.id, "No SAML Response in callback");
-                AuthError::SsoFailed("No SAML Response in callback".to_string())
-            })?;
+        let saml_response = callback_params.saml_response.as_ref().ok_or_else(|| {
+            warn_!(idp_id = %self.idp.id, "No SAML Response in callback");
+            AuthError::SsoFailed("No SAML Response in callback".to_string())
+        })?;
 
         // Parse and validate
         let assertion = self.parse_saml_response(saml_response)?;

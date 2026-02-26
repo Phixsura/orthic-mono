@@ -10,6 +10,7 @@ use orthic_common::ErrorCode;
 use orthic_telemetry::{debug_, info_, warn_};
 
 /// Handler that detects liability risks in AI output.
+#[derive(Default)]
 pub struct LiabilityHandler;
 
 impl LiabilityHandler {
@@ -113,7 +114,9 @@ fn default_disclaimer(matches: &[crate::filter::LiabilityMatch]) -> String {
     let mut parts = Vec::new();
 
     if has(LiabilityType::MedicalAdvice) {
-        parts.push("This is not medical advice. Please consult a qualified healthcare professional.");
+        parts.push(
+            "This is not medical advice. Please consult a qualified healthcare professional.",
+        );
     }
     if has(LiabilityType::LegalAdvice) {
         parts.push("This is not legal advice. Please consult a licensed attorney.");

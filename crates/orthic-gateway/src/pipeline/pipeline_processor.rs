@@ -15,16 +15,16 @@ use std::sync::Arc;
 
 use super::dag::{Phase, Pipeline, PipelineContext, Step};
 use super::handlers::{
-    AuditHandler, AuthHandler, BillingHandler, BudgetHandler, CacheBackend, CacheLookupHandler, CacheStoreHandler,
-    CreditHandler, InjectionHandler, InputGuardrailHandler, LiabilityHandler, NonceCache,
-    OutputGuardrailHandler, PromptHandler, ProviderKeyHandler, QuotaHandler, QuotaRollbackHandler,
-    RedisCache, RequestTransformHandler, ResponseTransformHandler, SignatureHandler, TieredCache,
+    provider_key::get_selected_provider_key, AuditHandler, AuthHandler, BillingHandler,
+    BudgetHandler, CacheBackend, CacheLookupHandler, CacheStoreHandler, CreditHandler,
+    InjectionHandler, InputGuardrailHandler, LiabilityHandler, NonceCache, OutputGuardrailHandler,
+    PromptHandler, ProviderKeyHandler, QuotaHandler, QuotaRollbackHandler, RedisCache,
+    RequestTransformHandler, ResponseTransformHandler, SignatureHandler, TieredCache,
     TokenLimitHandler, TokenizerHandler, UsageHandler, WebhookClient,
-    provider_key::get_selected_provider_key,
 };
+use super::ResponseHeaders;
 use crate::policy::PolicyHandler;
 use crate::routing::ProviderKeySelector;
-use super::ResponseHeaders;
 
 /// DAG-based pipeline processor.
 ///
@@ -83,7 +83,10 @@ impl PipelineProcessor {
             webhook_client: Arc::new(WebhookClient::new()),
             cache_backend: None,
             provider_key_selector: Arc::new(ProviderKeySelector::new(store)),
-            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(redis_conn, alert_notifier.clone())),
+            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(
+                redis_conn,
+                alert_notifier.clone(),
+            )),
             alert_notifier,
             provider_metrics: Arc::new(ProviderMetrics::new()),
         }
@@ -124,7 +127,10 @@ impl PipelineProcessor {
             webhook_client: Arc::new(WebhookClient::new()),
             cache_backend: Some(Arc::new(tiered_cache)),
             provider_key_selector: Arc::new(ProviderKeySelector::new(store)),
-            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(redis_conn, alert_notifier.clone())),
+            budget_handler: Arc::new(BudgetHandler::with_alert_notifier(
+                redis_conn,
+                alert_notifier.clone(),
+            )),
             alert_notifier,
             provider_metrics: Arc::new(ProviderMetrics::new()),
         }
@@ -134,12 +140,9 @@ impl PipelineProcessor {
     ///
     /// Steps: auth
     fn pre_req_auth_phase(&self) -> Phase<PipelineContext> {
-        Phase::sequential("pre_request_auth")
-            .with_step(
-                Step::new("auth").with_handler(Box::new(
-                    AuthHandler::with_metrics(self.gateway_cache.clone(), self.provider_metrics.clone())
-                )),
-            )
+        Phase::sequential("pre_request_auth").with_step(Step::new("auth").with_handler(Box::new(
+            AuthHandler::with_metrics(self.gateway_cache.clone(), self.provider_metrics.clone()),
+        )))
     }
 
     /// Build pre-request provider key selection phase (after auth).
@@ -147,15 +150,12 @@ impl PipelineProcessor {
     /// Steps: provider_key
     /// Selects a specific ProviderKey when multi-key rotation is enabled.
     fn pre_req_provider_key_phase(&self) -> Phase<PipelineContext> {
-        Phase::sequential("pre_request_provider_key")
-            .with_step(
-                Step::new("provider_key").with_handler(Box::new(
-                    ProviderKeyHandler::new(
-                        self.provider_key_selector.clone(),
-                        self.quota_checker.clone(),
-                    )
-                )),
-            )
+        Phase::sequential("pre_request_provider_key").with_step(
+            Step::new("provider_key").with_handler(Box::new(ProviderKeyHandler::new(
+                self.provider_key_selector.clone(),
+                self.quota_checker.clone(),
+            ))),
+        )
     }
 
     /// Build pre-request security phase (parallel execution).
@@ -164,18 +164,13 @@ impl PipelineProcessor {
     fn pre_req_security_phase(&self) -> Phase<PipelineContext> {
         // These handlers only depend on auth result, can run in parallel
         Phase::parallel("pre_request_security")
-            .with_step(
-                Step::new("signature")
-                    .with_handler(Box::new(SignatureHandler::with_nonce_cache(self.nonce_cache.clone()))),
-            )
-            .with_step(
-                Step::new("injection")
-                    .with_handler(Box::new(InjectionHandler::new())),
-            )
-            .with_step(
-                Step::new("input_guardrails")
-                    .with_handler(Box::new(InputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
-            )
+            .with_step(Step::new("signature").with_handler(Box::new(
+                SignatureHandler::with_nonce_cache(self.nonce_cache.clone()),
+            )))
+            .with_step(Step::new("injection").with_handler(Box::new(InjectionHandler::new())))
+            .with_step(Step::new("input_guardrails").with_handler(Box::new(
+                InputGuardrailHandler::with_webhook_client(self.webhook_client.clone()),
+            )))
     }
 
     /// Build pre-request policy phase (after security checks).
@@ -184,19 +179,16 @@ impl PipelineProcessor {
     /// Evaluates policy rules from RouteConfig against the current request context.
     fn pre_req_policy_phase(&self) -> Phase<PipelineContext> {
         Phase::sequential("pre_request_policy")
-            .with_step(
-                Step::new("policy_engine").with_handler(Box::new(PolicyHandler::new())),
-            )
+            .with_step(Step::new("policy_engine").with_handler(Box::new(PolicyHandler::new())))
     }
 
     /// Build pre-forward cache phase (may short-circuit on hit).
     fn pre_fwd_cache_phase(&self) -> Option<Phase<PipelineContext>> {
         self.cache_backend.as_ref().map(|backend| {
-            Phase::sequential("pre_forward_cache")
-                .with_step(
-                    Step::new("cache_lookup")
-                        .with_handler(Box::new(CacheLookupHandler::with_backend(backend.clone()))),
-                )
+            Phase::sequential("pre_forward_cache").with_step(
+                Step::new("cache_lookup")
+                    .with_handler(Box::new(CacheLookupHandler::with_backend(backend.clone()))),
+            )
         })
     }
 
@@ -227,23 +219,26 @@ impl PipelineProcessor {
         // same underlying Redis connection from budget_handler.
         Phase::parallel("pre_forward_quota")
             .with_step(
-                Step::new("quota").with_handler(Box::new(QuotaHandler::new(self.quota_checker.clone()))),
+                Step::new("quota")
+                    .with_handler(Box::new(QuotaHandler::new(self.quota_checker.clone()))),
             )
             .with_step(
-                Step::new("credit").with_handler(Box::new(CreditHandler::new(self.billing_store.clone()))),
+                Step::new("credit")
+                    .with_handler(Box::new(CreditHandler::new(self.billing_store.clone()))),
             )
-            .with_step(
-                Step::new("budget").with_handler(Box::new(BudgetHandler::with_alert_notifier(self.gateway_cache.redis_conn(), self.alert_notifier.clone()))),
-            )
+            .with_step(Step::new("budget").with_handler(Box::new(
+                BudgetHandler::with_alert_notifier(
+                    self.gateway_cache.redis_conn(),
+                    self.alert_notifier.clone(),
+                ),
+            )))
     }
 
     /// Build pre-forward audit phase.
     fn pre_fwd_audit_phase(&self) -> Phase<PipelineContext> {
-        Phase::sequential("pre_forward_audit")
-            .with_step(
-                Step::new("audit_request")
-                    .with_handler(Box::new(AuditHandler::for_request(self.audit_logger.clone()))),
-            )
+        Phase::sequential("pre_forward_audit").with_step(Step::new("audit_request").with_handler(
+            Box::new(AuditHandler::for_request(self.audit_logger.clone())),
+        ))
     }
 
     /// Build full pipeline with both pre_request and pre_forward phases.
@@ -289,13 +284,11 @@ impl PipelineProcessor {
 
         // Phase 1: Output processing (parallel - independent operations)
         let output_phase = Phase::parallel("post_response_output")
+            .with_step(Step::new("output_guardrails").with_handler(Box::new(
+                OutputGuardrailHandler::with_webhook_client(self.webhook_client.clone()),
+            )))
             .with_step(
-                Step::new("output_guardrails")
-                    .with_handler(Box::new(OutputGuardrailHandler::with_webhook_client(self.webhook_client.clone()))),
-            )
-            .with_step(
-                Step::new("liability_detector")
-                    .with_handler(Box::new(LiabilityHandler::new())),
+                Step::new("liability_detector").with_handler(Box::new(LiabilityHandler::new())),
             )
             .with_step(
                 Step::new("response_transform")
@@ -306,11 +299,10 @@ impl PipelineProcessor {
 
         // Phase 2: Cache store (sequential - needs transformed response)
         if let Some(ref backend) = self.cache_backend {
-            let cache_phase = Phase::sequential("post_response_cache")
-                .with_step(
-                    Step::new("cache_store")
-                        .with_handler(Box::new(CacheStoreHandler::with_backend(backend.clone()))),
-                );
+            let cache_phase = Phase::sequential("post_response_cache").with_step(
+                Step::new("cache_store")
+                    .with_handler(Box::new(CacheStoreHandler::with_backend(backend.clone()))),
+            );
             builder = builder.post_response(cache_phase);
         }
 
@@ -323,10 +315,9 @@ impl PipelineProcessor {
                 ))),
             )
             .with_step(Step::new("usage").with_handler(Box::new(UsageHandler::new(store))))
-            .with_step(
-                Step::new("audit_response")
-                    .with_handler(Box::new(AuditHandler::for_response(self.audit_logger.clone()))),
-            );
+            .with_step(Step::new("audit_response").with_handler(Box::new(
+                AuditHandler::for_response(self.audit_logger.clone()),
+            )));
 
         builder.post_response(record_phase).build()
     }
@@ -340,18 +331,15 @@ impl PipelineProcessor {
         let store = self.gateway_cache.store().clone();
 
         // Phase 1: Quota rollback (must happen first)
-        let rollback_phase = Phase::sequential("error_rollback")
-            .with_step(
-                Step::new("quota_rollback")
-                    .with_handler(Box::new(QuotaRollbackHandler::new(self.quota_checker.clone()))),
-            );
+        let rollback_phase = Phase::sequential("error_rollback").with_step(
+            Step::new("quota_rollback").with_handler(Box::new(QuotaRollbackHandler::new(
+                self.quota_checker.clone(),
+            ))),
+        );
 
         // Phase 2: Recording (parallel - independent operations)
         let record_phase = Phase::parallel("error_record")
-            .with_step(
-                Step::new("usage")
-                    .with_handler(Box::new(UsageHandler::new(store))),
-            )
+            .with_step(Step::new("usage").with_handler(Box::new(UsageHandler::new(store))))
             .with_step(
                 Step::new("audit_error")
                     .with_handler(Box::new(AuditHandler::for_error(self.audit_logger.clone()))),
@@ -557,8 +545,8 @@ impl PipelineProcessor {
                         &auth.api_key.organization_id,
                         &auth.api_key.workspace_id,
                         &auth.route.id,
-                        &auth.provider.id,                   // from_provider (original provider ID)
-                        &fallback_provider.id,               // to_provider (fallback provider ID)
+                        &auth.provider.id, // from_provider (original provider ID)
+                        &fallback_provider.id, // to_provider (fallback provider ID)
                         "success",
                     );
 
@@ -586,7 +574,10 @@ impl PipelineProcessor {
                     // HIGH-008 fix: Store actual fallback provider info for accurate usage recording
                     // Since auth is OnceLock (immutable), we store fallback provider in extensions
                     ctx.insert("actual_provider_id", fallback_provider.id.clone());
-                    ctx.insert("actual_provider_type", fallback_provider.provider_type.clone());
+                    ctx.insert(
+                        "actual_provider_type",
+                        fallback_provider.provider_type.clone(),
+                    );
                     ctx.insert("actual_model", fallback_target.model.clone());
 
                     // CRITICAL-001 fix: Update is_byok to match fallback provider's BYOK status
@@ -665,10 +656,8 @@ impl PipelineProcessor {
 
         // CRITICAL-003 fix: Store accumulated tokens from all failed attempts
         if total_estimated_input > 0 || total_estimated_output > 0 {
-            let (existing_in, existing_out) = (
-                ctx.estimated_input_tokens(),
-                ctx.estimated_output_tokens(),
-            );
+            let (existing_in, existing_out) =
+                (ctx.estimated_input_tokens(), ctx.estimated_output_tokens());
             ctx.set_estimated_tokens(
                 existing_in + total_estimated_input,
                 existing_out + total_estimated_output,
@@ -680,9 +669,9 @@ impl PipelineProcessor {
             &auth.api_key.organization_id,
             &auth.api_key.workspace_id,
             &auth.route.id,
-            &auth.provider.id,  // from_provider (original provider ID)
-            "none",             // to_provider (no provider available)
-            "all_exhausted",    // reason
+            &auth.provider.id, // from_provider (original provider ID)
+            "none",            // to_provider (no provider available)
+            "all_exhausted",   // reason
         );
 
         None
@@ -735,7 +724,8 @@ impl PipelineProcessor {
                     let (provider_cost, service_fee) = ctx.cost();
                     let total_cost = provider_cost + service_fee;
                     if total_cost > 0 {
-                        if let Err(e) = self.budget_handler
+                        if let Err(e) = self
+                            .budget_handler
                             .record_spend(&auth.api_key.workspace_id, total_cost)
                             .await
                         {
@@ -858,7 +848,7 @@ impl PipelineProcessor {
     pub fn get_provider_api_key(&self, ctx: &PipelineContext) -> Option<String> {
         ctx.auth().and_then(|a| {
             a.provider.api_key_encrypted.as_ref().and_then(|encrypted| {
-                use base64::{Engine, engine::general_purpose::STANDARD};
+                use base64::{engine::general_purpose::STANDARD, Engine};
                 match STANDARD.decode(encrypted) {
                     Ok(decoded) => match String::from_utf8(decoded) {
                         Ok(key) => Some(key),
@@ -920,9 +910,7 @@ impl PipelineProcessor {
         chunk_content: &str,
     ) -> Result<Option<String>, OrthicError> {
         // Get current accumulated content
-        let accumulated: String = ctx
-            .get::<String>("stream_content")
-            .unwrap_or_default();
+        let accumulated: String = ctx.get::<String>("stream_content").unwrap_or_default();
 
         // Append new chunk
         let new_accumulated = format!("{}{}", accumulated, chunk_content);
@@ -972,5 +960,4 @@ impl PipelineProcessor {
         // No modification needed
         Ok(None)
     }
-
 }

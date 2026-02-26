@@ -60,24 +60,52 @@ pub fn parse_prometheus_metrics(text: &str) -> MetricsHealthResponse {
     let expected_metrics = [
         // Core request metrics
         ("orthic_gateway_requests_total", "counter", "request"),
-        ("orthic_gateway_request_duration_seconds", "histogram", "request"),
+        (
+            "orthic_gateway_request_duration_seconds",
+            "histogram",
+            "request",
+        ),
         ("orthic_gateway_tokens_total", "counter", "token"),
         ("orthic_gateway_cost_micro_cents_total", "counter", "cost"),
-        ("orthic_gateway_time_to_first_token_seconds", "histogram", "request"),
+        (
+            "orthic_gateway_time_to_first_token_seconds",
+            "histogram",
+            "request",
+        ),
         // Provider metrics
-        ("orthic_gateway_provider_requests_total", "counter", "provider"),
-        ("orthic_gateway_provider_duration_seconds", "histogram", "provider"),
+        (
+            "orthic_gateway_provider_requests_total",
+            "counter",
+            "provider",
+        ),
+        (
+            "orthic_gateway_provider_duration_seconds",
+            "histogram",
+            "provider",
+        ),
         ("orthic_gateway_provider_up_gauge", "gauge", "provider"),
         // Quota metrics
         ("orthic_gateway_quota_remaining_gauge", "gauge", "quota"),
         ("orthic_gateway_quota_limit_gauge", "gauge", "quota"),
         ("orthic_gateway_quota_exceeded_total", "counter", "quota"),
         // System metrics
-        ("orthic_gateway_active_requests_gauge", "gauge", "connection"),
-        ("orthic_gateway_active_connections_gauge", "gauge", "connection"),
+        (
+            "orthic_gateway_active_requests_gauge",
+            "gauge",
+            "connection",
+        ),
+        (
+            "orthic_gateway_active_connections_gauge",
+            "gauge",
+            "connection",
+        ),
         // Cache metrics
         ("orthic_gateway_cache_operations_total", "counter", "cache"),
-        ("orthic_gateway_cache_tokens_saved_total", "counter", "cache"),
+        (
+            "orthic_gateway_cache_tokens_saved_total",
+            "counter",
+            "cache",
+        ),
     ];
 
     for (name, metric_type, category) in expected_metrics {
@@ -97,11 +125,14 @@ pub fn parse_prometheus_metrics(text: &str) -> MetricsHealthResponse {
             last_updated: None, // Would need additional tracking
         });
 
-        let category_entry = by_category.entry(category.to_string()).or_insert_with(|| CategorySummary {
-            total: 0,
-            active: 0,
-            names: Vec::new(),
-        });
+        let category_entry =
+            by_category
+                .entry(category.to_string())
+                .or_insert_with(|| CategorySummary {
+                    total: 0,
+                    active: 0,
+                    names: Vec::new(),
+                });
         category_entry.total += 1;
         if has_data {
             category_entry.active += 1;
@@ -239,7 +270,11 @@ orthic_gateway_credits_consumed_total{workspace_id="ws_123"} 15000
         assert!(result.active_metrics > 0);
 
         // Check specific metrics
-        let requests_metric = result.metrics.iter().find(|m| m.name == "orthic_gateway_requests_total").unwrap();
+        let requests_metric = result
+            .metrics
+            .iter()
+            .find(|m| m.name == "orthic_gateway_requests_total")
+            .unwrap();
         assert!(requests_metric.has_data);
         assert_eq!(requests_metric.sample_count, 3); // 3 lines with different labels
     }
@@ -250,7 +285,11 @@ orthic_gateway_credits_consumed_total{workspace_id="ws_123"} 15000
         let value = extract_metric_value(
             SAMPLE_METRICS,
             "orthic_gateway_requests_total",
-            &[("provider", "openai"), ("model", "gpt-4"), ("status", "success")],
+            &[
+                ("provider", "openai"),
+                ("model", "gpt-4"),
+                ("status", "success"),
+            ],
         );
         assert_eq!(value, Some(42.0));
 
@@ -258,7 +297,11 @@ orthic_gateway_credits_consumed_total{workspace_id="ws_123"} 15000
         let value = extract_metric_value(
             SAMPLE_METRICS,
             "orthic_gateway_requests_total",
-            &[("provider", "anthropic"), ("model", "claude-3"), ("status", "success")],
+            &[
+                ("provider", "anthropic"),
+                ("model", "claude-3"),
+                ("status", "success"),
+            ],
         );
         assert_eq!(value, Some(10.0));
 

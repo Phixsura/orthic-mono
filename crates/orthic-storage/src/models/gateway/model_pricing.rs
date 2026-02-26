@@ -114,13 +114,13 @@ impl ModelPricing {
         let input_cost = input_tokens.saturating_mul(self.input_price_per_million) / 1_000_000;
         let output_cost = output_tokens.saturating_mul(self.output_price_per_million) / 1_000_000;
 
-        let cache_read_cost = self
-            .cache_read_price_per_million
-            .map_or(0, |price| cache_read_tokens.saturating_mul(price) / 1_000_000);
+        let cache_read_cost = self.cache_read_price_per_million.map_or(0, |price| {
+            cache_read_tokens.saturating_mul(price) / 1_000_000
+        });
 
-        let cache_write_cost = self
-            .cache_write_price_per_million
-            .map_or(0, |price| cache_write_tokens.saturating_mul(price) / 1_000_000);
+        let cache_write_cost = self.cache_write_price_per_million.map_or(0, |price| {
+            cache_write_tokens.saturating_mul(price) / 1_000_000
+        });
 
         input_cost
             .saturating_add(output_cost)
@@ -351,7 +351,7 @@ mod tests {
             display_name: Some("GPT-4o".into()),
             region: "us".into(),
             currency: "USD".into(),
-            input_price_per_million: 2_500_000,  // $2.50/1M
+            input_price_per_million: 2_500_000,   // $2.50/1M
             output_price_per_million: 10_000_000, // $10.00/1M
             cache_read_price_per_million: Some(1_250_000),
             cache_write_price_per_million: None,

@@ -16,41 +16,105 @@ mod target;
 
 // Re-export all shared types from orthic-route-protocol (via config.rs)
 pub use config::{
+    // Guardrails types
+    AzureModerationConfig,
+    // Routing types
+    BackoffStrategy,
+    // Quota types
+    BudgetAction,
+    BudgetConfig,
+    // Cache types
+    CacheConfig,
+    CacheExclude,
+    CacheExcludeConditions,
+    ConcurrencyConfig,
+    ContentCategory,
+    ContentFilterAction,
+    ContentFilterConfig,
+    CustomGuardrail,
+    CustomGuardrailAction,
+    CustomLiabilityPattern,
+    CustomModerationConfig,
+    CustomOutputGuardrail,
+    CustomPiiPattern,
+    DegradeConfig,
+    // Transform types
+    DisclaimerCondition,
+    DisclaimerConfig,
+    DisclaimerPosition,
+    DisclaimerType,
+    ExactCacheConfig,
+    GuardrailResponseConfig,
+    GuardrailsConfig,
+    InjectionAction,
+    InjectionConfig,
+    InputGuardrails,
+    LiabilityAction,
+    LiabilityConfig,
+    LiabilityRiskLevel,
+    LiabilityType,
+    // Logging types
+    LogLevel,
+    LoggingConfig,
+    MessagesConfig,
+    ModerationAction,
+    ModerationConfig,
+    ModerationProvider,
+    OpenAiModerationConfig,
+    OutputGuardrails,
+    OutputPiiAction,
+    OutputPiiConfig,
+    ParamConstraints,
     // Main config types
     ParsedRouteConfig,
-    // Routing types
-    BackoffStrategy, ProtocolRoutingConfig, RetryConfig, RoutingStrategy, RoutingTarget,
-    SemanticIntent, SemanticRoutingConfig, SemanticTarget, SmartConstraints, SmartOptimizeFor,
-    SmartRoutingConfig,
-    // Quota types
-    BudgetAction, BudgetConfig, ConcurrencyConfig, DegradeConfig, QuotaConfig,
-    // Guardrails types
-    AzureModerationConfig, ContentCategory, ContentFilterAction, ContentFilterConfig,
-    CustomGuardrail, CustomGuardrailAction, CustomLiabilityPattern, CustomModerationConfig,
-    CustomOutputGuardrail, CustomPiiPattern, GuardrailResponseConfig, GuardrailsConfig,
-    InjectionAction, InjectionConfig, InputGuardrails, LiabilityAction, LiabilityConfig,
-    LiabilityRiskLevel, LiabilityType, ModerationAction, ModerationConfig, ModerationProvider,
-    OpenAiModerationConfig, OutputGuardrails, OutputPiiAction, OutputPiiConfig, PiiAction,
-    PiiConfig, PiiRedactionMode, PiiType, SensitiveWordCategory, SensitiveWordsAction,
-    SensitiveWordsConfig,
-    // Prompt types
-    PromptConfig, PromptExample, PromptRole, SystemPromptConfig, SystemPromptMode,
-    // Transform types
-    DisclaimerCondition, DisclaimerConfig, DisclaimerPosition, DisclaimerType, MessagesConfig,
-    ParamConstraints, RangeConstraint, RequestParams, RequestTransform, ResponseTransform,
-    TransformConfig, TruncateStrategy,
-    // Cache types
-    CacheConfig, CacheExclude, CacheExcludeConditions, ExactCacheConfig, PineconeConfig,
-    QdrantConfig, SemanticCacheConfig, VectorStore,
-    // Logging types
-    LogLevel, LoggingConfig, RecordConfig, RedactConfig, SamplingConfig, SamplingRule,
+    PiiAction,
+    PiiConfig,
+    PiiRedactionMode,
+    PiiType,
+    PineconeConfig,
     // Policy types
-    PolicyAction, PolicyCondition, PolicyConfig, PolicyRule,
+    PolicyAction,
+    PolicyCondition,
+    PolicyConfig,
+    PolicyRule,
+    // Prompt types
+    PromptConfig,
+    PromptExample,
+    PromptRole,
+    ProtocolRoutingConfig,
+    QdrantConfig,
+    QuotaConfig,
+    RangeConstraint,
+    RecordConfig,
+    RedactConfig,
+    RequestParams,
+    RequestTransform,
+    ResponseTransform,
+    RetryConfig,
+    RoutingStrategy,
+    RoutingTarget,
+    SamplingConfig,
+    SamplingRule,
+    SemanticCacheConfig,
+    SemanticIntent,
+    SemanticRoutingConfig,
+    SemanticTarget,
+    SensitiveWordCategory,
+    SensitiveWordsAction,
+    SensitiveWordsConfig,
+    SmartConstraints,
+    SmartOptimizeFor,
+    SmartRoutingConfig,
+    SystemPromptConfig,
+    SystemPromptMode,
+    TransformConfig,
+    TruncateStrategy,
+    VectorStore,
 };
 
-pub use target::{ResolvedTarget, RoutingConfig};
 pub use key_selector::ProviderKeySelector;
 pub use smart::{MetricsSnapshot, ProviderMetrics};
+pub use target::{ResolvedTarget, RoutingConfig};
 
 // Re-export RouteAuthContext from auth handler
 pub use crate::pipeline::handlers::RouteAuthContext;

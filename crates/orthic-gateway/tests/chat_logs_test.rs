@@ -85,9 +85,7 @@ mod chat_log_store {
         let logid = unique_logid("test_minimal");
 
         // Insert with only required fields
-        let entry = ChatLogChangeset::new()
-            .logid(&logid)
-            .status("error");
+        let entry = ChatLogChangeset::new().logid(&logid).status("error");
 
         let id = store.insert(entry).await.expect("insert should succeed");
         assert!(id > 0);

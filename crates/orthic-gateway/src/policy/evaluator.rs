@@ -45,9 +45,7 @@ impl PolicyEvaluator {
 
         // Sort by priority descending
         let mut sorted: Vec<&PolicyRule> = rules.iter().collect();
-        sorted.sort_by(|a, b| {
-            b.priority.unwrap_or(0).cmp(&a.priority.unwrap_or(0))
-        });
+        sorted.sort_by(|a, b| b.priority.unwrap_or(0).cmp(&a.priority.unwrap_or(0)));
 
         for rule in sorted {
             if !rule.enabled.unwrap_or(true) {
@@ -71,25 +69,23 @@ impl PolicyEvaluator {
 
     fn check_condition(condition: &PolicyCondition, ctx: &PolicyContext) -> bool {
         match condition {
-            PolicyCondition::ModelIs { model } => {
-                ctx.model.as_ref().is_some_and(|m| m.eq_ignore_ascii_case(model))
-            }
-            PolicyCondition::ModelIn { models } => {
-                ctx.model.as_ref().is_some_and(|m| {
-                    models.iter().any(|model| m.eq_ignore_ascii_case(model))
-                })
-            }
-            PolicyCondition::ProviderIs { provider } => {
-                ctx.provider.as_ref().is_some_and(|p| p.eq_ignore_ascii_case(provider))
-            }
-            PolicyCondition::ProviderIn { providers } => {
-                ctx.provider.as_ref().is_some_and(|p| {
-                    providers.iter().any(|prov| p.eq_ignore_ascii_case(prov))
-                })
-            }
-            PolicyCondition::RouteIs { route } => {
-                ctx.route_id.as_ref().is_some_and(|r| r == route)
-            }
+            PolicyCondition::ModelIs { model } => ctx
+                .model
+                .as_ref()
+                .is_some_and(|m| m.eq_ignore_ascii_case(model)),
+            PolicyCondition::ModelIn { models } => ctx
+                .model
+                .as_ref()
+                .is_some_and(|m| models.iter().any(|model| m.eq_ignore_ascii_case(model))),
+            PolicyCondition::ProviderIs { provider } => ctx
+                .provider
+                .as_ref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(provider)),
+            PolicyCondition::ProviderIn { providers } => ctx
+                .provider
+                .as_ref()
+                .is_some_and(|p| providers.iter().any(|prov| p.eq_ignore_ascii_case(prov))),
+            PolicyCondition::RouteIs { route } => ctx.route_id.as_ref().is_some_and(|r| r == route),
             PolicyCondition::InputContainsPii { pii_types } => {
                 if !ctx.pii_detected {
                     return false;
@@ -120,9 +116,9 @@ impl PolicyEvaluator {
             PolicyCondition::EstimatedCostAbove { threshold_usd } => {
                 ctx.estimated_cost_usd.is_some_and(|c| c > *threshold_usd)
             }
-            PolicyCondition::BudgetUsageAbove { threshold_percent } => {
-                ctx.budget_usage_percent.is_some_and(|u| u > *threshold_percent)
-            }
+            PolicyCondition::BudgetUsageAbove { threshold_percent } => ctx
+                .budget_usage_percent
+                .is_some_and(|u| u > *threshold_percent),
             PolicyCondition::TokenCountAbove { threshold } => {
                 ctx.token_count.is_some_and(|t| t > *threshold)
             }
@@ -131,19 +127,25 @@ impl PolicyEvaluator {
                 ctx.client_ip.as_ref().is_some_and(|ip| {
                     ranges.iter().any(|range| {
                         if let Some(prefix) = range.split('/').next() {
-                            ip.starts_with(prefix.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.').trim_end_matches('.'))
+                            ip.starts_with(
+                                prefix
+                                    .trim_end_matches(|c: char| c.is_ascii_digit() || c == '.')
+                                    .trim_end_matches('.'),
+                            )
                         } else {
                             ip == range
                         }
                     })
                 })
             }
-            PolicyCondition::HeaderContains { header, pattern } => {
-                ctx.headers.iter().any(|(k, v)| {
-                    k.eq_ignore_ascii_case(header) && v.contains(pattern.as_str())
-                })
-            }
-            PolicyCondition::TimeInRange { start_hour, end_hour } => {
+            PolicyCondition::HeaderContains { header, pattern } => ctx
+                .headers
+                .iter()
+                .any(|(k, v)| k.eq_ignore_ascii_case(header) && v.contains(pattern.as_str())),
+            PolicyCondition::TimeInRange {
+                start_hour,
+                end_hour,
+            } => {
                 if start_hour <= end_hour {
                     ctx.current_hour_utc >= *start_hour && ctx.current_hour_utc < *end_hour
                 } else {
@@ -165,7 +167,8 @@ mod tests {
 
     #[test]
     fn test_model_is_condition() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: block-gpt4
     conditions:
@@ -174,7 +177,8 @@ rules:
     actions:
       - type: block
         message: "GPT-4 not allowed"
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             model: Some("gpt-4".to_string()),
             ..Default::default()
@@ -185,7 +189,8 @@ rules:
 
     #[test]
     fn test_no_match_returns_none() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: block-gpt4
     conditions:
@@ -193,7 +198,8 @@ rules:
         model: gpt-4
     actions:
       - type: block
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             model: Some("gpt-3.5-turbo".to_string()),
             ..Default::default()
@@ -203,7 +209,8 @@ rules:
 
     #[test]
     fn test_priority_ordering() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: low-priority
     priority: 10
@@ -220,7 +227,8 @@ rules:
     actions:
       - type: block
         message: "blocked"
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             model: Some("gpt-4".to_string()),
             ..Default::default()
@@ -231,7 +239,8 @@ rules:
 
     #[test]
     fn test_pii_condition() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: pii-block
     conditions:
@@ -239,7 +248,8 @@ rules:
         pii_types: [email]
     actions:
       - type: block
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             pii_detected: true,
             pii_types: vec!["email".to_string()],
@@ -257,7 +267,8 @@ rules:
 
     #[test]
     fn test_multiple_conditions_all_must_match() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: combined
     conditions:
@@ -267,7 +278,8 @@ rules:
         threshold: 1000
     actions:
       - type: block
-"#);
+"#,
+        );
         // Only model matches
         let ctx1 = PolicyContext {
             model: Some("gpt-4".to_string()),
@@ -287,7 +299,8 @@ rules:
 
     #[test]
     fn test_disabled_rule_skipped() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: disabled-rule
     enabled: false
@@ -296,7 +309,8 @@ rules:
         model: gpt-4
     actions:
       - type: block
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             model: Some("gpt-4".to_string()),
             ..Default::default()
@@ -306,7 +320,8 @@ rules:
 
     #[test]
     fn test_time_range_condition() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: business-hours
     conditions:
@@ -315,17 +330,25 @@ rules:
         end_hour: 17
     actions:
       - type: flag_for_review
-"#);
-        let ctx_in = PolicyContext { current_hour_utc: 12, ..Default::default() };
+"#,
+        );
+        let ctx_in = PolicyContext {
+            current_hour_utc: 12,
+            ..Default::default()
+        };
         assert!(PolicyEvaluator::evaluate(&config, &ctx_in).is_some());
 
-        let ctx_out = PolicyContext { current_hour_utc: 20, ..Default::default() };
+        let ctx_out = PolicyContext {
+            current_hour_utc: 20,
+            ..Default::default()
+        };
         assert!(PolicyEvaluator::evaluate(&config, &ctx_out).is_none());
     }
 
     #[test]
     fn test_header_condition() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: header-check
     conditions:
@@ -335,7 +358,8 @@ rules:
     actions:
       - type: log_event
         message: "header matched"
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             headers: vec![("X-Custom".to_string(), "this is a test value".to_string())],
             ..Default::default()
@@ -345,7 +369,8 @@ rules:
 
     #[test]
     fn test_cost_condition() {
-        let config = make_config(r#"
+        let config = make_config(
+            r#"
 rules:
   - name: expensive-request
     conditions:
@@ -355,7 +380,8 @@ rules:
       - type: downgrade_model
         from: gpt-4
         to: gpt-3.5-turbo
-"#);
+"#,
+        );
         let ctx = PolicyContext {
             estimated_cost_usd: Some(1.0),
             ..Default::default()

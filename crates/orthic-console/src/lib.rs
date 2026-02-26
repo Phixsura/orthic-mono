@@ -58,7 +58,9 @@ pub mod worker;
 pub use config::Config;
 pub use error::{ConsoleError, ConsoleResult, ValidationError};
 pub use init::{build_router, initialize, InitContext};
-pub use middleware::{Claims, FallbackWorkspaceId, JwtValidator, OrgContext, StrictWorkspaceId, UserContext};
+pub use middleware::{
+    Claims, FallbackWorkspaceId, JwtValidator, OrgContext, StrictWorkspaceId, UserContext,
+};
 pub use pagination::{Paginated, PaginationQuery};
 pub use state::AppState;
 pub use worker::SyntheticTrafficWorker;

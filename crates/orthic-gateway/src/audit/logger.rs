@@ -50,7 +50,13 @@ impl AuditLogger {
 
         // Background worker thread
         let worker = thread::spawn(move || {
-            Self::worker_loop(receiver, writer, shutdown_clone, flush_interval, written_clone);
+            Self::worker_loop(
+                receiver,
+                writer,
+                shutdown_clone,
+                flush_interval,
+                written_clone,
+            );
         });
 
         Self {

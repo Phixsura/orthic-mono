@@ -26,7 +26,9 @@
 //! decryption-sidecar
 //! ```
 
-use decryption_sidecar::{harden_process, platform_security_info, start_server, verify_hardening, SidecarConfig};
+use decryption_sidecar::{
+    harden_process, platform_security_info, start_server, verify_hardening, SidecarConfig,
+};
 use tracing::{info, warn};
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 

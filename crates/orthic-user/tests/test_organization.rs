@@ -175,10 +175,7 @@ impl OrganizationStore for MockOrganizationStore {
 
     async fn get_platform_organization(&self) -> Result<Option<Organization>, UserError> {
         let orgs = self.organizations.lock().unwrap();
-        Ok(orgs
-            .values()
-            .find(|o| o.org_type == "platform")
-            .cloned())
+        Ok(orgs.values().find(|o| o.org_type == "platform").cloned())
     }
 
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
