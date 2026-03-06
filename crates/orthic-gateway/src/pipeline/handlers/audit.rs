@@ -124,6 +124,12 @@ impl Handler<PipelineContext> for AuditHandler {
         if let Some(session_id) = ctx.get::<String>("session_id") {
             event.session_id = Some(session_id);
         }
+        if let Some(response_id) = ctx.get::<String>("response_id") {
+            event.response_id = Some(response_id);
+        }
+        if let Some(prev_id) = ctx.get::<String>("previous_response_id") {
+            event.previous_response_id = Some(prev_id);
+        }
 
         // Custom metadata from X-Orthic-Meta-* headers
         if let Some(metadata) = ctx.get::<serde_json::Value>("metadata") {
@@ -160,6 +166,20 @@ impl Handler<PipelineContext> for AuditHandler {
             if let Some(obj) = meta.as_object_mut() {
                 obj.insert("_retry_attempts".to_string(), retry_attempts);
             }
+        }
+
+        // Tool loop metrics from server-side tool execution
+        if let Some(iterations) = ctx.get::<u32>("tool_iterations") {
+            event.tool_iterations = Some(iterations);
+        }
+        if let Some(calls) = ctx.get::<u32>("tool_calls_count") {
+            event.tool_calls_count = Some(calls);
+        }
+        if let Some(errors) = ctx.get::<u32>("tool_errors_count") {
+            event.tool_errors_count = Some(errors);
+        }
+        if let Some(latency) = ctx.get::<u64>("tool_latency_ms") {
+            event.tool_latency_ms = Some(latency);
         }
 
         // Tail-based sampling: evaluate after outcome is known
@@ -313,7 +333,8 @@ impl AuditHandler {
     /// Apply a sampling rate: 1.0 = always full, 0.0 = always drop.
     /// Values between 0.0 and 1.0 randomly decide; below 0.5 → minimal, else full.
     fn apply_rate(&self, rate: f64, rule_name: &str) -> SamplingDecision {
-        if rate >= 1.0 {
+        // Reject NaN/Infinity — treat as full sampling to avoid silent bypass
+        if !rate.is_finite() || rate >= 1.0 {
             return SamplingDecision::Full(rule_name.into());
         }
         if rate <= 0.0 {

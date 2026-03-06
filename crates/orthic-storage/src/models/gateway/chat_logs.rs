@@ -70,6 +70,8 @@ pub struct ChatLog {
     pub span_id: Option<String>,
     pub parent_span_id: Option<String>,
     pub session_id: Option<String>,
+    pub response_id: Option<String>,
+    pub previous_response_id: Option<String>,
 
     // Chain hash for tamper-evident audit trail
     pub chain_hash: Option<String>,
@@ -135,6 +137,8 @@ pub struct ChatLogChangeset {
     pub span_id: Option<Option<String>>,
     pub parent_span_id: Option<Option<String>>,
     pub session_id: Option<Option<String>>,
+    pub response_id: Option<Option<String>>,
+    pub previous_response_id: Option<Option<String>>,
 
     // Chain hash for tamper-evident audit trail
     pub chain_hash: Option<Option<String>>,
@@ -294,6 +298,16 @@ impl ChatLogChangeset {
 
     pub fn session_id(mut self, v: Option<String>) -> Self {
         self.session_id = Some(v);
+        self
+    }
+
+    pub fn response_id(mut self, v: Option<String>) -> Self {
+        self.response_id = Some(v);
+        self
+    }
+
+    pub fn previous_response_id(mut self, v: Option<String>) -> Self {
+        self.previous_response_id = Some(v);
         self
     }
 

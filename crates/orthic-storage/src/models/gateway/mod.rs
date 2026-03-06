@@ -21,6 +21,8 @@ pub mod usage_costs;
 pub mod usage_records;
 pub mod webhook_deliveries;
 pub mod webhooks;
+pub mod lm_sessions;
+pub mod session_messages;
 
 // Re-exports
 pub use alert_history::*;
@@ -44,3 +46,5 @@ pub use usage_costs::*;
 pub use usage_records::*;
 pub use webhook_deliveries::*;
 pub use webhooks::*;
+pub use lm_sessions::*;
+pub use session_messages::*;

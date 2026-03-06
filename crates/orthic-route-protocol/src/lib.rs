@@ -54,6 +54,7 @@ mod security;
 mod strategy;
 mod target;
 mod token_limit;
+mod tools;
 mod transform;
 
 // Strategy types
@@ -116,3 +117,6 @@ pub use policy::{PolicyAction, PolicyCondition, PolicyConfig, PolicyRule};
 
 // Token limit types
 pub use token_limit::{TokenLimitConfig, TokenLimitStrategy};
+
+// Tool execution types
+pub use tools::{BuiltinToolConfig, ToolConfig, ToolEndpoint, ToolPermissions, WebSearchConfig};

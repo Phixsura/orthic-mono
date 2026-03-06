@@ -1,12 +1,11 @@
 //! Anthropic native provider using Messages API.
 //!
-//! Converts OpenAI-compatible requests to Anthropic Messages API format
-//! and converts responses back to OpenAI format.
+//! Converts UniversalRequest to Anthropic Messages API format and converts
+//! responses back — now preserving thinking blocks, tool_use, and signatures.
 
 use crate::traits::ProviderConfig;
-use crate::{
-    ChatRequest, ChatResponse, ChatStream, Choice, Message, Provider, ProviderError, Role, Usage,
-};
+use crate::types::*;
+use crate::{ChatStream, Provider, ProviderError};
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
@@ -23,7 +22,6 @@ type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 const ANTHROPIC_VERSION: &str = "2023-06-01";
-const DEFAULT_MAX_TOKENS: u32 = 4096;
 
 /// Anthropic native provider.
 pub struct Anthropic {
@@ -36,7 +34,7 @@ impl Anthropic {
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
             .expect("native roots")
-            .https_or_http()
+            .https_only()
             .enable_http1()
             .enable_http2()
             .build();
@@ -62,99 +60,41 @@ impl Anthropic {
         format!("{}/v1/messages", self.cfg.base_url.trim_end_matches('/'))
     }
 
-    fn build_request(&self, body: Vec<u8>) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
+    fn build_request(
+        &self,
+        body: Vec<u8>,
+        has_thinking: bool,
+    ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
         let api_key = self
             .cfg
             .api_key
             .as_ref()
             .ok_or_else(|| ProviderError::Auth("API key required".into()))?;
 
-        hyper::Request::builder()
+        let mut builder = hyper::Request::builder()
             .method("POST")
             .uri(self.endpoint())
             .header("content-type", "application/json")
             .header("x-api-key", api_key)
-            .header("anthropic-version", ANTHROPIC_VERSION)
+            .header("anthropic-version", ANTHROPIC_VERSION);
+
+        // Enable interleaved thinking when thinking blocks are present
+        if has_thinking {
+            builder =
+                builder.header("anthropic-beta", "interleaved-thinking-2025-05-14");
+        }
+
+        builder
             .body(Full::new(Bytes::from(body)))
             .map_err(|e| ProviderError::Request(e.to_string()))
     }
 
-    fn convert_request(req: &ChatRequest) -> AnthropicRequest {
-        let mut system = None;
-        let mut messages = Vec::new();
-
-        for msg in &req.messages {
-            match msg.role {
-                Role::System => {
-                    system = Some(msg.content.clone());
-                }
-                Role::User => {
-                    messages.push(AnthropicMessage {
-                        role: "user".to_string(),
-                        content: msg.content.clone(),
-                    });
-                }
-                Role::Assistant => {
-                    messages.push(AnthropicMessage {
-                        role: "assistant".to_string(),
-                        content: msg.content.clone(),
-                    });
-                }
-            }
-        }
-
-        AnthropicRequest {
-            model: req.model.clone(),
-            messages,
-            system,
-            max_tokens: req.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS),
-            temperature: req.temperature,
-            stream: if req.stream { Some(true) } else { None },
-        }
-    }
-
-    fn convert_response(resp: AnthropicResponse) -> ChatResponse {
-        let content = resp
-            .content
-            .into_iter()
-            .filter_map(|c| {
-                if c.content_type == "text" {
-                    Some(c.text)
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("");
-
-        ChatResponse {
-            id: resp.id,
-            object: "chat.completion".to_string(),
-            created: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
-            model: resp.model,
-            choices: vec![Choice {
-                index: 0,
-                message: Message {
-                    role: Role::Assistant,
-                    content,
-                },
-                finish_reason: Some(resp.stop_reason.unwrap_or_else(|| "stop".to_string())),
-            }],
-            usage: Some(Usage {
-                prompt_tokens: resp.usage.input_tokens,
-                completion_tokens: resp.usage.output_tokens,
-                total_tokens: resp.usage.input_tokens + resp.usage.output_tokens,
-                cached_input_tokens: resp.usage.cache_read_input_tokens,
-                cache_creation_input_tokens: resp.usage.cache_creation_input_tokens,
-            }),
-        }
-    }
-
-    async fn do_request(&self, body: Vec<u8>) -> Result<(StatusCode, Bytes), ProviderError> {
-        let request = self.build_request(body)?;
+    async fn do_request(
+        &self,
+        body: Vec<u8>,
+        has_thinking: bool,
+    ) -> Result<(StatusCode, Bytes), ProviderError> {
+        let request = self.build_request(body, has_thinking)?;
         let timeout_duration = Duration::from_millis(self.cfg.timeout_ms);
 
         debug_!(uri = %self.endpoint(), timeout_ms = self.cfg.timeout_ms, "sending anthropic request");
@@ -175,7 +115,10 @@ impl Anthropic {
         Ok((status, body))
     }
 
-    fn parse_response(status: StatusCode, body: Bytes) -> Result<ChatResponse, ProviderError> {
+    fn parse_response(
+        status: StatusCode,
+        body: Bytes,
+    ) -> Result<UniversalResponse, ProviderError> {
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
                 String::from_utf8_lossy(&body).to_string(),
@@ -194,15 +137,25 @@ impl Anthropic {
             )));
         }
 
-        let anthropic_resp: AnthropicResponse = serde_json::from_slice(&body).map_err(|e| {
+        crate::wire::parse_anthropic_response(&body).map_err(|e| {
             ProviderError::Request(format!(
                 "parse error: {} body: {}",
                 e,
                 String::from_utf8_lossy(&body)
             ))
-        })?;
+        })
+    }
 
-        Ok(Self::convert_response(anthropic_resp))
+    /// Check if request contains thinking blocks (for beta header).
+    fn has_thinking_content(req: &UniversalRequest) -> bool {
+        req.thinking
+            .as_ref()
+            .is_some_and(|t| t.enabled)
+            || req.messages.iter().any(|m| {
+                m.content
+                    .iter()
+                    .any(|b| matches!(b, ContentBlock::Thinking { .. }))
+            })
     }
 }
 
@@ -212,22 +165,23 @@ impl Provider for Anthropic {
         &self.cfg.name
     }
 
-    async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError> {
-        let anthropic_req = Self::convert_request(req);
-        let body = serde_json::to_vec(&anthropic_req)
+    async fn chat(&self, req: &UniversalRequest) -> Result<UniversalResponse, ProviderError> {
+        let has_thinking = Self::has_thinking_content(req);
+        let body = crate::wire::to_anthropic_request_body(req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let (status, resp_body) = self.do_request(body).await?;
+        let (status, resp_body) = self.do_request(body, has_thinking).await?;
         Self::parse_response(status, resp_body)
     }
 
-    async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError> {
-        let mut anthropic_req = Self::convert_request(req);
-        anthropic_req.stream = Some(true);
+    async fn chat_stream(&self, req: &UniversalRequest) -> Result<ChatStream, ProviderError> {
+        let has_thinking = Self::has_thinking_content(req);
+        let mut stream_req = req.clone();
+        stream_req.stream = true;
 
-        let body = serde_json::to_vec(&anthropic_req)
+        let body = crate::wire::to_anthropic_request_body(&stream_req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
-        let request = self.build_request(body)?;
+        let request = self.build_request(body, has_thinking)?;
 
         let connect_timeout = Duration::from_secs(30);
 
@@ -260,15 +214,17 @@ impl Provider for Anthropic {
             )));
         }
 
-        // Transform Anthropic SSE stream to OpenAI-compatible SSE format.
-        // Track model name from message_start for use in subsequent chunks.
-        let model = req.model.clone();
-        let stream_model = Arc::new(std::sync::Mutex::new(model));
+        // Transform Anthropic SSE to OpenAI-compatible SSE format.
+        let stream_state = Arc::new(std::sync::Mutex::new(AnthropicStreamState {
+            model: req.model.clone(),
+            blocks: Vec::new(),
+            tool_call_count: 0,
+        }));
 
         let stream = resp.into_body().into_data_stream().map(move |result| {
-            let stream_model = stream_model.clone();
+            let stream_state = stream_state.clone();
             result
-                .map(move |bytes| Self::convert_stream_chunk(bytes, &stream_model))
+                .map(move |bytes| Self::convert_stream_chunk(bytes, &stream_state))
                 .map_err(|e| ProviderError::Request(e.to_string()))
         });
 
@@ -277,8 +233,13 @@ impl Provider for Anthropic {
 }
 
 impl Anthropic {
-    /// Convert Anthropic SSE event to OpenAI-compatible SSE format.
-    fn convert_stream_chunk(bytes: Bytes, stream_model: &Arc<std::sync::Mutex<String>>) -> Bytes {
+    /// Convert Anthropic SSE events to OpenAI-compatible SSE format.
+    ///
+    /// Preserves thinking, tool_use, and text content blocks.
+    fn convert_stream_chunk(
+        bytes: Bytes,
+        state: &Arc<std::sync::Mutex<AnthropicStreamState>>,
+    ) -> Bytes {
         let text = String::from_utf8_lossy(&bytes);
         let mut output = String::new();
 
@@ -289,30 +250,18 @@ impl Anthropic {
                     continue;
                 }
 
-                if let Ok(event) = serde_json::from_str::<AnthropicStreamEvent>(data) {
-                    // Extract model name from message_start for reuse in all chunks
-                    if event.event_type == "message_start" {
-                        if let Some(ref msg) = event.message {
-                            if let Some(ref model) = msg.model {
-                                if let Ok(mut m) = stream_model.lock() {
-                                    *m = model.clone();
-                                }
-                            }
-                        }
+                match serde_json::from_str::<AnthropicStreamEvent>(data) {
+                    Ok(event) => {
+                        let mut s = state.lock().unwrap_or_else(|poisoned| {
+                            // Recover from poisoned mutex — data is still valid
+                            poisoned.into_inner()
+                        });
+                        Self::emit_openai_events(&event, &mut s, &mut output);
                     }
-
-                    let model = stream_model.lock().map(|m| m.clone()).unwrap_or_default();
-                    if let Some(openai_chunk) = Self::convert_event_to_openai(&event, &model) {
-                        if let Ok(json) = serde_json::to_string(&openai_chunk) {
-                            output.push_str("data: ");
-                            output.push_str(&json);
-                            output.push_str("\n\n");
-                        }
+                    Err(_e) => {
+                        // Silently skip unparseable events (keepalive, etc.)
                     }
                 }
-            } else if !line.is_empty() && !line.starts_with("event:") {
-                output.push_str(line);
-                output.push('\n');
             }
         }
 
@@ -326,48 +275,217 @@ impl Anthropic {
             .as_secs()
     }
 
-    fn convert_event_to_openai(
-        event: &AnthropicStreamEvent,
-        model: &str,
-    ) -> Option<OpenAIStreamChunk> {
-        match event.event_type.as_str() {
-            "content_block_delta" => {
-                let delta = event.delta.as_ref()?;
-                let text = delta.text.as_ref()?;
+    /// Emit one SSE chunk to the output buffer.
+    fn emit_chunk(output: &mut String, chunk: &OpenAIStreamChunk) {
+        if let Ok(json) = serde_json::to_string(chunk) {
+            output.push_str("data: ");
+            output.push_str(&json);
+            output.push_str("\n\n");
+        }
+    }
 
-                Some(OpenAIStreamChunk {
-                    id: "chatcmpl-stream".to_string(),
-                    object: "chat.completion.chunk".to_string(),
-                    created: Self::now_epoch(),
-                    model: model.to_string(),
-                    choices: vec![OpenAIStreamChoice {
-                        index: 0,
-                        delta: OpenAIDelta {
-                            role: None,
-                            content: Some(text.clone()),
+    /// Build a minimal OpenAI stream chunk with the given delta.
+    fn make_chunk(
+        model: &str,
+        delta: OpenAIDelta,
+        finish_reason: Option<&str>,
+        usage: Option<OpenAIStreamUsage>,
+    ) -> OpenAIStreamChunk {
+        OpenAIStreamChunk {
+            id: "chatcmpl-stream".to_string(),
+            object: "chat.completion.chunk".to_string(),
+            created: Self::now_epoch(),
+            model: model.to_string(),
+            choices: vec![OpenAIStreamChoice {
+                index: 0,
+                delta,
+                finish_reason: finish_reason.map(String::from),
+            }],
+            usage,
+        }
+    }
+
+    /// Convert a single Anthropic SSE event to OpenAI SSE, appending to output.
+    fn emit_openai_events(
+        event: &AnthropicStreamEvent,
+        state: &mut AnthropicStreamState,
+        output: &mut String,
+    ) {
+        match event.event_type.as_str() {
+            "message_start" => {
+                if let Some(ref msg) = event.message {
+                    if let Some(ref model) = msg.model {
+                        state.model = model.clone();
+                    }
+                }
+                Self::emit_chunk(
+                    output,
+                    &Self::make_chunk(
+                        &state.model,
+                        OpenAIDelta {
+                            role: Some("assistant".into()),
+                            content: None,
+                            reasoning_content: None,
+                            tool_calls: None,
                         },
-                        finish_reason: None,
-                    }],
-                    usage: None,
-                })
+                        None,
+                        None,
+                    ),
+                );
             }
-            "message_start" => Some(OpenAIStreamChunk {
-                id: "chatcmpl-stream".to_string(),
-                object: "chat.completion.chunk".to_string(),
-                created: Self::now_epoch(),
-                model: model.to_string(),
-                choices: vec![OpenAIStreamChoice {
-                    index: 0,
-                    delta: OpenAIDelta {
-                        role: Some("assistant".to_string()),
-                        content: None,
-                    },
-                    finish_reason: None,
-                }],
-                usage: None,
-            }),
+
+            "content_block_start" => {
+                let idx = event.index.unwrap_or(0) as usize;
+                let cb = match &event.content_block {
+                    Some(cb) => cb,
+                    None => return,
+                };
+
+                // Record block metadata
+                while state.blocks.len() <= idx {
+                    state.blocks.push(BlockInfo::default());
+                }
+                state.blocks[idx].block_type = cb.block_type.clone();
+
+                if cb.block_type == "tool_use" {
+                    let tc_idx = state.tool_call_count;
+                    state.tool_call_count += 1;
+                    state.blocks[idx].tool_call_index = tc_idx;
+                    state.blocks[idx].tool_use_id =
+                        cb.id.clone().unwrap_or_default();
+                    state.blocks[idx].tool_use_name =
+                        cb.name.clone().unwrap_or_default();
+
+                    // Emit initial tool_call with id and name
+                    Self::emit_chunk(
+                        output,
+                        &Self::make_chunk(
+                            &state.model,
+                            OpenAIDelta {
+                                role: None,
+                                content: None,
+                                reasoning_content: None,
+                                tool_calls: Some(vec![OpenAIStreamToolCall {
+                                    index: tc_idx,
+                                    id: Some(
+                                        state.blocks[idx].tool_use_id.clone(),
+                                    ),
+                                    call_type: Some("function".into()),
+                                    function: Some(OpenAIStreamFunction {
+                                        name: Some(
+                                            state.blocks[idx]
+                                                .tool_use_name
+                                                .clone(),
+                                        ),
+                                        arguments: Some(String::new()),
+                                    }),
+                                }]),
+                            },
+                            None,
+                            None,
+                        ),
+                    );
+                }
+            }
+
+            "content_block_delta" => {
+                let idx = event.index.unwrap_or(0) as usize;
+                let delta = match &event.delta {
+                    Some(d) => d,
+                    None => return,
+                };
+                let delta_type = delta.delta_type.as_deref().unwrap_or("");
+
+                match delta_type {
+                    "text_delta" => {
+                        if let Some(text) = &delta.text {
+                            Self::emit_chunk(
+                                output,
+                                &Self::make_chunk(
+                                    &state.model,
+                                    OpenAIDelta {
+                                        role: None,
+                                        content: Some(text.clone()),
+                                        reasoning_content: None,
+                                        tool_calls: None,
+                                    },
+                                    None,
+                                    None,
+                                ),
+                            );
+                        }
+                    }
+                    "thinking_delta" => {
+                        if let Some(thinking) = &delta.thinking {
+                            Self::emit_chunk(
+                                output,
+                                &Self::make_chunk(
+                                    &state.model,
+                                    OpenAIDelta {
+                                        role: None,
+                                        content: None,
+                                        reasoning_content: Some(thinking.clone()),
+                                        tool_calls: None,
+                                    },
+                                    None,
+                                    None,
+                                ),
+                            );
+                        }
+                    }
+                    "input_json_delta" => {
+                        if let Some(json_str) = &delta.partial_json {
+                            let tc_idx = state
+                                .blocks
+                                .get(idx)
+                                .map(|b| b.tool_call_index)
+                                .unwrap_or(0);
+                            Self::emit_chunk(
+                                output,
+                                &Self::make_chunk(
+                                    &state.model,
+                                    OpenAIDelta {
+                                        role: None,
+                                        content: None,
+                                        reasoning_content: None,
+                                        tool_calls: Some(vec![
+                                            OpenAIStreamToolCall {
+                                                index: tc_idx,
+                                                id: None,
+                                                call_type: None,
+                                                function: Some(
+                                                    OpenAIStreamFunction {
+                                                        name: None,
+                                                        arguments: Some(
+                                                            json_str.clone(),
+                                                        ),
+                                                    },
+                                                ),
+                                            },
+                                        ]),
+                                    },
+                                    None,
+                                    None,
+                                ),
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            }
+
             "message_delta" => {
-                // Anthropic sends usage in message_delta (final event before message_stop)
+                let stop_reason = event
+                    .delta
+                    .as_ref()
+                    .and_then(|d| d.stop_reason.as_deref());
+                let finish_reason = stop_reason.map(|r| match r {
+                    "end_turn" | "stop_sequence" => "stop",
+                    "max_tokens" => "length",
+                    "tool_use" => "tool_calls",
+                    _ => "stop",
+                });
+
                 let usage = event.usage.as_ref().map(|u| {
                     let input = u.input_tokens.unwrap_or(0);
                     let output = u.output_tokens.unwrap_or(0);
@@ -378,93 +496,33 @@ impl Anthropic {
                     }
                 });
 
-                Some(OpenAIStreamChunk {
-                    id: "chatcmpl-stream".to_string(),
-                    object: "chat.completion.chunk".to_string(),
-                    created: Self::now_epoch(),
-                    model: model.to_string(),
-                    choices: vec![OpenAIStreamChoice {
-                        index: 0,
-                        delta: OpenAIDelta {
+                Self::emit_chunk(
+                    output,
+                    &Self::make_chunk(
+                        &state.model,
+                        OpenAIDelta {
                             role: None,
                             content: None,
+                            reasoning_content: None,
+                            tool_calls: None,
                         },
-                        finish_reason: None,
-                    }],
-                    usage,
-                })
+                        finish_reason,
+                        usage,
+                    ),
+                );
             }
-            "message_stop" => Some(OpenAIStreamChunk {
-                id: "chatcmpl-stream".to_string(),
-                object: "chat.completion.chunk".to_string(),
-                created: Self::now_epoch(),
-                model: model.to_string(),
-                choices: vec![OpenAIStreamChoice {
-                    index: 0,
-                    delta: OpenAIDelta {
-                        role: None,
-                        content: None,
-                    },
-                    finish_reason: Some("stop".to_string()),
-                }],
-                usage: None,
-            }),
-            _ => None,
+
+            "message_stop" => {
+                output.push_str("data: [DONE]\n\n");
+            }
+
+            // content_block_stop, ping, etc. — no action needed
+            _ => {}
         }
     }
 }
 
-// Anthropic API types
-
-#[derive(Debug, Serialize)]
-struct AnthropicRequest {
-    model: String,
-    messages: Vec<AnthropicMessage>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    system: Option<String>,
-    max_tokens: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    temperature: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    stream: Option<bool>,
-}
-
-#[derive(Debug, Serialize)]
-struct AnthropicMessage {
-    role: String,
-    content: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct AnthropicResponse {
-    id: String,
-    model: String,
-    content: Vec<ContentBlock>,
-    stop_reason: Option<String>,
-    usage: AnthropicUsage,
-}
-
-#[derive(Debug, Deserialize)]
-struct ContentBlock {
-    #[serde(rename = "type")]
-    content_type: String,
-    #[serde(default)]
-    text: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct AnthropicUsage {
-    input_tokens: u32,
-    output_tokens: u32,
-    /// Tokens read from Anthropic's prompt cache
-    #[serde(default)]
-    cache_read_input_tokens: Option<u32>,
-    /// Tokens written to Anthropic's prompt cache
-    #[serde(default)]
-    cache_creation_input_tokens: Option<u32>,
-}
-
-// Anthropic streaming types
+// ── Anthropic streaming types ──
 
 #[derive(Debug, Deserialize)]
 struct AnthropicStreamEvent {
@@ -476,6 +534,12 @@ struct AnthropicStreamEvent {
     message: Option<StreamMessage>,
     #[serde(default)]
     usage: Option<StreamUsage>,
+    /// Present on content_block_start events.
+    #[serde(default)]
+    content_block: Option<StreamContentBlock>,
+    /// Block index for content_block_start / content_block_delta.
+    #[serde(default)]
+    index: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -497,15 +561,51 @@ struct StreamUsage {
     output_tokens: Option<u32>,
 }
 
+/// Delta content within content_block_delta or message_delta events.
 #[derive(Debug, Deserialize)]
 struct StreamDelta {
     #[serde(rename = "type")]
-    #[allow(dead_code)]
     delta_type: Option<String>,
+    #[serde(default)]
     text: Option<String>,
+    #[serde(default)]
+    thinking: Option<String>,
+    #[serde(default)]
+    partial_json: Option<String>,
+    /// Stop reason in message_delta events.
+    #[serde(default)]
+    stop_reason: Option<String>,
 }
 
-// OpenAI streaming types (for conversion)
+/// Content block metadata from content_block_start events.
+#[derive(Debug, Deserialize)]
+struct StreamContentBlock {
+    #[serde(rename = "type")]
+    block_type: String,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// Per-block tracking for streaming conversion.
+#[derive(Default)]
+struct BlockInfo {
+    block_type: String,
+    tool_use_id: String,
+    tool_use_name: String,
+    /// Index in OpenAI tool_calls[] array (only for tool_use blocks).
+    tool_call_index: u32,
+}
+
+/// Shared state across streaming chunks.
+struct AnthropicStreamState {
+    model: String,
+    blocks: Vec<BlockInfo>,
+    tool_call_count: u32,
+}
+
+// ── OpenAI streaming types (for SSE conversion) ──
 
 #[derive(Debug, Serialize)]
 struct OpenAIStreamChunk {
@@ -538,4 +638,27 @@ struct OpenAIDelta {
     role: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_calls: Option<Vec<OpenAIStreamToolCall>>,
+}
+
+#[derive(Debug, Serialize)]
+struct OpenAIStreamToolCall {
+    index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    call_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    function: Option<OpenAIStreamFunction>,
+}
+
+#[derive(Debug, Serialize)]
+struct OpenAIStreamFunction {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    arguments: Option<String>,
 }
