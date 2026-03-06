@@ -14,6 +14,7 @@ pub mod chat_log;
 mod dashboard;
 pub mod feedback;
 pub mod pii_rule;
+pub mod session;
 mod provider;
 mod provider_key;
 mod route;

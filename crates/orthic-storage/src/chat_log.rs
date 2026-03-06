@@ -104,8 +104,9 @@ impl ChatLogStore {
                  status, status_code, error_message,
                  risk_level, risk_types, metadata,
                  trace_id, span_id, parent_span_id, session_id,
+                 response_id, previous_response_id,
                  chain_hash, previous_hash)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
             RETURNING id
             "#,
         )
@@ -138,6 +139,8 @@ impl ChatLogStore {
         .bind(&entry.span_id)
         .bind(&entry.parent_span_id)
         .bind(&entry.session_id)
+        .bind(&entry.response_id)
+        .bind(&entry.previous_response_id)
         .bind(&entry.chain_hash)
         .bind(&entry.previous_hash)
         .fetch_one(&self.pool)
@@ -158,6 +161,7 @@ impl ChatLogStore {
                    status, status_code, error_message,
                    risk_level, risk_types, metadata,
                    trace_id, span_id, parent_span_id, session_id,
+                   response_id, previous_response_id,
                    chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1
@@ -192,6 +196,7 @@ impl ChatLogStore {
                    status, status_code, error_message,
                    risk_level, risk_types, metadata,
                    trace_id, span_id, parent_span_id, session_id,
+                   response_id, previous_response_id,
                    chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE logid = $1 AND workspace_id = $2
@@ -229,6 +234,7 @@ impl ChatLogStore {
                    status, status_code, error_message,
                    risk_level, risk_types, metadata,
                    trace_id, span_id, parent_span_id, session_id,
+                   response_id, previous_response_id,
                    chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE 1=1
@@ -384,6 +390,7 @@ impl ChatLogStore {
                    status, status_code, error_message,
                    risk_level, risk_types, metadata,
                    trace_id, span_id, parent_span_id, session_id,
+                   response_id, previous_response_id,
                    chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE route_id = $1 AND workspace_id = $2
@@ -706,6 +713,7 @@ impl ChatLogStore {
                    status, status_code, error_message,
                    risk_level, risk_types, metadata,
                    trace_id, span_id, parent_span_id, session_id,
+                   response_id, previous_response_id,
                    chain_hash, previous_hash, created_at
             FROM chat_logs
             WHERE session_id = $1 AND organization_id = $2

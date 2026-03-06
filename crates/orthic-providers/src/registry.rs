@@ -1,6 +1,6 @@
 //! Provider registry for managing multiple providers.
 
-use crate::{ChatRequest, ChatResponse, ChatStream, Provider, ProviderError};
+use crate::{ChatStream, Provider, ProviderError, UniversalRequest, UniversalResponse};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -49,13 +49,13 @@ impl ProviderRegistry {
     }
 
     /// Route request to appropriate provider.
-    pub async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError> {
+    pub async fn chat(&self, req: &UniversalRequest) -> Result<UniversalResponse, ProviderError> {
         let provider = self.resolve(&req.model)?;
         provider.chat(req).await
     }
 
     /// Route streaming request.
-    pub async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError> {
+    pub async fn chat_stream(&self, req: &UniversalRequest) -> Result<ChatStream, ProviderError> {
         let provider = self.resolve(&req.model)?;
         provider.chat_stream(req).await
     }
@@ -67,15 +67,16 @@ impl ProviderRegistry {
         }
 
         // Try prefix match (e.g., "gpt-4" -> "openai")
-        for (name, provider) in &self.providers {
-            if model.starts_with(name) {
+        for (_name, provider) in &self.providers {
+            if model.starts_with(_name) {
                 return Ok(provider.clone());
             }
         }
 
         // Fall back to default
-        self.default_provider()
-            .ok_or_else(|| ProviderError::Unavailable(format!("no provider for model: {}", model)))
+        self.default_provider().ok_or_else(|| {
+            ProviderError::Unavailable(format!("no provider for model: {}", model))
+        })
     }
 }
 

@@ -29,6 +29,7 @@ mod pricing;
 mod provider;
 mod provider_key;
 mod route;
+mod session;
 mod user_mgmt;
 mod webhook;
 
@@ -92,6 +93,7 @@ pub use alert::AlertService;
 
 // Audit log management
 pub use audit_log::{AuditLogInfo, AuditLogService, ListAuditLogsQuery, PaginatedAuditLogs};
+pub use session::{SessionMessages, SessionService};
 
 /// Convert StorageError to ConsoleError with proper HTTP status codes.
 ///
