@@ -2,7 +2,7 @@
 
 use super::CompatibleAdapter;
 use crate::traits::ProviderConfig;
-use crate::{ChatRequest, ChatResponse, ChatStream, Provider, ProviderError};
+use crate::{ChatStream, Provider, ProviderError, UniversalRequest, UniversalResponse};
 
 pub struct Ollama {
     inner: CompatibleAdapter,
@@ -40,11 +40,11 @@ impl Provider for Ollama {
         "ollama"
     }
 
-    async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError> {
+    async fn chat(&self, req: &UniversalRequest) -> Result<UniversalResponse, ProviderError> {
         self.inner.chat(req).await
     }
 
-    async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError> {
+    async fn chat_stream(&self, req: &UniversalRequest) -> Result<ChatStream, ProviderError> {
         self.inner.chat_stream(req).await
     }
 }

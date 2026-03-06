@@ -1,6 +1,6 @@
 //! Provider trait definitions.
 
-use crate::{ChatRequest, ChatResponse, ProviderError};
+use crate::{ProviderError, UniversalRequest, UniversalResponse};
 use bytes::Bytes;
 use std::pin::Pin;
 
@@ -14,10 +14,10 @@ pub trait Provider: Send + Sync {
     fn name(&self) -> &str;
 
     /// Non-streaming chat completion.
-    async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError>;
+    async fn chat(&self, req: &UniversalRequest) -> Result<UniversalResponse, ProviderError>;
 
     /// Streaming chat completion.
-    async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError>;
+    async fn chat_stream(&self, req: &UniversalRequest) -> Result<ChatStream, ProviderError>;
 
     /// Check if provider is available.
     fn is_available(&self) -> bool {

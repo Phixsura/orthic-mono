@@ -8,6 +8,7 @@ use crate::quota::QuotaConfig;
 use crate::security::SecurityConfig;
 use crate::target::RoutingConfig;
 use crate::token_limit::TokenLimitConfig;
+use crate::tools::ToolConfig;
 use crate::transform::TransformConfig;
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +81,10 @@ pub struct ParsedRouteConfig {
     /// Token limit handling configuration (truncate, middle-out, fallback).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_limit: Option<TokenLimitConfig>,
+
+    /// Tool execution configuration (server-side tool loop, HTTP webhooks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<ToolConfig>,
 
     /// Logging and audit configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -259,6 +264,7 @@ logging:
         assert!(config.transform.is_none());
         assert!(config.cache.is_none());
         assert!(config.security.is_none());
+        assert!(config.tools.is_none());
         assert!(config.logging.is_none());
     }
 

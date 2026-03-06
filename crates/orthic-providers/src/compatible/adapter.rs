@@ -1,7 +1,7 @@
 //! Generic OpenAI-compatible adapter.
 
 use crate::traits::ProviderConfig;
-use crate::{ChatRequest, ChatResponse, ChatStream, Provider, ProviderError};
+use crate::{ChatStream, Provider, ProviderError, UniversalRequest, UniversalResponse};
 use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
@@ -93,7 +93,7 @@ impl CompatibleAdapter {
         Ok((status, body))
     }
 
-    fn parse_response(status: StatusCode, body: Bytes) -> Result<ChatResponse, ProviderError> {
+    fn parse_response(status: StatusCode, body: Bytes) -> Result<UniversalResponse, ProviderError> {
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
                 String::from_utf8_lossy(&body).to_string(),
@@ -112,7 +112,8 @@ impl CompatibleAdapter {
             )));
         }
 
-        serde_json::from_slice(&body).map_err(|e| {
+        // Parse OpenAI response into UniversalResponse via wire layer
+        crate::wire::parse_openai_response(&body).map_err(|e| {
             ProviderError::Request(format!(
                 "parse error: {} body: {}",
                 e,
@@ -128,8 +129,10 @@ impl Provider for CompatibleAdapter {
         &self.cfg.name
     }
 
-    async fn chat(&self, req: &ChatRequest) -> Result<ChatResponse, ProviderError> {
-        let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
+    async fn chat(&self, req: &UniversalRequest) -> Result<UniversalResponse, ProviderError> {
+        // Serialize as OpenAI format for the provider
+        let body = crate::wire::to_openai_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let mut last_err = ProviderError::Unavailable("no attempts made".into());
 
@@ -173,12 +176,12 @@ impl Provider for CompatibleAdapter {
         Err(last_err)
     }
 
-    async fn chat_stream(&self, req: &ChatRequest) -> Result<ChatStream, ProviderError> {
+    async fn chat_stream(&self, req: &UniversalRequest) -> Result<ChatStream, ProviderError> {
         let mut stream_req = req.clone();
         stream_req.stream = true;
 
-        let body =
-            serde_json::to_vec(&stream_req).map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body = crate::wire::to_openai_request_body(&stream_req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
         let request = self.build_request(body)?;
 
         // Only timeout on connection, not on streaming reads

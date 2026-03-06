@@ -33,6 +33,7 @@ mod pii_rule;
 mod pool;
 mod sso_config;
 mod store;
+mod session_store;
 mod webhook;
 mod workspace;
 
@@ -61,6 +62,7 @@ pub use pool::{create_pool, health_check, DbPool};
 pub use sso_config::SsoConfigStore;
 pub use store::Store;
 pub use webhook::{DeliveryStatus, WebhookEvent, WebhookStore};
+pub use session_store::SessionStore;
 pub use workspace::WorkspaceStore;
 
 // Models: glob re-export acceptable for auto-generated types

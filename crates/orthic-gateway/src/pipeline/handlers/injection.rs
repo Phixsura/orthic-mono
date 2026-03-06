@@ -45,7 +45,7 @@ impl InjectionHandler {
         ctx.request().map(|req| {
             req.messages
                 .iter()
-                .map(|m| m.content.as_str())
+                .map(|m| m.text_content())
                 .collect::<Vec<_>>()
                 .join(" ")
         })

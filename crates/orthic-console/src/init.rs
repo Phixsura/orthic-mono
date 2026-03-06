@@ -18,8 +18,8 @@ use crate::api::openapi_routes;
 use crate::api::{
     alerts_routes, api_key_routes, audit_log_routes, billing_routes, chat_log_routes,
     dashboard_routes, feedback_routes, health_routes, metrics_routes, pii_rule_routes,
-    provider_key_routes, provider_routes, route_routes, synthetic_routes, user_mgmt_routes,
-    webhook_routes,
+    provider_key_routes, provider_routes, route_routes, session_routes, synthetic_routes,
+    user_mgmt_routes, webhook_routes,
 };
 use crate::config::{self, Config};
 use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
@@ -173,6 +173,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .nest("/feedback", feedback_routes())
                 .nest("/pii-rules", pii_rule_routes())
                 .nest("/synthetic", synthetic_routes())
+                .nest("/sessions", session_routes())
         })
         .layer(middleware::from_fn_with_state(
             state.jwt_validator.clone(),

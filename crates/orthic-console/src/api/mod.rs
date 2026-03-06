@@ -33,6 +33,7 @@ pub mod provider_key;
 pub mod route;
 pub mod synthetic;
 pub mod user_mgmt;
+pub mod session;
 pub mod webhook;
 
 pub use alerts::alerts_routes;
@@ -52,4 +53,5 @@ pub use provider_key::provider_key_routes;
 pub use route::route_routes;
 pub use synthetic::synthetic_routes;
 pub use user_mgmt::user_mgmt_routes;
+pub use session::session_routes;
 pub use webhook::webhook_routes;

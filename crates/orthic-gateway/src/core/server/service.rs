@@ -1,6 +1,7 @@
 //! Proxy service with hook support.
 
 use super::super::hooks::{HookContext, Hooks, NoopHooks, ProxyError, Usage};
+use super::format::{self, ResponseFormat};
 use super::handler::{self, BoxBody};
 use bytes::Bytes;
 use futures::StreamExt;
@@ -8,7 +9,7 @@ use http::{header::HeaderValue, Method, Request, Response, StatusCode};
 use http_body_util::BodyExt;
 use hyper::body::Frame;
 use orthic_common::{LogId, OrthicError};
-use orthic_providers::{ChatRequest, ProviderError, ProviderRegistry};
+use orthic_providers::{ProviderError, ProviderRegistry, UniversalRequest};
 use orthic_telemetry::{debug_, info_span_, warn_};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -112,7 +113,14 @@ impl<H: Hooks> ProxyService<H> {
         let mut response = async {
             match (method, path.as_str()) {
                 (Method::GET, "/health") => handler::health(),
-                (Method::POST, "/v1/chat/completions") => self.chat(req, &logid).await,
+                (Method::POST, "/v1/chat/completions")
+                | (Method::POST, "/v1/universal")
+                | (Method::POST, "/v1/responses")
+                | (Method::POST, "/v1/messages") => self.chat(req, &logid).await,
+                (Method::POST, "/v1/sessions") => self.session_create(req).await,
+                _ if path.starts_with("/v1/sessions/") => {
+                    self.session_by_id(req, &path).await
+                }
                 _ => handler::not_found(),
             }
         }
@@ -131,7 +139,7 @@ impl<H: Hooks> ProxyService<H> {
         response.headers_mut().insert(
             "Access-Control-Expose-Headers",
             HeaderValue::from_static(
-                "X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, X-Fallback-From",
+                "X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, X-Fallback-From, X-Session-Id, X-Response-Id",
             ),
         );
 
@@ -238,6 +246,9 @@ impl<H: Hooks> ProxyService<H> {
         let method = req.method().to_string();
         let path = req.uri().path().to_string();
 
+        // Resolve response format from headers + path before consuming the request
+        let response_format = format::resolve(req.headers(), &path);
+
         let body = match req.collect().await {
             Ok(b) => b.to_bytes(),
             Err(e) => {
@@ -246,7 +257,21 @@ impl<H: Hooks> ProxyService<H> {
             }
         };
 
-        let mut chat_req: ChatRequest = match serde_json::from_slice(&body) {
+        // Parse request body based on endpoint:
+        // - /v1/universal: direct UniversalRequest deserialization
+        // - /v1/responses: Responses API wire format parsing
+        // - /v1/messages: Anthropic Messages API wire format parsing
+        // - /v1/chat/completions: OpenAI Chat Completions wire format parsing
+        let parse_result: Result<UniversalRequest, serde_json::Error> = if path == "/v1/universal" {
+            serde_json::from_slice(&body)
+        } else if path == "/v1/responses" {
+            orthic_providers::wire::parse_responses_request(&body)
+        } else if path == "/v1/messages" {
+            orthic_providers::wire::parse_anthropic_request(&body)
+        } else {
+            orthic_providers::wire::parse_openai_request(&body)
+        };
+        let mut chat_req: UniversalRequest = match parse_result {
             Ok(r) => r,
             Err(e) => {
                 warn_!(error = %e, "invalid request body");
@@ -338,18 +363,37 @@ impl<H: Hooks> ProxyService<H> {
             }
         }
 
-        debug_!(model = %chat_req.model, stream = chat_req.stream, "chat request");
+        // Store response format for downstream serialization
+        let response_format_str = match response_format {
+            ResponseFormat::OrthicNative => "native",
+            ResponseFormat::OpenAI => "openai",
+            ResponseFormat::Responses => "responses",
+            ResponseFormat::Anthropic => "anthropic",
+        };
+        ctx.extensions
+            .insert("response_format", response_format_str.to_string());
+
+        // Merge body session_id into context when no header was provided.
+        // Orthic Native protocol sends session_id in the JSON body.
+        if ctx.extensions.get("session_id").is_none() {
+            if let Some(ref sid) = chat_req.session_id {
+                ctx.extensions.insert("session_id", sid.clone());
+                Span::current().record("session_id", sid.as_str());
+            }
+        }
+
+        debug_!(model = %chat_req.model, stream = chat_req.stream, format = response_format_str, "chat request");
 
         // Hook: on_request (authentication, validation)
         if let Err(e) = self.hooks.on_request(&mut ctx).await {
             warn_!(error = %e, "on_request hook rejected");
-            return Self::hook_error_response(&e);
+            return Self::hook_error_for_format(&e, response_format);
         }
 
         // Hook: before_forward (request modification)
         if let Err(e) = self.hooks.before_forward(&mut ctx, &mut chat_req).await {
             warn_!(error = %e, "before_forward hook rejected");
-            return Self::hook_error_response(&e);
+            return Self::hook_error_for_format(&e, response_format);
         }
 
         // For streaming requests, ensure stream_options.include_usage is enabled
@@ -361,16 +405,17 @@ impl<H: Hooks> ProxyService<H> {
         }
 
         if chat_req.stream {
-            self.chat_stream(chat_req, ctx).await
+            self.chat_stream(chat_req, ctx, response_format).await
         } else {
-            self.chat_non_stream(chat_req, ctx).await
+            self.chat_non_stream(chat_req, ctx, response_format).await
         }
     }
 
     async fn chat_non_stream(
         &self,
-        chat_req: ChatRequest,
+        chat_req: UniversalRequest,
         mut ctx: HookContext,
+        response_format: ResponseFormat,
     ) -> Response<BoxBody> {
         // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
         let result = if let Some(hook_result) = self.hooks.forward_chat(&ctx, &chat_req).await {
@@ -382,17 +427,21 @@ impl<H: Hooks> ProxyService<H> {
 
         match result {
             Ok(resp) => {
+                // Capture response content for session message storage
+                if let Ok(content_json) = serde_json::to_value(&resp.content) {
+                    if let Ok(s) = serde_json::to_string(&content_json) {
+                        ctx.extensions.insert("response_content_blocks", s);
+                    }
+                }
+
                 // Extract usage for hooks (including cache tokens from provider)
-                let usage = resp
-                    .usage
-                    .as_ref()
-                    .map(|u| Usage {
-                        input_tokens: u.prompt_tokens as i32,
-                        output_tokens: u.completion_tokens as i32,
-                        cached_input_tokens: u.cached_input_tokens.map(|t| t as i32),
-                        cache_write_tokens: u.cache_creation_input_tokens.map(|t| t as i32),
-                    })
-                    .unwrap_or_default();
+                let u = &resp.usage;
+                let usage = Usage {
+                    input_tokens: u.input_tokens as i32,
+                    output_tokens: u.output_tokens as i32,
+                    cached_input_tokens: u.cache_read_tokens.map(|t| t as i32),
+                    cache_write_tokens: u.cache_creation_tokens.map(|t| t as i32),
+                };
 
                 // Hook: after_response (billing, logging)
                 if let Err(e) = self.hooks.after_response(&mut ctx, &usage).await {
@@ -400,10 +449,34 @@ impl<H: Hooks> ProxyService<H> {
                     // Don't fail the response, just log
                 }
 
-                let body = serde_json::to_vec(&resp).unwrap_or_default();
+                // Serialize response based on negotiated format
+                let body = match response_format {
+                    ResponseFormat::OrthicNative => serde_json::to_vec(&resp),
+                    ResponseFormat::OpenAI => {
+                        serde_json::to_vec(&orthic_providers::wire::to_openai_response(&resp))
+                    }
+                    ResponseFormat::Responses => {
+                        serde_json::to_vec(&orthic_providers::wire::to_responses_response(&resp))
+                    }
+                    ResponseFormat::Anthropic => {
+                        serde_json::to_vec(&orthic_providers::wire::to_anthropic_response(&resp))
+                    }
+                };
+                let body = match body {
+                    Ok(b) => b,
+                    Err(e) => {
+                        warn_!(error = %e, "failed to serialize response");
+                        return Self::provider_error_for_format(
+                            &orthic_providers::ProviderError::Request(
+                                "response serialization failed".into(),
+                            ),
+                            response_format,
+                        );
+                    }
+                };
                 let response = Response::builder()
                     .status(200)
-                    .header("content-type", "application/json");
+                    .header("content-type", response_format.content_type());
                 let response = Self::add_tracking_headers(response, &ctx);
                 response
                     .body(handler::full(body))
@@ -412,12 +485,17 @@ impl<H: Hooks> ProxyService<H> {
             Err(e) => {
                 let proxy_error = ProxyError::Provider(e.to_string());
                 self.hooks.on_error(&ctx, &proxy_error).await;
-                Self::provider_error_response(&e)
+                Self::provider_error_for_format(&e, response_format)
             }
         }
     }
 
-    async fn chat_stream(&self, chat_req: ChatRequest, ctx: HookContext) -> Response<BoxBody> {
+    async fn chat_stream(
+        &self,
+        chat_req: UniversalRequest,
+        ctx: HookContext,
+        response_format: ResponseFormat,
+    ) -> Response<BoxBody> {
         // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
         let result =
             if let Some(hook_result) = self.hooks.forward_chat_stream(&ctx, &chat_req).await {
@@ -433,13 +511,35 @@ impl<H: Hooks> ProxyService<H> {
                 let tracker = super::stream::StreamTracker::new();
                 let tracker_for_stream = tracker.clone();
 
-                // Transform provider stream to infallible stream with usage tracking
+                // Create format-aware SSE converter
+                let mut formatter = match response_format {
+                    ResponseFormat::OpenAI => {
+                        orthic_providers::wire::stream::StreamFormatter::openai()
+                    }
+                    ResponseFormat::Responses => {
+                        orthic_providers::wire::stream::StreamFormatter::responses(
+                            &chat_req.model,
+                        )
+                    }
+                    ResponseFormat::OrthicNative => {
+                        orthic_providers::wire::stream::StreamFormatter::native(&chat_req.model)
+                    }
+                    ResponseFormat::Anthropic => {
+                        orthic_providers::wire::stream::StreamFormatter::anthropic(
+                            &chat_req.model,
+                        )
+                    }
+                };
+
+                // Transform provider stream to infallible stream with usage tracking + format conversion
                 let stream = upstream.map(move |result| {
                     let frame: Result<Frame<Bytes>, Infallible> = match result {
                         Ok(bytes) => {
-                            // Track usage from SSE data
+                            // Track usage from ORIGINAL OpenAI bytes (before conversion)
                             tracker_for_stream.process_chunk(&bytes);
-                            Ok(Frame::data(bytes))
+                            // Convert to target format
+                            let converted = formatter.convert(&bytes);
+                            Ok(Frame::data(converted))
                         }
                         Err(e) => {
                             warn_!(error = %e, "stream error");
@@ -478,6 +578,16 @@ impl<H: Hooks> ProxyService<H> {
                         "stream completed with usage"
                     );
 
+                    // Capture accumulated response content for session message storage
+                    let blocks = tracker_for_completion.take_content_blocks();
+                    if !blocks.is_empty() {
+                        if let Ok(s) = serde_json::to_string(&blocks) {
+                            ctx_for_completion
+                                .extensions
+                                .insert("response_content_blocks", s);
+                        }
+                    }
+
                     if let Err(e) = hooks_for_completion
                         .after_response(&mut ctx_for_completion, &usage)
                         .await
@@ -499,7 +609,7 @@ impl<H: Hooks> ProxyService<H> {
             Err(e) => {
                 let proxy_error = ProxyError::Provider(e.to_string());
                 self.hooks.on_error(&ctx, &proxy_error).await;
-                Self::provider_error_response(&e)
+                Self::provider_error_for_format(&e, response_format)
             }
         }
     }
@@ -533,6 +643,12 @@ impl<H: Hooks> ProxyService<H> {
         if let Some(span_id) = ctx.extensions.get("span_id") {
             builder = builder.header("X-Span-Id", span_id);
         }
+        if let Some(session_id) = ctx.extensions.get("session_id") {
+            builder = builder.header("X-Session-Id", session_id);
+        }
+        if let Some(response_id) = ctx.extensions.get("response_id") {
+            builder = builder.header("X-Response-Id", response_id);
+        }
 
         // Route/provider attribution headers
         if let Some(route_id) = ctx.extensions.get("route_id") {
@@ -558,7 +674,18 @@ impl<H: Hooks> ProxyService<H> {
             .expect("error response body build should not fail")
     }
 
-    fn provider_error_response(e: &ProviderError) -> Response<BoxBody> {
+    /// Format-aware hook error — wraps OrthicError in the client's expected shape.
+    fn hook_error_for_format(e: &OrthicError, fmt: ResponseFormat) -> Response<BoxBody> {
+        let body = format_error_json(fmt, e.status(), &e.message);
+        Response::builder()
+            .status(e.status())
+            .header("content-type", "application/json")
+            .body(handler::full(body))
+            .expect("error response body build should not fail")
+    }
+
+    /// Format-aware provider error — wraps ProviderError in the client's expected shape.
+    fn provider_error_for_format(e: &ProviderError, fmt: ResponseFormat) -> Response<BoxBody> {
         let (status, msg) = match e {
             ProviderError::Auth(s) => (StatusCode::UNAUTHORIZED, s.as_str()),
             ProviderError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate limited"),
@@ -567,6 +694,204 @@ impl<H: Hooks> ProxyService<H> {
             ProviderError::Request(s) => (StatusCode::BAD_GATEWAY, s.as_str()),
         };
         warn_!(error = %e, "provider error");
-        handler::error(status, msg)
+        let body = format_error_json(fmt, status, msg);
+        Response::builder()
+            .status(status)
+            .header("content-type", "application/json")
+            .body(handler::full(body))
+            .expect("error response body build should not fail")
+    }
+
+    // ── Session endpoints ──
+
+    /// Extract Bearer token from request.
+    fn extract_api_key(req: &Request<hyper::body::Incoming>) -> Option<String> {
+        req.headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .map(|s| s.to_string())
+    }
+
+    /// POST /v1/sessions — create a new session.
+    async fn session_create(
+        &self,
+        req: Request<hyper::body::Incoming>,
+    ) -> Response<BoxBody> {
+        let api_key = match Self::extract_api_key(&req) {
+            Some(k) => k,
+            None => return handler::error(StatusCode::UNAUTHORIZED, "API key required"),
+        };
+
+        let body = match req.collect().await {
+            Ok(b) => b.to_bytes(),
+            Err(e) => {
+                warn_!(error = %e, "failed to read session request body");
+                return handler::error(StatusCode::BAD_REQUEST, "invalid request body");
+            }
+        };
+
+        match self.hooks.session_create(&api_key, &body).await {
+            Ok(json) => match serde_json::to_vec(&json) {
+                Ok(data) => Response::builder()
+                    .status(StatusCode::CREATED)
+                    .header("content-type", "application/json")
+                    .body(handler::full(data))
+                    .expect("response build should not fail"),
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize session response");
+                    handler::error(StatusCode::INTERNAL_SERVER_ERROR, "serialization error")
+                }
+            },
+            Err(e) => Self::hook_error_response(&e),
+        }
+    }
+
+    /// GET/DELETE /v1/sessions/{id} — get or delete a session.
+    async fn session_by_id(
+        &self,
+        req: Request<hyper::body::Incoming>,
+        path: &str,
+    ) -> Response<BoxBody> {
+        let api_key = match Self::extract_api_key(&req) {
+            Some(k) => k,
+            None => return handler::error(StatusCode::UNAUTHORIZED, "API key required"),
+        };
+
+        // Extract session ID from "/v1/sessions/{id}"
+        let session_id = match path.strip_prefix("/v1/sessions/") {
+            Some(id) if !id.is_empty() && !id.contains('/') => id,
+            _ => return handler::not_found(),
+        };
+
+        let method = req.method().clone();
+        match method {
+            Method::GET => match self.hooks.session_get(&api_key, session_id).await {
+                Ok(json) => match serde_json::to_vec(&json) {
+                    Ok(data) => Response::builder()
+                        .status(StatusCode::OK)
+                        .header("content-type", "application/json")
+                        .body(handler::full(data))
+                        .expect("response build should not fail"),
+                    Err(e) => {
+                        warn_!(error = %e, "failed to serialize session response");
+                        handler::error(StatusCode::INTERNAL_SERVER_ERROR, "serialization error")
+                    }
+                },
+                Err(e) => Self::hook_error_response(&e),
+            },
+            Method::DELETE => match self.hooks.session_delete(&api_key, session_id).await {
+                Ok(json) => match serde_json::to_vec(&json) {
+                    Ok(data) => Response::builder()
+                        .status(StatusCode::OK)
+                        .header("content-type", "application/json")
+                        .body(handler::full(data))
+                        .expect("response build should not fail"),
+                    Err(e) => {
+                        warn_!(error = %e, "failed to serialize session response");
+                        handler::error(StatusCode::INTERNAL_SERVER_ERROR, "serialization error")
+                    }
+                },
+                Err(e) => Self::hook_error_response(&e),
+            },
+            _ => handler::error(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
+        }
+    }
+}
+
+// ── Format-aware error serialization ──
+
+/// Produce a JSON error body matching the client's expected wire format.
+fn format_error_json(fmt: ResponseFormat, status: StatusCode, message: &str) -> String {
+    let json = match fmt {
+        ResponseFormat::Anthropic => {
+            let error_type = anthropic_error_type(status);
+            serde_json::json!({
+                "type": "error",
+                "error": {
+                    "type": error_type,
+                    "message": message,
+                }
+            })
+        }
+        ResponseFormat::Responses => {
+            serde_json::json!({
+                "error": {
+                    "message": message,
+                    "type": openai_error_type(status),
+                    "code": status.as_u16(),
+                }
+            })
+        }
+        // OpenAI and OrthicNative use the simple `{"error":"..."}` shape
+        _ => serde_json::json!({"error": message}),
+    };
+    serde_json::to_string(&json).unwrap_or_else(|_| format!(r#"{{"error":"{}"}}"#, message))
+}
+
+fn anthropic_error_type(status: StatusCode) -> &'static str {
+    match status.as_u16() {
+        400 => "invalid_request_error",
+        401 => "authentication_error",
+        403 => "permission_error",
+        404 => "not_found_error",
+        429 => "rate_limit_error",
+        500..=599 => "api_error",
+        _ => "api_error",
+    }
+}
+
+fn openai_error_type(status: StatusCode) -> &'static str {
+    match status.as_u16() {
+        400 => "invalid_request_error",
+        401 => "invalid_api_key",
+        403 => "insufficient_permissions",
+        404 => "not_found_error",
+        429 => "rate_limit_exceeded",
+        500..=599 => "server_error",
+        _ => "server_error",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_anthropic_error_format() {
+        let body = format_error_json(ResponseFormat::Anthropic, StatusCode::UNAUTHORIZED, "invalid key");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+        assert_eq!(parsed["type"], "error");
+        assert_eq!(parsed["error"]["type"], "authentication_error");
+        assert_eq!(parsed["error"]["message"], "invalid key");
+    }
+
+    #[test]
+    fn test_anthropic_error_rate_limited() {
+        let body = format_error_json(ResponseFormat::Anthropic, StatusCode::TOO_MANY_REQUESTS, "rate limited");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+        assert_eq!(parsed["error"]["type"], "rate_limit_error");
+    }
+
+    #[test]
+    fn test_responses_error_format() {
+        let body = format_error_json(ResponseFormat::Responses, StatusCode::BAD_REQUEST, "invalid param");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+        assert_eq!(parsed["error"]["type"], "invalid_request_error");
+        assert_eq!(parsed["error"]["message"], "invalid param");
+        assert_eq!(parsed["error"]["code"], 400);
+    }
+
+    #[test]
+    fn test_openai_error_format_unchanged() {
+        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::BAD_GATEWAY, "upstream fail");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+        assert_eq!(parsed["error"], "upstream fail");
+        // Should NOT have nested error object
+        assert!(parsed["error"].as_str().is_some());
     }
 }

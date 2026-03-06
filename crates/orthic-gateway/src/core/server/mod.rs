@@ -9,10 +9,12 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
+pub mod format;
 mod handler;
 mod service;
 pub mod stream;
 
+pub use format::ResponseFormat;
 pub use handler::{empty, error, full, health, not_found, stream as stream_body, BoxBody};
 pub use service::ProxyService;
 pub use stream::StreamTracker;

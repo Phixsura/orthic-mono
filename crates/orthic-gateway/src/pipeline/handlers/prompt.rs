@@ -6,7 +6,7 @@
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::routing::{PromptConfig, SystemPromptConfig, SystemPromptMode};
 use async_trait::async_trait;
-use orthic_providers::{Message, Role};
+use orthic_providers::{UniversalMessage, Role};
 use orthic_telemetry::{debug_, info_, metrics};
 use std::collections::HashMap;
 
@@ -61,10 +61,10 @@ impl PromptHandler {
 
     /// Inject system prompt into messages based on configuration.
     fn inject_system_prompt(
-        messages: &[Message],
+        messages: &[UniversalMessage],
         config: &SystemPromptConfig,
         variables: &Option<HashMap<String, serde_json::Value>>,
-    ) -> Vec<Message> {
+    ) -> Vec<UniversalMessage> {
         // Get template content, return original if no template
         let template = match &config.template {
             Some(t) => t,
@@ -72,10 +72,7 @@ impl PromptHandler {
         };
 
         let content = Self::apply_variables(template, variables);
-        let system_message = Message {
-            role: Role::System,
-            content,
-        };
+        let system_message = UniversalMessage::text(Role::System, content);
 
         // Check if user override is allowed (default: true)
         let allow_user_override = config.allow_user_override.unwrap_or(true);
@@ -111,15 +108,12 @@ impl PromptHandler {
                                 system_message.clone()
                             } else if matches!(m.role, Role::System) && !allow_user_override {
                                 // Skip additional system messages if user override not allowed
-                                Message {
-                                    role: Role::System,
-                                    content: String::new(),
-                                }
+                                UniversalMessage::text(Role::System, "")
                             } else {
                                 m.clone()
                             }
                         })
-                        .filter(|m| !m.content.is_empty() || !matches!(m.role, Role::System))
+                        .filter(|m| !m.text_content().is_empty() || !matches!(m.role, Role::System))
                         .collect()
                 } else {
                     // No system message exists, prepend
@@ -137,10 +131,10 @@ impl PromptHandler {
                         .iter()
                         .map(|m| {
                             if matches!(m.role, Role::System) {
-                                Message {
-                                    role: Role::System,
-                                    content: format!("{}\n\n{}", system_message.content, m.content),
-                                }
+                                UniversalMessage::text(
+                                    Role::System,
+                                    format!("{}\n\n{}", system_message.text_content(), m.text_content()),
+                                )
                             } else {
                                 m.clone()
                             }
@@ -270,11 +264,8 @@ impl Handler<PipelineContext> for PromptHandler {
 mod tests {
     use super::*;
 
-    fn make_message(role: Role, content: &str) -> Message {
-        Message {
-            role,
-            content: content.to_string(),
-        }
+    fn make_message(role: Role, content: &str) -> UniversalMessage {
+        UniversalMessage::text(role, content)
     }
 
     #[test]
@@ -349,7 +340,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 3);
         assert!(matches!(result[0].role, Role::System));
-        assert_eq!(result[0].content, "You are a helpful assistant.");
+        assert_eq!(result[0].text_content(), "You are a helpful assistant.");
     }
 
     #[test]
@@ -369,7 +360,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 2);
         assert!(matches!(result[0].role, Role::System));
-        assert_eq!(result[0].content, "New system prompt");
+        assert_eq!(result[0].text_content(), "New system prompt");
         assert!(matches!(result[1].role, Role::User));
     }
 
@@ -390,7 +381,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 2);
         assert!(matches!(result[0].role, Role::System));
-        assert_eq!(result[0].content, "New system prompt");
+        assert_eq!(result[0].text_content(), "New system prompt");
     }
 
     #[test]
@@ -407,7 +398,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 2);
         assert!(matches!(result[0].role, Role::System));
-        assert_eq!(result[0].content, "System prompt");
+        assert_eq!(result[0].text_content(), "System prompt");
     }
 
     #[test]
@@ -427,8 +418,8 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 2);
         assert!(matches!(result[0].role, Role::System));
-        assert!(result[0].content.contains("Platform rules"));
-        assert!(result[0].content.contains("User's system prompt"));
+        assert!(result[0].text_content().contains("Platform rules"));
+        assert!(result[0].text_content().contains("User's system prompt"));
     }
 
     #[test]
@@ -448,7 +439,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 2);
         assert!(matches!(result[0].role, Role::System));
-        assert_eq!(result[0].content, "User's system prompt");
+        assert_eq!(result[0].text_content(), "User's system prompt");
     }
 
     #[test]
@@ -474,7 +465,7 @@ mod tests {
         let result = PromptHandler::inject_system_prompt(&messages, &config, &Some(variables));
         assert_eq!(result.len(), 2);
         assert_eq!(
-            result[0].content,
+            result[0].text_content(),
             "You are an AI assistant helping with coding."
         );
     }
@@ -492,6 +483,6 @@ mod tests {
 
         let result = PromptHandler::inject_system_prompt(&messages, &config, &None);
         assert_eq!(result.len(), 1);
-        assert_eq!(result[0].content, "Hello");
+        assert_eq!(result[0].text_content(), "Hello");
     }
 }

@@ -84,6 +84,14 @@ pub struct AuditEvent {
     pub span_id: Option<String>,
     pub parent_span_id: Option<String>,
     pub session_id: Option<String>,
+    pub response_id: Option<String>,
+    pub previous_response_id: Option<String>,
+
+    // Tool loop metrics
+    pub tool_iterations: Option<u32>,
+    pub tool_calls_count: Option<u32>,
+    pub tool_errors_count: Option<u32>,
+    pub tool_latency_ms: Option<u64>,
 }
 
 impl AuditEvent {
@@ -121,6 +129,12 @@ impl AuditEvent {
             span_id: None,
             parent_span_id: None,
             session_id: None,
+            response_id: None,
+            previous_response_id: None,
+            tool_iterations: None,
+            tool_calls_count: None,
+            tool_errors_count: None,
+            tool_latency_ms: None,
         }
     }
 
