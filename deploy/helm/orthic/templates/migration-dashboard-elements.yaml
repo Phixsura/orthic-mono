@@ -144,20 +144,17 @@ spec:
           echo "Migration completed successfully!"
         env:
         - name: PGHOST
-          value: {{ .Values.postgresql.host | quote }}
+          value: "{{ include "orthic.fullname" . }}-postgresql"
         - name: PGPORT
-          value: {{ .Values.postgresql.port | quote }}
+          value: "5432"
         - name: PGDATABASE
-          value: {{ .Values.postgresql.database | quote }}
+          value: {{ .Values.postgresql.auth.database | quote }}
         - name: PGUSER
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.postgresql.existingSecret | default (printf "%s-postgresql" (include "orthic.fullname" .)) }}
-              key: username
+          value: {{ .Values.postgresql.auth.username | quote }}
         - name: PGPASSWORD
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.postgresql.existingSecret | default (printf "%s-postgresql" (include "orthic.fullname" .)) }}
+              name: {{ include "orthic.fullname" . }}-postgresql
               key: password
         resources:
           requests:
