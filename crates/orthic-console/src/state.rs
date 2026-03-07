@@ -12,7 +12,7 @@ use crate::middleware::JwtValidator;
 use crate::service::{
     AlertService, ApiKeyService, AuditLogService, BillingService, CacheInvalidator, ChatLogService,
     DashboardService, FeedbackService, PiiRuleService, ProviderKeyService, ProviderService,
-    RouteService, UserMgmtService, WebhookService,
+    RouteService, SessionService, UserMgmtService, WebhookService,
 };
 
 /// Application state shared across all routes.
@@ -51,6 +51,7 @@ pub struct AppState {
     pub dashboard_service: DashboardService,
     pub user_mgmt_service: UserMgmtService,
     pub alert_service: AlertService,
+    pub session_service: SessionService,
 }
 
 impl AppState {
@@ -79,6 +80,7 @@ impl AppState {
         let dashboard_service = DashboardService::new(store.clone());
         let user_mgmt_service = UserMgmtService::new(store.clone());
         let alert_service = AlertService::new(store.clone());
+        let session_service = SessionService::new(store.clone());
 
         Self {
             pool,
@@ -100,6 +102,7 @@ impl AppState {
             dashboard_service,
             user_mgmt_service,
             alert_service,
+            session_service,
         }
     }
 }

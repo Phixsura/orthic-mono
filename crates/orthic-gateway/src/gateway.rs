@@ -319,7 +319,9 @@ impl GatewayService {
             .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
         response.headers_mut().insert(
             "Access-Control-Expose-Headers",
-            HeaderValue::from_static("X-Log-Id"),
+            HeaderValue::from_static(
+                "X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, X-Fallback-From, X-Session-Id, X-Response-Id",
+            ),
         );
 
         Ok(response)

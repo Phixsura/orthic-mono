@@ -28,7 +28,7 @@ use http_body_util::{BodyExt, Full};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use orthic_providers::{
-    ChatRequest, ChatResponse, ChatStream, Choice, Message, ProviderError, Role, Usage,
+    ChatStream, ContentBlock, ProviderError, UniversalRequest, UniversalResponse, Usage,
 };
 use orthic_storage::Provider;
 use orthic_telemetry::{debug_, info_, warn_};
@@ -41,6 +41,10 @@ use tokio::time::timeout;
 
 type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
+
+/// Maximum size for error response bodies (64 KB).
+/// Prevents OOM from malicious/misconfigured upstream servers sending huge error responses.
+const MAX_ERROR_BODY_SIZE: usize = 65_536;
 
 /// Mock provider configuration from provider.metadata.
 ///
@@ -128,7 +132,7 @@ impl DynamicForwarder {
         // QUAL (QUAL-H001 fix): Use try pattern with better error message for native roots loading
         let https_connector = match hyper_rustls::HttpsConnectorBuilder::new().with_native_roots() {
             Ok(builder) => builder
-                .https_or_http()
+                .https_only()
                 .enable_http1()
                 .enable_http2()
                 .wrap_connector(http_connector),
@@ -198,19 +202,35 @@ impl DynamicForwarder {
     pub async fn chat_once(
         &self,
         provider: &Provider,
-        req: &ChatRequest,
+        req: &UniversalRequest,
         decrypted_key: Option<&str>,
-    ) -> Result<ChatResponse, ProviderError> {
+    ) -> Result<UniversalResponse, ProviderError> {
         // Detect mock provider
         if Self::is_mock_provider(provider) {
             return self.mock_chat(provider, req).await;
+        }
+
+        // Detect Responses API provider
+        if Self::is_responses_provider(provider) {
+            return self.responses_chat(provider, req, decrypted_key).await;
+        }
+
+        // Detect Gemini provider
+        if Self::is_gemini_provider(provider) {
+            return self.gemini_chat(provider, req, decrypted_key).await;
+        }
+
+        // Detect Anthropic provider
+        if Self::is_anthropic_provider(provider) {
+            return self.anthropic_chat(provider, req, decrypted_key).await;
         }
 
         let endpoint = format!(
             "{}/chat/completions",
             provider.base_url.trim_end_matches('/')
         );
-        let body = serde_json::to_vec(req).map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body = orthic_providers::wire::to_openai_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let result = self
             .do_request_with_key(&endpoint, provider, body, decrypted_key)
@@ -227,6 +247,562 @@ impl DynamicForwarder {
         provider.provider_type == "mock" || provider.base_url.starts_with("internal://mock")
     }
 
+    /// Check if this provider uses the Responses API format.
+    pub fn is_responses_provider(provider: &Provider) -> bool {
+        provider.provider_type == "responses"
+    }
+
+    /// Check if this provider uses the Gemini API format.
+    pub fn is_gemini_provider(provider: &Provider) -> bool {
+        provider.provider_type == "gemini"
+    }
+
+    /// Check if this provider uses the Anthropic Messages API format.
+    pub fn is_anthropic_provider(provider: &Provider) -> bool {
+        provider.provider_type == "anthropic"
+    }
+
+    /// Forward a non-streaming request using Responses API format.
+    async fn responses_chat(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<UniversalResponse, ProviderError> {
+        let endpoint = format!("{}/v1/responses", provider.base_url.trim_end_matches('/'));
+        let body = orthic_providers::wire::to_responses_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let (status, resp_body) = self
+            .do_request_with_key(&endpoint, provider, body, decrypted_key)
+            .await?;
+
+        Self::parse_responses_response(status, resp_body)
+    }
+
+    /// Forward a streaming request using Responses API format.
+    /// Converts upstream Responses SSE to OpenAI SSE so StreamTracker works.
+    async fn responses_chat_stream(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<ChatStream, ProviderError> {
+        let endpoint = format!("{}/v1/responses", provider.base_url.trim_end_matches('/'));
+
+        // Build body with stream=true
+        let mut body_value: serde_json::Value = serde_json::from_slice(
+            &orthic_providers::wire::to_responses_request_body(req)
+                .map_err(|e| ProviderError::Request(e.to_string()))?,
+        )
+        .map_err(|e| ProviderError::Request(e.to_string()))?;
+        body_value["stream"] = serde_json::Value::Bool(true);
+
+        let body =
+            serde_json::to_vec(&body_value).map_err(|e| ProviderError::Request(e.to_string()))?;
+        let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
+
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.connect_timeout.as_millis(),
+            "sending responses api stream request"
+        );
+
+        let resp = timeout(self.connect_timeout, self.client.request(request))
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = resp.status();
+
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        // Convert Responses SSE to OpenAI SSE for StreamTracker compatibility.
+        // SseLineBuffer prevents data loss from TCP chunk splitting.
+        let model = req.model.clone();
+        let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_responses_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
+
+        Ok(Box::pin(stream))
+    }
+
+    /// Parse Responses API response with status code checking.
+    fn parse_responses_response(
+        status: StatusCode,
+        body: Bytes,
+    ) -> Result<UniversalResponse, ProviderError> {
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        orthic_providers::wire::parse_responses_response(&body).map_err(|e| {
+            ProviderError::Request(format!(
+                "parse error: {} body: {}",
+                e,
+                String::from_utf8_lossy(&body)
+            ))
+        })
+    }
+
+    /// Forward a non-streaming request using Gemini API format.
+    async fn gemini_chat(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<UniversalResponse, ProviderError> {
+        let endpoint = format!(
+            "{}/v1beta/models/{}:generateContent",
+            provider.base_url.trim_end_matches('/'),
+            sanitize_model_name(&req.model)
+        );
+        let body = orthic_providers::wire::to_gemini_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let request =
+            self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
+
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.request_timeout.as_millis(),
+            "sending gemini request"
+        );
+
+        let resp = timeout(self.request_timeout, self.client.request(request))
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = resp.status();
+        let resp_body = timeout(self.request_timeout, resp.collect())
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?
+            .to_bytes();
+
+        Self::parse_gemini_response(status, resp_body, &req.model)
+    }
+
+    /// Forward a streaming request using Gemini API format.
+    /// Converts upstream Gemini SSE to OpenAI SSE so StreamTracker works.
+    async fn gemini_chat_stream(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<ChatStream, ProviderError> {
+        let endpoint = format!(
+            "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
+            provider.base_url.trim_end_matches('/'),
+            sanitize_model_name(&req.model)
+        );
+
+        let body = orthic_providers::wire::to_gemini_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let request =
+            self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
+
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.connect_timeout.as_millis(),
+            "sending gemini stream request"
+        );
+
+        let resp = timeout(self.connect_timeout, self.client.request(request))
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = resp.status();
+
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        // Convert Gemini SSE to OpenAI SSE for StreamTracker compatibility.
+        // SseLineBuffer prevents data loss from TCP chunk splitting.
+        let model = req.model.clone();
+        let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_gemini_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
+
+        Ok(Box::pin(stream))
+    }
+
+    /// Parse Gemini API response with status code checking.
+    fn parse_gemini_response(
+        status: StatusCode,
+        body: Bytes,
+        model: &str,
+    ) -> Result<UniversalResponse, ProviderError> {
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        let mut resp = orthic_providers::wire::parse_gemini_response(&body).map_err(|e| {
+            ProviderError::Request(format!(
+                "parse error: {} body: {}",
+                e,
+                String::from_utf8_lossy(&body)
+            ))
+        })?;
+
+        if resp.model.is_empty() {
+            resp.model = model.to_string();
+        }
+
+        Ok(resp)
+    }
+
+    /// Forward a non-streaming request using Anthropic Messages API format.
+    async fn anthropic_chat(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<UniversalResponse, ProviderError> {
+        let endpoint = format!("{}/v1/messages", provider.base_url.trim_end_matches('/'));
+        let body = orthic_providers::wire::to_anthropic_request_body(req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let has_thinking = Self::request_has_thinking(req);
+        let request = self.build_anthropic_request_with_key(
+            &endpoint,
+            provider,
+            body,
+            decrypted_key,
+            has_thinking,
+        )?;
+
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.request_timeout.as_millis(),
+            "sending anthropic request"
+        );
+
+        let resp = timeout(self.request_timeout, self.client.request(request))
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = resp.status();
+        let resp_body = timeout(self.request_timeout, resp.collect())
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?
+            .to_bytes();
+
+        Self::parse_anthropic_response(status, resp_body)
+    }
+
+    /// Forward a streaming request using Anthropic Messages API format.
+    /// Converts upstream Anthropic SSE to OpenAI SSE so StreamTracker works.
+    async fn anthropic_chat_stream(
+        &self,
+        provider: &Provider,
+        req: &UniversalRequest,
+        decrypted_key: Option<&str>,
+    ) -> Result<ChatStream, ProviderError> {
+        let endpoint = format!("{}/v1/messages", provider.base_url.trim_end_matches('/'));
+
+        let mut stream_req = req.clone();
+        stream_req.stream = true;
+        let body = orthic_providers::wire::to_anthropic_request_body(&stream_req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let has_thinking = Self::request_has_thinking(req);
+        let request = self.build_anthropic_request_with_key(
+            &endpoint,
+            provider,
+            body,
+            decrypted_key,
+            has_thinking,
+        )?;
+
+        debug_!(
+            uri = %endpoint,
+            provider = %provider.name,
+            timeout_ms = self.connect_timeout.as_millis(),
+            "sending anthropic stream request"
+        );
+
+        let resp = timeout(self.connect_timeout, self.client.request(request))
+            .await
+            .map_err(|_| ProviderError::Timeout)?
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
+
+        let status = resp.status();
+
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
+                .collect()
+                .await
+                .map_err(|e| ProviderError::Request(e.to_string()))?
+                .to_bytes();
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        // Convert Anthropic SSE to OpenAI SSE for StreamTracker compatibility.
+        // SseLineBuffer prevents data loss from TCP chunk splitting.
+        let model = req.model.clone();
+        let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
+
+        Ok(Box::pin(stream))
+    }
+
+    /// Parse Anthropic Messages API response with status code checking.
+    fn parse_anthropic_response(
+        status: StatusCode,
+        body: Bytes,
+    ) -> Result<UniversalResponse, ProviderError> {
+        if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+            return Err(ProviderError::Auth(
+                String::from_utf8_lossy(&body).to_string(),
+            ));
+        }
+
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ProviderError::RateLimited);
+        }
+
+        if !status.is_success() {
+            return Err(ProviderError::Request(format!(
+                "status {}: {}",
+                status,
+                String::from_utf8_lossy(&body)
+            )));
+        }
+
+        orthic_providers::wire::parse_anthropic_response(&body).map_err(|e| {
+            ProviderError::Request(format!(
+                "parse error: {} body: {}",
+                e,
+                String::from_utf8_lossy(&body)
+            ))
+        })
+    }
+
+    /// Check if a request uses thinking/reasoning.
+    fn request_has_thinking(req: &UniversalRequest) -> bool {
+        req.thinking.as_ref().is_some_and(|t| t.enabled)
+            || req.messages.iter().any(|m| {
+                m.content
+                    .iter()
+                    .any(|b| matches!(b, orthic_providers::ContentBlock::Thinking { .. }))
+            })
+    }
+
+    /// Build HTTP request with Anthropic auth (x-api-key header + anthropic-version).
+    fn build_anthropic_request_with_key(
+        &self,
+        endpoint: &str,
+        provider: &Provider,
+        body: Vec<u8>,
+        decrypted_key: Option<&str>,
+        has_thinking: bool,
+    ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
+        let mut builder = hyper::Request::builder()
+            .method("POST")
+            .uri(endpoint)
+            .header("content-type", "application/json")
+            .header("anthropic-version", "2023-06-01");
+
+        if has_thinking {
+            builder = builder.header("anthropic-beta", "interleaved-thinking-2025-05-14");
+        }
+
+        let api_key = decrypted_key
+            .map(|k| k.to_string())
+            .or_else(|| self.resolve_api_key(provider));
+        if let Some(key) = api_key {
+            builder = builder.header("x-api-key", key);
+        }
+
+        builder
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|e| ProviderError::Request(e.to_string()))
+    }
+
+    /// Build HTTP request with Gemini auth (x-goog-api-key header).
+    fn build_gemini_request_with_key(
+        &self,
+        endpoint: &str,
+        provider: &Provider,
+        body: Vec<u8>,
+        decrypted_key: Option<&str>,
+    ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
+        let mut builder = hyper::Request::builder()
+            .method("POST")
+            .uri(endpoint)
+            .header("content-type", "application/json");
+
+        let api_key = decrypted_key
+            .map(|k| k.to_string())
+            .or_else(|| self.resolve_api_key(provider));
+        if let Some(key) = api_key {
+            builder = builder.header("x-goog-api-key", key);
+        }
+
+        builder
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|e| ProviderError::Request(e.to_string()))
+    }
+
     /// Generate mock chat response for synthetic traffic testing.
     ///
     /// Reads configuration from provider.metadata and simulates:
@@ -236,8 +812,8 @@ impl DynamicForwarder {
     async fn mock_chat(
         &self,
         provider: &Provider,
-        req: &ChatRequest,
-    ) -> Result<ChatResponse, ProviderError> {
+        req: &UniversalRequest,
+    ) -> Result<UniversalResponse, ProviderError> {
         // Parse mock config from provider metadata
         let config = provider
             .metadata
@@ -292,29 +868,26 @@ impl DynamicForwarder {
             )
         });
 
-        let response = ChatResponse {
+        let response = UniversalResponse {
             id: format!("mock-{}", uuid::Uuid::new_v4()),
-            object: "chat.completion".to_string(),
-            created: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
             model: req.model.clone(),
-            choices: vec![Choice {
-                index: 0,
-                message: Message {
-                    role: Role::Assistant,
-                    content,
-                },
-                finish_reason: Some("stop".to_string()),
+            content: vec![ContentBlock::Text {
+                text: content,
+                cache_control: None,
+                annotations: None,
             }],
-            usage: Some(Usage {
-                prompt_tokens: input_tokens,
-                completion_tokens: output_tokens,
-                total_tokens: input_tokens + output_tokens,
-                cached_input_tokens: None,
-                cache_creation_input_tokens: None,
-            }),
+            stop_reason: Some(orthic_providers::StopReason::Stop),
+            usage: Usage {
+                input_tokens,
+                output_tokens,
+                thinking_tokens: None,
+                cache_creation_tokens: None,
+                cache_read_tokens: None,
+                search_queries: None,
+            },
+            status: None,
+            provider_metadata: None,
+            ..Default::default()
         };
 
         info_!(
@@ -329,9 +902,9 @@ impl DynamicForwarder {
     }
 
     /// Estimate input token count from request messages.
-    fn estimate_input_tokens(req: &ChatRequest) -> u32 {
+    fn estimate_input_tokens(req: &UniversalRequest) -> u32 {
         // Simple estimation: ~4 characters per token
-        let total_chars: usize = req.messages.iter().map(|m| m.content.len()).sum();
+        let total_chars: usize = req.messages.iter().map(|m| m.text_content().len()).sum();
         (total_chars / 4).max(1) as u32
     }
 
@@ -341,7 +914,7 @@ impl DynamicForwarder {
     async fn mock_chat_stream(
         &self,
         provider: &Provider,
-        req: &ChatRequest,
+        req: &UniversalRequest,
     ) -> Result<ChatStream, ProviderError> {
         // Parse mock config from provider metadata
         let config = provider
@@ -479,12 +1052,31 @@ impl DynamicForwarder {
     pub async fn chat_stream(
         &self,
         provider: &Provider,
-        req: &ChatRequest,
+        req: &UniversalRequest,
         decrypted_key: Option<&str>,
     ) -> Result<ChatStream, ProviderError> {
         // Detect mock provider
         if Self::is_mock_provider(provider) {
             return self.mock_chat_stream(provider, req).await;
+        }
+
+        // Detect Responses API provider
+        if Self::is_responses_provider(provider) {
+            return self
+                .responses_chat_stream(provider, req, decrypted_key)
+                .await;
+        }
+
+        // Detect Gemini provider
+        if Self::is_gemini_provider(provider) {
+            return self.gemini_chat_stream(provider, req, decrypted_key).await;
+        }
+
+        // Detect Anthropic provider
+        if Self::is_anthropic_provider(provider) {
+            return self
+                .anthropic_chat_stream(provider, req, decrypted_key)
+                .await;
         }
 
         let endpoint = format!(
@@ -495,8 +1087,8 @@ impl DynamicForwarder {
         let mut stream_req = req.clone();
         stream_req.stream = true;
 
-        let body =
-            serde_json::to_vec(&stream_req).map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body = orthic_providers::wire::to_openai_request_body(&stream_req)
+            .map_err(|e| ProviderError::Request(e.to_string()))?;
         let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
         debug_!(
@@ -514,7 +1106,8 @@ impl DynamicForwarder {
         let status = resp.status();
 
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-            let body = resp
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
                 .collect()
                 .await
                 .map_err(|e| ProviderError::Request(e.to_string()))?
@@ -529,7 +1122,8 @@ impl DynamicForwarder {
         }
 
         if !status.is_success() {
-            let body = resp
+            let limited = http_body_util::Limited::new(resp.into_body(), MAX_ERROR_BODY_SIZE);
+            let body = limited
                 .collect()
                 .await
                 .map_err(|e| ProviderError::Request(e.to_string()))?
@@ -684,7 +1278,7 @@ impl DynamicForwarder {
         Ok((status, body))
     }
 
-    fn parse_response(status: StatusCode, body: Bytes) -> Result<ChatResponse, ProviderError> {
+    fn parse_response(status: StatusCode, body: Bytes) -> Result<UniversalResponse, ProviderError> {
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
                 String::from_utf8_lossy(&body).to_string(),
@@ -703,7 +1297,7 @@ impl DynamicForwarder {
             )));
         }
 
-        serde_json::from_slice(&body).map_err(|e| {
+        orthic_providers::wire::parse_openai_response(&body).map_err(|e| {
             ProviderError::Request(format!(
                 "parse error: {} body: {}",
                 e,
@@ -717,6 +1311,15 @@ impl Default for DynamicForwarder {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Sanitize model name for URL interpolation to prevent path injection.
+/// Does NOT allow `/` to prevent path traversal attacks.
+fn sanitize_model_name(model: &str) -> String {
+    model
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
+        .collect()
 }
 
 #[cfg(test)]
@@ -738,6 +1341,61 @@ mod tests {
         ));
         assert!(!DynamicForwarder::is_retryable_error(&ProviderError::Auth(
             "test".into()
+        )));
+    }
+
+    fn test_provider(provider_type: &str) -> Provider {
+        Provider {
+            id: "test".to_string(),
+            workspace_id: None,
+            organization_id: None,
+            name: "test".to_string(),
+            provider_type: provider_type.to_string(),
+            mode: "openai".to_string(),
+            base_url: "https://api.example.com".to_string(),
+            api_key_encrypted: None,
+            api_key_nonce: None,
+            custom_headers_encrypted: None,
+            custom_headers_nonce: None,
+            source: "platform".to_string(),
+            enabled: true,
+            metadata: None,
+            key_selection_mode: None,
+            creator_id: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        }
+    }
+
+    #[test]
+    fn test_is_responses_provider() {
+        let provider = test_provider("responses");
+        assert!(DynamicForwarder::is_responses_provider(&provider));
+    }
+
+    #[test]
+    fn test_is_responses_provider_false() {
+        assert!(!DynamicForwarder::is_responses_provider(&test_provider(
+            "openai"
+        )));
+        assert!(!DynamicForwarder::is_responses_provider(&test_provider(
+            "mock"
+        )));
+    }
+
+    #[test]
+    fn test_is_gemini_provider() {
+        let provider = test_provider("gemini");
+        assert!(DynamicForwarder::is_gemini_provider(&provider));
+    }
+
+    #[test]
+    fn test_is_gemini_provider_false() {
+        assert!(!DynamicForwarder::is_gemini_provider(&test_provider(
+            "openai"
+        )));
+        assert!(!DynamicForwarder::is_gemini_provider(&test_provider(
+            "responses"
         )));
     }
 }

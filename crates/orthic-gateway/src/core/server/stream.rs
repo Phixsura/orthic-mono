@@ -1,13 +1,34 @@
 //! Stream utilities for SSE response processing.
 //!
-//! Parses Server-Sent Events (SSE) to extract token usage from streaming responses.
+//! Parses Server-Sent Events (SSE) to extract token usage and structured
+//! content (text, tool calls, thinking) from streaming responses.
 
 use super::super::hooks::Usage;
+use orthic_providers::ContentBlock;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
+
+/// Accumulates structured content from SSE deltas.
+#[derive(Default)]
+struct ContentAccumulator {
+    text: String,
+    thinking: String,
+    tool_calls: Vec<ToolCallAccumulator>,
+}
+
+/// Accumulates a single tool call from streaming deltas.
+#[derive(Default)]
+struct ToolCallAccumulator {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+/// Max accumulated content size (512KB).
+const MAX_CONTENT_SIZE: usize = 512 * 1024;
 
 /// Shared state for tracking stream completion and usage.
 ///
@@ -24,6 +45,8 @@ pub struct StreamTracker {
     last_chunk_time: AtomicU64,
     /// Notifies waiters when stream completes.
     notify: Notify,
+    /// Accumulated structured content for session message storage.
+    content_accumulator: Mutex<ContentAccumulator>,
 }
 
 impl std::fmt::Debug for StreamTracker {
@@ -44,6 +67,7 @@ impl StreamTracker {
             completed: AtomicBool::new(false),
             last_chunk_time: AtomicU64::new(Self::now_millis()),
             notify: Notify::new(),
+            content_accumulator: Mutex::new(ContentAccumulator::default()),
         })
     }
 
@@ -121,17 +145,137 @@ impl StreamTracker {
         }
     }
 
-    /// Process a chunk, extracting usage if present.
+    /// Process a chunk, extracting usage and structured content.
     pub fn process_chunk(&self, data: &[u8]) {
-        // Update activity timestamp
         self.touch();
 
         if let Some((input, output)) = parse_sse_usage(data) {
             self.set_usage(input, output);
         }
+        self.accumulate_content(data);
         if is_stream_done(data) {
             self.mark_completed();
         }
+    }
+
+    /// Parse SSE deltas and accumulate text, tool calls, and thinking content.
+    fn accumulate_content(&self, data: &[u8]) {
+        let text = match std::str::from_utf8(data) {
+            Ok(t) => t,
+            Err(_) => return,
+        };
+        let mut acc = match self.content_accumulator.lock() {
+            Ok(a) => a,
+            Err(_) => return,
+        };
+
+        for line in text.lines() {
+            let Some(json_str) = line.strip_prefix("data: ") else {
+                continue;
+            };
+            if json_str == "[DONE]" {
+                continue;
+            }
+            let Ok(json) = serde_json::from_str::<serde_json::Value>(json_str) else {
+                continue;
+            };
+
+            // Text content: choices[0].delta.content
+            if let Some(content) = json
+                .pointer("/choices/0/delta/content")
+                .and_then(|c| c.as_str())
+            {
+                if acc.text.len() < MAX_CONTENT_SIZE {
+                    acc.text.push_str(content);
+                }
+            }
+
+            // Thinking / reasoning: choices[0].delta.reasoning_content
+            if let Some(rc) = json
+                .pointer("/choices/0/delta/reasoning_content")
+                .and_then(|c| c.as_str())
+            {
+                if acc.thinking.len() < MAX_CONTENT_SIZE {
+                    acc.thinking.push_str(rc);
+                }
+            }
+
+            // Tool calls: choices[0].delta.tool_calls[]
+            if let Some(tool_calls) = json
+                .pointer("/choices/0/delta/tool_calls")
+                .and_then(|c| c.as_array())
+            {
+                for tc in tool_calls {
+                    let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                    while acc.tool_calls.len() <= index {
+                        acc.tool_calls.push(ToolCallAccumulator::default());
+                    }
+                    let slot = &mut acc.tool_calls[index];
+                    if let Some(id) = tc.get("id").and_then(|i| i.as_str()) {
+                        slot.id = id.to_string();
+                    }
+                    if let Some(name) = tc.pointer("/function/name").and_then(|n| n.as_str()) {
+                        slot.name = name.to_string();
+                    }
+                    if let Some(args) = tc.pointer("/function/arguments").and_then(|a| a.as_str()) {
+                        slot.arguments.push_str(args);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Take accumulated content as structured ContentBlocks.
+    ///
+    /// Returns thinking, text, and tool_use blocks in natural order.
+    pub fn take_content_blocks(&self) -> Vec<ContentBlock> {
+        let acc = match self.content_accumulator.lock() {
+            Ok(mut a) => std::mem::take(&mut *a),
+            Err(_) => return vec![],
+        };
+
+        let mut blocks = Vec::new();
+
+        // Thinking first (precedes text in most model outputs)
+        if !acc.thinking.is_empty() {
+            blocks.push(ContentBlock::Thinking {
+                thinking: acc.thinking,
+                signature: None,
+                summary: None,
+                redacted: false,
+            });
+        }
+
+        if !acc.text.is_empty() {
+            blocks.push(ContentBlock::Text {
+                text: acc.text,
+                cache_control: None,
+                annotations: None,
+            });
+        }
+
+        for tc in acc.tool_calls {
+            if tc.id.is_empty() && tc.name.is_empty() {
+                continue;
+            }
+            let input = serde_json::from_str(&tc.arguments)
+                .unwrap_or(serde_json::Value::Object(Default::default()));
+            blocks.push(ContentBlock::ToolUse {
+                id: tc.id,
+                name: tc.name,
+                input,
+            });
+        }
+
+        blocks
+    }
+
+    /// Take accumulated text content only (backward compat).
+    pub fn take_content(&self) -> String {
+        self.content_accumulator
+            .lock()
+            .map(|mut acc| std::mem::take(&mut acc.text))
+            .unwrap_or_default()
     }
 }
 
@@ -143,6 +287,7 @@ impl Default for StreamTracker {
             completed: AtomicBool::new(false),
             last_chunk_time: AtomicU64::new(Self::now_millis()),
             notify: Notify::new(),
+            content_accumulator: Mutex::new(ContentAccumulator::default()),
         }
     }
 }
@@ -221,22 +366,102 @@ mod tests {
     }
 
     #[test]
-    fn test_stream_tracker() {
+    fn test_stream_tracker_text() {
         let tracker = StreamTracker::new();
 
-        // Process chunk with content only
         tracker.process_chunk(b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n");
         assert!(!tracker.is_completed());
         assert_eq!(tracker.get_usage().input_tokens, 0);
 
-        // Process chunk with usage
         tracker
             .process_chunk(b"data: {\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":10}}\n\n");
         assert_eq!(tracker.get_usage().input_tokens, 5);
         assert_eq!(tracker.get_usage().output_tokens, 10);
 
-        // Process done marker
         tracker.process_chunk(b"data: [DONE]\n\n");
         assert!(tracker.is_completed());
+
+        let blocks = tracker.take_content_blocks();
+        assert_eq!(blocks.len(), 1);
+        assert!(matches!(&blocks[0], ContentBlock::Text { text, .. } if text == "Hi"));
+    }
+
+    #[test]
+    fn test_stream_tracker_tool_calls() {
+        let tracker = StreamTracker::new();
+
+        // Initial tool call with id and name
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"\"}}]}}]}\n\n",
+        );
+        // Argument chunks
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"loc\"}}]}}]}\n\n",
+        );
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ation\\\":\\\"SF\\\"}\"}}]}}]}\n\n",
+        );
+        tracker.process_chunk(b"data: [DONE]\n\n");
+
+        let blocks = tracker.take_content_blocks();
+        assert_eq!(blocks.len(), 1);
+        match &blocks[0] {
+            ContentBlock::ToolUse { id, name, input } => {
+                assert_eq!(id, "call_1");
+                assert_eq!(name, "get_weather");
+                assert_eq!(input, &serde_json::json!({"location": "SF"}));
+            }
+            _ => panic!("expected ToolUse block"),
+        }
+    }
+
+    #[test]
+    fn test_stream_tracker_thinking() {
+        let tracker = StreamTracker::new();
+
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me\"}}]}\n\n",
+        );
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\" think\"}}]}\n\n",
+        );
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"The answer is 42\"}}]}\n\n",
+        );
+        tracker.process_chunk(b"data: [DONE]\n\n");
+
+        let blocks = tracker.take_content_blocks();
+        assert_eq!(blocks.len(), 2);
+        assert!(
+            matches!(&blocks[0], ContentBlock::Thinking { thinking, .. } if thinking == "Let me think")
+        );
+        assert!(
+            matches!(&blocks[1], ContentBlock::Text { text, .. } if text == "The answer is 42")
+        );
+    }
+
+    #[test]
+    fn test_stream_tracker_mixed() {
+        let tracker = StreamTracker::new();
+
+        // Thinking
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Analyzing...\"}}]}\n\n",
+        );
+        // Text
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"Here's the result\"}}]}\n\n",
+        );
+        // Tool call
+        tracker.process_chunk(
+            b"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"tc1\",\"type\":\"function\",\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"test\\\"}\"}}]}}]}\n\n",
+        );
+        tracker.process_chunk(b"data: [DONE]\n\n");
+
+        let blocks = tracker.take_content_blocks();
+        assert_eq!(blocks.len(), 3);
+        assert!(matches!(&blocks[0], ContentBlock::Thinking { .. }));
+        assert!(matches!(&blocks[1], ContentBlock::Text { .. }));
+        assert!(matches!(&blocks[2], ContentBlock::ToolUse { .. }));
     }
 }

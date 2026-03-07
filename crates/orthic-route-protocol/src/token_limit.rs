@@ -74,15 +74,26 @@ impl TokenLimitConfig {
         self.max_input_tokens.unwrap_or(128_000)
     }
 
-    /// Get the effective preserve start ratio (default: 0.3).
+    /// Get the effective preserve start ratio (default: 0.3, clamped to 0.0-1.0).
     pub fn effective_preserve_start_ratio(&self) -> f32 {
-        self.preserve_start_ratio.unwrap_or(0.3)
+        let r = self.preserve_start_ratio.unwrap_or(0.3);
+        if r.is_finite() {
+            r.clamp(0.0, 1.0)
+        } else {
+            0.3
+        }
     }
 
-    /// Get the effective preserve end ratio (default: same as start).
+    /// Get the effective preserve end ratio (default: same as start, clamped to 0.0-1.0).
     pub fn effective_preserve_end_ratio(&self) -> f32 {
-        self.preserve_end_ratio
-            .unwrap_or_else(|| self.effective_preserve_start_ratio())
+        let r = self
+            .preserve_end_ratio
+            .unwrap_or_else(|| self.effective_preserve_start_ratio());
+        if r.is_finite() {
+            r.clamp(0.0, 1.0)
+        } else {
+            0.3
+        }
     }
 
     /// Get the effective truncation marker.

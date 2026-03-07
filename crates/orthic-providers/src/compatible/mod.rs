@@ -43,14 +43,14 @@ macro_rules! define_compatible_provider {
 
             async fn chat(
                 &self,
-                req: &$crate::ChatRequest,
-            ) -> Result<$crate::ChatResponse, $crate::ProviderError> {
+                req: &$crate::UniversalRequest,
+            ) -> Result<$crate::UniversalResponse, $crate::ProviderError> {
                 self.inner.chat(req).await
             }
 
             async fn chat_stream(
                 &self,
-                req: &$crate::ChatRequest,
+                req: &$crate::UniversalRequest,
             ) -> Result<$crate::ChatStream, $crate::ProviderError> {
                 self.inner.chat_stream(req).await
             }
@@ -88,14 +88,14 @@ macro_rules! define_compatible_provider {
 
             async fn chat(
                 &self,
-                req: &$crate::ChatRequest,
-            ) -> Result<$crate::ChatResponse, $crate::ProviderError> {
+                req: &$crate::UniversalRequest,
+            ) -> Result<$crate::UniversalResponse, $crate::ProviderError> {
                 self.inner.chat(req).await
             }
 
             async fn chat_stream(
                 &self,
-                req: &$crate::ChatRequest,
+                req: &$crate::UniversalRequest,
             ) -> Result<$crate::ChatStream, $crate::ProviderError> {
                 self.inner.chat_stream(req).await
             }

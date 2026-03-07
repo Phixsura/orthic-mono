@@ -21,7 +21,7 @@
 use super::OrthicError;
 use crate::routing::RouteAuthContext;
 use dashmap::DashMap;
-use orthic_providers::ChatRequest;
+use orthic_providers::UniversalRequest;
 use orthic_telemetry::warn_;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
@@ -43,7 +43,7 @@ pub struct PipelineContext {
     auth: OnceLock<RouteAuthContext>,
 
     /// Chat request (write-once).
-    request: OnceLock<ChatRequest>,
+    request: OnceLock<UniversalRequest>,
 
     /// Whether this is a streaming request (set once).
     is_stream: AtomicBool,
@@ -217,7 +217,7 @@ impl PipelineContext {
     }
 
     /// Get chat request.
-    pub fn request(&self) -> Option<&ChatRequest> {
+    pub fn request(&self) -> Option<&UniversalRequest> {
         self.request.get()
     }
 
@@ -324,7 +324,7 @@ impl PipelineContext {
     }
 
     /// Set chat request (write-once).
-    pub fn set_request(&self, request: ChatRequest) -> bool {
+    pub fn set_request(&self, request: UniversalRequest) -> bool {
         self.request.set(request).is_ok()
     }
 
