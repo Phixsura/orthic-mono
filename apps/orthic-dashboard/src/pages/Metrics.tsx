@@ -30,6 +30,7 @@ import { useDemoMetrics, DemoMetrics } from '@/hooks/useDemoMetrics';
 import { useRealtimeMetricsOverview, useRealtimeErrorBreakdown } from '@/hooks/useRealtimeMetrics';
 import { formatNumber } from '@/lib/utils';
 import { StatValue } from '@/components/ui';
+import { getTimezone, getDateLocale } from '@/i18n';
 import { OverviewTab } from './metrics/OverviewTab';
 import { CostsTab } from './metrics/CostsTab';
 import { RoutesTab } from './metrics/RoutesTab';
@@ -130,7 +131,7 @@ function formatCompactNumber(n: number): string {
 
 // Full number format for tooltip (with thousands separator)
 function formatFullNumber(n: number): string {
-  return n.toLocaleString('zh-CN');
+  return n.toLocaleString(getDateLocale());
 }
 
 // Calculate duration in seconds from TimeRange
@@ -2284,8 +2285,8 @@ export function MetricsPage() {
   };
 
   const formatCustomRangeDisplay = () => {
-    const start = customStartDate.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
-    const end = customEndDate.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
+    const start = customStartDate.toLocaleDateString(getDateLocale(), { month: 'short', day: 'numeric', timeZone: getTimezone() });
+    const end = customEndDate.toLocaleDateString(getDateLocale(), { month: 'short', day: 'numeric', timeZone: getTimezone() });
     return `${start} - ${end}`;
   };
 

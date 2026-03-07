@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime, copyToClipboard, formatNumber, formatCurrency, cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
+import { getTimezone, getDateLocale } from '@/i18n';
 import {
   TimeRangeSelector,
   TimeRange,
@@ -500,8 +501,8 @@ export function RouteEditPage() {
                         const date = new Date(value);
                         const bucketSize = getGranularity(timeRange);
                         return bucketSize === 'hour'
-                          ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })
-                          : date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
+                          ? date.toLocaleTimeString(getDateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimezone() })
+                          : date.toLocaleDateString(getDateLocale(), { month: 'short', day: 'numeric', timeZone: getTimezone() });
                       }}
                       tick={{ fill: theme.mode === 'light' ? '#9ca3af' : '#6b7280', fontSize: 11 }}
                       axisLine={false}
@@ -520,7 +521,7 @@ export function RouteEditPage() {
                         borderRadius: '8px',
                         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
                       }}
-                      labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                      labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                       formatter={(value: number) => [formatNumber(value), 'Requests']}
                     />
                     <Area

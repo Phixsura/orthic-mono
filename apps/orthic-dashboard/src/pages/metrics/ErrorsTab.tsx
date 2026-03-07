@@ -25,6 +25,7 @@ import {
 import { usageApi } from '@/api/console';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import { getTimezone, getDateLocale } from '@/i18n';
 
 // --- Types ---
 
@@ -93,9 +94,9 @@ function formatXAxisTime(value: string, timeRange: TimeRange): string {
   const date = new Date(value);
   if (isNaN(date.getTime())) return '';
   if (['15m', '1h', '6h', '24h'].includes(timeRange)) {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+    return date.toLocaleTimeString(getDateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimezone() });
   }
-  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
+  return date.toLocaleDateString(getDateLocale(), { month: 'numeric', day: 'numeric', timeZone: getTimezone() });
 }
 
 // --- Constants ---
@@ -634,7 +635,7 @@ export function ErrorsTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Line

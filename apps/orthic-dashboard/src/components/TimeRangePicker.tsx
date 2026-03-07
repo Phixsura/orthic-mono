@@ -35,6 +35,7 @@ import {
   GitCompare,
   Timer,
 } from 'lucide-react';
+import { getDateLocale } from '@/i18n';
 
 // --- Types ---
 
@@ -242,7 +243,7 @@ function formatAbsoluteTime(date: Date, timezone?: string): string {
     second: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 function formatShortAbsoluteTime(date: Date, timezone?: string, includeYear = true): string {
@@ -258,7 +259,7 @@ function formatShortAbsoluteTime(date: Date, timezone?: string, includeYear = tr
     minute: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 // Format with year always shown (for expression preview where year context matters)
@@ -271,7 +272,7 @@ function formatAbsoluteTimeWithYear(date: Date, timezone?: string): string {
     minute: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 function parseRelativeToDate(expr: string): Date {
