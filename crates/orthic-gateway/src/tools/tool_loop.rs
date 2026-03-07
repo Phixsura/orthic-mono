@@ -348,19 +348,9 @@ async fn execute_tool_calls(
     let mut results = Vec::with_capacity(tool_calls.len());
 
     for call in tool_calls {
-        // Check permissions first
-        if !config.is_tool_permitted(&call.name) {
-            results.push(ContentBlock::ToolResult {
-                tool_use_id: call.id.clone(),
-                content: vec![ToolResultContent::Text {
-                    text: format!("tool '{}' is not permitted", call.name),
-                }],
-                is_error: Some(true),
-            });
-            continue;
-        }
-
-        // Route built-in tools to the built-in executor
+        // Route built-in tools to the built-in executor first — these are
+        // injected by the gateway and should bypass the user's allowed_tools
+        // whitelist (otherwise gateway-injected tools would be blocked).
         if injection::is_builtin_tool(&call.name) {
             if let Some(bc) = builtin_config {
                 let result = execute_builtin_tool(
@@ -380,6 +370,18 @@ async fn execute_tool_calls(
                 });
                 continue;
             }
+        }
+
+        // Check permissions for non-builtin tools
+        if !config.is_tool_permitted(&call.name) {
+            results.push(ContentBlock::ToolResult {
+                tool_use_id: call.id.clone(),
+                content: vec![ToolResultContent::Text {
+                    text: format!("tool '{}' is not permitted", call.name),
+                }],
+                is_error: Some(true),
+            });
+            continue;
         }
 
         // Webhook tools — existing path
