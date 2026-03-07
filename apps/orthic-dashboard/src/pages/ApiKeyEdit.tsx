@@ -25,6 +25,7 @@ export function ApiKeyEditPage() {
   // Form state
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [selectedRoutes, setSelectedRoutes] = useState<string[]>([]);
   const [rpmLimit, setRpmLimit] = useState('');
   const [tpmLimit, setTpmLimit] = useState('');
@@ -51,6 +52,14 @@ export function ApiKeyEditPage() {
       setName(apiKey.name || '');
       const meta = apiKey.metadata as Record<string, unknown> | undefined;
       setDescription((meta?.description as string) || '');
+      // Convert ISO 8601 to datetime-local format (YYYY-MM-DDTHH:mm)
+      if (apiKey.expires_at) {
+        const dt = new Date(apiKey.expires_at);
+        const local = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        setExpiresAt(local);
+      }
       setSelectedRoutes(apiKey.allowed_route_ids || []);
       setRpmLimit(apiKey.rpm_limit ? String(apiKey.rpm_limit) : '');
       setTpmLimit(apiKey.tpm_limit ? String(apiKey.tpm_limit) : '');
@@ -59,10 +68,15 @@ export function ApiKeyEditPage() {
     }
   }, [apiKey]);
 
-  // Update mutation
+  // Update mutation – extend the generated type with fields missing from the OpenAPI spec
+  type UpdatePayload = Partial<components['schemas']['UpdateApiKeyRequest']> & {
+    rpd_limit?: number;
+    tpd_limit?: number;
+    expires_at?: string;
+  };
   const updateMutation = useMutation({
-    mutationFn: (data: Partial<components['schemas']['UpdateApiKeyRequest']>) =>
-      apiKeysApi.update(id!, data),
+    mutationFn: (data: UpdatePayload) =>
+      apiKeysApi.update(id!, data as Partial<components['schemas']['UpdateApiKeyRequest']>),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       queryClient.invalidateQueries({ queryKey: ['api-key', id] });
@@ -85,6 +99,9 @@ export function ApiKeyEditPage() {
       allowed_route_ids: selectedRoutes.length > 0 ? selectedRoutes : undefined,
       rpm_limit: rpmLimit ? parseInt(rpmLimit) : undefined,
       tpm_limit: tpmLimit ? parseInt(tpmLimit) : undefined,
+      rpd_limit: rpdLimit ? parseInt(rpdLimit) : undefined,
+      tpd_limit: tpdLimit ? parseInt(tpdLimit) : undefined,
+      expires_at: expiresAt || undefined,
     });
   };
 
@@ -158,13 +175,27 @@ export function ApiKeyEditPage() {
           </div>
 
           <div className="space-y-4">
-            <Input
-              label={t('gateway.keyName')}
-              placeholder={t('gateway.keyNamePlaceholder')}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label={t('gateway.keyName')}
+                placeholder={t('gateway.keyNamePlaceholder')}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {t('gateway.expiresAt')} <span className="text-slate-400">({t('common.optional')})</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <p className="mt-1 text-xs text-slate-500">{t('gateway.expiresAtHint')}</p>
+              </div>
+            </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
                 {t('gateway.description')} <span className="text-slate-400">({t('common.optional')})</span>
