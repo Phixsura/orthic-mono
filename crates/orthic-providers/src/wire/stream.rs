@@ -1970,6 +1970,32 @@ mod tests {
     }
 
     #[test]
+    fn test_gemini_sse_usage_only_chunk() {
+        // Gemini sometimes sends usage data in a separate final chunk
+        // with no candidates. Verify we emit an OpenAI usage chunk.
+        let input = "data: {\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":5}}\n\n";
+        let output = convert_gemini_sse_to_openai(input.as_bytes(), "gemini-2.0-flash");
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("\"prompt_tokens\":10"));
+        assert!(text.contains("\"completion_tokens\":5"));
+        assert!(text.contains("\"total_tokens\":15"));
+        assert!(text.contains("\"choices\":[]"));
+        // Should NOT have [DONE] — that comes from finish_reason
+        assert!(!text.contains("[DONE]"));
+    }
+
+    #[test]
+    fn test_gemini_sse_empty_chunk_ignored() {
+        // A chunk with neither candidates nor usage should produce no output
+        let input = "data: {}\n\n";
+        let output = convert_gemini_sse_to_openai(input.as_bytes(), "gemini-2.0-flash");
+        let text = std::str::from_utf8(&output).unwrap();
+        // Should pass through unchanged (no conversion possible)
+        assert!(!text.contains("chat.completion.chunk"));
+    }
+
+    #[test]
     fn test_gemini_sse_thought_preserved() {
         let gemini_data = r#"data: {"candidates":[{"content":{"role":"model","parts":[{"text":"thinking...","thought":true},{"text":"visible"}]}}]}"#;
         let input = format!("{}\n\n", gemini_data);
