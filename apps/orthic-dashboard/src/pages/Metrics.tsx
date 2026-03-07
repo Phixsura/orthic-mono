@@ -820,16 +820,16 @@ function ProvidersTab({
       requestRatio: p.requestRatio,
       tokenRatio: p.tokenRatio,
       avgLatency: p.avgLatency,
-      // Generate simulated latency percentiles based on avg
-      p50Latency: p.avgLatency * 0.8,
-      p90Latency: p.avgLatency * 1.3,
-      p95Latency: p.avgLatency * 1.6,
-      p99Latency: p.avgLatency * 2.2,
-      // Success rate approximation (high SLA for most providers)
-      successRate: p.name === 'other' ? 95 : (98 + Math.random() * 1.5),
+      // Percentile latency not available from API
+      p50Latency: null as number | null,
+      p90Latency: null as number | null,
+      p95Latency: null as number | null,
+      p99Latency: null as number | null,
+      // Success rate not available per-provider from API
+      successRate: null as number | null,
     }]));
 
-    return timeseries.map((t, idx) => {
+    return timeseries.map((t) => {
       const date = new Date(t.time_bucket);
       const totalReqs = t.request_count;
       const totalToks = (t.input_tokens || 0) + (t.output_tokens || 0);
@@ -844,9 +844,6 @@ function ProvidersTab({
         totalQps: qps,
         totalTokens: totalToks,
       };
-
-      // Add per-provider data with time-based variations
-      const timeVariation = Math.sin(idx * 0.3) * 0.15 + 1; // ±15% variation over time
 
       providerStats.forEach(p => {
         const ratios = ratioMap.get(p.name) || {
@@ -867,24 +864,12 @@ function ProvidersTab({
         dataPoint[`${p.name}_input_tokens`] = providerInputToks > 0 ? providerInputToks : null;
         dataPoint[`${p.name}_output_tokens`] = providerOutputToks > 0 ? providerOutputToks : null;
 
-        // Latency percentiles with time variation (use null when no data)
-        const latencyVar = timeVariation * (0.9 + Math.random() * 0.2);
-        if (providerQps > 0) {
-          dataPoint[`${p.name}_p50`] = Math.round(ratios.p50Latency * latencyVar);
-          dataPoint[`${p.name}_p90`] = Math.round(ratios.p90Latency * latencyVar);
-          dataPoint[`${p.name}_p95`] = Math.round(ratios.p95Latency * latencyVar);
-          dataPoint[`${p.name}_p99`] = Math.round(ratios.p99Latency * latencyVar);
-
-          // Success rate (SLA) with small variations
-          const slaVar = (Math.random() - 0.5) * 0.5; // ±0.25% variation
-          dataPoint[`${p.name}_sla`] = parseFloat(Math.min(100, Math.max(90, ratios.successRate + slaVar)).toFixed(2));
-        } else {
-          dataPoint[`${p.name}_p50`] = null;
-          dataPoint[`${p.name}_p90`] = null;
-          dataPoint[`${p.name}_p95`] = null;
-          dataPoint[`${p.name}_p99`] = null;
-          dataPoint[`${p.name}_sla`] = null;
-        }
+        // Latency percentiles and SLA not available from API
+        dataPoint[`${p.name}_p50`] = null;
+        dataPoint[`${p.name}_p90`] = null;
+        dataPoint[`${p.name}_p95`] = null;
+        dataPoint[`${p.name}_p99`] = null;
+        dataPoint[`${p.name}_sla`] = null;
       });
 
       return dataPoint;
@@ -1381,13 +1366,12 @@ function ProvidersTab({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
             {providerStats.filter(p => visibleProviders.has(p.name)).map(p => {
               const color = PROVIDER_COLORS[p.name] || PROVIDER_COLORS.other;
-              const sla = p.name === 'other' ? 95.0 : (98 + Math.random() * 1.5);
               return (
                 <div key={p.name} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50">
                   <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-slate-700 truncate">{p.name}</div>
-                    <div className={`text-sm font-bold ${sla >= 99 ? 'text-emerald-600' : sla >= 95 ? 'text-amber-600' : 'text-rose-600'}`}>{sla.toFixed(2)}%</div>
+                    <div className="text-sm font-bold text-slate-400">&mdash;</div>
                   </div>
                 </div>
               );
@@ -1792,14 +1776,14 @@ function ErrorsTab({
 
       errorTypes.forEach(e => {
         const ratio = typeRatios.get(e.type) || 0;
-        dataPoint[e.type] = Math.round(baseErrors * ratio * variation * (0.8 + Math.random() * 0.4));
+        dataPoint[e.type] = Math.round(baseErrors * ratio * variation);
       });
 
       // Provider errors
       providerErrorStats.forEach(p => {
         const providerRatio = totalErrors > 0 ? p.errors / totalErrors : 0;
         dataPoint[`${p.name}_errors`] = Math.round(baseErrors * providerRatio * variation);
-        dataPoint[`${p.name}_error_rate`] = parseFloat((p.errorRate * (0.9 + Math.random() * 0.2)).toFixed(2));
+        dataPoint[`${p.name}_error_rate`] = parseFloat(p.errorRate.toFixed(2));
       });
 
       return dataPoint;
