@@ -152,7 +152,7 @@ pub struct BuiltinToolConfig {
 /// executing web search tool calls server-side.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebSearchConfig {
-    /// Search API endpoint URL (e.g., "https://api.serper.dev/search").
+    /// Search API endpoint URL (e.g., `https://api.serper.dev/search`).
     pub endpoint: String,
 
     /// API key for the search service.
