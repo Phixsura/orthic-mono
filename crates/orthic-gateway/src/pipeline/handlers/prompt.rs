@@ -6,7 +6,7 @@
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::routing::{PromptConfig, SystemPromptConfig, SystemPromptMode};
 use async_trait::async_trait;
-use orthic_providers::{UniversalMessage, Role};
+use orthic_providers::{Role, UniversalMessage};
 use orthic_telemetry::{debug_, info_, metrics};
 use std::collections::HashMap;
 
@@ -133,7 +133,11 @@ impl PromptHandler {
                             if matches!(m.role, Role::System) {
                                 UniversalMessage::text(
                                     Role::System,
-                                    format!("{}\n\n{}", system_message.text_content(), m.text_content()),
+                                    format!(
+                                        "{}\n\n{}",
+                                        system_message.text_content(),
+                                        m.text_content()
+                                    ),
                                 )
                             } else {
                                 m.clone()

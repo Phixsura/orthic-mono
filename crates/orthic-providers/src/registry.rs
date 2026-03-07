@@ -74,9 +74,8 @@ impl ProviderRegistry {
         }
 
         // Fall back to default
-        self.default_provider().ok_or_else(|| {
-            ProviderError::Unavailable(format!("no provider for model: {}", model))
-        })
+        self.default_provider()
+            .ok_or_else(|| ProviderError::Unavailable(format!("no provider for model: {}", model)))
     }
 }
 

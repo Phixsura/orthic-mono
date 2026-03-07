@@ -193,7 +193,10 @@ impl DatabaseWriter {
 
         // Custom metadata — merge tool loop metrics into metadata JSON
         {
-            let mut meta = event.metadata.clone().unwrap_or_else(|| serde_json::json!({}));
+            let mut meta = event
+                .metadata
+                .clone()
+                .unwrap_or_else(|| serde_json::json!({}));
             if let Some(obj) = meta.as_object_mut() {
                 if let Some(iters) = event.tool_iterations {
                     obj.insert("_tool_iterations".into(), iters.into());

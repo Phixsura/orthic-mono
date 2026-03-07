@@ -170,8 +170,8 @@ impl Provider for Gemini {
         &self,
         req: &crate::UniversalRequest,
     ) -> Result<crate::UniversalResponse, ProviderError> {
-        let body = wire::to_gemini_request_body(req)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body =
+            wire::to_gemini_request_body(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let uri = self.endpoint(&req.model);
         let (status, resp_body) = self.do_request(&uri, body).await?;
@@ -182,8 +182,8 @@ impl Provider for Gemini {
         &self,
         req: &crate::UniversalRequest,
     ) -> Result<ChatStream, ProviderError> {
-        let body = wire::to_gemini_request_body(req)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body =
+            wire::to_gemini_request_body(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let uri = self.stream_endpoint(&req.model);
         let request = self.build_request(&uri, body)?;
@@ -224,9 +224,7 @@ impl Provider for Gemini {
         let stream = resp.into_body().into_data_stream().map(move |result| {
             let model = model.clone();
             result
-                .map(move |bytes| {
-                    wire::stream::convert_gemini_sse_to_openai(&bytes, &model)
-                })
+                .map(move |bytes| wire::stream::convert_gemini_sse_to_openai(&bytes, &model))
                 .map_err(|e| ProviderError::Request(e.to_string()))
         });
 
