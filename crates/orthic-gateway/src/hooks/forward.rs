@@ -316,7 +316,10 @@ impl ForwardService {
         } else if is_anthropic {
             format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
         } else {
-            format!("{}/chat/completions", provider.base_url.trim_end_matches('/'))
+            format!(
+                "{}/chat/completions",
+                provider.base_url.trim_end_matches('/')
+            )
         };
 
         // Build headers (auth will be added by Sidecar)
@@ -460,7 +463,10 @@ impl ForwardService {
         } else if is_anthropic {
             format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
         } else {
-            format!("{}/chat/completions", provider.base_url.trim_end_matches('/'))
+            format!(
+                "{}/chat/completions",
+                provider.base_url.trim_end_matches('/')
+            )
         };
 
         // Build headers
@@ -584,16 +590,16 @@ impl ForwardService {
                                 }
                             })
                             .map_err(|e| {
-                            // Mid-stream error - report failure but can't fallback
-                            // (we've already started streaming to client)
-                            warn_!(
-                                key_id = %key_id_for_task,
-                                error = %e,
-                                "sidecar stream error (mid-stream, cannot fallback)"
-                            );
-                            sidecar.report_request_failure(&e.to_string());
-                            ProviderError::Request(format!("sidecar stream: {}", e))
-                        });
+                                // Mid-stream error - report failure but can't fallback
+                                // (we've already started streaming to client)
+                                warn_!(
+                                    key_id = %key_id_for_task,
+                                    error = %e,
+                                    "sidecar stream error (mid-stream, cannot fallback)"
+                                );
+                                sidecar.report_request_failure(&e.to_string());
+                                ProviderError::Request(format!("sidecar stream: {}", e))
+                            });
                         if tx.send(mapped).await.is_err() {
                             break; // Receiver dropped
                         }
@@ -645,8 +651,8 @@ impl ForwardService {
         }
 
         if is_gemini {
-            let mut resp = orthic_providers::wire::parse_gemini_response(&response.body)
-                .map_err(|e| {
+            let mut resp =
+                orthic_providers::wire::parse_gemini_response(&response.body).map_err(|e| {
                     ProviderError::Request(format!(
                         "parse error: {} body: {}",
                         e,
@@ -660,15 +666,13 @@ impl ForwardService {
         }
 
         if is_anthropic {
-            return orthic_providers::wire::parse_anthropic_response(&response.body).map_err(
-                |e| {
-                    ProviderError::Request(format!(
-                        "parse error: {} body: {}",
-                        e,
-                        String::from_utf8_lossy(&response.body)
-                    ))
-                },
-            );
+            return orthic_providers::wire::parse_anthropic_response(&response.body).map_err(|e| {
+                ProviderError::Request(format!(
+                    "parse error: {} body: {}",
+                    e,
+                    String::from_utf8_lossy(&response.body)
+                ))
+            });
         }
 
         let parse_fn = if is_responses {
@@ -1166,8 +1170,14 @@ mod tests {
 
     #[test]
     fn test_sanitize_preserves_valid_model_names() {
-        assert_eq!(sanitize_path_segment("gemini-2.0-flash"), "gemini-2.0-flash");
-        assert_eq!(sanitize_path_segment("gemini-2.5-pro-preview-05-06"), "gemini-2.5-pro-preview-05-06");
+        assert_eq!(
+            sanitize_path_segment("gemini-2.0-flash"),
+            "gemini-2.0-flash"
+        );
+        assert_eq!(
+            sanitize_path_segment("gemini-2.5-pro-preview-05-06"),
+            "gemini-2.5-pro-preview-05-06"
+        );
         assert_eq!(sanitize_path_segment("claude_3"), "claude_3");
     }
 

@@ -3,7 +3,9 @@
 //! CRUD for LLM conversation sessions (lm_sessions table).
 //! Sessions track multi-turn conversations with lifecycle management.
 
-use crate::models::{ChatLog, LmSession, LmSessionChangeset, SessionMessage, SessionMessageChangeset};
+use crate::models::{
+    ChatLog, LmSession, LmSessionChangeset, SessionMessage, SessionMessageChangeset,
+};
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 
@@ -324,7 +326,9 @@ impl SessionStore {
         .bind(response_id)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("session: {id} (may have reached max_turns)")))
+        .ok_or_else(|| {
+            StorageError::NotFound(format!("session: {id} (may have reached max_turns)"))
+        })
     }
 
     /// Expire stale sessions (active + past expires_at) and clean up their messages.
@@ -506,7 +510,9 @@ impl SessionStore {
         .bind(cost_microcents)
         .fetch_optional(&self.pool)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("session: {id} (may have reached max_turns)")))
+        .ok_or_else(|| {
+            StorageError::NotFound(format!("session: {id} (may have reached max_turns)"))
+        })
     }
 
     /// Atomically store messages and increment turn within a single transaction.
@@ -577,7 +583,11 @@ impl SessionStore {
         .bind(cost_microcents)
         .fetch_optional(&mut *tx)
         .await?
-        .ok_or_else(|| StorageError::NotFound(format!("session: {session_id} (may have reached max_turns)")))?;
+        .ok_or_else(|| {
+            StorageError::NotFound(format!(
+                "session: {session_id} (may have reached max_turns)"
+            ))
+        })?;
 
         tx.commit().await?;
         Ok(session)

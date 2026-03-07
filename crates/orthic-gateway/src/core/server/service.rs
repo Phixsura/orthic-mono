@@ -128,9 +128,7 @@ impl<H: Hooks> ProxyService<H> {
                 | (Method::POST, "/v1/responses")
                 | (Method::POST, "/v1/messages") => self.chat(req, &logid).await,
                 (Method::POST, "/v1/sessions") => self.session_create(req).await,
-                _ if path.starts_with("/v1/sessions/") => {
-                    self.session_by_id(req, &path).await
-                }
+                _ if path.starts_with("/v1/sessions/") => self.session_by_id(req, &path).await,
                 _ => handler::not_found(),
             }
         }
@@ -446,7 +444,7 @@ impl<H: Hooks> ProxyService<H> {
         if chat_req.stream {
             match &chat_req.stream_options {
                 Some(opts) if !opts.include_usage => {} // user explicitly disabled
-                Some(_) => {}                          // user already set
+                Some(_) => {}                           // user already set
                 None => {
                     chat_req.stream_options = Some(orthic_providers::StreamOptions {
                         include_usage: true,
@@ -456,11 +454,23 @@ impl<H: Hooks> ProxyService<H> {
         }
 
         if chat_req.stream {
-            self.chat_stream(chat_req, ctx, response_format, conversion_policy, api_version)
-                .await
+            self.chat_stream(
+                chat_req,
+                ctx,
+                response_format,
+                conversion_policy,
+                api_version,
+            )
+            .await
         } else {
-            self.chat_non_stream(chat_req, ctx, response_format, conversion_policy, api_version)
-                .await
+            self.chat_non_stream(
+                chat_req,
+                ctx,
+                response_format,
+                conversion_policy,
+                api_version,
+            )
+            .await
         }
     }
 
@@ -595,19 +605,22 @@ impl<H: Hooks> ProxyService<H> {
                     };
                     response = response.header("x-orthic-conversion", policy_str);
                     if !conversion_report.is_clean() {
-                        response = response.header("x-orthic-dropped", conversion_report.header_value());
+                        response =
+                            response.header("x-orthic-dropped", conversion_report.header_value());
                     }
 
                     // Cost header for non-native formats (native has cost in the body)
                     if let Some(ref cost) = resp.cost {
-                        response = response.header("x-orthic-cost-usd", format!("{:.6}", cost.total_usd));
+                        response =
+                            response.header("x-orthic-cost-usd", format!("{:.6}", cost.total_usd));
                     }
                 }
 
                 // Session turn header for non-native formats (native has session in the body)
                 if let Some(ref session) = resp.session {
                     if response_format != ResponseFormat::OrthicNative {
-                        response = response.header("x-orthic-session-turn", session.turn.to_string());
+                        response =
+                            response.header("x-orthic-session-turn", session.turn.to_string());
                     }
                 }
 
@@ -653,17 +666,13 @@ impl<H: Hooks> ProxyService<H> {
                         orthic_providers::wire::stream::StreamFormatter::openai()
                     }
                     ResponseFormat::Responses => {
-                        orthic_providers::wire::stream::StreamFormatter::responses(
-                            &chat_req.model,
-                        )
+                        orthic_providers::wire::stream::StreamFormatter::responses(&chat_req.model)
                     }
                     ResponseFormat::OrthicNative => {
                         orthic_providers::wire::stream::StreamFormatter::native(&chat_req.model)
                     }
                     ResponseFormat::Anthropic => {
-                        orthic_providers::wire::stream::StreamFormatter::anthropic(
-                            &chat_req.model,
-                        )
+                        orthic_providers::wire::stream::StreamFormatter::anthropic(&chat_req.model)
                     }
                 };
 
@@ -892,10 +901,7 @@ impl<H: Hooks> ProxyService<H> {
     }
 
     /// POST /v1/sessions — create a new session.
-    async fn session_create(
-        &self,
-        req: Request<hyper::body::Incoming>,
-    ) -> Response<BoxBody> {
+    async fn session_create(&self, req: Request<hyper::body::Incoming>) -> Response<BoxBody> {
         let api_key = match Self::extract_api_key(&req) {
             Some(k) => k,
             None => return handler::error(StatusCode::UNAUTHORIZED, "API key required"),
@@ -1016,7 +1022,8 @@ fn format_error_json(fmt: ResponseFormat, status: StatusCode, message: &str) -> 
     serde_json::to_string(&json).unwrap_or_else(|_| {
         // Fallback: serde_json::to_string should never fail for json!() values,
         // but if it does, produce safe JSON by escaping the message.
-        let escaped = serde_json::to_string(message).unwrap_or_else(|_| "\"internal error\"".into());
+        let escaped =
+            serde_json::to_string(message).unwrap_or_else(|_| "\"internal error\"".into());
         format!(r#"{{"error":{}}}"#, escaped)
     })
 }
@@ -1053,7 +1060,11 @@ mod tests {
 
     #[test]
     fn test_anthropic_error_format() {
-        let body = format_error_json(ResponseFormat::Anthropic, StatusCode::UNAUTHORIZED, "invalid key");
+        let body = format_error_json(
+            ResponseFormat::Anthropic,
+            StatusCode::UNAUTHORIZED,
+            "invalid key",
+        );
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
         assert_eq!(parsed["type"], "error");
@@ -1063,7 +1074,11 @@ mod tests {
 
     #[test]
     fn test_anthropic_error_rate_limited() {
-        let body = format_error_json(ResponseFormat::Anthropic, StatusCode::TOO_MANY_REQUESTS, "rate limited");
+        let body = format_error_json(
+            ResponseFormat::Anthropic,
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate limited",
+        );
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
         assert_eq!(parsed["error"]["type"], "rate_limit_error");
@@ -1071,7 +1086,11 @@ mod tests {
 
     #[test]
     fn test_responses_error_format() {
-        let body = format_error_json(ResponseFormat::Responses, StatusCode::BAD_REQUEST, "invalid param");
+        let body = format_error_json(
+            ResponseFormat::Responses,
+            StatusCode::BAD_REQUEST,
+            "invalid param",
+        );
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
         assert_eq!(parsed["error"]["type"], "invalid_request_error");
@@ -1081,7 +1100,11 @@ mod tests {
 
     #[test]
     fn test_openai_error_format_nested() {
-        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::BAD_GATEWAY, "upstream fail");
+        let body = format_error_json(
+            ResponseFormat::OpenAI,
+            StatusCode::BAD_GATEWAY,
+            "upstream fail",
+        );
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
         // OpenAI SDK expects nested error object with message, type, code
@@ -1092,7 +1115,11 @@ mod tests {
 
     #[test]
     fn test_native_error_format_simple() {
-        let body = format_error_json(ResponseFormat::OrthicNative, StatusCode::BAD_GATEWAY, "upstream fail");
+        let body = format_error_json(
+            ResponseFormat::OrthicNative,
+            StatusCode::BAD_GATEWAY,
+            "upstream fail",
+        );
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
         // Native format uses simple string error
@@ -1124,7 +1151,13 @@ mod tests {
             for status in &statuses {
                 let body = format_error_json(*fmt, *status, "test error");
                 let parsed: Result<serde_json::Value, _> = serde_json::from_str(&body);
-                assert!(parsed.is_ok(), "invalid JSON for {:?} + {}: {}", fmt, status, body);
+                assert!(
+                    parsed.is_ok(),
+                    "invalid JSON for {:?} + {}: {}",
+                    fmt,
+                    status,
+                    body
+                );
             }
         }
     }
@@ -1143,7 +1176,11 @@ mod tests {
         assert_eq!(p["error"]["type"], "invalid_api_key");
 
         // 429 → rate_limit_exceeded
-        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::TOO_MANY_REQUESTS, "slow down");
+        let body = format_error_json(
+            ResponseFormat::OpenAI,
+            StatusCode::TOO_MANY_REQUESTS,
+            "slow down",
+        );
         let p: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(p["error"]["type"], "rate_limit_exceeded");
     }
@@ -1214,16 +1251,31 @@ mod tests {
 
     #[test]
     fn test_openai_error_type_5xx_maps_to_server_error() {
-        assert_eq!(openai_error_type(StatusCode::INTERNAL_SERVER_ERROR), "server_error");
+        assert_eq!(
+            openai_error_type(StatusCode::INTERNAL_SERVER_ERROR),
+            "server_error"
+        );
         assert_eq!(openai_error_type(StatusCode::BAD_GATEWAY), "server_error");
-        assert_eq!(openai_error_type(StatusCode::SERVICE_UNAVAILABLE), "server_error");
-        assert_eq!(openai_error_type(StatusCode::GATEWAY_TIMEOUT), "server_error");
+        assert_eq!(
+            openai_error_type(StatusCode::SERVICE_UNAVAILABLE),
+            "server_error"
+        );
+        assert_eq!(
+            openai_error_type(StatusCode::GATEWAY_TIMEOUT),
+            "server_error"
+        );
     }
 
     #[test]
     fn test_anthropic_error_type_5xx_maps_to_api_error() {
-        assert_eq!(anthropic_error_type(StatusCode::INTERNAL_SERVER_ERROR), "api_error");
+        assert_eq!(
+            anthropic_error_type(StatusCode::INTERNAL_SERVER_ERROR),
+            "api_error"
+        );
         assert_eq!(anthropic_error_type(StatusCode::BAD_GATEWAY), "api_error");
-        assert_eq!(anthropic_error_type(StatusCode::SERVICE_UNAVAILABLE), "api_error");
+        assert_eq!(
+            anthropic_error_type(StatusCode::SERVICE_UNAVAILABLE),
+            "api_error"
+        );
     }
 }

@@ -56,16 +56,10 @@ impl ResponsesApi {
     }
 
     fn endpoint(&self) -> String {
-        format!(
-            "{}/v1/responses",
-            self.cfg.base_url.trim_end_matches('/')
-        )
+        format!("{}/v1/responses", self.cfg.base_url.trim_end_matches('/'))
     }
 
-    fn build_request(
-        &self,
-        body: Vec<u8>,
-    ) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
+    fn build_request(&self, body: Vec<u8>) -> Result<hyper::Request<Full<Bytes>>, ProviderError> {
         let api_key = self
             .cfg
             .api_key
@@ -81,10 +75,7 @@ impl ResponsesApi {
             .map_err(|e| ProviderError::Request(e.to_string()))
     }
 
-    async fn do_request(
-        &self,
-        body: Vec<u8>,
-    ) -> Result<(StatusCode, Bytes), ProviderError> {
+    async fn do_request(&self, body: Vec<u8>) -> Result<(StatusCode, Bytes), ProviderError> {
         let request = self.build_request(body)?;
         let timeout_duration = Duration::from_millis(self.cfg.timeout_ms);
 
@@ -160,15 +151,16 @@ impl Provider for ResponsesApi {
         req: &crate::UniversalRequest,
     ) -> Result<ChatStream, ProviderError> {
         // Build request body with stream=true injected
-        let mut body_value: serde_json::Value =
-            serde_json::from_slice(&wire::to_responses_request_body(req)
-                .map_err(|e| ProviderError::Request(e.to_string()))?)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let mut body_value: serde_json::Value = serde_json::from_slice(
+            &wire::to_responses_request_body(req)
+                .map_err(|e| ProviderError::Request(e.to_string()))?,
+        )
+        .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         body_value["stream"] = serde_json::Value::Bool(true);
 
-        let body = serde_json::to_vec(&body_value)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body =
+            serde_json::to_vec(&body_value).map_err(|e| ProviderError::Request(e.to_string()))?;
         let request = self.build_request(body)?;
 
         let connect_timeout = Duration::from_secs(30);
@@ -207,9 +199,7 @@ impl Provider for ResponsesApi {
         let stream = resp.into_body().into_data_stream().map(move |result| {
             let model = model.clone();
             result
-                .map(move |bytes| {
-                    wire::stream::convert_responses_sse_to_openai(&bytes, &model)
-                })
+                .map(move |bytes| wire::stream::convert_responses_sse_to_openai(&bytes, &model))
                 .map_err(|e| ProviderError::Request(e.to_string()))
         });
 

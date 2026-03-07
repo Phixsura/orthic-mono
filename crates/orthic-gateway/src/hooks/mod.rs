@@ -95,19 +95,20 @@ fn session_message_to_universal(msg: &orthic_storage::SessionMessage) -> Option<
         "system" => Role::System,
         _ => return None,
     };
-    let content: Vec<ContentBlock> = match serde_json::from_value::<Vec<ContentBlock>>(msg.content.clone()) {
-        Ok(c) if !c.is_empty() => c,
-        Ok(_) => return None, // skip empty content to avoid provider 400 errors
-        Err(e) => {
-            warn_!(
-                session_id = %msg.session_id,
-                turn = msg.turn_index,
-                error = %e,
-                "failed to deserialize session message content, skipping"
-            );
-            return None;
-        }
-    };
+    let content: Vec<ContentBlock> =
+        match serde_json::from_value::<Vec<ContentBlock>>(msg.content.clone()) {
+            Ok(c) if !c.is_empty() => c,
+            Ok(_) => return None, // skip empty content to avoid provider 400 errors
+            Err(e) => {
+                warn_!(
+                    session_id = %msg.session_id,
+                    turn = msg.turn_index,
+                    error = %e,
+                    "failed to deserialize session message content, skipping"
+                );
+                return None;
+            }
+        };
     Some(UniversalMessage {
         role,
         content,
@@ -270,10 +271,7 @@ impl EnterpriseHooks {
     }
 
     /// Resolve API key string → ApiKey entity via cached lookup.
-    async fn resolve_api_key(
-        &self,
-        raw_key: &str,
-    ) -> Result<orthic_storage::ApiKey, OrthicError> {
+    async fn resolve_api_key(&self, raw_key: &str) -> Result<orthic_storage::ApiKey, OrthicError> {
         let key_hash = hash_key(raw_key);
         self.gateway_cache
             .get_api_key_by_hash(&key_hash)
@@ -505,8 +503,7 @@ impl EnterpriseHooks {
                 }
             }
             for (role_str, (blocks, name)) in &by_role {
-                let content_json =
-                    serde_json::to_value(blocks).unwrap_or(serde_json::json!([]));
+                let content_json = serde_json::to_value(blocks).unwrap_or(serde_json::json!([]));
                 changesets.push(
                     SessionMessageChangeset::new()
                         .session_id(&state.session_id)
@@ -1245,10 +1242,7 @@ impl Hooks for EnterpriseHooks {
             // against race conditions where a concurrent request already succeeded.
             if let Some(state) = pipeline_ctx.get::<SessionState>(SESSION_STATE_KEY) {
                 if state.auto_created && state.current_turn == 0 {
-                    let _ = self
-                        .session_store
-                        .delete_if_unused(&state.session_id)
-                        .await;
+                    let _ = self.session_store.delete_if_unused(&state.session_id).await;
                     debug_!(
                         logid = %ctx.logid,
                         session_id = %state.session_id,
@@ -1381,12 +1375,9 @@ impl Hooks for EnterpriseHooks {
 
             let result = crate::tools::run_tool_loop(
                 |req| async move {
-                    forward
-                        .forward_chat(logid, pctx, &req)
-                        .await
-                        .unwrap_or(Err(ProviderError::Request(
-                            "auth context unavailable".into(),
-                        )))
+                    forward.forward_chat(logid, pctx, &req).await.unwrap_or(Err(
+                        ProviderError::Request("auth context unavailable".into()),
+                    ))
                 },
                 request.clone(),
                 tool_config,
@@ -1482,15 +1473,13 @@ impl Hooks for EnterpriseHooks {
         }
         if let Some(ref mut max) = req.max_turns {
             if *max <= 0 {
-                return Err(OrthicError::invalid_param(
-                    "max_turns must be positive",
-                ));
+                return Err(OrthicError::invalid_param("max_turns must be positive"));
             }
             *max = (*max).min(10_000);
         }
-        let expires_at =
-            req.expires_in_seconds
-                .map(|secs| chrono::Utc::now() + chrono::Duration::seconds(secs));
+        let expires_at = req
+            .expires_in_seconds
+            .map(|secs| chrono::Utc::now() + chrono::Duration::seconds(secs));
 
         let mut cs = LmSessionChangeset::new()
             .id(&id)

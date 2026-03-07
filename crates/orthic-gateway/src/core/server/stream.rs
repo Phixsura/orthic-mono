@@ -206,8 +206,7 @@ impl StreamTracker {
                 .and_then(|c| c.as_array())
             {
                 for tc in tool_calls {
-                    let index =
-                        tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                    let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
                     while acc.tool_calls.len() <= index {
                         acc.tool_calls.push(ToolCallAccumulator::default());
                     }
@@ -215,15 +214,10 @@ impl StreamTracker {
                     if let Some(id) = tc.get("id").and_then(|i| i.as_str()) {
                         slot.id = id.to_string();
                     }
-                    if let Some(name) =
-                        tc.pointer("/function/name").and_then(|n| n.as_str())
-                    {
+                    if let Some(name) = tc.pointer("/function/name").and_then(|n| n.as_str()) {
                         slot.name = name.to_string();
                     }
-                    if let Some(args) = tc
-                        .pointer("/function/arguments")
-                        .and_then(|a| a.as_str())
-                    {
+                    if let Some(args) = tc.pointer("/function/arguments").and_then(|a| a.as_str()) {
                         slot.arguments.push_str(args);
                     }
                 }

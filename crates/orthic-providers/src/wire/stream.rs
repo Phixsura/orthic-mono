@@ -215,9 +215,7 @@ impl Default for SseLineBuffer {
 
 impl SseLineBuffer {
     pub fn new() -> Self {
-        Self {
-            buf: String::new(),
-        }
+        Self { buf: String::new() }
     }
 
     /// Feed a raw chunk and return only complete lines (terminated by `\n`).
@@ -304,7 +302,8 @@ fn convert_to_responses(state: &mut ResponsesState, chunk: &[u8]) -> Bytes {
         // Capture model/id from first chunk
         if let Some(id) = &delta.id {
             if state.response_id.starts_with("resp_") {
-                let stripped = id.strip_prefix("chatcmpl-")
+                let stripped = id
+                    .strip_prefix("chatcmpl-")
                     .or_else(|| id.strip_prefix("chatcmpl"))
                     .unwrap_or(id);
                 state.response_id = format!("resp_{stripped}");
@@ -912,7 +911,10 @@ fn responses_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
             let parsed: Value = serde_json::from_str(data).ok()?;
             let args = parsed.get("delta").and_then(|d| d.as_str()).unwrap_or("");
             // Use output_index from event data for tool_call index
-            let idx = parsed.get("output_index").and_then(|v| v.as_u64()).unwrap_or(0);
+            let idx = parsed
+                .get("output_index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             let chunk = serde_json::json!({
                 "id": "chatcmpl-stream",
                 "object": "chat.completion.chunk",
@@ -927,10 +929,17 @@ fn responses_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
             let item = parsed.get("item").unwrap_or(&parsed);
             let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
             if item_type == "function_call" {
-                let call_id = item.get("call_id").or_else(|| item.get("id")).and_then(|i| i.as_str()).unwrap_or("");
+                let call_id = item
+                    .get("call_id")
+                    .or_else(|| item.get("id"))
+                    .and_then(|i| i.as_str())
+                    .unwrap_or("");
                 let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("");
                 // Use output_index from event envelope for tool_call index
-                let idx = parsed.get("output_index").and_then(|v| v.as_u64()).unwrap_or(0);
+                let idx = parsed
+                    .get("output_index")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
                 let chunk = serde_json::json!({
                     "id": "chatcmpl-stream",
                     "object": "chat.completion.chunk",
@@ -945,7 +954,10 @@ fn responses_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
         }
         "response.completed" => {
             let parsed: Value = serde_json::from_str(data).ok()?;
-            let status = parsed.get("status").and_then(|s| s.as_str()).unwrap_or("completed");
+            let status = parsed
+                .get("status")
+                .and_then(|s| s.as_str())
+                .unwrap_or("completed");
             let finish_reason = match status {
                 "completed" => "stop",
                 "incomplete" => "length",
@@ -1121,9 +1133,7 @@ fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<Stri
                             "choices": [{"index": 0, "delta": {delta_field: text}, "finish_reason": null}]
                         });
                         output.push_str("data: ");
-                        output.push_str(
-                            &serde_json::to_string(&delta).unwrap_or_default(),
-                        );
+                        output.push_str(&serde_json::to_string(&delta).unwrap_or_default());
                         output.push_str("\n\n");
                     }
 
@@ -1145,9 +1155,7 @@ fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<Stri
                             }, "finish_reason": null}]
                         });
                         output.push_str("data: ");
-                        output.push_str(
-                            &serde_json::to_string(&delta).unwrap_or_default(),
-                        );
+                        output.push_str(&serde_json::to_string(&delta).unwrap_or_default());
                         output.push_str("\n\n");
                     }
                 }
@@ -1185,9 +1193,7 @@ fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<Stri
             }
 
             output.push_str("data: ");
-            output.push_str(
-                &serde_json::to_string(&finish_chunk).unwrap_or_default(),
-            );
+            output.push_str(&serde_json::to_string(&finish_chunk).unwrap_or_default());
             output.push_str("\n\n");
             output.push_str("data: [DONE]\n\n");
         }
@@ -1879,7 +1885,8 @@ mod tests {
 
     #[test]
     fn test_responses_sse_to_openai_created() {
-        let input = b"event: response.created\ndata: {\"id\":\"resp_1\",\"status\":\"in_progress\"}\n\n";
+        let input =
+            b"event: response.created\ndata: {\"id\":\"resp_1\",\"status\":\"in_progress\"}\n\n";
         let output = convert_responses_sse_to_openai(input, "gpt-4o");
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -1918,7 +1925,8 @@ mod tests {
         let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
         fmt.convert(start);
 
-        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"length\",\"delta\":{}}]}\n\n";
+        let finish =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"length\",\"delta\":{}}]}\n\n";
         let output = fmt.convert(finish);
         let text = std::str::from_utf8(&output).unwrap();
         assert!(text.contains("\"status\":\"incomplete\""));
@@ -1973,7 +1981,8 @@ mod tests {
     fn test_gemini_sse_usage_only_chunk() {
         // Gemini sometimes sends usage data in a separate final chunk
         // with no candidates. Verify we emit an OpenAI usage chunk.
-        let input = "data: {\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":5}}\n\n";
+        let input =
+            "data: {\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":5}}\n\n";
         let output = convert_gemini_sse_to_openai(input.as_bytes(), "gemini-2.0-flash");
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2126,7 +2135,8 @@ mod tests {
         fmt.convert(start);
 
         // Text delta
-        let text_chunk = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+        let text_chunk =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
         let output = fmt.convert(text_chunk);
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2144,7 +2154,8 @@ mod tests {
         fmt.convert(start);
 
         // Text
-        let text_chunk = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n";
+        let text_chunk =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n";
         fmt.convert(text_chunk);
 
         // Finish with usage
@@ -2207,7 +2218,8 @@ mod tests {
         fmt.convert(reasoning);
 
         // Text delta (should flush reasoning)
-        let text_chunk = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+        let text_chunk =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
         let output = fmt.convert(text_chunk);
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2227,7 +2239,8 @@ mod tests {
         fmt.convert(reasoning);
 
         // Finish
-        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{}}]}\n\n";
+        let finish =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{}}]}\n\n";
         let output = fmt.convert(finish);
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2241,7 +2254,8 @@ mod tests {
         let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
         fmt.convert(start);
 
-        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let finish =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
         let output = fmt.convert(finish);
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2254,7 +2268,8 @@ mod tests {
         let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
         fmt.convert(start);
 
-        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let finish =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
         let output = fmt.convert(finish);
         let text = std::str::from_utf8(&output).unwrap();
 
@@ -2268,7 +2283,8 @@ mod tests {
         let start = b"data: {\"id\":\"c1\",\"model\":\"claude-sonnet-4-20250514\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
         fmt.convert(start);
 
-        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let finish =
+            b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
         let output = fmt.convert(finish);
         let text = std::str::from_utf8(&output).unwrap();
 

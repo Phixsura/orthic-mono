@@ -104,7 +104,10 @@ impl ApiVersion {
 /// Returns `Err` with the unknown version string when an unrecognized version is requested.
 /// Returns `Ok(LATEST)` when no header is present.
 pub fn resolve_version(headers: &HeaderMap) -> Result<ApiVersion, String> {
-    match headers.get("x-orthic-version").and_then(|v| v.to_str().ok()) {
+    match headers
+        .get("x-orthic-version")
+        .and_then(|v| v.to_str().ok())
+    {
         Some("2026-03-01") => Ok(ApiVersion::V2026_03_01),
         Some(unknown) => Err(unknown.to_string()),
         None => Ok(ApiVersion::LATEST),
@@ -140,7 +143,10 @@ mod tests {
     #[test]
     fn test_x_orthic_format_native() {
         let h = headers_with("x-orthic-format", "native");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::OrthicNative);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::OrthicNative
+        );
     }
 
     #[test]
@@ -152,20 +158,29 @@ mod tests {
     #[test]
     fn test_accept_header_orthic() {
         let h = headers_with("accept", "application/vnd.orthic+json");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::OrthicNative);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::OrthicNative
+        );
     }
 
     #[test]
     fn test_x_orthic_format_overrides_accept() {
         let mut h = headers_with("x-orthic-format", "openai");
-        h.insert("accept", HeaderValue::from_static("application/vnd.orthic+json"));
+        h.insert(
+            "accept",
+            HeaderValue::from_static("application/vnd.orthic+json"),
+        );
         assert_eq!(resolve(&h, "/v1/universal"), ResponseFormat::OpenAI);
     }
 
     #[test]
     fn test_x_orthic_format_overrides_path() {
         let h = headers_with("x-orthic-format", "native");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::OrthicNative);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::OrthicNative
+        );
     }
 
     #[test]
@@ -188,13 +203,19 @@ mod tests {
     #[test]
     fn test_x_orthic_format_responses() {
         let h = headers_with("x-orthic-format", "responses");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::Responses);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::Responses
+        );
     }
 
     #[test]
     fn test_accept_header_responses() {
         let h = headers_with("accept", "application/vnd.openai.responses+json");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::Responses);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::Responses
+        );
     }
 
     #[test]
@@ -212,19 +233,28 @@ mod tests {
     #[test]
     fn test_x_orthic_format_anthropic() {
         let h = headers_with("x-orthic-format", "anthropic");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::Anthropic);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::Anthropic
+        );
     }
 
     #[test]
     fn test_x_orthic_format_messages() {
         let h = headers_with("x-orthic-format", "messages");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::Anthropic);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::Anthropic
+        );
     }
 
     #[test]
     fn test_accept_header_anthropic() {
         let h = headers_with("accept", "application/vnd.anthropic+json");
-        assert_eq!(resolve(&h, "/v1/chat/completions"), ResponseFormat::Anthropic);
+        assert_eq!(
+            resolve(&h, "/v1/chat/completions"),
+            ResponseFormat::Anthropic
+        );
     }
 
     #[test]

@@ -199,9 +199,7 @@ impl ToolConfig {
     pub fn endpoint_map(&self) -> HashMap<String, &ToolEndpoint> {
         self.tools
             .as_ref()
-            .map(|tools| {
-                tools.iter().map(|t| (t.name.clone(), t)).collect()
-            })
+            .map(|tools| tools.iter().map(|t| (t.name.clone(), t)).collect())
             .unwrap_or_default()
     }
 
@@ -320,10 +318,7 @@ enabled: true
             map.get("get_weather").unwrap().endpoint,
             "https://weather.api/v1"
         );
-        assert_eq!(
-            map.get("search").unwrap().endpoint,
-            "https://search.api/v1"
-        );
+        assert_eq!(map.get("search").unwrap().endpoint, "https://search.api/v1");
     }
 
     #[test]

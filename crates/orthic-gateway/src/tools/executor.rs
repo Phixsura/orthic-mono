@@ -161,8 +161,10 @@ impl ToolExecutor {
         match result {
             Ok(Ok(resp)) => {
                 let status = resp.status();
-                let limited_body =
-                    http_body_util::Limited::new(resp.into_body(), MAX_TOOL_RESPONSE_BYTES as usize);
+                let limited_body = http_body_util::Limited::new(
+                    resp.into_body(),
+                    MAX_TOOL_RESPONSE_BYTES as usize,
+                );
                 match timeout(tool_timeout, limited_body.collect()).await {
                     Ok(Ok(collected)) => {
                         let resp_bytes = collected.to_bytes();
@@ -187,9 +189,7 @@ impl ToolExecutor {
                         match serde_json::from_str::<WebhookResponse>(&text) {
                             Ok(webhook_resp) => ToolExecutionResult {
                                 tool_use_id: tool_call.id.clone(),
-                                content: webhook_resp
-                                    .content
-                                    .unwrap_or_else(|| "null".to_string()),
+                                content: webhook_resp.content.unwrap_or_else(|| "null".to_string()),
                                 is_error: webhook_resp.is_error,
                                 latency_ms,
                             },
@@ -296,10 +296,7 @@ impl ToolExecutor {
                     results.push(ContentBlock::ToolResult {
                         tool_use_id: call.id.clone(),
                         content: vec![ToolResultContent::Text {
-                            text: format!(
-                                "tool '{}' has no configured endpoint",
-                                call.name
-                            ),
+                            text: format!("tool '{}' has no configured endpoint", call.name),
                         }],
                         is_error: Some(true),
                     });
@@ -367,7 +364,8 @@ pub(crate) fn validate_endpoint_url(url: &str) -> Result<(), &'static str> {
                     || v4.is_loopback()
                     || v4.is_unspecified()
                     || v4.is_link_local()
-                    || (v4.octets()[0] == 169 && v4.octets()[1] == 254) // link-local / metadata
+                    || (v4.octets()[0] == 169 && v4.octets()[1] == 254)
+                // link-local / metadata
                 {
                     return Err("private/reserved IP not allowed");
                 }

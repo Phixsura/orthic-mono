@@ -269,10 +269,7 @@ impl DynamicForwarder {
         req: &UniversalRequest,
         decrypted_key: Option<&str>,
     ) -> Result<UniversalResponse, ProviderError> {
-        let endpoint = format!(
-            "{}/v1/responses",
-            provider.base_url.trim_end_matches('/')
-        );
+        let endpoint = format!("{}/v1/responses", provider.base_url.trim_end_matches('/'));
         let body = orthic_providers::wire::to_responses_request_body(req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
@@ -291,10 +288,7 @@ impl DynamicForwarder {
         req: &UniversalRequest,
         decrypted_key: Option<&str>,
     ) -> Result<ChatStream, ProviderError> {
-        let endpoint = format!(
-            "{}/v1/responses",
-            provider.base_url.trim_end_matches('/')
-        );
+        let endpoint = format!("{}/v1/responses", provider.base_url.trim_end_matches('/'));
 
         // Build body with stream=true
         let mut body_value: serde_json::Value = serde_json::from_slice(
@@ -304,8 +298,8 @@ impl DynamicForwarder {
         .map_err(|e| ProviderError::Request(e.to_string()))?;
         body_value["stream"] = serde_json::Value::Bool(true);
 
-        let body = serde_json::to_vec(&body_value)
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        let body =
+            serde_json::to_vec(&body_value).map_err(|e| ProviderError::Request(e.to_string()))?;
         let request = self.build_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
         debug_!(
@@ -356,18 +350,23 @@ impl DynamicForwarder {
         // SseLineBuffer prevents data loss from TCP chunk splitting.
         let model = req.model.clone();
         let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
-        let stream = resp.into_body().into_data_stream().filter_map(move |result| {
-            let model = model.clone();
-            let out = match result {
-                Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                    Ok(orthic_providers::wire::stream::convert_responses_sse_to_openai(
-                        &complete, &model,
-                    ))
-                }),
-                Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
-            };
-            futures::future::ready(out)
-        });
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_responses_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
 
         Ok(Box::pin(stream))
     }
@@ -419,7 +418,8 @@ impl DynamicForwarder {
         let body = orthic_providers::wire::to_gemini_request_body(req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
-        let request = self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
+        let request =
+            self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
         debug_!(
             uri = %endpoint,
@@ -459,7 +459,8 @@ impl DynamicForwarder {
 
         let body = orthic_providers::wire::to_gemini_request_body(req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
-        let request = self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
+        let request =
+            self.build_gemini_request_with_key(&endpoint, provider, body, decrypted_key)?;
 
         debug_!(
             uri = %endpoint,
@@ -509,18 +510,23 @@ impl DynamicForwarder {
         // SseLineBuffer prevents data loss from TCP chunk splitting.
         let model = req.model.clone();
         let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
-        let stream = resp.into_body().into_data_stream().filter_map(move |result| {
-            let model = model.clone();
-            let out = match result {
-                Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                    Ok(orthic_providers::wire::stream::convert_gemini_sse_to_openai(
-                        &complete, &model,
-                    ))
-                }),
-                Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
-            };
-            futures::future::ready(out)
-        });
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_gemini_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
 
         Ok(Box::pin(stream))
     }
@@ -571,16 +577,18 @@ impl DynamicForwarder {
         req: &UniversalRequest,
         decrypted_key: Option<&str>,
     ) -> Result<UniversalResponse, ProviderError> {
-        let endpoint = format!(
-            "{}/v1/messages",
-            provider.base_url.trim_end_matches('/')
-        );
+        let endpoint = format!("{}/v1/messages", provider.base_url.trim_end_matches('/'));
         let body = orthic_providers::wire::to_anthropic_request_body(req)
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let has_thinking = Self::request_has_thinking(req);
-        let request =
-            self.build_anthropic_request_with_key(&endpoint, provider, body, decrypted_key, has_thinking)?;
+        let request = self.build_anthropic_request_with_key(
+            &endpoint,
+            provider,
+            body,
+            decrypted_key,
+            has_thinking,
+        )?;
 
         debug_!(
             uri = %endpoint,
@@ -612,10 +620,7 @@ impl DynamicForwarder {
         req: &UniversalRequest,
         decrypted_key: Option<&str>,
     ) -> Result<ChatStream, ProviderError> {
-        let endpoint = format!(
-            "{}/v1/messages",
-            provider.base_url.trim_end_matches('/')
-        );
+        let endpoint = format!("{}/v1/messages", provider.base_url.trim_end_matches('/'));
 
         let mut stream_req = req.clone();
         stream_req.stream = true;
@@ -623,8 +628,13 @@ impl DynamicForwarder {
             .map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let has_thinking = Self::request_has_thinking(req);
-        let request =
-            self.build_anthropic_request_with_key(&endpoint, provider, body, decrypted_key, has_thinking)?;
+        let request = self.build_anthropic_request_with_key(
+            &endpoint,
+            provider,
+            body,
+            decrypted_key,
+            has_thinking,
+        )?;
 
         debug_!(
             uri = %endpoint,
@@ -674,18 +684,23 @@ impl DynamicForwarder {
         // SseLineBuffer prevents data loss from TCP chunk splitting.
         let model = req.model.clone();
         let line_buf = std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
-        let stream = resp.into_body().into_data_stream().filter_map(move |result| {
-            let model = model.clone();
-            let out = match result {
-                Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                    Ok(orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
-                        &complete, &model,
-                    ))
-                }),
-                Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
-            };
-            futures::future::ready(out)
-        });
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                        Ok(
+                            orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
+                                &complete, &model,
+                            ),
+                        )
+                    }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
 
         Ok(Box::pin(stream))
     }
@@ -1054,9 +1069,7 @@ impl DynamicForwarder {
 
         // Detect Gemini provider
         if Self::is_gemini_provider(provider) {
-            return self
-                .gemini_chat_stream(provider, req, decrypted_key)
-                .await;
+            return self.gemini_chat_stream(provider, req, decrypted_key).await;
         }
 
         // Detect Anthropic provider
@@ -1362,12 +1375,12 @@ mod tests {
 
     #[test]
     fn test_is_responses_provider_false() {
-        assert!(!DynamicForwarder::is_responses_provider(
-            &test_provider("openai")
-        ));
-        assert!(!DynamicForwarder::is_responses_provider(
-            &test_provider("mock")
-        ));
+        assert!(!DynamicForwarder::is_responses_provider(&test_provider(
+            "openai"
+        )));
+        assert!(!DynamicForwarder::is_responses_provider(&test_provider(
+            "mock"
+        )));
     }
 
     #[test]
@@ -1378,11 +1391,11 @@ mod tests {
 
     #[test]
     fn test_is_gemini_provider_false() {
-        assert!(!DynamicForwarder::is_gemini_provider(
-            &test_provider("openai")
-        ));
-        assert!(!DynamicForwarder::is_gemini_provider(
-            &test_provider("responses")
-        ));
+        assert!(!DynamicForwarder::is_gemini_provider(&test_provider(
+            "openai"
+        )));
+        assert!(!DynamicForwarder::is_gemini_provider(&test_provider(
+            "responses"
+        )));
     }
 }

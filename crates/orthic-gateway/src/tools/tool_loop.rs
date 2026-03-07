@@ -51,10 +51,7 @@ pub enum GatewayEvent {
         status: &'static str,
     },
     /// Generic progress update.
-    Progress {
-        phase: &'static str,
-        iteration: u32,
-    },
+    Progress { phase: &'static str, iteration: u32 },
 }
 
 impl GatewayEvent {
@@ -169,7 +166,15 @@ where
     F: Fn(UniversalRequest) -> Fut,
     Fut: std::future::Future<Output = Result<UniversalResponse, ProviderError>>,
 {
-    run_tool_loop_with_progress(forward_fn, initial_req, tool_config, tool_executor, builtin_config, None).await
+    run_tool_loop_with_progress(
+        forward_fn,
+        initial_req,
+        tool_config,
+        tool_executor,
+        builtin_config,
+        None,
+    )
+    .await
 }
 
 /// Like [`run_tool_loop`] but accepts an optional progress event sender.
@@ -272,12 +277,21 @@ where
 
         // Count errors and emit completion events
         for (i, result) in tool_results.iter().enumerate() {
-            let is_error = matches!(result, ContentBlock::ToolResult { is_error: Some(true), .. });
+            let is_error = matches!(
+                result,
+                ContentBlock::ToolResult {
+                    is_error: Some(true),
+                    ..
+                }
+            );
             if is_error {
                 metrics.tool_errors += 1;
             }
             if let Some(ref tx) = progress_tx {
-                let name = tool_calls.get(i).map(|c| c.name.as_str()).unwrap_or("unknown");
+                let name = tool_calls
+                    .get(i)
+                    .map(|c| c.name.as_str())
+                    .unwrap_or("unknown");
                 let _ = tx
                     .send(GatewayEvent::ToolCallCompleted {
                         tool_name: name.to_string(),
@@ -290,14 +304,9 @@ where
 
         // Append assistant message (the response with ToolUse blocks)
         // and user message (with ToolResult blocks) to conversation
-        let assistant_msg = UniversalMessage::with_blocks(
-            Role::Assistant,
-            response.content.clone(),
-        );
-        let tool_result_msg = UniversalMessage::with_blocks(
-            Role::User,
-            tool_results,
-        );
+        let assistant_msg =
+            UniversalMessage::with_blocks(Role::Assistant, response.content.clone());
+        let tool_result_msg = UniversalMessage::with_blocks(Role::User, tool_results);
 
         current_req.messages.push(assistant_msg);
         current_req.messages.push(tool_result_msg);
@@ -392,7 +401,9 @@ async fn execute_tool_calls(
                     .map(Duration::from_millis)
                     .unwrap_or(default_timeout);
 
-                let result = tool_executor.execute_tool(call, endpoint, tool_timeout).await;
+                let result = tool_executor
+                    .execute_tool(call, endpoint, tool_timeout)
+                    .await;
                 results.push(ContentBlock::ToolResult {
                     tool_use_id: result.tool_use_id,
                     content: vec![ToolResultContent::Text {
@@ -588,7 +599,9 @@ mod tests {
         assert_eq!(metrics.iterations, 1);
         assert_eq!(metrics.total_tool_calls, 1);
         // Final response should be the text response
-        assert!(matches!(&resp.content[0], ContentBlock::Text { text, .. } if text.contains("sunny")));
+        assert!(
+            matches!(&resp.content[0], ContentBlock::Text { text, .. } if text.contains("sunny"))
+        );
     }
 
     #[tokio::test]
@@ -724,7 +737,10 @@ mod tests {
         assert_eq!(parsed["tool_name"], "get_weather");
         assert_eq!(parsed["iteration"], 1);
         // No redundant "event" key in the data body — event type is in the SSE event: line
-        assert!(parsed.get("event").is_none(), "data body must not contain 'event' key");
+        assert!(
+            parsed.get("event").is_none(),
+            "data body must not contain 'event' key"
+        );
     }
 
     #[test]
