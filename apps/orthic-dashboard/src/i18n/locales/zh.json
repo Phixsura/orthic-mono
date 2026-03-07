@@ -721,7 +721,8 @@
     "deleted": "Webhook 删除成功",
     "deleteFailed": "删除 Webhook 失败",
     "deleteConfirm": "确定要删除此 Webhook 吗？此操作无法撤销。",
-    "validationError": "请填写所有必填字段并选择至少一个事件。"
+    "validationError": "请填写所有必填字段并选择至少一个事件。",
+    "loadFailed": "加载 Webhook 失败，请重试。"
   },
   "auditLog": {
     "title": "审计日志",

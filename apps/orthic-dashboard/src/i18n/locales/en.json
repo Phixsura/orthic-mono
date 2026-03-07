@@ -790,7 +790,8 @@
     "deleted": "Webhook deleted successfully",
     "deleteFailed": "Failed to delete webhook",
     "deleteConfirm": "Are you sure you want to delete this webhook? This action cannot be undone.",
-    "validationError": "Please fill in all required fields and select at least one event."
+    "validationError": "Please fill in all required fields and select at least one event.",
+    "loadFailed": "Failed to load webhooks. Please try again."
   },
   "auditLog": {
     "title": "Audit Log",
