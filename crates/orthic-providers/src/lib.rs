@@ -34,10 +34,10 @@ pub use error::ProviderError;
 pub use registry::ProviderRegistry;
 pub use traits::{ChatStream, Provider, ProviderConfig, StreamItem};
 pub use types::{
-    Annotation, AudioSource, BuiltinToolStatus, CacheControl, ContentBlock, DocumentSource,
-    ImageSource, ProviderMetadata, ResponseStatus, Role, StopReason, StreamOptions, ThinkingConfig,
-    ToolChoice, ToolDefinition, ToolResultContent, UniversalMessage, UniversalRequest, UniversalResponse,
-    Usage,
+    Annotation, AudioSource, BuiltinToolStatus, CacheControl, ContentBlock, ConversionPolicy,
+    CostBreakdown, DocumentSource, ImageSource, ProviderMetadata, ResponseFormatSpec, ResponseStatus,
+    Role, SessionInfo, SessionStatus, StopReason, StreamOptions, ThinkingConfig, ToolChoice, ToolDefinition,
+    ToolResultContent, UniversalMessage, UniversalRequest, UniversalResponse, Usage,
 };
 
 // Re-export providers

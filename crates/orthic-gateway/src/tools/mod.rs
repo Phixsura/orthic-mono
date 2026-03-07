@@ -25,4 +25,4 @@ mod tool_loop;
 
 pub use executor::{ToolCallInfo, ToolExecutionResult, ToolExecutor};
 pub use injection::{inject_builtin_tools, is_builtin_tool, BUILTIN_WEB_SEARCH};
-pub use tool_loop::{run_tool_loop, ToolLoopMetrics};
+pub use tool_loop::{run_tool_loop, run_tool_loop_with_progress, GatewayEvent, ToolLoopMetrics};

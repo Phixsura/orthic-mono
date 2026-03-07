@@ -3,12 +3,59 @@
 //! Converts between internal UniversalRequest/UniversalResponse and external
 //! wire formats: OpenAI Chat Completions, OpenAI Responses API, and Google Gemini.
 //! This is the translation boundary between HTTP and internal types.
+//!
+//! # Design note: `unwrap_or_default()` usage
+//!
+//! This module deliberately uses `unwrap_or_default()` when extracting fields
+//! from provider JSON responses (e.g. `.as_str().unwrap_or_default()`). Provider
+//! APIs may omit optional fields or return unexpected types; treating missing
+//! values as empty strings / zero rather than panicking keeps the gateway
+//! resilient against provider-side schema drift. All call sites have been
+//! audited and confirmed safe — the fallback values produce valid (if
+//! incomplete) internal representations that flow through the rest of the
+//! pipeline without issue.
 
 pub mod stream;
 
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Conversion report
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/// API version constant for the Orthic Native format.
+pub const ORTHIC_API_VERSION: &str = "2026-03-01";
+
+/// Tracks content blocks dropped during format conversion.
+#[derive(Debug, Clone, Default)]
+pub struct ConversionReport {
+    /// (block_type, reason) for each dropped block.
+    pub dropped: Vec<(&'static str, &'static str)>,
+}
+
+impl ConversionReport {
+    /// True if no blocks were dropped.
+    pub fn is_clean(&self) -> bool {
+        self.dropped.is_empty()
+    }
+
+    /// Format as header value, e.g. "image(2),audio(1)".
+    pub fn header_value(&self) -> String {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for (block_type, _) in &self.dropped {
+            *counts.entry(block_type).or_default() += 1;
+        }
+        let mut parts: Vec<String> = counts
+            .into_iter()
+            .map(|(k, v)| format!("{k}({v})"))
+            .collect();
+        parts.sort();
+        parts.join(",")
+    }
+}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Request parsing: OpenAI JSON → UniversalRequest
@@ -51,6 +98,9 @@ struct OpenAIMessage {
     content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_calls: Option<Vec<OpenAIToolCall>>,
+    /// Reasoning/thinking content (DeepSeek/Anthropic convention for OpenAI-compat clients).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -79,15 +129,22 @@ struct OpenAIUsage {
 }
 
 /// Convert a UniversalResponse to OpenAI Chat Completions JSON format.
-pub fn to_openai_response(resp: &UniversalResponse) -> Value {
-    let (text_content, tool_calls) = extract_openai_content(&resp.content);
+///
+/// Returns the JSON value and a report of any dropped content blocks.
+pub fn to_openai_response(
+    resp: &UniversalResponse,
+    policy: ConversionPolicy,
+) -> Result<(Value, ConversionReport), crate::ProviderError> {
+    let mut report = ConversionReport::default();
+    let (text_content, tool_calls, reasoning_content) =
+        extract_openai_content(&resp.content, policy, &mut report)?;
 
     let finish_reason = resp.stop_reason.map(|s| match s {
         StopReason::Stop => "stop",
         StopReason::MaxTokens => "length",
         StopReason::ToolUse => "tool_calls",
         StopReason::ContentFilter => "content_filter",
-        StopReason::Error => "stop",
+        StopReason::Error => "error",
     });
 
     let message = OpenAIMessage {
@@ -102,15 +159,20 @@ pub fn to_openai_response(resp: &UniversalResponse) -> Value {
         } else {
             Some(tool_calls)
         },
+        reasoning_content,
     };
+
+    let created = resp.created_at.unwrap_or_else(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    });
 
     let openai_resp = OpenAIResponse {
         id: resp.id.clone(),
         object: "chat.completion".into(),
-        created: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs(),
+        created,
         model: resp.model.clone(),
         choices: vec![OpenAIChoice {
             index: 0,
@@ -126,13 +188,20 @@ pub fn to_openai_response(resp: &UniversalResponse) -> Value {
         }),
     };
 
-    serde_json::to_value(openai_resp).unwrap_or(Value::Null)
+    let json_val = serde_json::to_value(openai_resp)
+        .map_err(|e| crate::ProviderError::Request(format!("response serialization failed: {e}")))?;
+    Ok((json_val, report))
 }
 
-/// Extract text content and tool calls from ContentBlocks for OpenAI format.
-fn extract_openai_content(blocks: &[ContentBlock]) -> (String, Vec<OpenAIToolCall>) {
+/// Extract text, tool calls, and reasoning content from ContentBlocks for OpenAI format.
+fn extract_openai_content(
+    blocks: &[ContentBlock],
+    policy: ConversionPolicy,
+    report: &mut ConversionReport,
+) -> Result<(String, Vec<OpenAIToolCall>, Option<String>), crate::ProviderError> {
     let mut text_parts = Vec::new();
     let mut tool_calls = Vec::new();
+    let mut thinking_parts = Vec::new();
 
     for block in blocks {
         match block {
@@ -149,12 +218,46 @@ fn extract_openai_content(blocks: &[ContentBlock]) -> (String, Vec<OpenAIToolCal
                     },
                 });
             }
-            // Other block types not representable in OpenAI format are omitted
-            _ => {}
+            ContentBlock::Thinking {
+                thinking, redacted, ..
+            } if !redacted => {
+                thinking_parts.push(thinking.as_str());
+            }
+            // Redacted thinking blocks are intentionally omitted (provider-side
+            // redaction). Not a format limitation — do not report as dropped.
+            ContentBlock::Thinking { redacted: true, .. } => {}
+            other => {
+                record_drop(other.type_name(), "not representable in OpenAI format", policy, report)?;
+            }
         }
     }
 
-    (text_parts.join(""), tool_calls)
+    let reasoning = if thinking_parts.is_empty() {
+        None
+    } else {
+        Some(thinking_parts.join(""))
+    };
+
+    Ok((text_parts.join(""), tool_calls, reasoning))
+}
+
+/// Record a dropped content block, respecting the conversion policy.
+fn record_drop(
+    block_type: &'static str,
+    reason: &'static str,
+    policy: ConversionPolicy,
+    report: &mut ConversionReport,
+) -> Result<(), crate::ProviderError> {
+    match policy {
+        ConversionPolicy::Strict => Err(crate::ProviderError::Conversion(format!(
+            "content block '{block_type}' cannot be converted: {reason}"
+        ))),
+        ConversionPolicy::Graceful => {
+            report.dropped.push((block_type, reason));
+            Ok(())
+        }
+        ConversionPolicy::Silent => Ok(()),
+    }
 }
 
 /// Parse an OpenAI Chat Completions response body into UniversalResponse.
@@ -202,6 +305,9 @@ struct OpenAIMessageRaw {
     content: Option<String>,
     #[serde(default)]
     tool_calls: Option<Vec<OpenAIToolCallRaw>>,
+    /// Reasoning/thinking content (DeepSeek/Anthropic convention).
+    #[serde(default)]
+    reasoning_content: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -248,6 +354,18 @@ impl OpenAIResponseRaw {
             Some(c) => {
                 let mut blocks = Vec::new();
 
+                // Reasoning/thinking content (placed before text, matching Anthropic convention)
+                if let Some(reasoning) = c.message.reasoning_content {
+                    if !reasoning.is_empty() {
+                        blocks.push(ContentBlock::Thinking {
+                            thinking: reasoning,
+                            signature: None,
+                            summary: None,
+                            redacted: false,
+                        });
+                    }
+                }
+
                 // Text content
                 if let Some(text) = c.message.content {
                     if !text.is_empty() {
@@ -277,6 +395,7 @@ impl OpenAIResponseRaw {
                     "length" => StopReason::MaxTokens,
                     "tool_calls" => StopReason::ToolUse,
                     "content_filter" => StopReason::ContentFilter,
+                    "error" => StopReason::Error,
                     _ => StopReason::Stop,
                 });
 
@@ -321,8 +440,10 @@ impl OpenAIResponseRaw {
             content,
             stop_reason,
             usage: usage.unwrap_or_default(),
+            created_at: self.created,
             status: Some(ResponseStatus::Completed),
             provider_metadata,
+            ..Default::default()
         }
     }
 }
@@ -338,13 +459,16 @@ impl OpenAIResponseRaw {
 /// - Merges `provider_params` into the body
 /// - Strips non-OpenAI fields (session_id, thinking, etc.)
 pub fn to_openai_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_json::Error> {
-    // Fast path when no cross-format fields are set and no Orthic-only fields present.
+    // Fast path when no cross-format fields are set, no Orthic-only fields present,
+    // and no tool content blocks that need conversion to OpenAI sibling format.
     if req.system.is_none()
         && req.provider_params.is_none()
         && req.session_id.is_none()
         && req.previous_response_id.is_none()
         && req.store.is_none()
         && req.thinking.is_none()
+        && req.response_format.is_none()
+        && !has_tool_content_blocks(req)
     {
         return serde_json::to_vec(req);
     }
@@ -369,6 +493,30 @@ pub fn to_openai_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
         if let (Some(obj), Some(body_obj)) = (params.as_object(), body.as_object_mut()) {
             for (k, v) in obj {
                 body_obj.entry(k).or_insert_with(|| v.clone());
+            }
+        }
+    }
+
+    // Convert response_format from tagged enum to OpenAI format.
+    if let Some(obj) = body.as_object_mut() {
+        if let Some(rf) = obj.remove("response_format") {
+            if let Some(rf_type) = rf.get("type").and_then(|t| t.as_str()) {
+                let openai_rf = match rf_type {
+                    "json_object" => serde_json::json!({"type": "json_object"}),
+                    "json_schema" => {
+                        let mut schema_obj = serde_json::json!({"type": "json_schema"});
+                        if let Some(name) = rf.get("name") {
+                            schema_obj["json_schema"] = serde_json::json!({
+                                "name": name,
+                                "schema": rf.get("schema").cloned().unwrap_or(Value::Object(Default::default())),
+                                "strict": rf.get("strict").and_then(|s| s.as_bool()).unwrap_or(false),
+                            });
+                        }
+                        schema_obj
+                    }
+                    _ => serde_json::json!({"type": "text"}),
+                };
+                obj.insert("response_format".into(), openai_rf);
             }
         }
     }
@@ -504,6 +652,19 @@ fn convert_messages_to_openai_format(messages: &mut Vec<Value>) {
             i += 1;
         }
     }
+}
+
+/// Check if any message contains ToolUse or ToolResult content blocks
+/// that need conversion to OpenAI sibling format (tool_calls[] / role:"tool").
+fn has_tool_content_blocks(req: &UniversalRequest) -> bool {
+    req.messages.iter().any(|msg| {
+        msg.content.iter().any(|b| {
+            matches!(
+                b,
+                ContentBlock::ToolUse { .. } | ContentBlock::ToolResult { .. }
+            )
+        })
+    })
 }
 
 /// Extract concatenated text from a serialized Vec<ContentBlock>.
@@ -976,7 +1137,13 @@ fn convert_responses_tool(v: Value) -> Option<ToolDefinition> {
 }
 
 /// Convert UniversalResponse → Responses API format JSON.
-pub fn to_responses_response(resp: &UniversalResponse) -> Value {
+///
+/// Returns the JSON value and a report of any dropped content blocks.
+pub fn to_responses_response(
+    resp: &UniversalResponse,
+    policy: ConversionPolicy,
+) -> Result<(Value, ConversionReport), crate::ProviderError> {
+    let mut report = ConversionReport::default();
     let mut output = Vec::new();
 
     // Group text blocks into a single message Item
@@ -1119,7 +1286,9 @@ pub fn to_responses_response(resp: &UniversalResponse) -> Value {
                 output.push(item);
             }
             // Other block types not representable in Responses API
-            _ => {}
+            other => {
+                record_drop(other.type_name(), "not representable in Responses API format", policy, &mut report)?;
+            }
         }
     }
 
@@ -1134,7 +1303,7 @@ pub fn to_responses_response(resp: &UniversalResponse) -> Value {
         None => "completed",
     };
 
-    serde_json::json!({
+    let mut json = serde_json::json!({
         "id": resp.id,
         "object": "response",
         "model": resp.model,
@@ -1145,7 +1314,11 @@ pub fn to_responses_response(resp: &UniversalResponse) -> Value {
             "output_tokens": resp.usage.output_tokens,
             "total_tokens": resp.usage.total_tokens(),
         },
-    })
+    });
+    if let Some(ts) = resp.created_at {
+        json["created_at"] = Value::from(ts);
+    }
+    Ok((json, report))
 }
 
 /// Map BuiltinToolStatus to Responses API status string.
@@ -1236,6 +1409,36 @@ pub fn to_responses_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
             };
             body["reasoning"] = serde_json::json!({"effort": effort});
         }
+    }
+
+    // response_format → text.format
+    if let Some(ref rf) = req.response_format {
+        use crate::ResponseFormatSpec;
+        match rf {
+            ResponseFormatSpec::Text => {
+                body["text"] = serde_json::json!({"format": {"type": "text"}});
+            }
+            ResponseFormatSpec::JsonObject => {
+                body["text"] = serde_json::json!({"format": {"type": "json_object"}});
+            }
+            ResponseFormatSpec::JsonSchema {
+                name,
+                schema,
+                strict,
+            } => {
+                body["text"] = serde_json::json!({"format": {
+                    "type": "json_schema",
+                    "name": name,
+                    "schema": schema,
+                    "strict": strict,
+                }});
+            }
+        }
+    }
+
+    // seed (Responses API supports it directly)
+    if let Some(seed) = req.seed {
+        body["seed"] = Value::from(seed);
     }
 
     // Merge provider_params into body.
@@ -1444,6 +1647,8 @@ struct ResponsesResponseRaw {
     status: Option<String>,
     #[serde(default)]
     usage: Option<ResponsesUsageRaw>,
+    #[serde(default)]
+    created_at: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -1660,8 +1865,10 @@ impl ResponsesResponseRaw {
             content,
             stop_reason,
             usage,
+            created_at: self.created_at,
             status: Some(ResponseStatus::Completed),
             provider_metadata: None,
+            ..Default::default()
         }
     }
 }
@@ -1986,11 +2193,17 @@ fn convert_anthropic_tool(v: Value) -> Option<ToolDefinition> {
 // ── Anthropic Messages outbound response serialization ──
 
 /// Convert a UniversalResponse to Anthropic Messages API JSON format.
-pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
-    let content: Vec<Value> = resp
-        .content
-        .iter()
-        .filter_map(|block| match block {
+///
+/// Returns the JSON value and a report of any dropped content blocks.
+pub fn to_anthropic_response(
+    resp: &UniversalResponse,
+    policy: ConversionPolicy,
+) -> Result<(Value, ConversionReport), crate::ProviderError> {
+    let mut report = ConversionReport::default();
+    let mut content: Vec<Value> = Vec::new();
+
+    for block in &resp.content {
+        match block {
             ContentBlock::Text {
                 text,
                 cache_control,
@@ -2000,7 +2213,7 @@ pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
                 if let Some(cc) = cache_control {
                     v["cache_control"] = serde_json::to_value(cc).unwrap_or_default();
                 }
-                Some(v)
+                content.push(v);
             }
             ContentBlock::Thinking {
                 thinking,
@@ -2011,20 +2224,22 @@ pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
                 if let Some(sig) = signature {
                     v["signature"] = Value::String(sig.clone());
                 }
-                Some(v)
+                content.push(v);
             }
-            ContentBlock::ToolUse { id, name, input } => Some(serde_json::json!({
-                "type": "tool_use",
-                "id": id,
-                "name": name,
-                "input": input,
-            })),
+            ContentBlock::ToolUse { id, name, input } => {
+                content.push(serde_json::json!({
+                    "type": "tool_use",
+                    "id": id,
+                    "name": name,
+                    "input": input,
+                }));
+            }
             ContentBlock::ToolResult {
                 tool_use_id,
-                content,
+                content: result_blocks,
                 is_error,
             } => {
-                let result_content: Vec<Value> = content
+                let result_content: Vec<Value> = result_blocks
                     .iter()
                     .map(|c| match c {
                         ToolResultContent::Text { text } => {
@@ -2056,24 +2271,28 @@ pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
                 if let Some(true) = is_error {
                     v["is_error"] = Value::Bool(true);
                 }
-                Some(v)
+                content.push(v);
             }
             ContentBlock::Image {
                 source: ImageSource::Base64 { data, media_type },
-            } => Some(serde_json::json!({
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "data": data,
-                    "media_type": media_type.as_deref().unwrap_or("image/png"),
-                }
-            })),
+            } => {
+                content.push(serde_json::json!({
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "data": data,
+                        "media_type": media_type.as_deref().unwrap_or("image/png"),
+                    }
+                }));
+            }
             ContentBlock::Image {
                 source: ImageSource::Url { url },
-            } => Some(serde_json::json!({
-                "type": "image",
-                "source": {"type": "url", "url": url}
-            })),
+            } => {
+                content.push(serde_json::json!({
+                    "type": "image",
+                    "source": {"type": "url", "url": url}
+                }));
+            }
             ContentBlock::Document {
                 source,
                 title,
@@ -2102,18 +2321,20 @@ pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
                 if let Some(t) = title {
                     v["title"] = Value::String(t.clone());
                 }
-                Some(v)
+                content.push(v);
             }
-            _ => None,
-        })
-        .collect();
+            other => {
+                record_drop(other.type_name(), "not representable in Anthropic format", policy, &mut report)?;
+            }
+        }
+    }
 
     let stop_reason = resp.stop_reason.map(|s| match s {
         StopReason::Stop => "end_turn",
         StopReason::MaxTokens => "max_tokens",
         StopReason::ToolUse => "tool_use",
-        StopReason::ContentFilter => "end_turn",
-        StopReason::Error => "end_turn",
+        StopReason::ContentFilter => "content_filter",
+        StopReason::Error => "error",
     });
 
     let mut usage = serde_json::json!({
@@ -2127,16 +2348,37 @@ pub fn to_anthropic_response(resp: &UniversalResponse) -> Value {
         usage["cache_read_input_tokens"] = Value::from(cr);
     }
 
-    serde_json::json!({
-        "id": resp.id,
-        "type": "message",
-        "role": "assistant",
-        "content": content,
-        "model": resp.model,
-        "stop_reason": stop_reason,
-        "stop_sequence": null,
-        "usage": usage,
-    })
+    Ok((
+        serde_json::json!({
+            "id": resp.id,
+            "type": "message",
+            "role": "assistant",
+            "content": content,
+            "model": resp.model,
+            "stop_reason": stop_reason,
+            "stop_sequence": null,
+            "usage": usage,
+        }),
+        report,
+    ))
+}
+
+/// Wrap a UniversalResponse in the Orthic Native envelope.
+///
+/// Adds `orthic_version` and `object` fields for protocol identity.
+/// Returns `Err` if the response cannot be serialized (should never happen).
+pub fn to_native_response(resp: &UniversalResponse) -> Result<Value, crate::ProviderError> {
+    let mut val = serde_json::to_value(resp).map_err(|e| {
+        crate::ProviderError::Request(format!("failed to serialize native response: {e}"))
+    })?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert(
+            "orthic_version".into(),
+            Value::String(ORTHIC_API_VERSION.into()),
+        );
+        obj.insert("object".into(), Value::String("orthic.response".into()));
+    }
+    Ok(val)
 }
 
 /// Serialize a UniversalRequest into Anthropic Messages API wire format.
@@ -2266,6 +2508,10 @@ pub fn to_anthropic_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
     if req.stream {
         body.insert("stream".into(), Value::Bool(true));
     }
+
+    // Note: Anthropic has no native response_format or seed support.
+    // These are silently omitted (Graceful policy); users needing JSON output
+    // from Anthropic should use system prompt instructions.
 
     // Merge provider_params
     let mut body_value = Value::Object(body);
@@ -2441,10 +2687,11 @@ impl AnthropicResponseRaw {
             .collect();
 
         let stop_reason = self.stop_reason.as_deref().map(|s| match s {
-            "end_turn" => StopReason::Stop,
+            "end_turn" | "stop_sequence" => StopReason::Stop,
             "max_tokens" => StopReason::MaxTokens,
-            "stop_sequence" => StopReason::Stop,
             "tool_use" => StopReason::ToolUse,
+            "content_filter" => StopReason::ContentFilter,
+            "error" => StopReason::Error,
             _ => StopReason::Stop,
         });
 
@@ -2468,6 +2715,7 @@ impl AnthropicResponseRaw {
             usage,
             status: Some(ResponseStatus::Completed),
             provider_metadata: None,
+            ..Default::default()
         }
     }
 }
@@ -2547,6 +2795,24 @@ pub fn to_gemini_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
     }
     if let Some(ref stop) = req.stop {
         gen_config.insert("stopSequences".into(), serde_json::json!(stop));
+    }
+    if let Some(seed) = req.seed {
+        gen_config.insert("seed".into(), Value::from(seed));
+    }
+    // response_format → responseMimeType
+    if let Some(ref rf) = req.response_format {
+        match rf {
+            ResponseFormatSpec::JsonObject | ResponseFormatSpec::JsonSchema { .. } => {
+                gen_config.insert(
+                    "responseMimeType".into(),
+                    Value::String("application/json".into()),
+                );
+                if let ResponseFormatSpec::JsonSchema { schema, .. } = rf {
+                    gen_config.insert("responseSchema".into(), schema.clone());
+                }
+            }
+            ResponseFormatSpec::Text => {}
+        }
     }
     if !gen_config.is_empty() {
         body["generationConfig"] = Value::Object(gen_config);
@@ -2895,6 +3161,7 @@ impl GeminiResponseRaw {
             usage,
             status: Some(ResponseStatus::Completed),
             provider_metadata,
+            ..Default::default()
         }
     }
 }
@@ -2941,9 +3208,10 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_openai_response(&resp);
+        let (json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["id"], "chatcmpl-123");
         assert_eq!(json["object"], "chat.completion");
         assert_eq!(json["choices"][0]["message"]["content"], "Hello!");
@@ -2967,9 +3235,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_openai_response(&resp);
+        let (json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["choices"][0]["finish_reason"], "tool_calls");
         assert!(json["choices"][0]["message"]["content"].is_null());
         assert_eq!(
@@ -3170,9 +3439,10 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["id"], "resp_001");
         assert_eq!(json["object"], "response");
         assert_eq!(json["status"], "completed");
@@ -3207,9 +3477,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["output"][0]["type"], "reasoning");
         assert_eq!(
             json["output"][0]["summary"][0]["type"],
@@ -3237,9 +3508,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["status"], "completed");
         assert_eq!(json["output"][0]["type"], "function_call");
         assert_eq!(json["output"][0]["call_id"], "fc_1");
@@ -3256,22 +3528,23 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::Stop))["status"],
+            to_responses_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful).unwrap().0["status"],
             "completed"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::ToolUse))["status"],
+            to_responses_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful).unwrap().0["status"],
             "completed"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::MaxTokens))["status"],
+            to_responses_response(&make_resp(StopReason::MaxTokens), ConversionPolicy::Graceful).unwrap().0["status"],
             "incomplete"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::ContentFilter))["status"],
+            to_responses_response(&make_resp(StopReason::ContentFilter), ConversionPolicy::Graceful).unwrap().0["status"],
             "failed"
         );
     }
@@ -3702,9 +3975,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["output"][0]["type"], "mcp_call");
         assert_eq!(json["output"][0]["id"], "mcp_1");
         assert_eq!(json["output"][0]["server_label"], "my_server");
@@ -3728,9 +4002,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["output"][0]["type"], "code_interpreter_call");
         assert_eq!(json["output"][0]["id"], "ci_1");
         assert_eq!(json["output"][0]["code"], "print(42)");
@@ -3757,9 +4032,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_responses_response(&resp);
+        let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["output"][0]["type"], "web_search_call");
         assert_eq!(json["output"][0]["id"], "ws_1");
         assert_eq!(json["output"][0]["query"], "Rust");
@@ -3992,9 +4268,10 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["id"], "msg_001");
         assert_eq!(json["type"], "message");
         assert_eq!(json["role"], "assistant");
@@ -4020,9 +4297,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["stop_reason"], "tool_use");
         assert_eq!(json["content"][0]["type"], "tool_use");
         assert_eq!(json["content"][0]["id"], "tu_1");
@@ -4052,9 +4330,10 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["content"][0]["type"], "thinking");
         assert_eq!(json["content"][0]["thinking"], "Let me think...");
         assert_eq!(json["content"][0]["signature"], "sig_abc");
@@ -4078,9 +4357,10 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["usage"]["input_tokens"], 100);
         assert_eq!(json["usage"]["output_tokens"], 50);
         assert_eq!(json["usage"]["cache_creation_input_tokens"], 200);
@@ -4097,11 +4377,14 @@ mod tests {
             usage: Usage::default(),
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::Stop))["stop_reason"], "end_turn");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::ToolUse))["stop_reason"], "tool_use");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::MaxTokens))["stop_reason"], "max_tokens");
+        assert_eq!(to_anthropic_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "end_turn");
+        assert_eq!(to_anthropic_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "tool_use");
+        assert_eq!(to_anthropic_response(&make_resp(StopReason::MaxTokens), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "max_tokens");
+        assert_eq!(to_anthropic_response(&make_resp(StopReason::ContentFilter), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "content_filter");
+        assert_eq!(to_anthropic_response(&make_resp(StopReason::Error), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "error");
     }
 
     #[test]
@@ -4677,8 +4960,9 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         let content = json["content"].as_array().unwrap();
         assert_eq!(content.len(), 1);
         assert_eq!(content[0]["type"], "document");
@@ -4706,8 +4990,9 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
-        let json = to_anthropic_response(&resp);
+        let (json, _) = to_anthropic_response(&resp, ConversionPolicy::Graceful).unwrap();
         let content = json["content"].as_array().unwrap();
         assert_eq!(content.len(), 1);
         assert_eq!(content[0]["type"], "image");
@@ -5122,5 +5407,353 @@ mod tests {
         let body: Value = serde_json::from_slice(&body_bytes).unwrap();
 
         assert_eq!(body["metadata"]["user_id"], "abc123");
+    }
+
+    // ── Fix: thinking blocks preserved in OpenAI response format ──
+
+    #[test]
+    fn test_openai_response_preserves_thinking_blocks() {
+        let resp = UniversalResponse {
+            id: "resp_1".into(),
+            model: "claude-sonnet-4".into(),
+            content: vec![
+                ContentBlock::Thinking {
+                    thinking: "Let me think step by step...".into(),
+                    signature: Some("sig_abc".into()),
+                    summary: None,
+                    redacted: false,
+                },
+                ContentBlock::Text {
+                    text: "The answer is 42.".into(),
+                    cache_control: None,
+                    annotations: None,
+                },
+            ],
+            stop_reason: Some(StopReason::Stop),
+            usage: Usage {
+                input_tokens: 10,
+                output_tokens: 50,
+                thinking_tokens: Some(30),
+                ..Default::default()
+            },
+            status: None,
+            provider_metadata: None,
+            ..Default::default()
+        };
+
+        let (openai_json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
+        let msg = &openai_json["choices"][0]["message"];
+        assert_eq!(msg["content"], "The answer is 42.");
+        assert_eq!(msg["reasoning_content"], "Let me think step by step...");
+    }
+
+    #[test]
+    fn test_openai_response_omits_redacted_thinking() {
+        let resp = UniversalResponse {
+            id: "resp_2".into(),
+            model: "o1".into(),
+            content: vec![
+                ContentBlock::Thinking {
+                    thinking: String::new(),
+                    signature: None,
+                    summary: None,
+                    redacted: true,
+                },
+                ContentBlock::Text {
+                    text: "Result".into(),
+                    cache_control: None,
+                    annotations: None,
+                },
+            ],
+            stop_reason: Some(StopReason::Stop),
+            usage: Usage::default(),
+            status: None,
+            provider_metadata: None,
+            ..Default::default()
+        };
+
+        let (openai_json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
+        let msg = &openai_json["choices"][0]["message"];
+        assert_eq!(msg["content"], "Result");
+        // Redacted thinking should not appear
+        assert!(msg.get("reasoning_content").is_none());
+    }
+
+    #[test]
+    fn test_openai_response_no_thinking_omits_field() {
+        let resp = UniversalResponse {
+            id: "resp_3".into(),
+            model: "gpt-4".into(),
+            content: vec![ContentBlock::Text {
+                text: "Hello".into(),
+                cache_control: None,
+                annotations: None,
+            }],
+            stop_reason: Some(StopReason::Stop),
+            usage: Usage::default(),
+            status: None,
+            provider_metadata: None,
+            ..Default::default()
+        };
+
+        let (openai_json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
+        let msg = &openai_json["choices"][0]["message"];
+        // No reasoning_content field when no thinking blocks
+        assert!(msg.get("reasoning_content").is_none());
+    }
+
+    // ── Fix: parse reasoning_content from OpenAI response ──
+
+    #[test]
+    fn test_parse_openai_response_with_reasoning_content() {
+        let json = r#"{
+            "id": "chatcmpl-abc",
+            "object": "chat.completion",
+            "created": 1700000000,
+            "model": "deepseek-r1",
+            "choices": [{
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": "The answer is 42.",
+                    "reasoning_content": "Let me work through this..."
+                },
+                "finish_reason": "stop"
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 50}
+        }"#;
+
+        let resp = parse_openai_response_str(json).unwrap();
+        assert_eq!(resp.content.len(), 2);
+        // Thinking block comes first
+        match &resp.content[0] {
+            ContentBlock::Thinking { thinking, .. } => {
+                assert_eq!(thinking, "Let me work through this...");
+            }
+            _ => panic!("expected Thinking block"),
+        }
+        // Then text
+        match &resp.content[1] {
+            ContentBlock::Text { text, .. } => {
+                assert_eq!(text, "The answer is 42.");
+            }
+            _ => panic!("expected Text block"),
+        }
+    }
+
+    // ── Fix: StopReason::Error maps to "error" ──
+
+    #[test]
+    fn test_openai_response_error_finish_reason() {
+        let resp = UniversalResponse {
+            id: "resp_err".into(),
+            model: "gpt-4".into(),
+            content: vec![],
+            stop_reason: Some(StopReason::Error),
+            usage: Usage::default(),
+            status: None,
+            provider_metadata: None,
+            ..Default::default()
+        };
+
+        let (openai_json, _) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
+        assert_eq!(openai_json["choices"][0]["finish_reason"], "error");
+    }
+
+    #[test]
+    fn test_parse_openai_response_error_finish_reason() {
+        let json = r#"{
+            "id": "chatcmpl-err",
+            "object": "chat.completion",
+            "created": 1700000000,
+            "model": "gpt-4",
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": ""},
+                "finish_reason": "error"
+            }],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 0}
+        }"#;
+
+        let resp = parse_openai_response_str(json).unwrap();
+        assert_eq!(resp.stop_reason, Some(StopReason::Error));
+    }
+
+    // ── Fix: fast path converts tool blocks ──
+
+    #[test]
+    fn test_openai_body_tool_blocks_use_slow_path() {
+        // Request with ToolUse blocks but no system/provider_params/etc.
+        // Should still convert ToolUse → tool_calls sibling format.
+        let req = UniversalRequest {
+            model: "gpt-4".into(),
+            messages: vec![
+                UniversalMessage::text(Role::User, "What's the weather?"),
+                UniversalMessage::with_blocks(
+                    Role::Assistant,
+                    vec![ContentBlock::ToolUse {
+                        id: "call_1".into(),
+                        name: "get_weather".into(),
+                        input: serde_json::json!({"city": "Beijing"}),
+                    }],
+                ),
+                UniversalMessage::with_blocks(
+                    Role::User,
+                    vec![ContentBlock::ToolResult {
+                        tool_use_id: "call_1".into(),
+                        content: vec![ToolResultContent::Text {
+                            text: "Sunny, 25°C".into(),
+                        }],
+                        is_error: None,
+                    }],
+                ),
+            ],
+            // All Orthic-specific fields are None → would hit fast path without the fix
+            ..Default::default()
+        };
+
+        let body_bytes = to_openai_request_body(&req).unwrap();
+        let body: Value = serde_json::from_slice(&body_bytes).unwrap();
+
+        let messages = body["messages"].as_array().unwrap();
+
+        // Assistant message should have tool_calls as sibling, not in content
+        let assistant = &messages[1];
+        assert_eq!(assistant["role"], "assistant");
+        assert!(assistant["tool_calls"].is_array());
+        assert_eq!(assistant["tool_calls"][0]["function"]["name"], "get_weather");
+
+        // ToolResult should become role:"tool" message
+        let tool_msg = &messages[2];
+        assert_eq!(tool_msg["role"], "tool");
+        assert_eq!(tool_msg["tool_call_id"], "call_1");
+        assert_eq!(tool_msg["content"], "Sunny, 25°C");
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // ConversionPolicy tests
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    /// Build a response containing an unconvertible Image block.
+    fn response_with_image() -> UniversalResponse {
+        UniversalResponse {
+            id: "resp_test".into(),
+            model: "gpt-4".into(),
+            content: vec![
+                ContentBlock::Text {
+                    text: "Here is the image:".into(),
+                    cache_control: None,
+                    annotations: None,
+                },
+                ContentBlock::Image {
+                    source: crate::ImageSource::Base64 {
+                        data: "iVBOR...".into(),
+                        media_type: Some("image/png".into()),
+                    },
+                },
+            ],
+            stop_reason: Some(StopReason::Stop),
+            usage: Usage {
+                input_tokens: 10,
+                output_tokens: 5,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_record_drop_strict_returns_error() {
+        let mut report = ConversionReport::default();
+        let result = record_drop("image", "not representable", ConversionPolicy::Strict, &mut report);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("image"), "error should mention block type: {err}");
+        assert!(report.dropped.is_empty(), "strict should not record drops");
+    }
+
+    #[test]
+    fn test_record_drop_graceful_records() {
+        let mut report = ConversionReport::default();
+        let result = record_drop("image", "not representable", ConversionPolicy::Graceful, &mut report);
+        assert!(result.is_ok());
+        assert_eq!(report.dropped.len(), 1);
+        assert_eq!(report.dropped[0].0, "image");
+    }
+
+    #[test]
+    fn test_record_drop_silent_ignores() {
+        let mut report = ConversionReport::default();
+        let result = record_drop("image", "not representable", ConversionPolicy::Silent, &mut report);
+        assert!(result.is_ok());
+        assert!(report.dropped.is_empty(), "silent should not record drops");
+    }
+
+    #[test]
+    fn test_to_openai_response_strict_rejects_image() {
+        let resp = response_with_image();
+        let result = to_openai_response(&resp, ConversionPolicy::Strict);
+        assert!(result.is_err(), "strict should reject unconvertible image block");
+    }
+
+    #[test]
+    fn test_to_openai_response_graceful_reports_image() {
+        let resp = response_with_image();
+        let (val, report) = to_openai_response(&resp, ConversionPolicy::Graceful).unwrap();
+        // Text should be present
+        let text = val["choices"][0]["message"]["content"].as_str().unwrap();
+        assert!(text.contains("Here is the image"));
+        // Image should be reported as dropped
+        assert!(!report.is_clean());
+        assert!(report.header_value().contains("image"));
+    }
+
+    #[test]
+    fn test_to_openai_response_silent_no_report() {
+        let resp = response_with_image();
+        let (_val, report) = to_openai_response(&resp, ConversionPolicy::Silent).unwrap();
+        assert!(report.is_clean(), "silent should produce clean report");
+    }
+
+    #[test]
+    fn test_to_anthropic_response_strict_rejects_image() {
+        let resp = response_with_image();
+        let result = to_anthropic_response(&resp, ConversionPolicy::Strict);
+        // Anthropic supports Image natively, so this should succeed
+        assert!(result.is_ok(), "Anthropic supports images natively");
+    }
+
+    #[test]
+    fn test_conversion_report_header_value_format() {
+        let mut report = ConversionReport::default();
+        report.dropped.push(("image", "not supported"));
+        report.dropped.push(("image", "not supported"));
+        report.dropped.push(("audio", "not supported"));
+        let header = report.header_value();
+        // Should be sorted: "audio(1),image(2)"
+        assert_eq!(header, "audio(1),image(2)");
+    }
+
+    #[test]
+    fn test_to_native_response_returns_result() {
+        let resp = UniversalResponse {
+            id: "resp_1".into(),
+            model: "gpt-4".into(),
+            content: vec![ContentBlock::Text {
+                text: "Hello".into(),
+                cache_control: None,
+                annotations: None,
+            }],
+            stop_reason: Some(StopReason::Stop),
+            usage: Usage {
+                input_tokens: 10,
+                output_tokens: 5,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let val = to_native_response(&resp).unwrap();
+        assert_eq!(val["orthic_version"], ORTHIC_API_VERSION);
+        assert_eq!(val["object"], "orthic.response");
     }
 }

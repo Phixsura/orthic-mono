@@ -1125,6 +1125,7 @@ impl ForwardService {
             ProviderError::RateLimited => "rate_limit",
             ProviderError::Auth(_) => "auth",
             ProviderError::Unavailable(_) => "unavailable",
+            ProviderError::Conversion(_) => "conversion",
             ProviderError::Request(_) => "request",
         }
     }
