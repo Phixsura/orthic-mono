@@ -107,9 +107,9 @@ Redis URL
 */}}
 {{- define "orthic.redisUrl" -}}
 {{- if .Values.redis.enabled }}
-{{- if .Values.redis.auth.enabled }}
+{{- if .Values.redis.auth.enabled -}}
 value: "redis://:$(REDIS_PASSWORD)@{{ include "orthic.fullname" . }}-redis-master:6379"
-{{- else }}
+{{- else -}}
 value: "redis://{{ include "orthic.fullname" . }}-redis-master:6379"
 {{- end }}
 {{- end }}
