@@ -1,7 +1,8 @@
 //! Wire format conversion layer.
 //!
 //! Converts between internal UniversalRequest/UniversalResponse and external
-//! wire formats: OpenAI Chat Completions, OpenAI Responses API, and Google Gemini.
+//! wire formats: OpenAI Chat Completions, OpenAI Responses API, Anthropic
+//! Messages, and Google Gemini.
 //! This is the translation boundary between HTTP and internal types.
 //!
 //! # Design note: `unwrap_or_default()` usage
@@ -3061,6 +3062,10 @@ fn gemini_finish_reason(reason: &str) -> StopReason {
 }
 
 /// Generate a unique synthetic call ID (Gemini responses lack function call IDs).
+/// Generate a unique call ID for Gemini tool calls (which lack native IDs).
+///
+/// The counter wraps at `u32::MAX` (~4.3B) but the 48-bit timestamp prefix
+/// keeps IDs practically unique across wraps.
 fn gemini_call_id() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static COUNTER: AtomicU32 = AtomicU32::new(0);

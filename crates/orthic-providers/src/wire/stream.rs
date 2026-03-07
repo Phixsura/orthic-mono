@@ -1,7 +1,8 @@
 //! SSE stream format conversion.
 //!
-//! Converts OpenAI Chat Completions SSE chunks into Responses API or
-//! Orthic Native (Anthropic-style) SSE events. OpenAI format passes through unchanged.
+//! Converts OpenAI Chat Completions SSE chunks into Responses API,
+//! Anthropic Messages, or Orthic Native SSE events. OpenAI format passes
+//! through unchanged.
 
 use bytes::Bytes;
 use serde::Deserialize;
@@ -132,7 +133,7 @@ struct DeltaUsage {
 }
 
 impl StreamFormatter {
-    /// Create a formatter. `format_kind`: 0=OpenAI, 1=Responses, 2=Native.
+    /// Create a formatter for OpenAI passthrough (no conversion).
     pub fn openai() -> Self {
         Self::OpenAI
     }
