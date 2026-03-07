@@ -1159,3 +1159,39 @@ fn sanitize_path_segment(s: &str) -> String {
         .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_path_segment;
+
+    #[test]
+    fn test_sanitize_preserves_valid_model_names() {
+        assert_eq!(sanitize_path_segment("gemini-2.0-flash"), "gemini-2.0-flash");
+        assert_eq!(sanitize_path_segment("gemini-2.5-pro-preview-05-06"), "gemini-2.5-pro-preview-05-06");
+        assert_eq!(sanitize_path_segment("claude_3"), "claude_3");
+    }
+
+    #[test]
+    fn test_sanitize_strips_path_traversal() {
+        // Slashes stripped → path traversal impossible (dots kept, slashes removed)
+        assert_eq!(sanitize_path_segment("../../admin"), "....admin");
+        assert_eq!(sanitize_path_segment("a/b/../c"), "ab..c");
+    }
+
+    #[test]
+    fn test_sanitize_strips_query_injection() {
+        assert_eq!(sanitize_path_segment("model?key=stolen"), "modelkeystolen");
+        assert_eq!(sanitize_path_segment("model#fragment"), "modelfragment");
+    }
+
+    #[test]
+    fn test_sanitize_strips_spaces_and_special() {
+        assert_eq!(sanitize_path_segment("model name"), "modelname");
+        assert_eq!(sanitize_path_segment("model%20name"), "model20name");
+    }
+
+    #[test]
+    fn test_sanitize_empty() {
+        assert_eq!(sanitize_path_segment(""), "");
+    }
+}
