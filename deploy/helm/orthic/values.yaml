@@ -75,7 +75,7 @@ gateway:
 
   readinessProbe:
     httpGet:
-      path: /health
+      path: /ready
       port: 8080
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -134,7 +134,7 @@ user:
 
     readinessProbe:
       httpGet:
-        path: /health
+        path: /ready
         port: 3100
       initialDelaySeconds: 15
       periodSeconds: 10
@@ -212,7 +212,7 @@ console:
 
   readinessProbe:
     httpGet:
-      path: /health
+      path: /ready
       port: 3200
     initialDelaySeconds: 5
     periodSeconds: 10
