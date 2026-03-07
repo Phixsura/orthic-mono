@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
@@ -25,7 +25,20 @@ export function SettingsPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   // Theme state
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('light');
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>(() => {
+    return (localStorage.getItem('orthic-theme') as 'light' | 'dark' | 'system') || 'light';
+  });
+
+  useEffect(() => {
+    const saved = localStorage.getItem('orthic-theme') as 'light' | 'dark' | 'system' | null;
+    const isDark = saved === 'dark' ||
+      (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, []);
 
   // Update profile mutation
   const updateProfileMutation = useMutation({
@@ -211,6 +224,7 @@ export function SettingsPage() {
                   key={themeOption}
                   onClick={() => {
                     setTheme(themeOption);
+                    localStorage.setItem('orthic-theme', themeOption);
                     // Apply theme logic here
                     if (themeOption === 'dark') {
                       document.documentElement.classList.add('dark');
