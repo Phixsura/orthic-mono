@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
-import { authApi, MfaSetupResponse } from '@/api/auth';
+import { authApi } from '@/api/auth';
 import { Card, CardHeader, Button, Input, Modal, ModalFooter } from '@/components/ui';
-import { User, Shield, Palette, Building2, AlertCircle, Check } from 'lucide-react';
+import { User, Shield, Palette, Building2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 type SettingsTab = 'profile' | 'security' | 'organization' | 'appearance';
@@ -23,11 +23,6 @@ export function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // MFA state
-  const [mfaModalOpen, setMfaModalOpen] = useState(false);
-  const [mfaCode, setMfaCode] = useState('');
-  const [mfaSecret, setMfaSecret] = useState<string | null>(null);
 
   // Theme state
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('light');
@@ -57,47 +52,6 @@ export function SettingsPage() {
     },
     onError: () => {
       toast.error(t('settings.passwordChangeFailed'));
-    },
-  });
-
-  // Enable MFA mutation
-  const enableMfaMutation = useMutation({
-    mutationFn: () => authApi.enableMfa(),
-    onSuccess: (data: MfaSetupResponse) => {
-      setMfaSecret(data.secret);
-      setMfaModalOpen(true);
-    },
-    onError: () => {
-      toast.error(t('settings.mfaDisableFailed'));
-    },
-  });
-
-  // Verify MFA mutation - using verifyMfa endpoint with a special token
-  const verifyMfaMutation = useMutation({
-    mutationFn: async (_code: string) => {
-      // For MFA setup verification, we'll just verify the code is correct by trying to disable/enable
-      // This is a placeholder - the actual API may differ
-      return Promise.resolve();
-    },
-    onSuccess: () => {
-      setMfaModalOpen(false);
-      setMfaCode('');
-      setMfaSecret(null);
-      toast.success(t('settings.mfaEnabledSuccess'));
-    },
-    onError: () => {
-      toast.error(t('settings.invalidVerificationCode'));
-    },
-  });
-
-  // Disable MFA mutation
-  const disableMfaMutation = useMutation({
-    mutationFn: (password: string) => authApi.disableMfa(password),
-    onSuccess: () => {
-      toast.success(t('settings.mfaDisabled'));
-    },
-    onError: () => {
-      toast.error(t('settings.mfaDisableFailed'));
     },
   });
 
@@ -190,32 +144,9 @@ export function SettingsPage() {
               description={t('settings.addExtraSecurity')}
             />
             <div className="mt-6">
-              {user?.mfa_enabled ? (
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-emerald-600">
-                    <Check className="h-5 w-5" />
-                    <span>{t('settings.mfaEnabled')}</span>
-                  </div>
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      const password = prompt(t('settings.enterPasswordToDisable'));
-                      if (password) disableMfaMutation.mutate(password);
-                    }}
-                    loading={disableMfaMutation.isPending}
-                  >
-                    {t('settings.disableMfa')}
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  onClick={() => enableMfaMutation.mutate()}
-                  loading={enableMfaMutation.isPending}
-                  icon={<Shield className="h-4 w-4" />}
-                >
-                  {t('settings.enableMfa')}
-                </Button>
-              )}
+              <div className="p-4 bg-slate-50 rounded-lg text-slate-500 text-sm">
+                Multi-factor authentication will be available in a future release.
+              </div>
             </div>
           </Card>
 
@@ -351,50 +282,6 @@ export function SettingsPage() {
         </div>
       </Modal>
 
-      {/* MFA Setup Modal */}
-      <Modal
-        isOpen={mfaModalOpen}
-        onClose={() => {
-          setMfaModalOpen(false);
-          setMfaSecret(null);
-          setMfaCode('');
-        }}
-        title={t('settings.setupMfa')}
-        size="sm"
-      >
-        <div className="space-y-4">
-          {mfaSecret && (
-            <>
-              <p className="text-sm text-slate-600">
-                {t('settings.scanQrCode')}
-              </p>
-              <div className="rounded-lg bg-slate-100 p-4 text-center">
-                <code className="break-all text-sm text-slate-700">{mfaSecret}</code>
-              </div>
-              <Input
-                label={t('settings.verificationCode')}
-                placeholder="000000"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                maxLength={6}
-                className="text-center text-xl tracking-widest"
-              />
-              <ModalFooter>
-                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  onClick={() => verifyMfaMutation.mutate(mfaCode)}
-                  loading={verifyMfaMutation.isPending}
-                  disabled={mfaCode.length !== 6}
-                >
-                  {t('settings.verifyEnable')}
-                </Button>
-              </ModalFooter>
-            </>
-          )}
-        </div>
-      </Modal>
     </div>
   );
 }
