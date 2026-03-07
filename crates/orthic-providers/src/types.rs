@@ -678,7 +678,11 @@ pub struct StreamOptions {
 }
 
 /// Response format constraint.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Accepts both the internal flat form and OpenAI's nested form:
+/// - Flat:   `{"type": "json_schema", "name": "foo", "schema": {...}}`
+/// - Nested: `{"type": "json_schema", "json_schema": {"name": "foo", "schema": {...}}}`
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ResponseFormatSpec {
     /// No constraint (default text output).
@@ -692,6 +696,47 @@ pub enum ResponseFormatSpec {
         #[serde(default)]
         strict: bool,
     },
+}
+
+impl<'de> Deserialize<'de> for ResponseFormatSpec {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let rf_type = value
+            .get("type")
+            .and_then(|t| t.as_str())
+            .unwrap_or("text");
+        match rf_type {
+            "text" => Ok(ResponseFormatSpec::Text),
+            "json_object" => Ok(ResponseFormatSpec::JsonObject),
+            "json_schema" => {
+                // Accept OpenAI nested form: {"type":"json_schema","json_schema":{...}}
+                let source = value
+                    .get("json_schema")
+                    .unwrap_or(&value);
+                let name = source
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let schema = source
+                    .get("schema")
+                    .cloned()
+                    .unwrap_or(Value::Object(Default::default()));
+                let strict = source
+                    .get("strict")
+                    .and_then(|s| s.as_bool())
+                    .unwrap_or(false);
+                Ok(ResponseFormatSpec::JsonSchema {
+                    name,
+                    schema,
+                    strict,
+                })
+            }
+            other => Err(serde::de::Error::custom(format!(
+                "unknown response_format type: \"{other}\". Supported: text, json_object, json_schema"
+            ))),
+        }
+    }
 }
 
 /// Thinking/reasoning configuration.
@@ -849,12 +894,22 @@ pub struct UniversalResponse {
 /// `provider_cost_usd` is the upstream provider's charge.
 /// `service_fee_usd` is the gateway's service fee on top.
 /// `total_usd = provider_cost_usd + service_fee_usd`.
+///
+/// All USD fields are serialized to 6 decimal places to avoid
+/// floating-point precision artifacts in JSON output.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CostBreakdown {
+    #[serde(serialize_with = "serialize_usd_6dp")]
     pub total_usd: f64,
+    #[serde(serialize_with = "serialize_usd_6dp")]
     pub provider_cost_usd: f64,
+    #[serde(serialize_with = "serialize_usd_6dp")]
     pub service_fee_usd: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_usd_6dp_opt"
+    )]
     pub cache_savings_usd: Option<f64>,
     #[serde(default = "CostBreakdown::default_currency")]
     pub currency: String,
@@ -875,6 +930,24 @@ impl Default for CostBreakdown {
 impl CostBreakdown {
     fn default_currency() -> String {
         "USD".to_string()
+    }
+}
+
+/// Serialize f64 to 6 decimal places (e.g. 0.002500 instead of 0.0024999999999999996).
+fn serialize_usd_6dp<S: serde::Serializer>(val: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    // Round to 6 decimal places to eliminate floating-point noise
+    let rounded = (val * 1_000_000.0).round() / 1_000_000.0;
+    serializer.serialize_f64(rounded)
+}
+
+/// Serialize Option<f64> to 6 decimal places.
+fn serialize_usd_6dp_opt<S: serde::Serializer>(
+    val: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match val {
+        Some(v) => serialize_usd_6dp(v, serializer),
+        None => serializer.serialize_none(),
     }
 }
 
@@ -1391,6 +1464,56 @@ mod tests {
             }
             _ => panic!("expected JsonSchema"),
         }
+    }
+
+    #[test]
+    fn test_response_format_spec_openai_nested_json_schema() {
+        // OpenAI sends json_schema fields nested under a "json_schema" key
+        let json = r#"{
+            "type": "json_schema",
+            "json_schema": {
+                "name": "my_schema",
+                "schema": {"type": "object", "properties": {}},
+                "strict": true
+            }
+        }"#;
+        let spec: ResponseFormatSpec = serde_json::from_str(json).unwrap();
+        match spec {
+            ResponseFormatSpec::JsonSchema { name, strict, schema } => {
+                assert_eq!(name, "my_schema");
+                assert!(strict);
+                assert!(schema.get("properties").is_some());
+            }
+            _ => panic!("expected JsonSchema"),
+        }
+    }
+
+    #[test]
+    fn test_response_format_spec_unknown_type_rejected() {
+        let result: Result<ResponseFormatSpec, _> =
+            serde_json::from_str(r#"{"type":"xml"}"#);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("xml"), "error should mention the invalid type: {err}");
+    }
+
+    #[test]
+    fn test_cost_breakdown_no_precision_artifacts() {
+        // 0.1 + 0.2 famously produces 0.30000000000000004 in f64
+        let cost = CostBreakdown {
+            total_usd: 0.1 + 0.2,
+            provider_cost_usd: 0.1,
+            service_fee_usd: 0.2,
+            cache_savings_usd: None,
+            currency: "USD".to_string(),
+        };
+        let json = serde_json::to_string(&cost).unwrap();
+        // The serialized value should be 0.3, not 0.30000000000000004
+        assert!(
+            !json.contains("0.30000000000000004"),
+            "f64 precision artifact leaked: {json}"
+        );
+        assert!(json.contains("0.3"), "should serialize as 0.3: {json}");
     }
 
     // ── ToolChoice manual Deserialize tests ──
