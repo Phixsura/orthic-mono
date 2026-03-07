@@ -51,7 +51,7 @@ interface KeyMetrics {
   total_cost_micro_cents: number;
   avg_latency_ms: number;
   trend: number[];
-  change_pct: number;
+  change_pct: number | null;
 }
 
 // --- Utility Functions ---
@@ -308,14 +308,12 @@ export function KeysTab({
       }
     });
 
-    // Calculate success rates and trends
+    // Calculate success rates
     metricsMap.forEach((metric) => {
       if (metric.request_count > 0) {
         metric.success_rate = ((metric.request_count - metric.error_count) / metric.request_count) * 100;
       }
-      // Generate mock trend data (in production, this would come from timeseries)
-      metric.trend = Array(7).fill(0).map(() => Math.floor(Math.random() * metric.request_count / 7));
-      metric.change_pct = (Math.random() - 0.5) * 20;
+      // Trend and change_pct not available from API
     });
 
     return Array.from(metricsMap.values()).sort((a, b) => b.request_count - a.request_count);
@@ -466,25 +464,31 @@ export function KeysTab({
             title={t('metrics.requestsByKey', 'Requests by Key (Top 5)')}
             loading={chartLoading}
           >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                {filteredKeys.slice(0, 5).map((k, idx) => (
-                  <Line
-                    key={k.api_key_id}
-                    type="monotone"
-                    dataKey={k.api_key_name}
-                    stroke={PIE_COLORS[idx]}
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
+            {filteredKeys.some((k) => k.trend.length > 0) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trendData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
+                  <RechartsTooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  {filteredKeys.slice(0, 5).map((k, idx) => (
+                    <Line
+                      key={k.api_key_id}
+                      type="monotone"
+                      dataKey={k.api_key_name}
+                      stroke={PIE_COLORS[idx]}
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">
+                Trend data not available
+              </div>
+            )}
           </ChartCard>
 
           <ChartCard

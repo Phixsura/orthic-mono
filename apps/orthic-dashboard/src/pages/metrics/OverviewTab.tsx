@@ -430,82 +430,34 @@ export function OverviewTab({
           </ChartCard>
         </div>
 
-        {/* 延迟指标折线图 - 拆分为4个独立图表 */}
+        {/* Latency percentile charts - P50/P90/P95 require histogram metrics collection */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* P50 延迟 */}
+          {/* P50 placeholder */}
           <ChartCard title="P50 延迟" subtitle={`当前: ${formatLatency(p50)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 0.7 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P50']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.info} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
-          {/* P90 延迟 */}
-          <ChartCard title="P90 延迟" subtitle={`当前: ${formatLatency((overview?.avg_latency_ms ?? 100) * 1.3)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 1.3 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P90']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.cyan} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* P90 placeholder */}
+          <ChartCard title="P90 延迟" subtitle="" loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
-          {/* P95 延迟 */}
-          <ChartCard title="P95 延迟" subtitle={`当前: ${formatLatency((overview?.avg_latency_ms ?? 100) * 1.6)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 1.6 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P95']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.purple} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* P95 placeholder */}
+          <ChartCard title="P95 延迟" subtitle="" loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
           {/* P99 延迟 */}
           <ChartCard title="P99 延迟" subtitle={`当前: ${formatLatency(p99)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 2.2 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P99']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.warning} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
         </div>
       </CollapsibleSection>

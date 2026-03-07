@@ -48,7 +48,7 @@ interface ErrorCategory {
   color: string;
   description: string;
   trend: number[];
-  change_pct: number;
+  change_pct: number | null;
 }
 
 // --- Utility Functions ---
@@ -266,7 +266,10 @@ function ErrorCategoryCard({
   loading?: boolean;
 }) {
   const Icon = category.icon;
-  const trendDirection = category.change_pct > 0.5 ? 'up' : category.change_pct < -0.5 ? 'down' : 'neutral';
+  const hasChangePct = category.change_pct !== null && category.change_pct !== undefined;
+  const trendDirection = hasChangePct
+    ? (category.change_pct! > 0.5 ? 'up' : category.change_pct! < -0.5 ? 'down' : 'neutral')
+    : null;
   const TrendIcon = trendDirection === 'up' ? TrendingUp : trendDirection === 'down' ? TrendingDown : Minus;
 
   return (
@@ -284,13 +287,17 @@ function ErrorCategoryCard({
             <div className="text-xs text-slate-500">{category.description}</div>
           </div>
         </div>
-        <div className={cn(
-          "flex items-center gap-1 text-xs",
-          trendDirection === 'up' ? 'text-rose-600' : trendDirection === 'down' ? 'text-emerald-600' : 'text-slate-500'
-        )}>
-          <TrendIcon className="w-3 h-3" />
-          <span>{Math.abs(category.change_pct).toFixed(1)}%</span>
-        </div>
+        {hasChangePct && trendDirection ? (
+          <div className={cn(
+            "flex items-center gap-1 text-xs",
+            trendDirection === 'up' ? 'text-rose-600' : trendDirection === 'down' ? 'text-emerald-600' : 'text-slate-500'
+          )}>
+            <TrendIcon className="w-3 h-3" />
+            <span>{Math.abs(category.change_pct!).toFixed(1)}%</span>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">&mdash;</span>
+        )}
       </div>
 
       {loading ? (
@@ -303,17 +310,21 @@ function ErrorCategoryCard({
 
       {/* Mini sparkline */}
       <div className="mt-3 h-8">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={category.trend.map((v, i) => ({ idx: i, value: v }))}>
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke={category.color}
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        {category.trend.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={category.trend.map((v, i) => ({ idx: i, value: v }))}>
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke={category.color}
+                strokeWidth={2}
+                dot={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex items-center justify-center h-full text-xs text-slate-400">&mdash;</div>
+        )}
       </div>
     </div>
   );
@@ -365,114 +376,101 @@ export function ErrorsTab({
   const timeseries = isDemo ? (demoData?.timeseries ?? []) : (timeseriesData?.data ?? []);
   const byRoute = byRouteData?.items ?? [];
 
-  // Error categories with simulated data
+  // Error categories - per-category breakdown not available from API yet
+  // Only total failed_requests is available, so individual categories show 0
   const errorCategories: ErrorCategory[] = useMemo(() => {
     const totalErrors = overview?.failed_requests ?? 0;
-
-    // Distribute errors across categories (simulated)
-    const authFailures = Math.floor(totalErrors * 0.25);
-    const signatureFailures = Math.floor(totalErrors * 0.05);
-    const blockedRequests = Math.floor(totalErrors * 0.15);
-    const inputBlocked = Math.floor(totalErrors * 0.10);
-    const outputBlocked = Math.floor(totalErrors * 0.05);
-    const piiDetected = Math.floor(totalErrors * 0.08);
-    const injectionDetected = Math.floor(totalErrors * 0.02);
-    const quotaExceeded = Math.floor(totalErrors * 0.20);
-    const providerErrors = totalErrors - authFailures - signatureFailures - blockedRequests - inputBlocked - outputBlocked - piiDetected - injectionDetected - quotaExceeded;
-
-    const generateTrend = (base: number) =>
-      Array(7).fill(0).map(() => Math.max(0, base / 7 + (Math.random() - 0.5) * (base / 10)));
 
     return [
       {
         id: 'auth_failures',
         name: t('metrics.authFailures', 'Auth Failures'),
-        count: authFailures,
+        count: 0,
         icon: KeyRound,
         color: COLORS.error,
         description: 'Invalid or expired API keys',
-        trend: generateTrend(authFailures),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'signature_failures',
         name: t('metrics.signatureFailures', 'Signature Failures'),
-        count: signatureFailures,
+        count: 0,
         icon: Lock,
         color: COLORS.orange,
         description: 'HMAC signature verification failed',
-        trend: generateTrend(signatureFailures),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'blocked_requests',
         name: t('metrics.blockedRequests', 'Blocked Requests'),
-        count: blockedRequests,
+        count: 0,
         icon: Ban,
         color: COLORS.rose,
         description: 'Security policy violations',
-        trend: generateTrend(blockedRequests),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'input_blocked',
         name: t('metrics.inputBlocked', 'Input Guardrails'),
-        count: inputBlocked,
+        count: 0,
         icon: ShieldAlert,
         color: COLORS.warning,
         description: 'Input content blocked by guardrails',
-        trend: generateTrend(inputBlocked),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'output_blocked',
         name: t('metrics.outputBlocked', 'Output Guardrails'),
-        count: outputBlocked,
+        count: 0,
         icon: Eye,
         color: COLORS.purple,
         description: 'Output content blocked by guardrails',
-        trend: generateTrend(outputBlocked),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'pii_detected',
         name: t('metrics.piiDetected', 'PII Detected'),
-        count: piiDetected,
+        count: 0,
         icon: Fingerprint,
         color: COLORS.pink,
         description: 'Personal identifiable information detected',
-        trend: generateTrend(piiDetected),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'injection_detected',
         name: t('metrics.injectionDetected', 'Injection Detected'),
-        count: injectionDetected,
+        count: 0,
         icon: Code,
         color: COLORS.cyan,
         description: 'Prompt injection attempts detected',
-        trend: generateTrend(injectionDetected),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'quota_exceeded',
         name: t('metrics.quotaExceeded', 'Quota Exceeded'),
-        count: quotaExceeded,
+        count: 0,
         icon: Gauge,
         color: COLORS.info,
         description: 'Rate limit or quota exceeded',
-        trend: generateTrend(quotaExceeded),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'provider_errors',
         name: t('metrics.providerErrors', 'Provider Errors'),
-        count: providerErrors,
+        count: totalErrors,
         icon: Server,
         color: '#64748B',
         description: 'LLM provider returned errors',
-        trend: generateTrend(providerErrors),
-        change_pct: (Math.random() - 0.5) * 30,
+        trend: [],
+        change_pct: null,
       },
     ];
   }, [overview, t]);
@@ -506,10 +504,11 @@ export function ErrorsTab({
   }, [overview, errorCategories]);
 
   // Error trend data for line chart
+  // Per-bucket error counts are not available from API; use total error rate to estimate
   const errorTrendData = useMemo(() => {
+    const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
     return timeseries.map((t: { time_bucket: string; request_count?: number }) => {
-      const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
-      const errors = Math.floor((t.request_count ?? 0) * baseErrorRate * (0.8 + Math.random() * 0.4));
+      const errors = Math.round((t.request_count ?? 0) * baseErrorRate);
       return {
         time_bucket: t.time_bucket,
         errors,
@@ -528,11 +527,12 @@ export function ErrorsTab({
     }));
 
   // Route errors data
+  // Per-route error counts are not available from API; use total error rate to estimate
   const routeErrorsData = useMemo(() => {
+    const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
     return byRoute
       .map((r: { route_id: string; route_name?: string; request_count?: number }) => {
-        const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
-        const errors = Math.floor((r.request_count ?? 0) * baseErrorRate * (0.5 + Math.random()));
+        const errors = Math.round((r.request_count ?? 0) * baseErrorRate);
         return {
           route_name: r.route_name || r.route_id,
           errors,
