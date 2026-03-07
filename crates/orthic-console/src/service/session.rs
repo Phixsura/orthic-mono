@@ -1,6 +1,8 @@
 //! Session management service.
 
-use crate::dto::session::{CreateSessionRequest, ListSessionsParams, SessionListResponse, SessionResponse};
+use crate::dto::session::{
+    CreateSessionRequest, ListSessionsParams, SessionListResponse, SessionResponse,
+};
 use crate::error::ConsoleError;
 use crate::service::map_storage_error;
 use orthic_storage::{ChatLog, LmSessionChangeset, SessionMessage, SessionStore, Store};
@@ -85,17 +87,21 @@ impl SessionService {
 
         debug_!(session_id = %id, workspace_id = %workspace_id, "creating session");
 
-        let session = self.session_store.create(cs).await.map_err(map_storage_error)?;
+        let session = self
+            .session_store
+            .create(cs)
+            .await
+            .map_err(map_storage_error)?;
         Ok(SessionResponse::from(session))
     }
 
     /// Get a session by ID.
-    pub async fn get(
-        &self,
-        workspace_id: &str,
-        id: &str,
-    ) -> ConsoleResult<SessionResponse> {
-        let session = self.session_store.get(id).await.map_err(map_storage_error)?;
+    pub async fn get(&self, workspace_id: &str, id: &str) -> ConsoleResult<SessionResponse> {
+        let session = self
+            .session_store
+            .get(id)
+            .await
+            .map_err(map_storage_error)?;
         if session.workspace_id != workspace_id {
             return Err(ConsoleError::not_found(&format!("session: {id}")));
         }
@@ -113,7 +119,11 @@ impl SessionService {
 
         let total = self
             .session_store
-            .count(workspace_id, params.status.as_deref(), params.model.as_deref())
+            .count(
+                workspace_id,
+                params.status.as_deref(),
+                params.model.as_deref(),
+            )
             .await
             .map_err(map_storage_error)?;
 
@@ -140,18 +150,21 @@ impl SessionService {
     }
 
     /// Soft-delete a session.
-    pub async fn delete(
-        &self,
-        workspace_id: &str,
-        id: &str,
-    ) -> ConsoleResult<()> {
+    pub async fn delete(&self, workspace_id: &str, id: &str) -> ConsoleResult<()> {
         // Verify workspace ownership
-        let session = self.session_store.get(id).await.map_err(map_storage_error)?;
+        let session = self
+            .session_store
+            .get(id)
+            .await
+            .map_err(map_storage_error)?;
         if session.workspace_id != workspace_id {
             return Err(ConsoleError::not_found(&format!("session: {id}")));
         }
 
-        self.session_store.delete(id).await.map_err(map_storage_error)?;
+        self.session_store
+            .delete(id)
+            .await
+            .map_err(map_storage_error)?;
         Ok(())
     }
 
@@ -165,7 +178,11 @@ impl SessionService {
         limit: Option<i64>,
     ) -> ConsoleResult<SessionMessages> {
         // Verify workspace ownership
-        let session = self.session_store.get(session_id).await.map_err(map_storage_error)?;
+        let session = self
+            .session_store
+            .get(session_id)
+            .await
+            .map_err(map_storage_error)?;
         if session.workspace_id != workspace_id {
             return Err(ConsoleError::not_found(&format!("session: {session_id}")));
         }

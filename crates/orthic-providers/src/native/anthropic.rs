@@ -80,8 +80,7 @@ impl Anthropic {
 
         // Enable interleaved thinking when thinking blocks are present
         if has_thinking {
-            builder =
-                builder.header("anthropic-beta", "interleaved-thinking-2025-05-14");
+            builder = builder.header("anthropic-beta", "interleaved-thinking-2025-05-14");
         }
 
         builder
@@ -115,10 +114,7 @@ impl Anthropic {
         Ok((status, body))
     }
 
-    fn parse_response(
-        status: StatusCode,
-        body: Bytes,
-    ) -> Result<UniversalResponse, ProviderError> {
+    fn parse_response(status: StatusCode, body: Bytes) -> Result<UniversalResponse, ProviderError> {
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             return Err(ProviderError::Auth(
                 String::from_utf8_lossy(&body).to_string(),
@@ -148,9 +144,7 @@ impl Anthropic {
 
     /// Check if request contains thinking blocks (for beta header).
     fn has_thinking_content(req: &UniversalRequest) -> bool {
-        req.thinking
-            .as_ref()
-            .is_some_and(|t| t.enabled)
+        req.thinking.as_ref().is_some_and(|t| t.enabled)
             || req.messages.iter().any(|m| {
                 m.content
                     .iter()
@@ -259,7 +253,7 @@ impl Anthropic {
                         Self::emit_openai_events(&event, &mut s, &mut output);
                     }
                     Err(_e) => {
-                        // Silently skip unparseable events (keepalive, etc.)
+                        // Silently skip unparsable events (keepalive, etc.)
                     }
                 }
             }
@@ -351,10 +345,8 @@ impl Anthropic {
                     let tc_idx = state.tool_call_count;
                     state.tool_call_count += 1;
                     state.blocks[idx].tool_call_index = tc_idx;
-                    state.blocks[idx].tool_use_id =
-                        cb.id.clone().unwrap_or_default();
-                    state.blocks[idx].tool_use_name =
-                        cb.name.clone().unwrap_or_default();
+                    state.blocks[idx].tool_use_id = cb.id.clone().unwrap_or_default();
+                    state.blocks[idx].tool_use_name = cb.name.clone().unwrap_or_default();
 
                     // Emit initial tool_call with id and name
                     Self::emit_chunk(
@@ -367,16 +359,10 @@ impl Anthropic {
                                 reasoning_content: None,
                                 tool_calls: Some(vec![OpenAIStreamToolCall {
                                     index: tc_idx,
-                                    id: Some(
-                                        state.blocks[idx].tool_use_id.clone(),
-                                    ),
+                                    id: Some(state.blocks[idx].tool_use_id.clone()),
                                     call_type: Some("function".into()),
                                     function: Some(OpenAIStreamFunction {
-                                        name: Some(
-                                            state.blocks[idx]
-                                                .tool_use_name
-                                                .clone(),
-                                        ),
+                                        name: Some(state.blocks[idx].tool_use_name.clone()),
                                         arguments: Some(String::new()),
                                     }),
                                 }]),
@@ -448,21 +434,15 @@ impl Anthropic {
                                         role: None,
                                         content: None,
                                         reasoning_content: None,
-                                        tool_calls: Some(vec![
-                                            OpenAIStreamToolCall {
-                                                index: tc_idx,
-                                                id: None,
-                                                call_type: None,
-                                                function: Some(
-                                                    OpenAIStreamFunction {
-                                                        name: None,
-                                                        arguments: Some(
-                                                            json_str.clone(),
-                                                        ),
-                                                    },
-                                                ),
-                                            },
-                                        ]),
+                                        tool_calls: Some(vec![OpenAIStreamToolCall {
+                                            index: tc_idx,
+                                            id: None,
+                                            call_type: None,
+                                            function: Some(OpenAIStreamFunction {
+                                                name: None,
+                                                arguments: Some(json_str.clone()),
+                                            }),
+                                        }]),
                                     },
                                     None,
                                     None,
@@ -475,10 +455,7 @@ impl Anthropic {
             }
 
             "message_delta" => {
-                let stop_reason = event
-                    .delta
-                    .as_ref()
-                    .and_then(|d| d.stop_reason.as_deref());
+                let stop_reason = event.delta.as_ref().and_then(|d| d.stop_reason.as_deref());
                 let finish_reason = stop_reason.map(|r| match r {
                     "end_turn" | "stop_sequence" => "stop",
                     "max_tokens" => "length",

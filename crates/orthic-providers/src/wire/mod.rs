@@ -189,8 +189,9 @@ pub fn to_openai_response(
         }),
     };
 
-    let json_val = serde_json::to_value(openai_resp)
-        .map_err(|e| crate::ProviderError::Request(format!("response serialization failed: {e}")))?;
+    let json_val = serde_json::to_value(openai_resp).map_err(|e| {
+        crate::ProviderError::Request(format!("response serialization failed: {e}"))
+    })?;
     Ok((json_val, report))
 }
 
@@ -228,7 +229,12 @@ fn extract_openai_content(
             // redaction). Not a format limitation — do not report as dropped.
             ContentBlock::Thinking { redacted: true, .. } => {}
             other => {
-                record_drop(other.type_name(), "not representable in OpenAI format", policy, report)?;
+                record_drop(
+                    other.type_name(),
+                    "not representable in OpenAI format",
+                    policy,
+                    report,
+                )?;
             }
         }
     }
@@ -408,9 +414,7 @@ impl OpenAIResponseRaw {
         let usage = self.usage.map(|u| Usage {
             input_tokens: u.prompt_tokens,
             output_tokens: u.completion_tokens,
-            thinking_tokens: u
-                .completion_tokens_details
-                .and_then(|d| d.reasoning_tokens),
+            thinking_tokens: u.completion_tokens_details.and_then(|d| d.reasoning_tokens),
             cache_creation_tokens: u.cache_creation_input_tokens,
             cache_read_tokens: u.cached_input_tokens,
             search_queries: None,
@@ -490,7 +494,10 @@ pub fn to_openai_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
     }
 
     // Merge provider_params into body (user-specified provider-specific fields).
-    if let Some(params) = body.as_object_mut().and_then(|o| o.remove("provider_params")) {
+    if let Some(params) = body
+        .as_object_mut()
+        .and_then(|o| o.remove("provider_params"))
+    {
         if let (Some(obj), Some(body_obj)) = (params.as_object(), body.as_object_mut()) {
             for (k, v) in obj {
                 body_obj.entry(k).or_insert_with(|| v.clone());
@@ -568,7 +575,10 @@ fn convert_messages_to_openai_format(messages: &mut Vec<Value>) {
                         "tool_use" => {
                             let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
                             let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                            let input = block.get("input").cloned().unwrap_or(Value::Object(Default::default()));
+                            let input = block
+                                .get("input")
+                                .cloned()
+                                .unwrap_or(Value::Object(Default::default()));
                             tool_calls.push(serde_json::json!({
                                 "id": id,
                                 "type": "function",
@@ -628,15 +638,22 @@ fn convert_messages_to_openai_format(messages: &mut Vec<Value>) {
 
                     // Create separate tool messages
                     for tr in &tool_results {
-                        let tool_use_id = tr.get("tool_use_id").and_then(|v| v.as_str()).unwrap_or("");
-                        let text = tr.get("content")
+                        let tool_use_id =
+                            tr.get("tool_use_id").and_then(|v| v.as_str()).unwrap_or("");
+                        let text = tr
+                            .get("content")
                             .and_then(|c| c.as_array())
-                            .map(|arr| arr.iter()
-                                .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
-                                .collect::<Vec<_>>()
-                                .join(""))
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                                    .collect::<Vec<_>>()
+                                    .join("")
+                            })
                             .unwrap_or_default();
-                        let is_error = tr.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let is_error = tr
+                            .get("is_error")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
                         let mut tool_msg = serde_json::json!({
                             "role": "tool",
                             "tool_call_id": tool_use_id,
@@ -692,8 +709,12 @@ fn extract_system_text(system_value: &Value) -> String {
 /// in the body (request-level fields take precedence).
 fn merge_provider_params(body: &mut Value, params: &Option<Value>) {
     let Some(ref params) = params else { return };
-    let Some(obj) = params.as_object() else { return };
-    let Some(body_obj) = body.as_object_mut() else { return };
+    let Some(obj) = params.as_object() else {
+        return;
+    };
+    let Some(body_obj) = body.as_object_mut() else {
+        return;
+    };
     for (k, v) in obj {
         body_obj.entry(k).or_insert_with(|| v.clone());
     }
@@ -987,85 +1008,85 @@ fn parse_responses_content(content: Option<Value>) -> Vec<ContentBlock> {
             cache_control: None,
             annotations: None,
         }],
-        Some(Value::Array(arr)) => arr
-            .into_iter()
-            .filter_map(|part| {
-                let part_type = part.get("type")?.as_str()?;
-                match part_type {
-                    "input_text" | "output_text" | "text" => {
-                        let text = part.get("text")?.as_str()?.to_string();
-                        Some(ContentBlock::Text {
-                            text,
-                            cache_control: None,
-                            annotations: None,
-                        })
-                    }
-                    "input_image" | "image" => {
-                        part.get("image_url")
+        Some(Value::Array(arr)) => {
+            arr.into_iter()
+                .filter_map(|part| {
+                    let part_type = part.get("type")?.as_str()?;
+                    match part_type {
+                        "input_text" | "output_text" | "text" => {
+                            let text = part.get("text")?.as_str()?.to_string();
+                            Some(ContentBlock::Text {
+                                text,
+                                cache_control: None,
+                                annotations: None,
+                            })
+                        }
+                        "input_image" | "image" => part
+                            .get("image_url")
                             .and_then(|u| u.as_str())
                             .map(|url| ContentBlock::Image {
                                 source: ImageSource::Url {
                                     url: url.to_string(),
                                 },
-                            })
-                    }
-                    "input_audio" | "audio" => {
-                        let data = part.get("data")?.as_str()?.to_string();
-                        let format = part
-                            .get("format")
-                            .and_then(|f| f.as_str())
-                            .map(|f| f.to_string());
-                        Some(ContentBlock::Audio {
-                            source: AudioSource::Base64 {
-                                data,
-                                media_type: None,
-                            },
-                            format,
-                        })
-                    }
-                    "input_file" | "file" => {
-                        // Try inline base64 data first, then URL
-                        if let Some(data) = part.get("data").and_then(|d| d.as_str()) {
-                            let media_type = part
-                                .get("mime_type")
-                                .and_then(|m| m.as_str())
-                                .map(|m| m.to_string());
-                            let title = part
-                                .get("filename")
+                            }),
+                        "input_audio" | "audio" => {
+                            let data = part.get("data")?.as_str()?.to_string();
+                            let format = part
+                                .get("format")
                                 .and_then(|f| f.as_str())
                                 .map(|f| f.to_string());
-                            Some(ContentBlock::Document {
-                                source: DocumentSource::Base64 {
-                                    data: data.to_string(),
-                                    media_type: media_type.clone(),
+                            Some(ContentBlock::Audio {
+                                source: AudioSource::Base64 {
+                                    data,
+                                    media_type: None,
                                 },
-                                title,
-                                media_type,
+                                format,
                             })
-                        } else if let Some(url) = part.get("url").and_then(|u| u.as_str()) {
-                            let title = part
-                                .get("filename")
-                                .and_then(|f| f.as_str())
-                                .map(|f| f.to_string());
-                            let media_type = part
-                                .get("mime_type")
-                                .and_then(|m| m.as_str())
-                                .map(|m| m.to_string());
-                            Some(ContentBlock::Document {
-                                source: DocumentSource::Url {
-                                    url: url.to_string(),
-                                },
-                                title,
-                                media_type,
-                            })
-                        } else {
-                            None
                         }
+                        "input_file" | "file" => {
+                            // Try inline base64 data first, then URL
+                            if let Some(data) = part.get("data").and_then(|d| d.as_str()) {
+                                let media_type = part
+                                    .get("mime_type")
+                                    .and_then(|m| m.as_str())
+                                    .map(|m| m.to_string());
+                                let title = part
+                                    .get("filename")
+                                    .and_then(|f| f.as_str())
+                                    .map(|f| f.to_string());
+                                Some(ContentBlock::Document {
+                                    source: DocumentSource::Base64 {
+                                        data: data.to_string(),
+                                        media_type: media_type.clone(),
+                                    },
+                                    title,
+                                    media_type,
+                                })
+                            } else if let Some(url) = part.get("url").and_then(|u| u.as_str()) {
+                                let title = part
+                                    .get("filename")
+                                    .and_then(|f| f.as_str())
+                                    .map(|f| f.to_string());
+                                let media_type = part
+                                    .get("mime_type")
+                                    .and_then(|m| m.as_str())
+                                    .map(|m| m.to_string());
+                                Some(ContentBlock::Document {
+                                    source: DocumentSource::Url {
+                                        url: url.to_string(),
+                                    },
+                                    title,
+                                    media_type,
+                                })
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
                     }
-                    _ => None,
-                }
-            })
-            .collect(),
+                })
+                .collect()
+        }
         _ => vec![],
     }
 }
@@ -1222,8 +1243,7 @@ pub fn to_responses_response(
                     item["query"] = Value::String(q.clone());
                 }
                 if let Some(r) = results {
-                    item["results"] =
-                        serde_json::to_value(r).unwrap_or(Value::Array(vec![]));
+                    item["results"] = serde_json::to_value(r).unwrap_or(Value::Array(vec![]));
                 }
                 output.push(item);
             }
@@ -1241,12 +1261,10 @@ pub fn to_responses_response(
                     "status": status,
                 });
                 if let Some(q) = queries {
-                    item["queries"] =
-                        serde_json::to_value(q).unwrap_or(Value::Array(vec![]));
+                    item["queries"] = serde_json::to_value(q).unwrap_or(Value::Array(vec![]));
                 }
                 if let Some(r) = results {
-                    item["results"] =
-                        serde_json::to_value(r).unwrap_or(Value::Array(vec![]));
+                    item["results"] = serde_json::to_value(r).unwrap_or(Value::Array(vec![]));
                 }
                 output.push(item);
             }
@@ -1294,7 +1312,12 @@ pub fn to_responses_response(
             }
             // Other block types not representable in Responses API
             other => {
-                record_drop(other.type_name(), "not representable in Responses API format", policy, &mut report)?;
+                record_drop(
+                    other.type_name(),
+                    "not representable in Responses API format",
+                    policy,
+                    &mut report,
+                )?;
             }
         }
     }
@@ -1473,15 +1496,13 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                         "content": text,
                     }))
                 }
-                ContentBlock::ToolUse { id, name, input } => {
-                    Some(serde_json::json!({
-                        "type": "function_call",
-                        "id": id,
-                        "call_id": id,
-                        "name": name,
-                        "arguments": input.to_string(),
-                    }))
-                }
+                ContentBlock::ToolUse { id, name, input } => Some(serde_json::json!({
+                    "type": "function_call",
+                    "id": id,
+                    "call_id": id,
+                    "name": name,
+                    "arguments": input.to_string(),
+                })),
                 ContentBlock::ToolResult {
                     tool_use_id,
                     content,
@@ -1501,16 +1522,24 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                         "output": output_text,
                     }))
                 }
-                ContentBlock::Thinking { thinking, summary, .. } => {
+                ContentBlock::Thinking {
+                    thinking, summary, ..
+                } => {
                     let mut item = serde_json::json!({"type": "reasoning"});
                     if let Some(s) = summary {
                         item["summary"] = serde_json::json!([{"type": "summary_text", "text": s}]);
                     } else if !thinking.is_empty() {
-                        item["summary"] = serde_json::json!([{"type": "summary_text", "text": thinking}]);
+                        item["summary"] =
+                            serde_json::json!([{"type": "summary_text", "text": thinking}]);
                     }
                     Some(item)
                 }
-                ContentBlock::WebSearchCall { id, query, results, status } => {
+                ContentBlock::WebSearchCall {
+                    id,
+                    query,
+                    results,
+                    status,
+                } => {
                     let mut item = serde_json::json!({
                         "type": "web_search_call",
                         "id": id,
@@ -1524,7 +1553,12 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                     }
                     Some(item)
                 }
-                ContentBlock::FileSearchCall { id, queries, results, status } => {
+                ContentBlock::FileSearchCall {
+                    id,
+                    queries,
+                    results,
+                    status,
+                } => {
                     let mut item = serde_json::json!({
                         "type": "file_search_call",
                         "id": id,
@@ -1538,7 +1572,14 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                     }
                     Some(item)
                 }
-                ContentBlock::McpCall { id, server_label, tool_name, arguments, result, status } => {
+                ContentBlock::McpCall {
+                    id,
+                    server_label,
+                    tool_name,
+                    arguments,
+                    result,
+                    status,
+                } => {
                     let mut item = serde_json::json!({
                         "type": "mcp_call",
                         "id": id,
@@ -1552,7 +1593,12 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                     }
                     Some(item)
                 }
-                ContentBlock::CodeExecution { id, code, output: exec_output, status } => {
+                ContentBlock::CodeExecution {
+                    id,
+                    code,
+                    output: exec_output,
+                    status,
+                } => {
                     let mut item = serde_json::json!({
                         "type": "code_interpreter_call",
                         "id": id,
@@ -2089,17 +2135,13 @@ fn anthropic_block_to_content_block(block: AnthropicContentBlockRaw) -> Option<C
                                 let source_type = src.get("type")?.as_str()?;
                                 match source_type {
                                     "base64" => {
-                                        let data =
-                                            src.get("data")?.as_str()?.to_string();
+                                        let data = src.get("data")?.as_str()?.to_string();
                                         let media_type = src
                                             .get("media_type")
                                             .and_then(|m| m.as_str())
                                             .map(|s| s.to_string());
                                         Some(ToolResultContent::Image {
-                                            source: ImageSource::Base64 {
-                                                data,
-                                                media_type,
-                                            },
+                                            source: ImageSource::Base64 { data, media_type },
                                         })
                                     }
                                     _ => None,
@@ -2333,7 +2375,12 @@ pub fn to_anthropic_response(
                 content.push(v);
             }
             other => {
-                record_drop(other.type_name(), "not representable in Anthropic format", policy, &mut report)?;
+                record_drop(
+                    other.type_name(),
+                    "not representable in Anthropic format",
+                    policy,
+                    &mut report,
+                )?;
             }
         }
     }
@@ -2475,8 +2522,7 @@ pub fn to_anthropic_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
                         "input_schema": parameters,
                     });
                     if let Some(cc) = cache_control {
-                        tool["cache_control"] =
-                            serde_json::to_value(cc).unwrap_or_default();
+                        tool["cache_control"] = serde_json::to_value(cc).unwrap_or_default();
                     }
                     Some(tool)
                 }
@@ -2787,7 +2833,10 @@ pub fn to_gemini_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
 
     // tools → tools[].functionDeclarations[]
     if let Some(ref tools) = req.tools {
-        let decls: Vec<Value> = tools.iter().filter_map(tool_to_gemini_declaration).collect();
+        let decls: Vec<Value> = tools
+            .iter()
+            .filter_map(tool_to_gemini_declaration)
+            .collect();
         if !decls.is_empty() {
             body["tools"] = serde_json::json!([{"functionDeclarations": decls}]);
         }
@@ -3497,10 +3546,7 @@ mod tests {
 
         let (json, _) = to_responses_response(&resp, ConversionPolicy::Graceful).unwrap();
         assert_eq!(json["output"][0]["type"], "reasoning");
-        assert_eq!(
-            json["output"][0]["summary"][0]["type"],
-            "summary_text"
-        );
+        assert_eq!(json["output"][0]["summary"][0]["type"], "summary_text");
         assert_eq!(
             json["output"][0]["summary"][0]["text"],
             "Reasoning about the problem"
@@ -3547,19 +3593,33 @@ mod tests {
         };
 
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful).unwrap().0["status"],
+            to_responses_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful)
+                .unwrap()
+                .0["status"],
             "completed"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful).unwrap().0["status"],
+            to_responses_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful)
+                .unwrap()
+                .0["status"],
             "completed"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::MaxTokens), ConversionPolicy::Graceful).unwrap().0["status"],
+            to_responses_response(
+                &make_resp(StopReason::MaxTokens),
+                ConversionPolicy::Graceful
+            )
+            .unwrap()
+            .0["status"],
             "incomplete"
         );
         assert_eq!(
-            to_responses_response(&make_resp(StopReason::ContentFilter), ConversionPolicy::Graceful).unwrap().0["status"],
+            to_responses_response(
+                &make_resp(StopReason::ContentFilter),
+                ConversionPolicy::Graceful
+            )
+            .unwrap()
+            .0["status"],
             "failed"
         );
     }
@@ -3709,9 +3769,7 @@ mod tests {
         // Build a request, serialize to Responses API, parse it back
         let original = UniversalRequest {
             model: "gpt-4o".into(),
-            messages: vec![
-                UniversalMessage::text(Role::User, "Hello"),
-            ],
+            messages: vec![UniversalMessage::text(Role::User, "Hello")],
             system: Some(vec![ContentBlock::Text {
                 text: "Be helpful".into(),
                 cache_control: None,
@@ -3807,7 +3865,10 @@ mod tests {
         } = &resp.content[0]
         {
             assert_eq!(id, "fs_1");
-            assert_eq!(queries.as_ref().unwrap(), &vec!["authentication".to_string(), "login".to_string()]);
+            assert_eq!(
+                queries.as_ref().unwrap(),
+                &vec!["authentication".to_string(), "login".to_string()]
+            );
             assert_eq!(*status, BuiltinToolStatus::Completed);
             let r = results.as_ref().unwrap();
             assert_eq!(r.len(), 1);
@@ -3934,7 +3995,10 @@ mod tests {
         let req = parse_responses_request(json).unwrap();
         assert_eq!(req.messages.len(), 2);
         assert_eq!(req.messages[0].role, Role::Assistant);
-        if let ContentBlock::WebSearchCall { id, query, status, .. } = &req.messages[0].content[0] {
+        if let ContentBlock::WebSearchCall {
+            id, query, status, ..
+        } = &req.messages[0].content[0]
+        {
             assert_eq!(id, "ws_1");
             assert_eq!(query.as_deref(), Some("Rust language"));
             assert_eq!(*status, BuiltinToolStatus::Completed);
@@ -3962,7 +4026,15 @@ mod tests {
         let req = parse_responses_request(json).unwrap();
         assert_eq!(req.messages.len(), 1);
         assert_eq!(req.messages[0].role, Role::Assistant);
-        if let ContentBlock::McpCall { id, server_label, tool_name, arguments, result, .. } = &req.messages[0].content[0] {
+        if let ContentBlock::McpCall {
+            id,
+            server_label,
+            tool_name,
+            arguments,
+            result,
+            ..
+        } = &req.messages[0].content[0]
+        {
             assert_eq!(id, "mcp_1");
             assert_eq!(server_label, "tools");
             assert_eq!(tool_name, "list_files");
@@ -4073,13 +4145,16 @@ mod tests {
             parse_builtin_status(Some("in_progress")),
             BuiltinToolStatus::InProgress
         );
+        assert_eq!(parse_builtin_status(None), BuiltinToolStatus::Completed);
         assert_eq!(
-            parse_builtin_status(None),
-            BuiltinToolStatus::Completed
+            builtin_status_str(&BuiltinToolStatus::Completed),
+            "completed"
         );
-        assert_eq!(builtin_status_str(&BuiltinToolStatus::Completed), "completed");
         assert_eq!(builtin_status_str(&BuiltinToolStatus::Failed), "failed");
-        assert_eq!(builtin_status_str(&BuiltinToolStatus::InProgress), "in_progress");
+        assert_eq!(
+            builtin_status_str(&BuiltinToolStatus::InProgress),
+            "in_progress"
+        );
     }
 
     // ── Anthropic Messages API tests ──
@@ -4134,7 +4209,12 @@ mod tests {
         let req = parse_anthropic_request(json).unwrap();
         let system = req.system.unwrap();
         assert_eq!(system.len(), 2);
-        if let ContentBlock::Text { text, cache_control, .. } = &system[1] {
+        if let ContentBlock::Text {
+            text,
+            cache_control,
+            ..
+        } = &system[1]
+        {
             assert_eq!(text, "Be concise");
             assert!(cache_control.is_some());
         } else {
@@ -4159,8 +4239,13 @@ mod tests {
         }"#;
         let req = parse_anthropic_request(json).unwrap();
         assert_eq!(req.messages[0].content.len(), 2);
-        assert!(matches!(&req.messages[0].content[0], ContentBlock::Text { text, .. } if text == "What is this?"));
-        assert!(matches!(&req.messages[0].content[1], ContentBlock::Image { .. }));
+        assert!(
+            matches!(&req.messages[0].content[0], ContentBlock::Text { text, .. } if text == "What is this?")
+        );
+        assert!(matches!(
+            &req.messages[0].content[1],
+            ContentBlock::Image { .. }
+        ));
     }
 
     #[test]
@@ -4197,7 +4282,12 @@ mod tests {
         }
 
         // User tool_result
-        if let ContentBlock::ToolResult { tool_use_id, content, .. } = &req.messages[2].content[0] {
+        if let ContentBlock::ToolResult {
+            tool_use_id,
+            content,
+            ..
+        } = &req.messages[2].content[0]
+        {
             assert_eq!(tool_use_id, "tu_1");
             if let ToolResultContent::Text { text } = &content[0] {
                 assert_eq!(text, "Sunny, 25C");
@@ -4224,7 +4314,13 @@ mod tests {
         let req = parse_anthropic_request(json).unwrap();
         let tools = req.tools.unwrap();
         assert_eq!(tools.len(), 1);
-        if let ToolDefinition::Function { name, description, parameters, .. } = &tools[0] {
+        if let ToolDefinition::Function {
+            name,
+            description,
+            parameters,
+            ..
+        } = &tools[0]
+        {
             assert_eq!(name, "get_weather");
             assert_eq!(description, "Get weather for a city");
             assert_eq!(parameters["type"], "object");
@@ -4257,7 +4353,12 @@ mod tests {
         assert_eq!(thinking.budget_tokens, Some(10000));
 
         // Check thinking block in message
-        if let ContentBlock::Thinking { thinking, signature, .. } = &req.messages[1].content[0] {
+        if let ContentBlock::Thinking {
+            thinking,
+            signature,
+            ..
+        } = &req.messages[1].content[0]
+        {
             assert_eq!(thinking, "Let me think...");
             assert_eq!(signature.as_deref(), Some("sig123"));
         } else {
@@ -4395,11 +4496,42 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "end_turn");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "tool_use");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::MaxTokens), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "max_tokens");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::ContentFilter), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "content_filter");
-        assert_eq!(to_anthropic_response(&make_resp(StopReason::Error), ConversionPolicy::Graceful).unwrap().0["stop_reason"], "error");
+        assert_eq!(
+            to_anthropic_response(&make_resp(StopReason::Stop), ConversionPolicy::Graceful)
+                .unwrap()
+                .0["stop_reason"],
+            "end_turn"
+        );
+        assert_eq!(
+            to_anthropic_response(&make_resp(StopReason::ToolUse), ConversionPolicy::Graceful)
+                .unwrap()
+                .0["stop_reason"],
+            "tool_use"
+        );
+        assert_eq!(
+            to_anthropic_response(
+                &make_resp(StopReason::MaxTokens),
+                ConversionPolicy::Graceful
+            )
+            .unwrap()
+            .0["stop_reason"],
+            "max_tokens"
+        );
+        assert_eq!(
+            to_anthropic_response(
+                &make_resp(StopReason::ContentFilter),
+                ConversionPolicy::Graceful
+            )
+            .unwrap()
+            .0["stop_reason"],
+            "content_filter"
+        );
+        assert_eq!(
+            to_anthropic_response(&make_resp(StopReason::Error), ConversionPolicy::Graceful)
+                .unwrap()
+                .0["stop_reason"],
+            "error"
+        );
     }
 
     #[test]
@@ -4437,7 +4569,12 @@ mod tests {
         } else {
             panic!("expected Text block");
         }
-        if let ContentBlock::Thinking { thinking, signature, .. } = &resp.content[1] {
+        if let ContentBlock::Thinking {
+            thinking,
+            signature,
+            ..
+        } = &resp.content[1]
+        {
             assert_eq!(thinking, "Reasoning here");
             assert_eq!(signature.as_deref(), Some("sig_1"));
         } else {
@@ -4536,10 +4673,7 @@ mod tests {
         let json: Value = serde_json::from_slice(&body).unwrap();
 
         // System message extracted to systemInstruction
-        assert_eq!(
-            json["systemInstruction"]["parts"][0]["text"],
-            "Be concise"
-        );
+        assert_eq!(json["systemInstruction"]["parts"][0]["text"], "Be concise");
         // Only user message in contents
         let contents = json["contents"].as_array().unwrap();
         assert_eq!(contents.len(), 1);
@@ -4902,7 +5036,9 @@ mod tests {
         ]);
         let blocks = parse_responses_content(Some(content));
         assert_eq!(blocks.len(), 2);
-        assert!(matches!(&blocks[1], ContentBlock::Audio { format, .. } if format.as_deref() == Some("wav")));
+        assert!(
+            matches!(&blocks[1], ContentBlock::Audio { format, .. } if format.as_deref() == Some("wav"))
+        );
     }
 
     #[test]
@@ -4912,9 +5048,11 @@ mod tests {
         ]);
         let blocks = parse_responses_content(Some(content));
         assert_eq!(blocks.len(), 1);
-        assert!(matches!(&blocks[0], ContentBlock::Document { title, media_type, .. }
-            if title.as_deref() == Some("report.pdf") && media_type.as_deref() == Some("application/pdf")
-        ));
+        assert!(
+            matches!(&blocks[0], ContentBlock::Document { title, media_type, .. }
+                if title.as_deref() == Some("report.pdf") && media_type.as_deref() == Some("application/pdf")
+            )
+        );
     }
 
     #[test]
@@ -4949,9 +5087,11 @@ mod tests {
         });
         let req = parse_anthropic_request(serde_json::to_vec(&body).unwrap().as_slice()).unwrap();
         assert_eq!(req.messages.len(), 1);
-        assert!(matches!(&req.messages[0].content[0], ContentBlock::Document {
+        assert!(
+            matches!(&req.messages[0].content[0], ContentBlock::Document {
             title, media_type, ..
-        } if title.as_deref() == Some("report.pdf") && media_type.as_deref() == Some("application/pdf")));
+        } if title.as_deref() == Some("report.pdf") && media_type.as_deref() == Some("application/pdf"))
+        );
     }
 
     #[test]
@@ -5308,10 +5448,7 @@ mod tests {
         assert!(body["system"].is_array());
         assert_eq!(body["system"][0]["type"], "text");
         assert_eq!(body["system"][0]["text"], "You are helpful");
-        assert_eq!(
-            body["system"][0]["cache_control"]["type"],
-            "ephemeral"
-        );
+        assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
     }
 
     #[test]
@@ -5636,7 +5773,10 @@ mod tests {
         let assistant = &messages[1];
         assert_eq!(assistant["role"], "assistant");
         assert!(assistant["tool_calls"].is_array());
-        assert_eq!(assistant["tool_calls"][0]["function"]["name"], "get_weather");
+        assert_eq!(
+            assistant["tool_calls"][0]["function"]["name"],
+            "get_weather"
+        );
 
         // ToolResult should become role:"tool" message
         let tool_msg = &messages[2];
@@ -5680,17 +5820,30 @@ mod tests {
     #[test]
     fn test_record_drop_strict_returns_error() {
         let mut report = ConversionReport::default();
-        let result = record_drop("image", "not representable", ConversionPolicy::Strict, &mut report);
+        let result = record_drop(
+            "image",
+            "not representable",
+            ConversionPolicy::Strict,
+            &mut report,
+        );
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("image"), "error should mention block type: {err}");
+        assert!(
+            err.contains("image"),
+            "error should mention block type: {err}"
+        );
         assert!(report.dropped.is_empty(), "strict should not record drops");
     }
 
     #[test]
     fn test_record_drop_graceful_records() {
         let mut report = ConversionReport::default();
-        let result = record_drop("image", "not representable", ConversionPolicy::Graceful, &mut report);
+        let result = record_drop(
+            "image",
+            "not representable",
+            ConversionPolicy::Graceful,
+            &mut report,
+        );
         assert!(result.is_ok());
         assert_eq!(report.dropped.len(), 1);
         assert_eq!(report.dropped[0].0, "image");
@@ -5699,7 +5852,12 @@ mod tests {
     #[test]
     fn test_record_drop_silent_ignores() {
         let mut report = ConversionReport::default();
-        let result = record_drop("image", "not representable", ConversionPolicy::Silent, &mut report);
+        let result = record_drop(
+            "image",
+            "not representable",
+            ConversionPolicy::Silent,
+            &mut report,
+        );
         assert!(result.is_ok());
         assert!(report.dropped.is_empty(), "silent should not record drops");
     }
@@ -5708,7 +5866,10 @@ mod tests {
     fn test_to_openai_response_strict_rejects_image() {
         let resp = response_with_image();
         let result = to_openai_response(&resp, ConversionPolicy::Strict);
-        assert!(result.is_err(), "strict should reject unconvertible image block");
+        assert!(
+            result.is_err(),
+            "strict should reject unconvertible image block"
+        );
     }
 
     #[test]

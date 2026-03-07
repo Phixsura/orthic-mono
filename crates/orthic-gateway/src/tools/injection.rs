@@ -106,8 +106,12 @@ mod tests {
 
         let tools = req.tools.unwrap();
         assert_eq!(tools.len(), 2);
-        assert!(matches!(&tools[0], ToolDefinition::Function { name, .. } if name == BUILTIN_WEB_SEARCH));
-        assert!(matches!(&tools[1], ToolDefinition::Function { name, .. } if name == "get_weather"));
+        assert!(
+            matches!(&tools[0], ToolDefinition::Function { name, .. } if name == BUILTIN_WEB_SEARCH)
+        );
+        assert!(
+            matches!(&tools[1], ToolDefinition::Function { name, .. } if name == "get_weather")
+        );
     }
 
     #[test]

@@ -55,7 +55,8 @@ impl TokenLimitHandler {
                 let remaining = (effective_max - current_tokens).max(0) as usize;
                 if remaining > 10 {
                     // Only include if we can fit meaningful content
-                    let truncated_content = Self::truncate_text(&msg.text_content(), remaining, model);
+                    let truncated_content =
+                        Self::truncate_text(&msg.text_content(), remaining, model);
                     let final_content = if include_marker {
                         format!("{}{}", truncated_content, marker)
                     } else {
@@ -148,7 +149,10 @@ impl TokenLimitHandler {
         // Combine with marker
         result.extend(start_messages);
         if include_marker {
-            result.push(UniversalMessage::text(orthic_providers::Role::System, marker));
+            result.push(UniversalMessage::text(
+                orthic_providers::Role::System,
+                marker,
+            ));
         }
         result.extend(end_messages);
 
@@ -344,7 +348,10 @@ mod tests {
         let messages = vec![
             UniversalMessage::text(Role::User, "Hello, this is message 1."),
             UniversalMessage::text(Role::Assistant, "This is response 1."),
-            UniversalMessage::text(Role::User, "This is message 2 with more content that should be truncated."),
+            UniversalMessage::text(
+                Role::User,
+                "This is message 2 with more content that should be truncated.",
+            ),
         ];
 
         let truncated = TokenLimitHandler::truncate_messages(

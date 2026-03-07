@@ -438,7 +438,10 @@ logging:
         let result = ParsedRouteConfig::from_yaml(yaml);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("strickt"), "error should mention the typo: {err}");
+        assert!(
+            err.contains("strickt"),
+            "error should mention the typo: {err}"
+        );
     }
 
     #[test]

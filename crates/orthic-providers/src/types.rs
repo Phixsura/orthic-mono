@@ -34,7 +34,6 @@ pub enum ConversionPolicy {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentBlock {
     // ── Basic content ──
-
     /// Text content — supported by all protocol families.
     Text {
         text: String,
@@ -62,7 +61,6 @@ pub enum ContentBlock {
     },
 
     // ── Tool calls ──
-
     /// Tool call request (model → client).
     /// Unifies: OpenAI tool_calls, Responses function_call Item,
     ///          Anthropic ToolUseBlock, Gemini FunctionCall Part.
@@ -83,7 +81,6 @@ pub enum ContentBlock {
     },
 
     // ── Built-in tool results (Responses API concepts) ──
-
     /// Web search call and results.
     WebSearchCall {
         id: String,
@@ -126,7 +123,6 @@ pub enum ContentBlock {
     },
 
     // ── Multimodal ──
-
     Image {
         source: ImageSource,
     },
@@ -146,7 +142,6 @@ pub enum ContentBlock {
     },
 
     // ── Catch-all ──
-
     /// Provider-specific opaque content, round-tripped as-is.
     Raw {
         provider: String,
@@ -605,7 +600,6 @@ pub struct UniversalRequest {
     pub system: Option<Vec<ContentBlock>>,
 
     // ── State management ──
-
     /// Reference previous response for stateful conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_response_id: Option<String>,
@@ -619,7 +613,6 @@ pub struct UniversalRequest {
     pub store: Option<bool>,
 
     // ── Tools ──
-
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<ToolDefinition>>,
 
@@ -627,7 +620,6 @@ pub struct UniversalRequest {
     pub tool_choice: Option<ToolChoice>,
 
     // ── Generation parameters ──
-
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tokens: Option<u32>,
 
@@ -648,7 +640,6 @@ pub struct UniversalRequest {
     pub stream_options: Option<StreamOptions>,
 
     // ── Response format control ──
-
     /// Response format constraint (JSON mode, JSON schema).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response_format: Option<ResponseFormatSpec>,
@@ -658,12 +649,10 @@ pub struct UniversalRequest {
     pub seed: Option<i64>,
 
     // ── Thinking control ──
-
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<ThinkingConfig>,
 
     // ── Provider pass-through ──
-
     /// Arbitrary provider-specific parameters forwarded as-is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_params: Option<Value>,
@@ -701,10 +690,7 @@ pub enum ResponseFormatSpec {
 impl<'de> Deserialize<'de> for ResponseFormatSpec {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
-        let rf_type = value
-            .get("type")
-            .and_then(|t| t.as_str())
-            .unwrap_or("text");
+        let rf_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("text");
         match rf_type {
             "text" => Ok(ResponseFormatSpec::Text),
             "json_object" => Ok(ResponseFormatSpec::JsonObject),
@@ -772,9 +758,7 @@ pub enum ToolDefinition {
         search_context_size: Option<String>,
     },
     /// Built-in file search.
-    FileSearch {
-        vector_store_ids: Vec<String>,
-    },
+    FileSearch { vector_store_ids: Vec<String> },
     /// Code interpreter.
     CodeInterpreter {},
     /// MCP server.
@@ -785,9 +769,7 @@ pub enum ToolDefinition {
         require_approval: Option<String>,
     },
     /// Computer use.
-    ComputerUse {
-        environment: String,
-    },
+    ComputerUse { environment: String },
 }
 
 /// Tool choice control.
@@ -1228,10 +1210,7 @@ mod tests {
 
     #[test]
     fn test_role_serde() {
-        assert_eq!(
-            serde_json::to_string(&Role::System).unwrap(),
-            r#""system""#
-        );
+        assert_eq!(serde_json::to_string(&Role::System).unwrap(), r#""system""#);
         assert_eq!(
             serde_json::from_str::<Role>(r#""user""#).unwrap(),
             Role::User
@@ -1375,9 +1354,18 @@ mod tests {
 
     #[test]
     fn test_conversion_policy_serde_snake_case() {
-        assert_eq!(serde_json::to_string(&ConversionPolicy::Strict).unwrap(), r#""strict""#);
-        assert_eq!(serde_json::to_string(&ConversionPolicy::Graceful).unwrap(), r#""graceful""#);
-        assert_eq!(serde_json::to_string(&ConversionPolicy::Silent).unwrap(), r#""silent""#);
+        assert_eq!(
+            serde_json::to_string(&ConversionPolicy::Strict).unwrap(),
+            r#""strict""#
+        );
+        assert_eq!(
+            serde_json::to_string(&ConversionPolicy::Graceful).unwrap(),
+            r#""graceful""#
+        );
+        assert_eq!(
+            serde_json::to_string(&ConversionPolicy::Silent).unwrap(),
+            r#""silent""#
+        );
     }
 
     // ── CostBreakdown tests ──
@@ -1420,9 +1408,18 @@ mod tests {
 
     #[test]
     fn test_session_status_serde() {
-        assert_eq!(serde_json::to_string(&SessionStatus::Active).unwrap(), r#""active""#);
-        assert_eq!(serde_json::to_string(&SessionStatus::Completed).unwrap(), r#""completed""#);
-        assert_eq!(serde_json::to_string(&SessionStatus::Expired).unwrap(), r#""expired""#);
+        assert_eq!(
+            serde_json::to_string(&SessionStatus::Active).unwrap(),
+            r#""active""#
+        );
+        assert_eq!(
+            serde_json::to_string(&SessionStatus::Completed).unwrap(),
+            r#""completed""#
+        );
+        assert_eq!(
+            serde_json::to_string(&SessionStatus::Expired).unwrap(),
+            r#""expired""#
+        );
     }
 
     #[test]
@@ -1484,7 +1481,11 @@ mod tests {
         }"#;
         let spec: ResponseFormatSpec = serde_json::from_str(json).unwrap();
         match spec {
-            ResponseFormatSpec::JsonSchema { name, strict, schema } => {
+            ResponseFormatSpec::JsonSchema {
+                name,
+                strict,
+                schema,
+            } => {
                 assert_eq!(name, "my_schema");
                 assert!(strict);
                 assert!(schema.get("properties").is_some());
@@ -1495,11 +1496,13 @@ mod tests {
 
     #[test]
     fn test_response_format_spec_unknown_type_rejected() {
-        let result: Result<ResponseFormatSpec, _> =
-            serde_json::from_str(r#"{"type":"xml"}"#);
+        let result: Result<ResponseFormatSpec, _> = serde_json::from_str(r#"{"type":"xml"}"#);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
-        assert!(err.contains("xml"), "error should mention the invalid type: {err}");
+        assert!(
+            err.contains("xml"),
+            "error should mention the invalid type: {err}"
+        );
     }
 
     #[test]

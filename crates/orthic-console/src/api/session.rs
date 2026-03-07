@@ -12,9 +12,9 @@ use crate::dto::session::{
     CreateSessionRequest, ListSessionsParams, SessionListResponse, SessionMessageResponse,
     SessionResponse,
 };
-use crate::service::SessionMessages;
 use crate::error::ConsoleResult;
 use crate::middleware::{FallbackWorkspaceId, StrictWorkspaceId, UserContext};
+use crate::service::SessionMessages;
 use crate::AppState;
 use axum::{
     extract::{Path, Query, State},
