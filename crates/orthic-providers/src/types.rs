@@ -8,6 +8,24 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Conversion policy
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/// Content block conversion policy — controls behavior when blocks
+/// cannot be represented in the target wire format.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversionPolicy {
+    /// Error if any block cannot be converted (400).
+    Strict,
+    /// Convert what's possible, report drops via header (default).
+    #[default]
+    Graceful,
+    /// Drop silently (legacy behavior, explicit opt-in).
+    Silent,
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // ContentBlock — the core building block
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -135,6 +153,26 @@ pub enum ContentBlock {
         raw_type: String,
         data: Value,
     },
+}
+
+impl ContentBlock {
+    /// Human-readable type name for diagnostics and ConversionReport.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::Text { .. } => "text",
+            Self::Thinking { .. } => "thinking",
+            Self::ToolUse { .. } => "tool_use",
+            Self::ToolResult { .. } => "tool_result",
+            Self::Image { .. } => "image",
+            Self::Document { .. } => "document",
+            Self::Audio { .. } => "audio",
+            Self::WebSearchCall { .. } => "web_search_call",
+            Self::FileSearchCall { .. } => "file_search_call",
+            Self::CodeExecution { .. } => "code_execution",
+            Self::McpCall { .. } => "mcp_call",
+            Self::Raw { .. } => "raw",
+        }
+    }
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -609,6 +647,16 @@ pub struct UniversalRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_options: Option<StreamOptions>,
 
+    // ── Response format control ──
+
+    /// Response format constraint (JSON mode, JSON schema).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_format: Option<ResponseFormatSpec>,
+
+    /// Seed for deterministic sampling.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
+
     // ── Thinking control ──
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -627,6 +675,23 @@ pub struct StreamOptions {
     /// Include usage statistics in the final streaming chunk.
     #[serde(default)]
     pub include_usage: bool,
+}
+
+/// Response format constraint.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ResponseFormatSpec {
+    /// No constraint (default text output).
+    Text,
+    /// JSON mode — model outputs valid JSON.
+    JsonObject,
+    /// JSON Schema — model outputs JSON matching a schema.
+    JsonSchema {
+        name: String,
+        schema: Value,
+        #[serde(default)]
+        strict: bool,
+    },
 }
 
 /// Thinking/reasoning configuration.
@@ -681,7 +746,13 @@ pub enum ToolDefinition {
 }
 
 /// Tool choice control.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// Accepts either a string shorthand (`"auto"`, `"none"`, `"required"`)
+/// or an object `{"type": "function", "name": "my_tool"}`.
+///
+/// Uses manual Deserialize to provide clear error messages instead of
+/// serde's opaque `#[serde(untagged)]` errors.
+#[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum ToolChoice {
     /// String shorthand: "auto", "none", "required".
@@ -694,13 +765,49 @@ pub enum ToolChoice {
     },
 }
 
+impl<'de> Deserialize<'de> for ToolChoice {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        match value {
+            Value::String(s) => Ok(ToolChoice::Mode(s)),
+            Value::Object(map) => {
+                let choice_type = map
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("function")
+                    .to_string();
+                let name = map
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| {
+                        serde::de::Error::custom(
+                            "tool_choice object requires a non-empty \"name\" field, e.g. {\"type\": \"function\", \"name\": \"my_tool\"}",
+                        )
+                    })?;
+                if name.is_empty() {
+                    return Err(serde::de::Error::custom(
+                        "tool_choice \"name\" must not be empty",
+                    ));
+                }
+                Ok(ToolChoice::Named {
+                    choice_type,
+                    name: name.to_string(),
+                })
+            }
+            _ => Err(serde::de::Error::custom(
+                "tool_choice must be a string (\"auto\", \"none\", \"required\") or object ({\"type\": ..., \"name\": ...})",
+            )),
+        }
+    }
+}
+
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // UniversalResponse
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Unified response — replaces ChatResponse.
 /// No `choices[]` wrapper — content is a flat ContentBlock array.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UniversalResponse {
     pub id: String,
     pub model: String,
@@ -715,6 +822,19 @@ pub struct UniversalResponse {
     /// Token usage.
     pub usage: Usage,
 
+    /// Provider-originated creation timestamp (epoch seconds).
+    /// Preserves the provider's original value for wire format fidelity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<u64>,
+
+    /// Cost breakdown (populated by gateway billing layer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostBreakdown>,
+
+    /// Session metadata (populated when session_id is present in request).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionInfo>,
+
     /// Response status (Responses API concept).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<ResponseStatus>,
@@ -722,6 +842,57 @@ pub struct UniversalResponse {
     /// Provider-specific metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_metadata: Option<Value>,
+}
+
+/// Cost breakdown in USD.
+///
+/// `provider_cost_usd` is the upstream provider's charge.
+/// `service_fee_usd` is the gateway's service fee on top.
+/// `total_usd = provider_cost_usd + service_fee_usd`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CostBreakdown {
+    pub total_usd: f64,
+    pub provider_cost_usd: f64,
+    pub service_fee_usd: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_savings_usd: Option<f64>,
+    #[serde(default = "CostBreakdown::default_currency")]
+    pub currency: String,
+}
+
+impl Default for CostBreakdown {
+    fn default() -> Self {
+        Self {
+            total_usd: 0.0,
+            provider_cost_usd: 0.0,
+            service_fee_usd: 0.0,
+            cache_savings_usd: None,
+            currency: "USD".to_string(),
+        }
+    }
+}
+
+impl CostBreakdown {
+    fn default_currency() -> String {
+        "USD".to_string()
+    }
+}
+
+/// Session lifecycle status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionStatus {
+    Active,
+    Completed,
+    Expired,
+}
+
+/// Session metadata returned in responses.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub session_id: String,
+    pub turn: i32,
+    pub status: SessionStatus,
 }
 
 impl UniversalResponse {
@@ -784,11 +955,17 @@ pub enum StopReason {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /// Token usage statistics.
+///
+/// Token accounting: `output_tokens` is the total output token count, which
+/// **includes** `thinking_tokens` when present. The `thinking_tokens` field
+/// breaks out the reasoning portion for cost analysis (some providers bill
+/// thinking tokens at a different rate).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Usage {
     pub input_tokens: u32,
     pub output_tokens: u32,
-    /// Thinking/reasoning tokens consumed.
+    /// Thinking/reasoning tokens consumed (already included in `output_tokens`).
+    /// Provided separately for cost breakdown since providers may bill these differently.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_tokens: Option<u32>,
     /// Tokens written to prompt cache.
@@ -952,6 +1129,7 @@ mod tests {
             },
             status: Some(ResponseStatus::Completed),
             provider_metadata: None,
+            ..Default::default()
         };
         let json = serde_json::to_string(&resp).unwrap();
         let parsed: UniversalResponse = serde_json::from_str(&json).unwrap();
@@ -1093,5 +1271,165 @@ mod tests {
         let json = r#"{"role":"user","content":"Hello"}"#;
         let msg: UniversalMessage = serde_json::from_str(json).unwrap();
         assert!(msg.metadata.is_none());
+    }
+
+    // ── ConversionPolicy tests ──
+
+    #[test]
+    fn test_conversion_policy_default_is_graceful() {
+        let policy = ConversionPolicy::default();
+        assert_eq!(policy, ConversionPolicy::Graceful);
+    }
+
+    #[test]
+    fn test_conversion_policy_serde_roundtrip() {
+        let policies = [
+            ConversionPolicy::Strict,
+            ConversionPolicy::Graceful,
+            ConversionPolicy::Silent,
+        ];
+        for p in &policies {
+            let json = serde_json::to_string(p).unwrap();
+            let parsed: ConversionPolicy = serde_json::from_str(&json).unwrap();
+            assert_eq!(*p, parsed);
+        }
+    }
+
+    #[test]
+    fn test_conversion_policy_serde_snake_case() {
+        assert_eq!(serde_json::to_string(&ConversionPolicy::Strict).unwrap(), r#""strict""#);
+        assert_eq!(serde_json::to_string(&ConversionPolicy::Graceful).unwrap(), r#""graceful""#);
+        assert_eq!(serde_json::to_string(&ConversionPolicy::Silent).unwrap(), r#""silent""#);
+    }
+
+    // ── CostBreakdown tests ──
+
+    #[test]
+    fn test_cost_breakdown_default() {
+        let cost = CostBreakdown::default();
+        assert_eq!(cost.total_usd, 0.0);
+        assert_eq!(cost.provider_cost_usd, 0.0);
+        assert_eq!(cost.service_fee_usd, 0.0);
+        assert!(cost.cache_savings_usd.is_none());
+        assert_eq!(cost.currency, "USD");
+    }
+
+    #[test]
+    fn test_cost_breakdown_serde_roundtrip() {
+        let cost = CostBreakdown {
+            total_usd: 0.003750,
+            provider_cost_usd: 0.002500,
+            service_fee_usd: 0.001250,
+            cache_savings_usd: Some(0.000500),
+            currency: "USD".to_string(),
+        };
+        let json = serde_json::to_string(&cost).unwrap();
+        let parsed: CostBreakdown = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.total_usd, cost.total_usd);
+        assert_eq!(parsed.provider_cost_usd, cost.provider_cost_usd);
+        assert_eq!(parsed.service_fee_usd, cost.service_fee_usd);
+        assert_eq!(parsed.cache_savings_usd, cost.cache_savings_usd);
+    }
+
+    #[test]
+    fn test_cost_breakdown_skip_cache_savings_when_none() {
+        let cost = CostBreakdown::default();
+        let json = serde_json::to_string(&cost).unwrap();
+        assert!(!json.contains("cache_savings_usd"));
+    }
+
+    // ── SessionInfo / SessionStatus tests ──
+
+    #[test]
+    fn test_session_status_serde() {
+        assert_eq!(serde_json::to_string(&SessionStatus::Active).unwrap(), r#""active""#);
+        assert_eq!(serde_json::to_string(&SessionStatus::Completed).unwrap(), r#""completed""#);
+        assert_eq!(serde_json::to_string(&SessionStatus::Expired).unwrap(), r#""expired""#);
+    }
+
+    #[test]
+    fn test_session_info_serde_roundtrip() {
+        let info = SessionInfo {
+            session_id: "sess_abc123".to_string(),
+            turn: 3,
+            status: SessionStatus::Active,
+        };
+        let json = serde_json::to_string(&info).unwrap();
+        let parsed: SessionInfo = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.session_id, info.session_id);
+        assert_eq!(parsed.turn, info.turn);
+        assert_eq!(parsed.status, SessionStatus::Active);
+    }
+
+    // ── ResponseFormatSpec tests ──
+
+    #[test]
+    fn test_response_format_spec_text() {
+        let spec: ResponseFormatSpec = serde_json::from_str(r#"{"type":"text"}"#).unwrap();
+        assert!(matches!(spec, ResponseFormatSpec::Text));
+    }
+
+    #[test]
+    fn test_response_format_spec_json_object() {
+        let spec: ResponseFormatSpec = serde_json::from_str(r#"{"type":"json_object"}"#).unwrap();
+        assert!(matches!(spec, ResponseFormatSpec::JsonObject));
+    }
+
+    #[test]
+    fn test_response_format_spec_json_schema() {
+        let json = r#"{
+            "type": "json_schema",
+            "name": "my_schema",
+            "schema": {"type": "object"},
+            "strict": true
+        }"#;
+        let spec: ResponseFormatSpec = serde_json::from_str(json).unwrap();
+        match spec {
+            ResponseFormatSpec::JsonSchema { name, strict, .. } => {
+                assert_eq!(name, "my_schema");
+                assert!(strict);
+            }
+            _ => panic!("expected JsonSchema"),
+        }
+    }
+
+    // ── ToolChoice manual Deserialize tests ──
+
+    #[test]
+    fn test_tool_choice_string_mode() {
+        let tc: ToolChoice = serde_json::from_str(r#""auto""#).unwrap();
+        assert!(matches!(tc, ToolChoice::Mode(ref s) if s == "auto"));
+    }
+
+    #[test]
+    fn test_tool_choice_string_none() {
+        let tc: ToolChoice = serde_json::from_str(r#""none""#).unwrap();
+        assert!(matches!(tc, ToolChoice::Mode(ref s) if s == "none"));
+    }
+
+    #[test]
+    fn test_tool_choice_named_function() {
+        let json = r#"{"type":"function","name":"get_weather"}"#;
+        let tc: ToolChoice = serde_json::from_str(json).unwrap();
+        match tc {
+            ToolChoice::Named { choice_type, name } => {
+                assert_eq!(choice_type, "function");
+                assert_eq!(name, "get_weather");
+            }
+            _ => panic!("expected Named"),
+        }
+    }
+
+    #[test]
+    fn test_tool_choice_rejects_empty_name() {
+        let json = r#"{"type":"function","name":""}"#;
+        let result: Result<ToolChoice, _> = serde_json::from_str(json);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_tool_choice_rejects_invalid_type() {
+        let result: Result<ToolChoice, _> = serde_json::from_str("42");
+        assert!(result.is_err());
     }
 }

@@ -872,6 +872,7 @@ impl DynamicForwarder {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         };
 
         info_!(

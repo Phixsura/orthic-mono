@@ -847,6 +847,13 @@ impl Hooks for EnterpriseHooks {
             ctx.extensions
                 .insert(ext_keys::WORKSPACE_ID, auth.api_key.workspace_id.clone());
 
+            // Expose route-level conversion policy for service.rs fallback
+            // (used when no X-Orthic-Conversion-Policy header is present)
+            if let Some(ref policy) = auth.parsed_config.conversion_policy {
+                ctx.extensions
+                    .insert("route_conversion_policy", policy.clone());
+            }
+
             // Use actual_provider_id if fallback occurred, otherwise use original auth provider
             let provider_id = pipeline_ctx
                 .get::<String>("actual_provider_id")
@@ -1064,6 +1071,14 @@ impl Hooks for EnterpriseHooks {
                     );
                 }
             }
+
+            // Expose session info for response injection
+            ctx.extensions
+                .insert("session_id", state.session_id.clone());
+            ctx.extensions
+                .insert("session_turn", (state.current_turn + 1).to_string());
+            ctx.extensions
+                .insert("session_status", "active".to_string());
         }
 
         let post_t0 = std::time::Instant::now();
@@ -1071,6 +1086,24 @@ impl Hooks for EnterpriseHooks {
             warn_!(error = %e, "billing finalization failed");
         }
         pipeline_ctx.insert("post_response_ms", post_t0.elapsed().as_millis() as u64);
+
+        // Expose cost breakdown for response injection (microcents → USD)
+        let (provider_cost_mc, service_fee_mc) = pipeline_ctx.cost();
+        let total_mc = (provider_cost_mc + service_fee_mc).max(0) as f64;
+        if total_mc > 0.0 {
+            let total_usd = total_mc / 1_000_000.0;
+            let provider_cost_usd = provider_cost_mc.max(0) as f64 / 1_000_000.0;
+            let service_fee_usd = service_fee_mc.max(0) as f64 / 1_000_000.0;
+            let cost = orthic_providers::CostBreakdown {
+                total_usd,
+                provider_cost_usd,
+                service_fee_usd,
+                ..Default::default()
+            };
+            if let Ok(json) = serde_json::to_string(&cost) {
+                ctx.extensions.insert("cost_breakdown", json);
+            }
+        }
 
         // Assemble lifecycle timing for audit
         {

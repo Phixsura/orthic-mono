@@ -33,6 +33,7 @@ pub struct ResponsesState {
     started: bool,
     item_index: u32,
     text_buffer: String,
+    reasoning_buffer: String,
 }
 
 /// State for Orthic Native (Anthropic-style) SSE conversion.
@@ -143,6 +144,7 @@ impl StreamFormatter {
             started: false,
             item_index: 0,
             text_buffer: String::new(),
+            reasoning_buffer: String::new(),
         })
     }
 
@@ -353,10 +355,38 @@ fn convert_to_responses(state: &mut ResponsesState, chunk: &[u8]) -> Bytes {
             }
         }
 
+        // Reasoning / thinking content delta
+        if let Some(dc) = delta_content {
+            if let Some(rc) = &dc.reasoning_content {
+                if !rc.is_empty() {
+                    state.reasoning_buffer.push_str(rc);
+                    output.push_str(&sse_event(
+                        "response.reasoning.delta",
+                        &serde_json::json!({
+                            "type": "reasoning",
+                            "text": rc,
+                        }),
+                    ));
+                }
+            }
+        }
+
         // Text content delta
         if let Some(dc) = delta_content {
             if let Some(text) = &dc.content {
                 if !text.is_empty() {
+                    // Flush reasoning buffer on thinking→text transition
+                    if !state.reasoning_buffer.is_empty() {
+                        output.push_str(&sse_event(
+                            "response.reasoning.done",
+                            &serde_json::json!({
+                                "type": "reasoning",
+                                "text": state.reasoning_buffer,
+                            }),
+                        ));
+                        state.reasoning_buffer.clear();
+                    }
+
                     state.text_buffer.push_str(text);
                     output.push_str(&sse_event(
                         "response.output_text.delta",
@@ -411,6 +441,18 @@ fn convert_to_responses(state: &mut ResponsesState, chunk: &[u8]) -> Bytes {
 
         // Finish reason → completed
         if let Some(reason) = &choice.finish_reason {
+            // Flush reasoning buffer if still open
+            if !state.reasoning_buffer.is_empty() {
+                output.push_str(&sse_event(
+                    "response.reasoning.done",
+                    &serde_json::json!({
+                        "type": "reasoning",
+                        "text": state.reasoning_buffer,
+                    }),
+                ));
+                state.reasoning_buffer.clear();
+            }
+
             // Emit output_text.done if we have buffered text
             if !state.text_buffer.is_empty() {
                 output.push_str(&sse_event(
@@ -434,7 +476,7 @@ fn convert_to_responses(state: &mut ResponsesState, chunk: &[u8]) -> Bytes {
             let status = match reason.as_str() {
                 "stop" | "tool_calls" => "completed",
                 "length" => "incomplete",
-                "content_filter" => "failed",
+                "content_filter" | "error" => "failed",
                 _ => "completed",
             };
 
@@ -746,6 +788,7 @@ fn convert_to_native(state: &mut NativeState, chunk: &[u8]) -> Bytes {
                 "length" => "max_tokens",
                 "tool_calls" => "tool_use",
                 "content_filter" => "content_filter",
+                "error" => "error",
                 _ => "end_turn",
             };
 
@@ -905,7 +948,7 @@ fn responses_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
             let finish_reason = match status {
                 "completed" => "stop",
                 "incomplete" => "length",
-                "failed" => "stop",
+                "failed" => "error",
                 _ => "stop",
             };
 
@@ -1105,7 +1148,7 @@ fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<Stri
             "STOP" => "stop",
             "MAX_TOKENS" => "length",
             "FUNCTION_CALL" => "tool_calls",
-            "SAFETY" | "RECITATION" | "BLOCKLIST" => "content_filter",
+            "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => "content_filter",
             _ => "stop",
         };
 
@@ -1591,6 +1634,7 @@ fn convert_to_anthropic(state: &mut AnthropicState, chunk: &[u8]) -> Bytes {
                 "length" => "max_tokens",
                 "tool_calls" => "tool_use",
                 "content_filter" => "content_filter",
+                "error" => "error",
                 _ => "end_turn",
             };
 
@@ -2065,6 +2109,103 @@ mod tests {
         assert!(text.contains("event: content_block_stop"));
         assert!(text.contains("event: message_delta"));
         assert!(text.contains("\"stop_reason\":\"end_turn\""));
+        assert!(text.contains("event: message_stop"));
+    }
+
+    // ── Responses streaming: reasoning_content tests ──
+
+    #[test]
+    fn test_responses_formatter_reasoning_content() {
+        let mut fmt = StreamFormatter::responses("gpt-4o");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        // Reasoning delta
+        let reasoning = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me think...\"}}]}\n\n";
+        let output = fmt.convert(reasoning);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("event: response.reasoning.delta"));
+        assert!(text.contains("\"text\":\"Let me think...\""));
+    }
+
+    #[test]
+    fn test_responses_formatter_reasoning_then_text() {
+        let mut fmt = StreamFormatter::responses("gpt-4o");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        // Reasoning delta
+        let reasoning = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking\"}}]}\n\n";
+        fmt.convert(reasoning);
+
+        // Text delta (should flush reasoning)
+        let text_chunk = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n";
+        let output = fmt.convert(text_chunk);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("event: response.reasoning.done"));
+        assert!(text.contains("event: response.output_text.delta"));
+        assert!(text.contains("\"text\":\"Hello\""));
+    }
+
+    #[test]
+    fn test_responses_formatter_reasoning_flushed_on_finish() {
+        let mut fmt = StreamFormatter::responses("gpt-4o");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        // Only reasoning, no text
+        let reasoning = b"data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"deep thought\"}}]}\n\n";
+        fmt.convert(reasoning);
+
+        // Finish
+        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{}}]}\n\n";
+        let output = fmt.convert(finish);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("event: response.reasoning.done"));
+        assert!(text.contains("event: response.completed"));
+    }
+
+    #[test]
+    fn test_responses_formatter_error_finish_reason() {
+        let mut fmt = StreamFormatter::responses("gpt-4o");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let output = fmt.convert(finish);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("\"status\":\"failed\""));
+    }
+
+    #[test]
+    fn test_native_formatter_error_finish_reason() {
+        let mut fmt = StreamFormatter::native("gpt-4o");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let output = fmt.convert(finish);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("\"stop_reason\":\"error\""));
+        assert!(text.contains("event: message_stop"));
+    }
+
+    #[test]
+    fn test_anthropic_formatter_error_finish_reason() {
+        let mut fmt = StreamFormatter::anthropic("claude-sonnet-4-20250514");
+        let start = b"data: {\"id\":\"c1\",\"model\":\"claude-sonnet-4-20250514\",\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n";
+        fmt.convert(start);
+
+        let finish = b"data: {\"id\":\"c1\",\"choices\":[{\"finish_reason\":\"error\",\"delta\":{}}]}\n\n";
+        let output = fmt.convert(finish);
+        let text = std::str::from_utf8(&output).unwrap();
+
+        assert!(text.contains("\"stop_reason\":\"error\""));
         assert!(text.contains("event: message_stop"));
     }
 }

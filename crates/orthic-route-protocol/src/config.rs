@@ -89,6 +89,15 @@ pub struct ParsedRouteConfig {
     /// Logging and audit configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logging: Option<LoggingConfig>,
+
+    /// Route-level default for content block conversion policy.
+    /// Values: "strict", "graceful", "silent".
+    ///
+    /// Used as a fallback when no `X-Orthic-Conversion-Policy` header is
+    /// present in the request.  Read by EnterpriseHooks during request
+    /// processing and injected as the header default via HookContext.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion_policy: Option<String>,
 }
 
 impl ParsedRouteConfig {
