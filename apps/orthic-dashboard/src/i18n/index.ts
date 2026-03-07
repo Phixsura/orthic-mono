@@ -45,9 +45,9 @@ export default i18n;
 
 // Helper to get current locale for date formatting
 export function getDateLocale(): string {
-  return i18n.language === 'zh' ? 'zh-CN' : 'en-US';
+  return navigator.language || 'en-US';
 }
 
 export function getTimezone(): string {
-  return 'Asia/Shanghai';
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Minus, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getDateLocale } from '@/i18n';
 
 // ============================================
 // Types
@@ -71,13 +72,13 @@ function formatFull(n: number, format: 'number' | 'cost' | 'percent', precision?
   const prefix = format === 'cost' ? '$' : '';
 
   if (format === 'cost') {
-    return `${prefix}${n.toLocaleString('zh-CN', {
+    return `${prefix}${n.toLocaleString(getDateLocale(), {
       minimumFractionDigits: 2,
       maximumFractionDigits: precision ?? 6
     })}`;
   }
 
-  return n.toLocaleString('zh-CN');
+  return n.toLocaleString(getDateLocale());
 }
 
 // ============================================

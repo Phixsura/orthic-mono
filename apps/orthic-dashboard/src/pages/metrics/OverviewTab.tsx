@@ -14,6 +14,7 @@ import { usageApi } from '@/api/console';
 import { useRealtimeMetricsOverview } from '@/hooks/useRealtimeMetrics';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import { getTimezone, getDateLocale } from '@/i18n';
 
 // --- Types ---
 
@@ -90,9 +91,9 @@ function formatXAxisTime(value: string, timeRange: TimeRange): string {
   const date = new Date(value);
   if (isNaN(date.getTime())) return '';
   if (['15m', '1h', '6h', '24h'].includes(timeRange)) {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
+    return date.toLocaleTimeString(getDateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimezone() });
   }
-  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
+  return date.toLocaleDateString(getDateLocale(), { month: 'numeric', day: 'numeric', timeZone: getTimezone() });
 }
 
 // --- Constants ---
@@ -392,7 +393,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatCompactNumber(value), '请求数']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatCompactNumber(value), '请求数']} />
                 <Line type="monotone" dataKey="total" stroke={COLORS.primary} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -405,7 +406,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? '成功' : '失败']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? '成功' : '失败']} />
                 <Legend formatter={(value) => value === 'success' ? '成功请求' : '失败请求'} wrapperStyle={{ fontSize: '12px' }} />
                 <Line type="monotone" dataKey="success" stroke={COLORS.success} strokeWidth={2} dot={false} />
                 <Line type="monotone" dataKey="failed" stroke={COLORS.error} strokeWidth={2} dot={false} />
@@ -422,7 +423,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} domain={[90, 100]} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [`${value.toFixed(2)}%`, '成功率']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [`${value.toFixed(2)}%`, '成功率']} />
                 <Line type="monotone" dataKey="successRate" stroke={COLORS.success} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -444,7 +445,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P50']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P50']} />
                 <Line type="monotone" dataKey="value" stroke={COLORS.info} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -463,7 +464,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P90']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P90']} />
                 <Line type="monotone" dataKey="value" stroke={COLORS.cyan} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -482,7 +483,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P95']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P95']} />
                 <Line type="monotone" dataKey="value" stroke={COLORS.purple} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -501,7 +502,7 @@ export function OverviewTab({
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P99']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatLatency(value), 'P99']} />
                 <Line type="monotone" dataKey="value" stroke={COLORS.warning} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -576,7 +577,7 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   formatter={(value: number, name: string) => [
                     formatCompactNumber(value),
                     name === 'input' ? 'Input Tokens' : 'Output Tokens'
@@ -617,7 +618,7 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   formatter={(value: number) => [formatDollars(value), '费用']}
                 />
                 <Legend formatter={() => '费用'} wrapperStyle={{ fontSize: '12px' }} />
@@ -669,7 +670,7 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   formatter={(value: number) => [`${value.toFixed(1)}%`, '变化率']}
                 />
                 <Legend formatter={() => '变化率'} wrapperStyle={{ fontSize: '12px' }} />
@@ -718,7 +719,7 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   formatter={(value: number) => [formatDollars(value), '累计费用']}
                 />
                 <Legend formatter={() => '累计费用'} wrapperStyle={{ fontSize: '12px' }} />
@@ -746,7 +747,7 @@ export function OverviewTab({
               {costAnomalies.slice(0, 5).map((anomaly, idx) => (
                 <div key={idx} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-amber-200">
                   <span className="text-sm text-slate-700">
-                    {new Date(anomaly.time_bucket).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                    {new Date(anomaly.time_bucket).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   </span>
                   <div className="flex items-center gap-4">
                     <span className="text-sm text-slate-600">
