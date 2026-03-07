@@ -1,7 +1,8 @@
 //! Integration tests for CompatibleAdapter timeout and retry logic.
 
 use orthic_providers::{
-    ChatRequest, CompatibleAdapter, Message, Provider, ProviderConfig, ProviderError, Role,
+    CompatibleAdapter, Provider, ProviderConfig, ProviderError, Role, UniversalMessage,
+    UniversalRequest,
 };
 use std::sync::Once;
 use std::time::{Duration, Instant};
@@ -30,17 +31,11 @@ fn make_config(base_url: &str, timeout_ms: u64, max_retries: u32) -> ProviderCon
     }
 }
 
-fn make_request() -> ChatRequest {
-    ChatRequest {
+fn make_request() -> UniversalRequest {
+    UniversalRequest {
         model: "gpt-4".to_string(),
-        messages: vec![Message {
-            role: Role::User,
-            content: "Hello".to_string(),
-        }],
-        stream: false,
-        stream_options: None,
-        max_tokens: None,
-        temperature: None,
+        messages: vec![UniversalMessage::text(Role::User, "Hello")],
+        ..Default::default()
     }
 }
 
@@ -78,7 +73,16 @@ async fn test_success() {
     let result = adapter.chat(&make_request()).await;
     assert!(result.is_ok());
     let resp = result.unwrap();
-    assert_eq!(resp.choices[0].message.content, "Hello!");
+    // UniversalResponse has flat content, extract text from first block
+    let text = resp
+        .content
+        .iter()
+        .find_map(|b| match b {
+            orthic_providers::ContentBlock::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .unwrap_or("");
+    assert_eq!(text, "Hello!");
 }
 
 // Test: 401 Unauthorized - no retry

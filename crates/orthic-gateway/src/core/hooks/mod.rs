@@ -14,7 +14,7 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 use orthic_common::OrthicError;
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
+use orthic_providers::{ChatStream, ProviderError, UniversalRequest, UniversalResponse};
 use thiserror::Error;
 
 /// Minimal request context for hooks.
@@ -126,7 +126,7 @@ pub trait Hooks: Send + Sync + 'static {
     async fn before_forward(
         &self,
         _ctx: &mut HookContext,
-        _request: &mut ChatRequest,
+        _request: &mut UniversalRequest,
     ) -> Result<(), OrthicError> {
         Ok(())
     }
@@ -174,8 +174,8 @@ pub trait Hooks: Send + Sync + 'static {
     async fn forward_chat(
         &self,
         _ctx: &HookContext,
-        _request: &ChatRequest,
-    ) -> Option<Result<ChatResponse, ProviderError>> {
+        _request: &UniversalRequest,
+    ) -> Option<Result<UniversalResponse, ProviderError>> {
         None
     }
 
@@ -186,9 +186,38 @@ pub trait Hooks: Send + Sync + 'static {
     async fn forward_chat_stream(
         &self,
         _ctx: &HookContext,
-        _request: &ChatRequest,
+        _request: &UniversalRequest,
     ) -> Option<Result<ChatStream, ProviderError>> {
         None
+    }
+
+    // ── Session management ──
+
+    /// Create a new session. Returns session JSON or error.
+    async fn session_create(
+        &self,
+        _api_key: &str,
+        _body: &[u8],
+    ) -> Result<serde_json::Value, OrthicError> {
+        Err(OrthicError::not_found("sessions not enabled"))
+    }
+
+    /// Get a session by ID. Returns session JSON or error.
+    async fn session_get(
+        &self,
+        _api_key: &str,
+        _session_id: &str,
+    ) -> Result<serde_json::Value, OrthicError> {
+        Err(OrthicError::not_found("sessions not enabled"))
+    }
+
+    /// Delete (archive) a session by ID. Returns success JSON or error.
+    async fn session_delete(
+        &self,
+        _api_key: &str,
+        _session_id: &str,
+    ) -> Result<serde_json::Value, OrthicError> {
+        Err(OrthicError::not_found("sessions not enabled"))
     }
 }
 
@@ -221,13 +250,11 @@ mod tests {
         // All hooks should succeed with no-op
         assert!(hooks.on_request(&mut ctx).await.is_ok());
 
-        let mut req = ChatRequest {
+        let mut req = UniversalRequest {
             model: "gpt-4".into(),
             messages: vec![],
             stream: false,
-            max_tokens: None,
-            temperature: None,
-            stream_options: None,
+            ..Default::default()
         };
         assert!(hooks.before_forward(&mut ctx, &mut req).await.is_ok());
 
@@ -271,5 +298,30 @@ mod tests {
         assert_eq!(ext.get("user_id"), Some("123"));
         assert_eq!(ext.get("tenant"), Some("acme"));
         assert_eq!(ext.get("missing"), None);
+    }
+
+    #[tokio::test]
+    async fn test_noop_session_create_returns_not_found() {
+        let hooks = NoopHooks::new();
+        let result = hooks.session_create("sk-test", b"{}").await;
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.status().as_u16(), 404);
+    }
+
+    #[tokio::test]
+    async fn test_noop_session_get_returns_not_found() {
+        let hooks = NoopHooks::new();
+        let result = hooks.session_get("sk-test", "sess_123").await;
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().status().as_u16(), 404);
+    }
+
+    #[tokio::test]
+    async fn test_noop_session_delete_returns_not_found() {
+        let hooks = NoopHooks::new();
+        let result = hooks.session_delete("sk-test", "sess_123").await;
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err().status().as_u16(), 404);
     }
 }

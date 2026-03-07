@@ -191,9 +191,29 @@ impl DatabaseWriter {
             entry = entry.risk_types(Some(risk_types.clone()));
         }
 
-        // Custom metadata
-        if let Some(ref metadata) = event.metadata {
-            entry = entry.metadata(Some(metadata.clone()));
+        // Custom metadata — merge tool loop metrics into metadata JSON
+        {
+            let mut meta = event
+                .metadata
+                .clone()
+                .unwrap_or_else(|| serde_json::json!({}));
+            if let Some(obj) = meta.as_object_mut() {
+                if let Some(iters) = event.tool_iterations {
+                    obj.insert("_tool_iterations".into(), iters.into());
+                }
+                if let Some(calls) = event.tool_calls_count {
+                    obj.insert("_tool_calls_count".into(), calls.into());
+                }
+                if let Some(errors) = event.tool_errors_count {
+                    obj.insert("_tool_errors_count".into(), errors.into());
+                }
+                if let Some(latency) = event.tool_latency_ms {
+                    obj.insert("_tool_latency_ms".into(), latency.into());
+                }
+            }
+            if meta.as_object().is_some_and(|o| !o.is_empty()) {
+                entry = entry.metadata(Some(meta));
+            }
         }
 
         // Trace context
@@ -208,6 +228,12 @@ impl DatabaseWriter {
         }
         if event.session_id.is_some() {
             entry = entry.session_id(event.session_id.clone());
+        }
+        if let Some(ref response_id) = event.response_id {
+            entry = entry.response_id(Some(response_id.clone()));
+        }
+        if let Some(ref previous_response_id) = event.previous_response_id {
+            entry = entry.previous_response_id(Some(previous_response_id.clone()));
         }
 
         entry

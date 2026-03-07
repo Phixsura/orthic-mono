@@ -6,6 +6,7 @@ mod error;
 mod registry;
 mod traits;
 mod types;
+pub mod wire;
 
 /// Maximum response body size (10 MB). Prevents OOM from malicious/buggy providers.
 pub const MAX_RESPONSE_BODY_SIZE: usize = 10 * 1024 * 1024;
@@ -32,8 +33,14 @@ pub mod native;
 pub use error::ProviderError;
 pub use registry::ProviderRegistry;
 pub use traits::{ChatStream, Provider, ProviderConfig, StreamItem};
-pub use types::{ChatRequest, ChatResponse, Choice, Message, Role, StreamOptions, Usage};
+pub use types::{
+    Annotation, AudioSource, BuiltinToolStatus, CacheControl, ContentBlock, ConversionPolicy,
+    CostBreakdown, DocumentSource, ImageSource, ProviderMetadata, ResponseFormatSpec,
+    ResponseStatus, Role, SessionInfo, SessionStatus, StopReason, StreamOptions, ThinkingConfig,
+    ToolChoice, ToolDefinition, ToolResultContent, UniversalMessage, UniversalRequest,
+    UniversalResponse, Usage,
+};
 
 // Re-export providers
 pub use compatible::{CompatibleAdapter, DeepSeek, Moonshot, Ollama, Qwen, Tgi, Vllm, Zhipu};
-pub use native::Anthropic;
+pub use native::{Anthropic, Gemini, ResponsesApi};

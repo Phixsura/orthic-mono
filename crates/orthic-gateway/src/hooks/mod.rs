@@ -33,12 +33,17 @@ use crate::forwarder::DynamicForwarder;
 use crate::pipeline::{PipelineContext, PipelineProcessor};
 use crate::quota::QuotaChecker;
 use crate::sidecar::OptionalSidecar;
+use crate::tools::ToolExecutor;
 use async_trait::async_trait;
 use bytes::Bytes;
 use forward::ForwardService;
 use orthic_common::OrthicError;
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
-use orthic_storage::{encryption::EncryptionService, BillingStore, GatewayCache};
+use orthic_providers::{ChatStream, ProviderError, UniversalRequest, UniversalResponse};
+use orthic_providers::{ContentBlock, Role, UniversalMessage};
+use orthic_storage::{
+    encryption::EncryptionService, hash_key, BillingStore, GatewayCache, LmSessionChangeset,
+    SessionMessageChangeset, SessionStore,
+};
 use orthic_telemetry::{
     debug_, info_, metrics,
     session::SessionContext,
@@ -59,6 +64,85 @@ mod ext_keys {
     pub const IS_BYOK: &str = "is_byok";
 }
 
+/// Convert LmSession to JSON response matching the console DTO shape.
+fn session_to_json(s: &orthic_storage::LmSession) -> serde_json::Value {
+    serde_json::json!({
+        "id": s.id,
+        "workspace_id": s.workspace_id,
+        "model": s.model,
+        "status": s.status,
+        "current_turn": s.current_turn,
+        "max_turns": s.max_turns,
+        "last_response_id": s.last_response_id,
+        "system_prompt": s.system_prompt,
+        "metadata": s.metadata,
+        "expires_at": s.expires_at,
+        "managed_context": s.managed_context,
+        "max_context_tokens": s.max_context_tokens,
+        "total_input_tokens": s.total_input_tokens,
+        "total_output_tokens": s.total_output_tokens,
+        "total_cost_microcents": s.total_cost_microcents,
+        "created_at": s.created_at,
+        "updated_at": s.updated_at,
+    })
+}
+
+/// Convert a stored SessionMessage to a UniversalMessage for history injection.
+fn session_message_to_universal(msg: &orthic_storage::SessionMessage) -> Option<UniversalMessage> {
+    let role = match msg.role.as_str() {
+        "user" => Role::User,
+        "assistant" => Role::Assistant,
+        "system" => Role::System,
+        _ => return None,
+    };
+    let content: Vec<ContentBlock> =
+        match serde_json::from_value::<Vec<ContentBlock>>(msg.content.clone()) {
+            Ok(c) if !c.is_empty() => c,
+            Ok(_) => return None, // skip empty content to avoid provider 400 errors
+            Err(e) => {
+                warn_!(
+                    session_id = %msg.session_id,
+                    turn = msg.turn_index,
+                    error = %e,
+                    "failed to deserialize session message content, skipping"
+                );
+                return None;
+            }
+        };
+    Some(UniversalMessage {
+        role,
+        content,
+        name: msg.name.clone(),
+        metadata: None,
+    })
+}
+
+/// Key for [`SessionState`] in PipelineContext extensions.
+const SESSION_STATE_KEY: &str = "session_state";
+
+/// Typed session state passed from `before_forward` to `after_response`.
+///
+/// Consolidates scattered `pipeline_ctx.insert()` calls for session data
+/// into a single typed value, providing compile-time access safety instead
+/// of string-keyed lookups.
+#[derive(Clone, Debug)]
+struct SessionState {
+    /// Active session ID.
+    session_id: String,
+    /// Turn index at request start.
+    current_turn: i32,
+    /// Whether Orthic manages conversation history.
+    managed_context: bool,
+    /// Original user messages to persist (before pipeline modifications).
+    /// None when managed_context is false.
+    new_user_messages: Option<Vec<UniversalMessage>>,
+    /// Skip message storage (store=false).
+    skip_storage: bool,
+    /// Whether this session was auto-created (store=true, no explicit session).
+    /// Only auto-created sessions are cleaned up on first-turn errors.
+    auto_created: bool,
+}
+
 /// Enterprise hooks for orthic-core ProxyService.
 ///
 /// Provides authentication, quota, billing, and audit capabilities.
@@ -66,6 +150,12 @@ mod ext_keys {
 pub struct EnterpriseHooks {
     processor: PipelineProcessor,
     forward: ForwardService,
+    /// HTTP webhook executor for server-side tool execution.
+    tool_executor: ToolExecutor,
+    /// Session store for stateful conversation management.
+    session_store: SessionStore,
+    /// Cached config store for API key resolution (sessions, etc.).
+    gateway_cache: Arc<GatewayCache>,
     /// Active request contexts with TTL-based expiration.
     contexts: Arc<ContextStore>,
 }
@@ -107,16 +197,26 @@ impl EnterpriseHooks {
         contexts.start_cleanup_task();
 
         let forwarder = Arc::new(DynamicForwarder::with_config(http_config));
+        let session_store = SessionStore::new(db_pool.clone());
+        Self::start_session_expiry_task(session_store.clone());
         let audit_logger = Arc::new(AuditLogger::with_pool(db_pool));
 
-        let processor =
-            PipelineProcessor::with_cache(gateway_cache, quota.clone(), billing, audit_logger);
+        let processor = PipelineProcessor::with_cache(
+            gateway_cache.clone(),
+            quota.clone(),
+            billing,
+            audit_logger,
+        );
 
         let forward = ForwardService::new(forwarder, quota, encryption, sidecar);
+        let tool_executor = ToolExecutor::new();
 
         Self {
             processor,
             forward,
+            tool_executor,
+            session_store,
+            gateway_cache,
             contexts,
         }
     }
@@ -144,6 +244,326 @@ impl EnterpriseHooks {
     /// Remove PipelineContext for a request.
     fn remove_context(&self, logid: &str) -> Option<PipelineContext> {
         self.contexts.remove(logid)
+    }
+
+    /// Background task to expire stale sessions every 5 minutes.
+    ///
+    /// Archives sessions past their `expires_at` and deletes their messages.
+    /// Sessions are already rejected at request time by `get_active()`, so
+    /// this is purely a data cleanup operation.
+    fn start_session_expiry_task(session_store: SessionStore) {
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
+            interval.tick().await; // skip first immediate tick
+            loop {
+                interval.tick().await;
+                match session_store.expire_stale(chrono::Utc::now()).await {
+                    Ok(n) if n > 0 => {
+                        info_!(expired = n, "session expiry: archived stale sessions");
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        warn_!(error = %e, "session expiry task failed");
+                    }
+                }
+            }
+        });
+    }
+
+    /// Resolve API key string → ApiKey entity via cached lookup.
+    async fn resolve_api_key(&self, raw_key: &str) -> Result<orthic_storage::ApiKey, OrthicError> {
+        let key_hash = hash_key(raw_key);
+        self.gateway_cache
+            .get_api_key_by_hash(&key_hash)
+            .await
+            .map_err(|_| OrthicError::unauthorized("invalid or expired API key"))
+    }
+
+    /// Validate session constraints and inject managed context history.
+    ///
+    /// Three scenarios:
+    /// 1. Explicit session (X-Session-Id) — validate ownership, enforce max_turns,
+    ///    inject system_prompt and history for managed-context sessions
+    /// 2. `store: false` — flag to skip message persistence
+    /// 3. `store: true` without session — auto-create managed-context session
+    async fn prepare_session(
+        &self,
+        ctx: &mut HookContext,
+        request: &mut UniversalRequest,
+        pipeline_ctx: &PipelineContext,
+        original_user_messages: Vec<UniversalMessage>,
+    ) -> Result<(), OrthicError> {
+        if let Some(session_id) = ctx.extensions.get("session_id") {
+            let session = self
+                .session_store
+                .get_active(session_id)
+                .await
+                .map_err(|_| OrthicError::not_found("session not found or expired"))?;
+
+            // Validate workspace ownership
+            let auth = pipeline_ctx
+                .auth()
+                .ok_or_else(|| OrthicError::unauthorized("auth context required for session"))?;
+            if session.workspace_id != auth.api_key.workspace_id {
+                return Err(OrthicError::forbidden(
+                    "session belongs to different workspace",
+                ));
+            }
+
+            // Enforce max_turns
+            if let Some(max) = session.max_turns {
+                if session.current_turn >= max {
+                    return Err(OrthicError::validation(
+                        "session has reached max_turns limit",
+                    ));
+                }
+            }
+
+            // Inject system_prompt if request has none
+            if request.system.is_none() {
+                if let Some(ref prompt) = session.system_prompt {
+                    request.system = Some(vec![ContentBlock::Text {
+                        text: prompt.clone(),
+                        cache_control: None,
+                        annotations: None,
+                    }]);
+                }
+            }
+
+            // Chain previous_response_id from session state
+            if request.previous_response_id.is_none() {
+                request.previous_response_id = session.last_response_id.clone();
+            }
+            if let Some(ref prev) = request.previous_response_id {
+                pipeline_ctx.insert("previous_response_id", prev.clone());
+            }
+
+            let mut new_msgs = None;
+
+            // Managed context: load and inject conversation history
+            if session.managed_context {
+                new_msgs = Some(original_user_messages.clone());
+
+                let is_responses = pipeline_ctx
+                    .auth()
+                    .map(|a| {
+                        let pt = &a.provider.provider_type;
+                        pt == "responses" || pt == "openai_responses"
+                    })
+                    .unwrap_or(false);
+
+                if !is_responses {
+                    // Chat/Anthropic/Gemini: load history and prepend to request
+                    let history = match session.max_context_tokens {
+                        Some(max_tok) if max_tok > 0 => {
+                            self.session_store
+                                .get_history_windowed(session_id, max_tok)
+                                .await
+                        }
+                        _ => self.session_store.get_history(session_id, 1000).await,
+                    };
+
+                    match history {
+                        Ok(msgs) if !msgs.is_empty() => {
+                            let mut full: Vec<UniversalMessage> = msgs
+                                .iter()
+                                .filter_map(session_message_to_universal)
+                                .collect();
+                            full.append(&mut request.messages);
+                            request.messages = full;
+                            request.previous_response_id = None;
+
+                            debug_!(
+                                logid = %ctx.logid,
+                                session_id = %session_id,
+                                history_count = request.messages.len(),
+                                "managed context: injected history"
+                            );
+                        }
+                        Ok(_) => {} // first turn, no history
+                        Err(e) => {
+                            warn_!(
+                                logid = %ctx.logid,
+                                error = %e,
+                                "failed to load session history"
+                            );
+                        }
+                    }
+                }
+            }
+
+            pipeline_ctx.insert(
+                SESSION_STATE_KEY,
+                SessionState {
+                    session_id: session_id.to_string(),
+                    current_turn: session.current_turn,
+                    managed_context: session.managed_context,
+                    new_user_messages: new_msgs,
+                    skip_storage: false,
+                    auto_created: false,
+                },
+            );
+
+            debug_!(
+                logid = %ctx.logid,
+                session_id = %session_id,
+                current_turn = session.current_turn,
+                "session validated and context injected"
+            );
+        }
+
+        // Handle `store` field
+        if let Some(false) = request.store {
+            if let Some(mut state) = pipeline_ctx.get::<SessionState>(SESSION_STATE_KEY) {
+                state.skip_storage = true;
+                pipeline_ctx.insert(SESSION_STATE_KEY, state);
+            }
+        } else if request.store == Some(true)
+            && request.session_id.is_none()
+            && ctx.extensions.get("session_id").is_none()
+        {
+            // Auto-create managed-context session when store=true and no session
+            if let Some(auth) = pipeline_ctx.auth() {
+                let id = format!("sess_{}", uuid::Uuid::new_v4());
+                let default_ttl = chrono::Utc::now() + chrono::Duration::hours(24);
+                let cs = LmSessionChangeset::new()
+                    .id(&id)
+                    .workspace_id(&auth.api_key.workspace_id)
+                    .organization_id(&auth.api_key.organization_id)
+                    .api_key_id(Some(auth.api_key.id.clone()))
+                    .status("active")
+                    .model(Some(request.model.clone()))
+                    .managed_context(true)
+                    .expires_at(Some(default_ttl));
+
+                match self.session_store.create(cs).await {
+                    Ok(session) => {
+                        pipeline_ctx.insert(
+                            SESSION_STATE_KEY,
+                            SessionState {
+                                session_id: id.clone(),
+                                current_turn: session.current_turn,
+                                managed_context: true,
+                                new_user_messages: Some(original_user_messages),
+                                skip_storage: false,
+                                auto_created: true,
+                            },
+                        );
+                        ctx.extensions.insert("session_id", id);
+                        debug_!(
+                            logid = %ctx.logid,
+                            "store=true: auto-created managed session"
+                        );
+                    }
+                    Err(e) => {
+                        warn_!(
+                            logid = %ctx.logid,
+                            error = %e,
+                            "store=true: failed to auto-create session"
+                        );
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Store user/assistant messages and update session turn + token stats.
+    ///
+    /// Uses a single database transaction via `finalize_turn` for atomicity.
+    /// Called from `after_response` when a managed-context session is active
+    /// and storage is not skipped.
+    async fn finalize_session(
+        &self,
+        logid: &str,
+        ctx: &HookContext,
+        state: &SessionState,
+        pipeline_ctx: &PipelineContext,
+        usage: &Usage,
+    ) {
+        let output_tok = usage.output_tokens.max(0);
+        let mut changesets = Vec::new();
+
+        // Collect user messages, merging same-role messages within the turn
+        // to respect UNIQUE(session_id, turn_index, role) constraint.
+        if let Some(ref user_msgs) = state.new_user_messages {
+            let mut by_role: std::collections::HashMap<&str, (Vec<ContentBlock>, Option<String>)> =
+                std::collections::HashMap::new();
+            for msg in user_msgs {
+                let role_str = match msg.role {
+                    Role::User | Role::Tool => "user",
+                    Role::System => "system",
+                    Role::Assistant => "assistant",
+                };
+                let entry = by_role.entry(role_str).or_default();
+                entry.0.extend(msg.content.clone());
+                if entry.1.is_none() {
+                    entry.1.clone_from(&msg.name);
+                }
+            }
+            for (role_str, (blocks, name)) in &by_role {
+                let content_json = serde_json::to_value(blocks).unwrap_or(serde_json::json!([]));
+                changesets.push(
+                    SessionMessageChangeset::new()
+                        .session_id(&state.session_id)
+                        .turn_index(state.current_turn)
+                        .role(*role_str)
+                        .content(content_json)
+                        .name(name.clone()),
+                );
+            }
+        }
+
+        // Collect assistant response with token_count = output_tokens
+        if let Some(content_str) = ctx.extensions.get("response_content_blocks") {
+            match serde_json::from_str::<serde_json::Value>(content_str) {
+                Ok(content_json) => {
+                    changesets.push(
+                        SessionMessageChangeset::new()
+                            .session_id(&state.session_id)
+                            .turn_index(state.current_turn)
+                            .role("assistant")
+                            .content(content_json)
+                            .token_count(Some(output_tok)),
+                    );
+                }
+                Err(e) => {
+                    warn_!(
+                        logid = %logid,
+                        session_id = %state.session_id,
+                        error = %e,
+                        "failed to parse response content, skipping assistant message storage"
+                    );
+                }
+            }
+        }
+
+        // Execute all inserts + turn increment in a single transaction
+        let (provider_cost, service_fee) = pipeline_ctx.cost();
+        let cost = (provider_cost + service_fee).max(0);
+        let response_id = pipeline_ctx
+            .get::<String>("response_id")
+            .unwrap_or_else(|| logid.to_string());
+        if let Err(e) = self
+            .session_store
+            .finalize_turn(
+                changesets,
+                &state.session_id,
+                &response_id,
+                usage.input_tokens as i64,
+                usage.output_tokens as i64,
+                cost,
+            )
+            .await
+        {
+            warn_!(
+                logid = %logid,
+                session_id = %state.session_id,
+                error = %e,
+                "failed to finalize session turn"
+            );
+        }
     }
 }
 
@@ -284,6 +704,11 @@ impl Hooks for EnterpriseHooks {
             pipeline_ctx.insert("parent_span_id", parent_span_id.to_string());
         }
 
+        // Generate and store response ID
+        let response_id = format!("resp_{}", uuid::Uuid::new_v4());
+        pipeline_ctx.insert("response_id", response_id.clone());
+        ctx.extensions.insert("response_id", response_id);
+
         // Generate and store span ID
         let span_id = session.generate_span_id();
         pipeline_ctx.insert("span_id", span_id.clone());
@@ -394,7 +819,7 @@ impl Hooks for EnterpriseHooks {
     async fn before_forward(
         &self,
         ctx: &mut HookContext,
-        request: &mut ChatRequest,
+        request: &mut UniversalRequest,
     ) -> Result<(), OrthicError> {
         let pipeline_ctx = self
             .get_context(&ctx.logid)
@@ -418,6 +843,13 @@ impl Hooks for EnterpriseHooks {
                 .insert(ext_keys::ROUTE_ID, auth.route.id.clone());
             ctx.extensions
                 .insert(ext_keys::WORKSPACE_ID, auth.api_key.workspace_id.clone());
+
+            // Expose route-level conversion policy for service.rs fallback
+            // (used when no X-Orthic-Conversion-Policy header is present)
+            if let Some(ref policy) = auth.parsed_config.conversion_policy {
+                ctx.extensions
+                    .insert("route_conversion_policy", policy.clone());
+            }
 
             // Use actual_provider_id if fallback occurred, otherwise use original auth provider
             let provider_id = pipeline_ctx
@@ -458,9 +890,15 @@ impl Hooks for EnterpriseHooks {
             }
         }
 
-        // Apply modified messages from pipeline handlers
+        // Capture original user messages before pipeline modifications.
+        // These are stored in session_messages to preserve the client's
+        // actual input, not pipeline-modified versions.
+        let original_user_messages = request.messages.clone();
+
+        // Apply modified messages from pipeline handlers before session
+        // history injection, so history is prepended to modified messages.
         if let Some(modified_messages) =
-            pipeline_ctx.get::<Vec<orthic_providers::Message>>("modified_messages")
+            pipeline_ctx.get::<Vec<orthic_providers::UniversalMessage>>("modified_messages")
         {
             debug_!(
                 logid = %ctx.logid,
@@ -470,6 +908,10 @@ impl Hooks for EnterpriseHooks {
             );
             request.messages = modified_messages;
         }
+
+        // Session validation, history injection, store=true handling
+        self.prepare_session(ctx, request, &pipeline_ctx, original_user_messages)
+            .await?;
 
         // Apply fallback model if needed
         if let Some(fallback_model) = pipeline_ctx.get::<String>("fallback_model") {
@@ -602,11 +1044,63 @@ impl Hooks for EnterpriseHooks {
             warn_!(error = %e, "failed to record usage");
         }
 
+        // Session turn management and message storage
+        if let Some(state) = pipeline_ctx.get::<SessionState>(SESSION_STATE_KEY) {
+            if state.managed_context && !state.skip_storage {
+                self.finalize_session(&ctx.logid, ctx, &state, &pipeline_ctx, usage)
+                    .await;
+            } else {
+                // Non-managed OR store=false: increment turn without storing messages.
+                // Always increment to enforce max_turns even when storage is skipped.
+                let response_id = pipeline_ctx
+                    .get::<String>("response_id")
+                    .unwrap_or_else(|| ctx.logid.clone());
+                if let Err(e) = self
+                    .session_store
+                    .increment_turn(&state.session_id, &response_id)
+                    .await
+                {
+                    warn_!(
+                        logid = %ctx.logid,
+                        session_id = %state.session_id,
+                        error = %e,
+                        "failed to increment session turn"
+                    );
+                }
+            }
+
+            // Expose session info for response injection
+            ctx.extensions
+                .insert("session_id", state.session_id.clone());
+            ctx.extensions
+                .insert("session_turn", (state.current_turn + 1).to_string());
+            ctx.extensions
+                .insert("session_status", "active".to_string());
+        }
+
         let post_t0 = std::time::Instant::now();
         if let Err(e) = self.processor.finalize(&pipeline_ctx, "success").await {
             warn_!(error = %e, "billing finalization failed");
         }
         pipeline_ctx.insert("post_response_ms", post_t0.elapsed().as_millis() as u64);
+
+        // Expose cost breakdown for response injection (microcents → USD)
+        let (provider_cost_mc, service_fee_mc) = pipeline_ctx.cost();
+        let total_mc = (provider_cost_mc + service_fee_mc).max(0) as f64;
+        if total_mc > 0.0 {
+            let total_usd = total_mc / 1_000_000.0;
+            let provider_cost_usd = provider_cost_mc.max(0) as f64 / 1_000_000.0;
+            let service_fee_usd = service_fee_mc.max(0) as f64 / 1_000_000.0;
+            let cost = orthic_providers::CostBreakdown {
+                total_usd,
+                provider_cost_usd,
+                service_fee_usd,
+                ..Default::default()
+            };
+            if let Ok(json) = serde_json::to_string(&cost) {
+                ctx.extensions.insert("cost_breakdown", json);
+            }
+        }
 
         // Assemble lifecycle timing for audit
         {
@@ -741,6 +1235,22 @@ impl Hooks for EnterpriseHooks {
         );
 
         if let Some(pipeline_ctx) = self.remove_context(&ctx.logid) {
+            // Clean up auto-created sessions that never completed a turn.
+            // Only auto-created sessions (from store=true) are eligible —
+            // explicit user-created sessions must not be deleted on error.
+            // Uses conditional delete (current_turn = 0) as defense-in-depth
+            // against race conditions where a concurrent request already succeeded.
+            if let Some(state) = pipeline_ctx.get::<SessionState>(SESSION_STATE_KEY) {
+                if state.auto_created && state.current_turn == 0 {
+                    let _ = self.session_store.delete_if_unused(&state.session_id).await;
+                    debug_!(
+                        logid = %ctx.logid,
+                        session_id = %state.session_id,
+                        "cleaned up unused auto-created session after error"
+                    );
+                }
+            }
+
             if let Some(auth) = pipeline_ctx.auth() {
                 let duration_seconds = pipeline_ctx.elapsed_ms() as f64 / 1000.0;
                 let streaming = ctx.extensions.get("streaming") == Some("true");
@@ -832,27 +1342,224 @@ impl Hooks for EnterpriseHooks {
     }
 
     /// Forward non-streaming requests.
+    ///
+    /// When the route has server-side tool execution enabled, wraps the
+    /// forwarding in a tool loop that iteratively executes ToolUse blocks
+    /// and re-submits until the LLM returns a final response.
     async fn forward_chat(
         &self,
         ctx: &HookContext,
-        request: &ChatRequest,
-    ) -> Option<Result<ChatResponse, ProviderError>> {
+        request: &UniversalRequest,
+    ) -> Option<Result<UniversalResponse, ProviderError>> {
         let pipeline_ctx = self.get_context(&ctx.logid)?;
-        self.forward
-            .forward_chat(&ctx.logid, &pipeline_ctx, request)
-            .await
+
+        // Check if route has server-side tool execution enabled
+        let tool_config = pipeline_ctx
+            .auth()
+            .and_then(|auth| auth.parsed_config.tools.as_ref())
+            .filter(|tc| tc.enabled.unwrap_or(false))
+            .cloned();
+
+        if let Some(ref tool_config) = tool_config {
+            debug_!(
+                logid = %ctx.logid,
+                max_iterations = tool_config.effective_max_iterations(),
+                "forward_chat: tool execution enabled, entering tool loop"
+            );
+
+            let builtin_config = tool_config.builtin.as_ref();
+
+            let forward = &self.forward;
+            let logid = &ctx.logid;
+            let pctx = &pipeline_ctx;
+
+            let result = crate::tools::run_tool_loop(
+                |req| async move {
+                    forward.forward_chat(logid, pctx, &req).await.unwrap_or(Err(
+                        ProviderError::Request("auth context unavailable".into()),
+                    ))
+                },
+                request.clone(),
+                tool_config,
+                &self.tool_executor,
+                builtin_config,
+            )
+            .await;
+
+            // Store tool loop metrics in pipeline context for audit
+            if let Ok((_, ref metrics)) = result {
+                if metrics.iterations > 0 {
+                    pipeline_ctx.insert("tool_iterations", metrics.iterations);
+                    pipeline_ctx.insert("tool_calls_count", metrics.total_tool_calls);
+                    pipeline_ctx.insert("tool_errors_count", metrics.tool_errors);
+                    pipeline_ctx.insert("tool_latency_ms", metrics.total_tool_latency_ms);
+
+                    info_!(
+                        logid = %ctx.logid,
+                        iterations = metrics.iterations,
+                        tool_calls = metrics.total_tool_calls,
+                        tool_errors = metrics.tool_errors,
+                        tool_latency_ms = metrics.total_tool_latency_ms,
+                        "tool loop completed"
+                    );
+                }
+            }
+
+            // Persist context so after_response can read tool metrics
+            self.store_context(&ctx.logid, pipeline_ctx);
+
+            Some(result.map(|(resp, _)| resp))
+        } else {
+            // Direct forwarding (existing path, no tool execution)
+            self.forward
+                .forward_chat(&ctx.logid, &pipeline_ctx, request)
+                .await
+        }
     }
 
     /// Forward streaming requests.
     async fn forward_chat_stream(
         &self,
         ctx: &HookContext,
-        request: &ChatRequest,
+        request: &UniversalRequest,
     ) -> Option<Result<ChatStream, ProviderError>> {
         let pipeline_ctx = self.get_context(&ctx.logid)?;
         self.forward
             .forward_chat_stream(&ctx.logid, &pipeline_ctx, request)
             .await
+    }
+
+    // ── Session management ──
+
+    async fn session_create(
+        &self,
+        api_key: &str,
+        body: &[u8],
+    ) -> Result<serde_json::Value, OrthicError> {
+        let ak = self.resolve_api_key(api_key).await?;
+
+        #[derive(serde::Deserialize)]
+        struct Req {
+            model: Option<String>,
+            system_prompt: Option<String>,
+            max_turns: Option<i32>,
+            metadata: Option<serde_json::Value>,
+            expires_in_seconds: Option<i64>,
+            #[serde(default)]
+            managed_context: Option<bool>,
+            max_context_tokens: Option<i32>,
+        }
+
+        let mut req: Req = serde_json::from_slice(body)
+            .map_err(|e| OrthicError::invalid_param(format!("invalid session body: {e}")))?;
+
+        let id = format!("sess_{}", uuid::Uuid::new_v4());
+        if let Some(ref mut secs) = req.expires_in_seconds {
+            if *secs <= 0 {
+                return Err(OrthicError::invalid_param(
+                    "expires_in_seconds must be positive",
+                ));
+            }
+            // Cap at 30 days
+            *secs = (*secs).min(30 * 24 * 3600);
+        }
+        if let Some(ref mut max_ctx) = req.max_context_tokens {
+            if *max_ctx <= 0 {
+                return Err(OrthicError::invalid_param(
+                    "max_context_tokens must be positive",
+                ));
+            }
+            *max_ctx = (*max_ctx).min(2_000_000);
+        }
+        if let Some(ref mut max) = req.max_turns {
+            if *max <= 0 {
+                return Err(OrthicError::invalid_param("max_turns must be positive"));
+            }
+            *max = (*max).min(10_000);
+        }
+        let expires_at = req
+            .expires_in_seconds
+            .map(|secs| chrono::Utc::now() + chrono::Duration::seconds(secs));
+
+        let mut cs = LmSessionChangeset::new()
+            .id(&id)
+            .workspace_id(&ak.workspace_id)
+            .organization_id(&ak.organization_id)
+            .api_key_id(Some(ak.id.clone()))
+            .status("active")
+            .model(req.model)
+            .system_prompt(req.system_prompt)
+            .metadata(req.metadata)
+            .expires_at(expires_at)
+            .managed_context(req.managed_context.unwrap_or(false));
+        if let Some(mt) = req.max_turns {
+            cs = cs.max_turns(Some(mt));
+        }
+        if let Some(mct) = req.max_context_tokens {
+            cs = cs.max_context_tokens(Some(mct));
+        }
+
+        debug_!(session_id = %id, workspace = %ak.workspace_id, "creating session");
+
+        let session = self
+            .session_store
+            .create(cs)
+            .await
+            .map_err(|e| OrthicError::internal(format!("session create failed: {e}")))?;
+
+        Ok(session_to_json(&session))
+    }
+
+    async fn session_get(
+        &self,
+        api_key: &str,
+        session_id: &str,
+    ) -> Result<serde_json::Value, OrthicError> {
+        let ak = self.resolve_api_key(api_key).await?;
+
+        let session = self
+            .session_store
+            .get(session_id)
+            .await
+            .map_err(|_| OrthicError::not_found(format!("session: {session_id}")))?;
+
+        // Verify workspace ownership
+        if session.workspace_id != ak.workspace_id {
+            return Err(OrthicError::not_found(format!("session: {session_id}")));
+        }
+
+        Ok(session_to_json(&session))
+    }
+
+    async fn session_delete(
+        &self,
+        api_key: &str,
+        session_id: &str,
+    ) -> Result<serde_json::Value, OrthicError> {
+        let ak = self.resolve_api_key(api_key).await?;
+
+        // Verify workspace ownership before delete
+        let session = self
+            .session_store
+            .get(session_id)
+            .await
+            .map_err(|_| OrthicError::not_found(format!("session: {session_id}")))?;
+
+        if session.workspace_id != ak.workspace_id {
+            return Err(OrthicError::not_found(format!("session: {session_id}")));
+        }
+
+        self.session_store
+            .delete(session_id)
+            .await
+            .map_err(|e| match &e {
+                orthic_storage::StorageError::NotFound(_) => {
+                    OrthicError::not_found(format!("session: {session_id}"))
+                }
+                _ => OrthicError::internal(format!("session delete failed: {e}")),
+            })?;
+
+        Ok(serde_json::json!({ "id": session_id, "deleted": true }))
     }
 }
 
@@ -988,5 +1695,82 @@ mod tests {
     fn test_builder_missing_fields() {
         let result = EnterpriseHooksBuilder::new().build();
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_session_to_json_basic_fields() {
+        let session = orthic_storage::LmSession {
+            id: "sess_abc123".to_string(),
+            workspace_id: "ws_1".to_string(),
+            organization_id: "org_1".to_string(),
+            api_key_id: Some("key_1".to_string()),
+            model: Some("gpt-4o".to_string()),
+            status: "active".to_string(),
+            max_turns: Some(50),
+            current_turn: 3,
+            last_response_id: Some("resp_xyz".to_string()),
+            system_prompt: Some("You are helpful.".to_string()),
+            metadata: Some(serde_json::json!({"env": "prod"})),
+            expires_at: None,
+            managed_context: true,
+            max_context_tokens: Some(4096),
+            total_input_tokens: 100,
+            total_output_tokens: 200,
+            total_cost_microcents: 500,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        let json = session_to_json(&session);
+        assert_eq!(json["id"], "sess_abc123");
+        assert_eq!(json["workspace_id"], "ws_1");
+        assert_eq!(json["model"], "gpt-4o");
+        assert_eq!(json["status"], "active");
+        assert_eq!(json["current_turn"], 3);
+        assert_eq!(json["max_turns"], 50);
+        assert_eq!(json["last_response_id"], "resp_xyz");
+        assert_eq!(json["system_prompt"], "You are helpful.");
+        assert_eq!(json["metadata"]["env"], "prod");
+        assert!(json["expires_at"].is_null());
+        assert_eq!(json["managed_context"], true);
+        assert_eq!(json["max_context_tokens"], 4096);
+        assert_eq!(json["total_input_tokens"], 100);
+        assert_eq!(json["total_output_tokens"], 200);
+        assert_eq!(json["total_cost_microcents"], 500);
+    }
+
+    #[test]
+    fn test_session_to_json_null_optional_fields() {
+        let session = orthic_storage::LmSession {
+            id: "sess_minimal".to_string(),
+            workspace_id: "ws_1".to_string(),
+            organization_id: "org_1".to_string(),
+            api_key_id: None,
+            model: None,
+            status: "active".to_string(),
+            max_turns: None,
+            current_turn: 0,
+            last_response_id: None,
+            system_prompt: None,
+            metadata: None,
+            expires_at: None,
+            managed_context: false,
+            max_context_tokens: None,
+            total_input_tokens: 0,
+            total_output_tokens: 0,
+            total_cost_microcents: 0,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        };
+
+        let json = session_to_json(&session);
+        assert_eq!(json["id"], "sess_minimal");
+        assert!(json["model"].is_null());
+        assert!(json["max_turns"].is_null());
+        assert!(json["system_prompt"].is_null());
+        assert!(json["metadata"].is_null());
+        assert_eq!(json["current_turn"], 0);
+        assert_eq!(json["managed_context"], false);
+        assert!(json["max_context_tokens"].is_null());
     }
 }

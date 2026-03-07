@@ -39,6 +39,7 @@ pub mod quota;
 pub mod retention;
 pub mod routing;
 pub mod sidecar;
+pub mod tools;
 pub mod utils;
 
 pub use config::{load_from_args, Config, SidecarConfigYaml};

@@ -6,7 +6,7 @@
 use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use crate::pipeline::tokenizer::Tokenizer;
 use async_trait::async_trait;
-use orthic_providers::Message;
+use orthic_providers::UniversalMessage;
 use orthic_route_protocol::TokenLimitStrategy;
 use orthic_telemetry::{debug_, info_, warn_};
 
@@ -25,12 +25,12 @@ impl TokenLimitHandler {
 
     /// Truncate messages to fit within the token limit.
     fn truncate_messages(
-        messages: &[Message],
+        messages: &[UniversalMessage],
         model: &str,
         max_tokens: u32,
         marker: &str,
         include_marker: bool,
-    ) -> Vec<Message> {
+    ) -> Vec<UniversalMessage> {
         let mut result = Vec::new();
         let mut current_tokens = 0i32;
         // QUAL (QUAL-H002 fix): Use saturating cast to prevent overflow for large token limits
@@ -55,16 +55,14 @@ impl TokenLimitHandler {
                 let remaining = (effective_max - current_tokens).max(0) as usize;
                 if remaining > 10 {
                     // Only include if we can fit meaningful content
-                    let truncated_content = Self::truncate_text(&msg.content, remaining, model);
+                    let truncated_content =
+                        Self::truncate_text(&msg.text_content(), remaining, model);
                     let final_content = if include_marker {
                         format!("{}{}", truncated_content, marker)
                     } else {
                         truncated_content
                     };
-                    result.push(Message {
-                        role: msg.role,
-                        content: final_content,
-                    });
+                    result.push(UniversalMessage::text(msg.role, final_content));
                 }
                 break;
             }
@@ -75,14 +73,14 @@ impl TokenLimitHandler {
 
     /// Apply middle-out truncation: keep beginning and end, remove middle.
     fn middle_out_messages(
-        messages: &[Message],
+        messages: &[UniversalMessage],
         model: &str,
         max_tokens: u32,
         preserve_start: f32,
         preserve_end: f32,
         marker: &str,
         include_marker: bool,
-    ) -> Vec<Message> {
+    ) -> Vec<UniversalMessage> {
         let current_tokens = Tokenizer::count_message_tokens(messages, model);
         // QUAL (QUAL-H002 fix): Use saturating cast to prevent overflow
         let max_tokens_i32 = i32::try_from(max_tokens).unwrap_or(i32::MAX);
@@ -121,11 +119,8 @@ impl TokenLimitHandler {
                 // Partial message
                 let remaining = (start_tokens - collected_start).max(0) as usize;
                 if remaining > 10 {
-                    let truncated = Self::truncate_text(&msg.content, remaining, model);
-                    start_messages.push(Message {
-                        role: msg.role,
-                        content: truncated,
-                    });
+                    let truncated = Self::truncate_text(&msg.text_content(), remaining, model);
+                    start_messages.push(UniversalMessage::text(msg.role, truncated));
                 }
                 break;
             }
@@ -143,11 +138,8 @@ impl TokenLimitHandler {
             } else {
                 let remaining = (end_tokens - collected_end).max(0) as usize;
                 if remaining > 10 {
-                    let truncated = Self::truncate_text_end(&msg.content, remaining, model);
-                    end_messages.push(Message {
-                        role: msg.role,
-                        content: truncated,
-                    });
+                    let truncated = Self::truncate_text_end(&msg.text_content(), remaining, model);
+                    end_messages.push(UniversalMessage::text(msg.role, truncated));
                 }
                 break;
             }
@@ -157,10 +149,10 @@ impl TokenLimitHandler {
         // Combine with marker
         result.extend(start_messages);
         if include_marker {
-            result.push(Message {
-                role: orthic_providers::Role::System,
-                content: marker.to_string(),
-            });
+            result.push(UniversalMessage::text(
+                orthic_providers::Role::System,
+                marker,
+            ));
         }
         result.extend(end_messages);
 
@@ -240,8 +232,8 @@ impl Handler<PipelineContext> for TokenLimitHandler {
         // IMPORTANT: Use modified_messages if available (from PromptHandler),
         // otherwise use original request.messages. This ensures we work with
         // the messages that include any injected system prompts.
-        let messages: Vec<Message> = ctx
-            .get::<Vec<Message>>("modified_messages")
+        let messages: Vec<UniversalMessage> = ctx
+            .get::<Vec<UniversalMessage>>("modified_messages")
             .unwrap_or_else(|| request.messages.clone());
         let messages = &messages;
 
@@ -354,19 +346,12 @@ mod tests {
     #[test]
     fn test_truncate_messages() {
         let messages = vec![
-            Message {
-                role: Role::User,
-                content: "Hello, this is message 1.".to_string(),
-            },
-            Message {
-                role: Role::Assistant,
-                content: "This is response 1.".to_string(),
-            },
-            Message {
-                role: Role::User,
-                content: "This is message 2 with more content that should be truncated."
-                    .to_string(),
-            },
+            UniversalMessage::text(Role::User, "Hello, this is message 1."),
+            UniversalMessage::text(Role::Assistant, "This is response 1."),
+            UniversalMessage::text(
+                Role::User,
+                "This is message 2 with more content that should be truncated.",
+            ),
         ];
 
         let truncated = TokenLimitHandler::truncate_messages(

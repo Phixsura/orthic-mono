@@ -17,6 +17,7 @@ pub mod pii_rule;
 mod provider;
 mod provider_key;
 mod route;
+pub mod session;
 pub mod synthetic;
 pub mod user_mgmt;
 mod webhook;

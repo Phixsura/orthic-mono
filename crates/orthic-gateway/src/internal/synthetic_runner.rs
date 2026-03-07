@@ -20,7 +20,7 @@
 //! ```
 
 use crate::forwarder::{DynamicForwarder, MockConfig};
-use orthic_providers::{ChatRequest, Message, Role};
+use orthic_providers::{UniversalMessage, UniversalRequest};
 use orthic_storage::{Provider, Store};
 use orthic_telemetry::{debug_, error_, info_, warn_};
 use rand::Rng;
@@ -525,19 +525,16 @@ impl SyntheticRunner {
         };
 
         // Create request
-        let request = ChatRequest {
+        let request = UniversalRequest {
             model: "mock-model".to_string(),
-            messages: vec![Message {
-                role: Role::User,
-                content: format!(
+            messages: vec![UniversalMessage::text(
+                orthic_providers::Role::User,
+                format!(
                     "Synthetic request for metrics validation. Scenario: {}",
                     template.name
                 ),
-            }],
-            stream: false,
-            stream_options: None,
-            max_tokens: Some(100),
-            temperature: Some(0.7),
+            )],
+            ..Default::default()
         };
 
         // Execute request through forwarder
@@ -548,7 +545,7 @@ impl SyntheticRunner {
                 debug_!(
                     workspace_id = %config.workspace_id,
                     scenario = %template.name,
-                    tokens = response.usage.map(|u| u.total_tokens).unwrap_or(0),
+                    tokens = response.usage.total_tokens(),
                     "synthetic request completed"
                 );
             }

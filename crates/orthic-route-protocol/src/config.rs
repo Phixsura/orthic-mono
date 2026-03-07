@@ -8,6 +8,7 @@ use crate::quota::QuotaConfig;
 use crate::security::SecurityConfig;
 use crate::target::RoutingConfig;
 use crate::token_limit::TokenLimitConfig;
+use crate::tools::ToolConfig;
 use crate::transform::TransformConfig;
 use serde::{Deserialize, Serialize};
 
@@ -81,9 +82,43 @@ pub struct ParsedRouteConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_limit: Option<TokenLimitConfig>,
 
+    /// Tool execution configuration (server-side tool loop, HTTP webhooks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<ToolConfig>,
+
     /// Logging and audit configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logging: Option<LoggingConfig>,
+
+    /// Route-level default for content block conversion policy.
+    /// Values: "strict", "graceful", "silent".
+    ///
+    /// Used as a fallback when no `X-Orthic-Conversion-Policy` header is
+    /// present in the request.  Read by EnterpriseHooks during request
+    /// processing and injected as the header default via HookContext.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_conversion_policy"
+    )]
+    pub conversion_policy: Option<String>,
+}
+
+/// Validate conversion_policy at parse time — only "strict", "graceful", "silent" are accepted.
+fn deserialize_conversion_policy<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let opt: Option<String> = Option::deserialize(deserializer)?;
+    if let Some(ref val) = opt {
+        match val.as_str() {
+            "strict" | "graceful" | "silent" => Ok(opt),
+            other => Err(serde::de::Error::custom(format!(
+                "invalid conversion_policy: \"{other}\". Must be \"strict\", \"graceful\", or \"silent\""
+            ))),
+        }
+    } else {
+        Ok(None)
+    }
 }
 
 impl ParsedRouteConfig {
@@ -259,6 +294,7 @@ logging:
         assert!(config.transform.is_none());
         assert!(config.cache.is_none());
         assert!(config.security.is_none());
+        assert!(config.tools.is_none());
         assert!(config.logging.is_none());
     }
 
@@ -383,5 +419,34 @@ logging:
         assert_eq!(sampling.rate, Some(0.5));
         let rules = sampling.rules.unwrap();
         assert_eq!(rules.len(), 4);
+    }
+
+    // ── conversion_policy validation ──
+
+    #[test]
+    fn test_conversion_policy_valid_values() {
+        for policy in &["strict", "graceful", "silent"] {
+            let yaml = format!("conversion_policy: {policy}");
+            let config = ParsedRouteConfig::from_yaml(&yaml).unwrap();
+            assert_eq!(config.conversion_policy.as_deref(), Some(*policy));
+        }
+    }
+
+    #[test]
+    fn test_conversion_policy_invalid_rejected() {
+        let yaml = "conversion_policy: strickt";
+        let result = ParsedRouteConfig::from_yaml(yaml);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(
+            err.contains("strickt"),
+            "error should mention the typo: {err}"
+        );
+    }
+
+    #[test]
+    fn test_conversion_policy_none_by_default() {
+        let config = ParsedRouteConfig::default();
+        assert!(config.conversion_policy.is_none());
     }
 }

@@ -98,13 +98,13 @@ impl CacheLookupHandler {
             } else {
                 // Hash messages content
                 for msg in &request.messages {
-                    hasher.update(format!("{:?}:{}", msg.role, msg.content).as_bytes());
+                    hasher.update(format!("{:?}:{}", msg.role, msg.text_content()).as_bytes());
                 }
             }
         } else {
             // Fallback: hash messages directly
             for msg in &request.messages {
-                hasher.update(format!("{:?}:{}", msg.role, msg.content).as_bytes());
+                hasher.update(format!("{:?}:{}", msg.role, msg.text_content()).as_bytes());
             }
         }
 

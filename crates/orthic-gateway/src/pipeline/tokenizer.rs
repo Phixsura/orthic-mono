@@ -4,7 +4,7 @@
 //! Uses the same tokenizers as OpenAI models.
 
 use once_cell::sync::Lazy;
-use orthic_providers::Message;
+use orthic_providers::UniversalMessage;
 use std::collections::HashMap;
 use tiktoken_rs::{cl100k_base, o200k_base, CoreBPE};
 
@@ -62,7 +62,7 @@ impl Tokenizer {
     ///
     /// Uses the appropriate tokenizer based on model name.
     /// Falls back to cl100k_base for unknown models.
-    pub fn count_message_tokens(messages: &[Message], model: &str) -> i32 {
+    pub fn count_message_tokens(messages: &[UniversalMessage], model: &str) -> i32 {
         let bpe = Self::get_bpe(model);
 
         // Token overhead per message (role, content separators)
@@ -78,12 +78,12 @@ impl Tokenizer {
             // Count role tokens (role is short, typically 1 token)
             let role_str = match msg.role {
                 orthic_providers::Role::System => "system",
-                orthic_providers::Role::User => "user",
+                orthic_providers::Role::User | orthic_providers::Role::Tool => "user",
                 orthic_providers::Role::Assistant => "assistant",
             };
             total += bpe.encode_ordinary(role_str).len() as i32;
             // Count content tokens
-            total += bpe.encode_ordinary(&msg.content).len() as i32;
+            total += bpe.encode_ordinary(&msg.text_content()).len() as i32;
         }
 
         total
@@ -134,14 +134,8 @@ mod tests {
     #[test]
     fn test_count_message_tokens() {
         let messages = vec![
-            Message {
-                role: Role::User,
-                content: "Hello!".to_string(),
-            },
-            Message {
-                role: Role::Assistant,
-                content: "Hi there! How can I help you today?".to_string(),
-            },
+            UniversalMessage::text(Role::User, "Hello!"),
+            UniversalMessage::text(Role::Assistant, "Hi there! How can I help you today?"),
         ];
 
         let tokens = Tokenizer::count_message_tokens(&messages, "gpt-4");

@@ -15,7 +15,7 @@ use crate::sidecar::{ForwardResponse, OptionalSidecar};
 use bytes::Bytes;
 use futures::StreamExt;
 use http::StatusCode;
-use orthic_providers::{ChatRequest, ChatResponse, ChatStream, ProviderError};
+use orthic_providers::{ChatStream, ProviderError, UniversalRequest, UniversalResponse};
 use orthic_route_protocol::{BackoffStrategy, RetryConfig};
 use orthic_storage::{
     encryption::{EncryptedData, EncryptionService},
@@ -65,8 +65,8 @@ impl ForwardService {
         &self,
         logid: &str,
         pipeline_ctx: &PipelineContext,
-        request: &ChatRequest,
-    ) -> Option<Result<ChatResponse, ProviderError>> {
+        request: &UniversalRequest,
+    ) -> Option<Result<UniversalResponse, ProviderError>> {
         // Check for cache hit - return cached response without forwarding
         if pipeline_ctx.get::<bool>("cache_hit").unwrap_or(false) {
             if let Some(cached) = pipeline_ctx.get::<CachedResponse>("cached_response") {
@@ -75,13 +75,13 @@ impl ForwardService {
                     model = %cached.model,
                     "returning cached response (cache hit)"
                 );
-                match serde_json::from_str::<ChatResponse>(&cached.body) {
+                match orthic_providers::wire::parse_openai_response_str(&cached.body) {
                     Ok(response) => return Some(Ok(response)),
                     Err(e) => {
                         warn_!(
                             logid = %logid,
                             error = %e,
-                            "failed to deserialize cached response, falling through to provider"
+                            "failed to parse cached response, falling through to provider"
                         );
                     }
                 }
@@ -170,7 +170,7 @@ impl ForwardService {
         &self,
         logid: &str,
         pipeline_ctx: &PipelineContext,
-        request: &ChatRequest,
+        request: &UniversalRequest,
     ) -> Option<Result<ChatStream, ProviderError>> {
         // Check for cache hit - return cached response as a stream
         if pipeline_ctx.get::<bool>("cache_hit").unwrap_or(false) {
@@ -276,8 +276,8 @@ impl ForwardService {
         &self,
         provider: &Provider,
         provider_key: Option<&ProviderKey>,
-        request: &ChatRequest,
-    ) -> Option<Result<ChatResponse, ProviderError>> {
+        request: &UniversalRequest,
+    ) -> Option<Result<UniversalResponse, ProviderError>> {
         // Get encrypted key info
         let (key_id, org_id, encrypted_key, key_nonce) = if let Some(pk) = provider_key {
             (
@@ -297,22 +297,76 @@ impl ForwardService {
             )
         };
 
-        // Build endpoint URL
-        let endpoint_url = format!(
-            "{}/chat/completions",
-            provider.base_url.trim_end_matches('/')
-        );
+        // Determine provider format
+        let is_responses = DynamicForwarder::is_responses_provider(provider);
+        let is_gemini = DynamicForwarder::is_gemini_provider(provider);
+        let is_anthropic = DynamicForwarder::is_anthropic_provider(provider);
 
-        // Build headers (Authorization will be added by Sidecar)
+        // Build endpoint URL
+        // Sanitize model name for Gemini URL path to prevent path injection.
+        let sanitized_model = sanitize_path_segment(&request.model);
+        let endpoint_url = if is_responses {
+            format!("{}/v1/responses", provider.base_url.trim_end_matches('/'))
+        } else if is_gemini {
+            format!(
+                "{}/v1beta/models/{}:generateContent",
+                provider.base_url.trim_end_matches('/'),
+                sanitized_model
+            )
+        } else if is_anthropic {
+            format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
+        } else {
+            format!(
+                "{}/chat/completions",
+                provider.base_url.trim_end_matches('/')
+            )
+        };
+
+        // Build headers (auth will be added by Sidecar)
         let mut headers = HashMap::new();
         headers.insert("content-type".to_string(), "application/json".to_string());
+        // Gemini uses x-goog-api-key (Sidecar must set it via auth_header_name)
+        if is_gemini {
+            headers.insert("x-goog-api-key-mode".to_string(), "true".to_string());
+        }
+        // Anthropic uses x-api-key + anthropic-version
+        if is_anthropic {
+            headers.insert("x-api-key-mode".to_string(), "true".to_string());
+            headers.insert("anthropic-version".to_string(), "2023-06-01".to_string());
+        }
 
-        // Serialize request body
-        let body = match serde_json::to_vec(request) {
-            Ok(b) => b,
-            Err(e) => {
-                warn_!(error = %e, "failed to serialize request for sidecar proxy");
-                return Some(Err(ProviderError::Request(e.to_string())));
+        // Serialize request body via wire layer
+        let body = if is_responses {
+            match orthic_providers::wire::to_responses_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize responses request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else if is_gemini {
+            match orthic_providers::wire::to_gemini_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize gemini request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else if is_anthropic {
+            match orthic_providers::wire::to_anthropic_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize anthropic request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else {
+            match orthic_providers::wire::to_openai_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
             }
         };
 
@@ -331,11 +385,18 @@ impl ForwardService {
             )
             .await?;
 
+        let model_for_parse = request.model.clone();
         match result {
             Ok(response) => {
                 // Sidecar request succeeded - reset failure counter
                 self.sidecar.report_request_success();
-                Some(Self::parse_sidecar_response(response))
+                Some(Self::parse_sidecar_response(
+                    response,
+                    is_responses,
+                    is_gemini,
+                    is_anthropic,
+                    &model_for_parse,
+                ))
             }
             Err(e) => {
                 // Sidecar infrastructure error - report failure and fallback to legacy mode
@@ -363,7 +424,7 @@ impl ForwardService {
         &self,
         provider: &Provider,
         provider_key: Option<&ProviderKey>,
-        request: &ChatRequest,
+        request: &UniversalRequest,
     ) -> Option<Result<ChatStream, ProviderError>> {
         // Get encrypted key info
         let (key_id, org_id, encrypted_key, key_nonce) = if let Some(pk) = provider_key {
@@ -384,24 +445,93 @@ impl ForwardService {
             )
         };
 
+        // Determine provider format
+        let is_responses = DynamicForwarder::is_responses_provider(provider);
+        let is_gemini = DynamicForwarder::is_gemini_provider(provider);
+        let is_anthropic = DynamicForwarder::is_anthropic_provider(provider);
+
         // Build endpoint URL
-        let endpoint_url = format!(
-            "{}/chat/completions",
-            provider.base_url.trim_end_matches('/')
-        );
+        let sanitized_model = sanitize_path_segment(&request.model);
+        let endpoint_url = if is_responses {
+            format!("{}/v1/responses", provider.base_url.trim_end_matches('/'))
+        } else if is_gemini {
+            format!(
+                "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
+                provider.base_url.trim_end_matches('/'),
+                sanitized_model
+            )
+        } else if is_anthropic {
+            format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
+        } else {
+            format!(
+                "{}/chat/completions",
+                provider.base_url.trim_end_matches('/')
+            )
+        };
 
         // Build headers
         let mut headers = HashMap::new();
         headers.insert("content-type".to_string(), "application/json".to_string());
+        if is_gemini {
+            headers.insert("x-goog-api-key-mode".to_string(), "true".to_string());
+        }
+        if is_anthropic {
+            headers.insert("x-api-key-mode".to_string(), "true".to_string());
+            headers.insert("anthropic-version".to_string(), "2023-06-01".to_string());
+        }
 
         // Serialize request body with stream=true
-        let mut stream_req = request.clone();
-        stream_req.stream = true;
-        let body = match serde_json::to_vec(&stream_req) {
-            Ok(b) => b,
-            Err(e) => {
-                warn_!(error = %e, "failed to serialize stream request for sidecar proxy");
-                return Some(Err(ProviderError::Request(e.to_string())));
+        let body = if is_responses {
+            // For Responses API: serialize then inject stream=true
+            let base_body = match orthic_providers::wire::to_responses_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize responses stream request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            };
+            let mut val: serde_json::Value = match serde_json::from_slice(&base_body) {
+                Ok(v) => v,
+                Err(e) => {
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            };
+            val["stream"] = serde_json::Value::Bool(true);
+            match serde_json::to_vec(&val) {
+                Ok(b) => b,
+                Err(e) => {
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else if is_gemini {
+            // Gemini streaming uses same body (streaming is in the URL)
+            match orthic_providers::wire::to_gemini_request_body(request) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize gemini stream request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else if is_anthropic {
+            // Anthropic: stream=true is in the body
+            let mut stream_req = request.clone();
+            stream_req.stream = true;
+            match orthic_providers::wire::to_anthropic_request_body(&stream_req) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize anthropic stream request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
+            }
+        } else {
+            let mut stream_req = request.clone();
+            stream_req.stream = true;
+            match orthic_providers::wire::to_openai_request_body(&stream_req) {
+                Ok(b) => b,
+                Err(e) => {
+                    warn_!(error = %e, "failed to serialize stream request for sidecar proxy");
+                    return Some(Err(ProviderError::Request(e.to_string())));
+                }
             }
         };
 
@@ -420,6 +550,9 @@ impl ForwardService {
             )
             .await?;
 
+        // Capture model for potential Responses SSE conversion
+        let model_for_stream = request.model.clone();
+
         match result {
             Ok(sidecar_stream) => {
                 // Sidecar stream established - reset failure counter
@@ -434,17 +567,39 @@ impl ForwardService {
                 tokio::spawn(async move {
                     let mut sidecar_stream = sidecar_stream;
                     while let Some(result) = sidecar_stream.next().await {
-                        let mapped = result.map_err(|e| {
-                            // Mid-stream error - report failure but can't fallback
-                            // (we've already started streaming to client)
-                            warn_!(
-                                key_id = %key_id_for_task,
-                                error = %e,
-                                "sidecar stream error (mid-stream, cannot fallback)"
-                            );
-                            sidecar.report_request_failure(&e.to_string());
-                            ProviderError::Request(format!("sidecar stream: {}", e))
-                        });
+                        let mapped = result
+                            .map(|bytes| {
+                                // Convert provider SSE to OpenAI SSE for StreamTracker
+                                if is_responses {
+                                    orthic_providers::wire::stream::convert_responses_sse_to_openai(
+                                        &bytes,
+                                        &model_for_stream,
+                                    )
+                                } else if is_gemini {
+                                    orthic_providers::wire::stream::convert_gemini_sse_to_openai(
+                                        &bytes,
+                                        &model_for_stream,
+                                    )
+                                } else if is_anthropic {
+                                    orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
+                                        &bytes,
+                                        &model_for_stream,
+                                    )
+                                } else {
+                                    bytes
+                                }
+                            })
+                            .map_err(|e| {
+                                // Mid-stream error - report failure but can't fallback
+                                // (we've already started streaming to client)
+                                warn_!(
+                                    key_id = %key_id_for_task,
+                                    error = %e,
+                                    "sidecar stream error (mid-stream, cannot fallback)"
+                                );
+                                sidecar.report_request_failure(&e.to_string());
+                                ProviderError::Request(format!("sidecar stream: {}", e))
+                            });
                         if tx.send(mapped).await.is_err() {
                             break; // Receiver dropped
                         }
@@ -466,8 +621,14 @@ impl ForwardService {
         }
     }
 
-    /// Parse Sidecar forward response into ChatResponse.
-    fn parse_sidecar_response(response: ForwardResponse) -> Result<ChatResponse, ProviderError> {
+    /// Parse Sidecar forward response into UniversalResponse.
+    fn parse_sidecar_response(
+        response: ForwardResponse,
+        is_responses: bool,
+        is_gemini: bool,
+        is_anthropic: bool,
+        model: &str,
+    ) -> Result<UniversalResponse, ProviderError> {
         let status =
             StatusCode::from_u16(response.status_code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
 
@@ -489,7 +650,38 @@ impl ForwardService {
             )));
         }
 
-        serde_json::from_slice(&response.body).map_err(|e| {
+        if is_gemini {
+            let mut resp =
+                orthic_providers::wire::parse_gemini_response(&response.body).map_err(|e| {
+                    ProviderError::Request(format!(
+                        "parse error: {} body: {}",
+                        e,
+                        String::from_utf8_lossy(&response.body)
+                    ))
+                })?;
+            if resp.model.is_empty() {
+                resp.model = model.to_string();
+            }
+            return Ok(resp);
+        }
+
+        if is_anthropic {
+            return orthic_providers::wire::parse_anthropic_response(&response.body).map_err(|e| {
+                ProviderError::Request(format!(
+                    "parse error: {} body: {}",
+                    e,
+                    String::from_utf8_lossy(&response.body)
+                ))
+            });
+        }
+
+        let parse_fn = if is_responses {
+            orthic_providers::wire::parse_responses_response
+        } else {
+            orthic_providers::wire::parse_openai_response
+        };
+
+        parse_fn(&response.body).map_err(|e| {
             ProviderError::Request(format!(
                 "parse error: {} body: {}",
                 e,
@@ -507,10 +699,10 @@ impl ForwardService {
         logid: &str,
         pipeline_ctx: &PipelineContext,
         provider: &Provider,
-        request: &ChatRequest,
+        request: &UniversalRequest,
         decrypted_key: Option<&str>,
         retry_config: &RetryConfig,
-    ) -> Option<Result<ChatResponse, ProviderError>> {
+    ) -> Option<Result<UniversalResponse, ProviderError>> {
         let max_attempts = retry_config.max_attempts;
         let auth = pipeline_ctx.auth()?;
 
@@ -630,7 +822,7 @@ impl ForwardService {
         logid: &str,
         pipeline_ctx: &PipelineContext,
         provider: &Provider,
-        request: &ChatRequest,
+        request: &UniversalRequest,
         decrypted_key: Option<&str>,
         retry_config: &RetryConfig,
     ) -> Option<Result<ChatStream, ProviderError>> {
@@ -954,7 +1146,62 @@ impl ForwardService {
             ProviderError::RateLimited => "rate_limit",
             ProviderError::Auth(_) => "auth",
             ProviderError::Unavailable(_) => "unavailable",
+            ProviderError::Conversion(_) => "conversion",
             ProviderError::Request(_) => "request",
         }
+    }
+}
+
+/// Strip path-unsafe characters from a model name used in URL path segments.
+///
+/// Gemini URLs embed the model name directly in the path:
+///   `/v1beta/models/{model}:generateContent`
+/// Without sanitization, a crafted model name could inject path separators
+/// or query strings (e.g., `../../admin` or `foo?key=stolen`).
+fn sanitize_path_segment(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_path_segment;
+
+    #[test]
+    fn test_sanitize_preserves_valid_model_names() {
+        assert_eq!(
+            sanitize_path_segment("gemini-2.0-flash"),
+            "gemini-2.0-flash"
+        );
+        assert_eq!(
+            sanitize_path_segment("gemini-2.5-pro-preview-05-06"),
+            "gemini-2.5-pro-preview-05-06"
+        );
+        assert_eq!(sanitize_path_segment("claude_3"), "claude_3");
+    }
+
+    #[test]
+    fn test_sanitize_strips_path_traversal() {
+        // Slashes stripped → path traversal impossible (dots kept, slashes removed)
+        assert_eq!(sanitize_path_segment("../../admin"), "....admin");
+        assert_eq!(sanitize_path_segment("a/b/../c"), "ab..c");
+    }
+
+    #[test]
+    fn test_sanitize_strips_query_injection() {
+        assert_eq!(sanitize_path_segment("model?key=stolen"), "modelkeystolen");
+        assert_eq!(sanitize_path_segment("model#fragment"), "modelfragment");
+    }
+
+    #[test]
+    fn test_sanitize_strips_spaces_and_special() {
+        assert_eq!(sanitize_path_segment("model name"), "modelname");
+        assert_eq!(sanitize_path_segment("model%20name"), "model20name");
+    }
+
+    #[test]
+    fn test_sanitize_empty() {
+        assert_eq!(sanitize_path_segment(""), "");
     }
 }
