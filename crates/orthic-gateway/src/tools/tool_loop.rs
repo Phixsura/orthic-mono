@@ -21,7 +21,66 @@ use orthic_telemetry::{debug_, info_, warn_};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
+/// Progress events emitted during tool loop execution.
+///
+/// These can be sent as custom SSE events (e.g. `event: orthic.tool_call_started`)
+/// so streaming clients see activity during otherwise-silent tool loops.
+/// Clients that don't recognize custom event types will ignore them per SSE spec.
+///
+/// Note: The emission side (via `run_tool_loop_with_progress`) is implemented, but
+/// the consumer side (channel creation in hooks + SSE stream merge in service.rs)
+/// is deferred. Currently `run_tool_loop` passes `None` as the progress sender.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum GatewayEvent {
+    /// A tool call is about to be executed.
+    #[serde(rename = "orthic.tool_call_started")]
+    ToolCallStarted {
+        tool_name: String,
+        iteration: u32,
+        max_iterations: u32,
+    },
+    /// A tool call has completed.
+    ///
+    /// `avg_duration_ms` is the total batch latency divided by tool count
+    /// (approximate per-tool duration when tools execute together).
+    #[serde(rename = "orthic.tool_call_completed")]
+    ToolCallCompleted {
+        tool_name: String,
+        avg_duration_ms: u64,
+        status: &'static str,
+    },
+    /// Generic progress update.
+    #[serde(rename = "orthic.progress")]
+    Progress {
+        phase: &'static str,
+        iteration: u32,
+    },
+}
+
+impl GatewayEvent {
+    /// SSE event type string for the `event:` field.
+    pub fn event_type(&self) -> &'static str {
+        match self {
+            Self::ToolCallStarted { .. } => "orthic.tool_call_started",
+            Self::ToolCallCompleted { .. } => "orthic.tool_call_completed",
+            Self::Progress { .. } => "orthic.progress",
+        }
+    }
+
+    /// Serialize event data for SSE `data:` field.
+    pub fn to_sse_data(&self) -> String {
+        serde_json::to_string(self)
+            .unwrap_or_else(|_| r#"{"error":"event_serialization_failed"}"#.to_string())
+    }
+}
+
 /// Metrics from the tool loop execution.
+///
+/// Future: `tool_type_counts: HashMap<String, u32>` could break down calls by
+/// [`ToolType`](orthic_route_protocol::ToolType) (native / webhook / builtin).
+/// Deferred because threading classification through the executor has no
+/// current consumer.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ToolLoopMetrics {
     /// Number of loop iterations (0 = no tool use detected).
@@ -74,10 +133,29 @@ impl AccumulatedUsage {
 /// last response (which may still contain ToolUse blocks).
 pub async fn run_tool_loop<F, Fut>(
     forward_fn: F,
+    initial_req: UniversalRequest,
+    tool_config: &ToolConfig,
+    tool_executor: &ToolExecutor,
+    builtin_config: Option<&BuiltinToolConfig>,
+) -> Result<(UniversalResponse, ToolLoopMetrics), ProviderError>
+where
+    F: Fn(UniversalRequest) -> Fut,
+    Fut: std::future::Future<Output = Result<UniversalResponse, ProviderError>>,
+{
+    run_tool_loop_with_progress(forward_fn, initial_req, tool_config, tool_executor, builtin_config, None).await
+}
+
+/// Like [`run_tool_loop`] but accepts an optional progress event sender.
+///
+/// When `progress_tx` is `Some`, emits [`GatewayEvent`]s before/after each tool call.
+/// These can be merged into an SSE stream so clients see tool loop activity.
+pub async fn run_tool_loop_with_progress<F, Fut>(
+    forward_fn: F,
     mut initial_req: UniversalRequest,
     tool_config: &ToolConfig,
     tool_executor: &ToolExecutor,
     builtin_config: Option<&BuiltinToolConfig>,
+    progress_tx: Option<tokio::sync::mpsc::Sender<GatewayEvent>>,
 ) -> Result<(UniversalResponse, ToolLoopMetrics), ProviderError>
 where
     F: Fn(UniversalRequest) -> Fut,
@@ -131,6 +209,19 @@ where
             "executing tool calls"
         );
 
+        // Emit progress events for each tool call
+        if let Some(ref tx) = progress_tx {
+            for call in &tool_calls {
+                let _ = tx
+                    .send(GatewayEvent::ToolCallStarted {
+                        tool_name: call.name.clone(),
+                        iteration: iteration + 1,
+                        max_iterations,
+                    })
+                    .await;
+            }
+        }
+
         // Execute all tool calls — route built-in tools to the built-in
         // executor, everything else to the webhook executor.
         let tool_t0 = Instant::now();
@@ -145,10 +236,28 @@ where
         let tool_latency = tool_t0.elapsed().as_millis() as u64;
         metrics.total_tool_latency_ms += tool_latency;
 
-        // Count errors
-        for result in &tool_results {
-            if let ContentBlock::ToolResult { is_error: Some(true), .. } = result {
+        // Per-tool average latency (tools execute sequentially so divide evenly)
+        let per_tool_ms = if tool_calls.is_empty() {
+            0
+        } else {
+            tool_latency / tool_calls.len() as u64
+        };
+
+        // Count errors and emit completion events
+        for (i, result) in tool_results.iter().enumerate() {
+            let is_error = matches!(result, ContentBlock::ToolResult { is_error: Some(true), .. });
+            if is_error {
                 metrics.tool_errors += 1;
+            }
+            if let Some(ref tx) = progress_tx {
+                let name = tool_calls.get(i).map(|c| c.name.as_str()).unwrap_or("unknown");
+                let _ = tx
+                    .send(GatewayEvent::ToolCallCompleted {
+                        tool_name: name.to_string(),
+                        avg_duration_ms: per_tool_ms,
+                        status: if is_error { "error" } else { "ok" },
+                    })
+                    .await;
             }
         }
 
@@ -168,6 +277,16 @@ where
 
         // Disable streaming for tool loop re-requests
         current_req.stream = false;
+
+        // Emit progress event for re-forward
+        if let Some(ref tx) = progress_tx {
+            let _ = tx
+                .send(GatewayEvent::Progress {
+                    phase: "generating",
+                    iteration: iteration + 2,
+                })
+                .await;
+        }
 
         // Re-forward with augmented messages
         response = forward_fn(current_req.clone()).await?;
@@ -301,6 +420,7 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         }
     }
 
@@ -321,6 +441,7 @@ mod tests {
             },
             status: None,
             provider_metadata: None,
+            ..Default::default()
         }
     }
 
@@ -483,5 +604,186 @@ mod tests {
         assert_eq!(metrics.total_usage.output_tokens, 13);
         assert_eq!(resp.usage.input_tokens, 20);
         assert_eq!(resp.usage.output_tokens, 13);
+    }
+
+    // ── Provider error propagation ──
+
+    #[tokio::test]
+    async fn test_provider_error_propagated() {
+        init_crypto();
+        let config = ToolConfig {
+            enabled: Some(true),
+            max_iterations: Some(5),
+            ..Default::default()
+        };
+        let executor = ToolExecutor::new();
+
+        let result = run_tool_loop(
+            |_req| async { Err(ProviderError::Timeout) },
+            UniversalRequest {
+                model: "gpt-4".into(),
+                messages: vec![UniversalMessage::text(Role::User, "Hi")],
+                ..Default::default()
+            },
+            &config,
+            &executor,
+            None,
+        )
+        .await;
+
+        assert!(result.is_err());
+        assert!(matches!(result.unwrap_err(), ProviderError::Timeout));
+    }
+
+    // ── Tool errors tracked in metrics ──
+
+    #[tokio::test]
+    async fn test_tool_errors_counted() {
+        init_crypto();
+        let config = ToolConfig {
+            enabled: Some(true),
+            max_iterations: Some(2),
+            ..Default::default()
+        };
+        let executor = ToolExecutor::new();
+
+        let call_count = Arc::new(AtomicU32::new(0));
+        let cc = call_count.clone();
+
+        let (_resp, metrics) = run_tool_loop(
+            move |_req| {
+                let cc = cc.clone();
+                async move {
+                    let count = cc.fetch_add(1, Ordering::SeqCst);
+                    if count == 0 {
+                        Ok(tool_use_response())
+                    } else {
+                        Ok(text_response("done"))
+                    }
+                }
+            },
+            UniversalRequest {
+                model: "gpt-4".into(),
+                messages: vec![UniversalMessage::text(Role::User, "Hi")],
+                ..Default::default()
+            },
+            &config,
+            &executor,
+            None,
+        )
+        .await
+        .unwrap();
+
+        // Tool has no endpoint → error result
+        assert_eq!(metrics.iterations, 1);
+        assert_eq!(metrics.total_tool_calls, 1);
+        assert_eq!(metrics.tool_errors, 1); // no endpoint → error
+    }
+
+    // ── GatewayEvent serialization ──
+
+    #[test]
+    fn test_gateway_event_sse_data_tool_started() {
+        let event = GatewayEvent::ToolCallStarted {
+            tool_name: "get_weather".to_string(),
+            iteration: 1,
+            max_iterations: 5,
+        };
+        assert_eq!(event.event_type(), "orthic.tool_call_started");
+        let data = event.to_sse_data();
+        let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(parsed["tool_name"], "get_weather");
+        assert_eq!(parsed["iteration"], 1);
+    }
+
+    #[test]
+    fn test_gateway_event_sse_data_tool_completed() {
+        let event = GatewayEvent::ToolCallCompleted {
+            tool_name: "search".to_string(),
+            avg_duration_ms: 150,
+            status: "ok",
+        };
+        assert_eq!(event.event_type(), "orthic.tool_call_completed");
+        let data = event.to_sse_data();
+        let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(parsed["status"], "ok");
+        assert_eq!(parsed["avg_duration_ms"], 150);
+    }
+
+    #[test]
+    fn test_gateway_event_sse_data_progress() {
+        let event = GatewayEvent::Progress {
+            phase: "generating",
+            iteration: 2,
+        };
+        assert_eq!(event.event_type(), "orthic.progress");
+        let data = event.to_sse_data();
+        let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(parsed["phase"], "generating");
+    }
+
+    // ── ToolLoopMetrics default ──
+
+    #[test]
+    fn test_tool_loop_metrics_default() {
+        let m = ToolLoopMetrics::default();
+        assert_eq!(m.iterations, 0);
+        assert_eq!(m.total_tool_calls, 0);
+        assert_eq!(m.tool_errors, 0);
+        assert_eq!(m.total_tool_latency_ms, 0);
+        assert_eq!(m.total_usage.input_tokens, 0);
+        assert_eq!(m.total_usage.output_tokens, 0);
+    }
+
+    // ── Progress events emitted ──
+
+    #[tokio::test]
+    async fn test_progress_events_emitted() {
+        init_crypto();
+        let config = ToolConfig {
+            enabled: Some(true),
+            max_iterations: Some(10),
+            ..Default::default()
+        };
+        let executor = ToolExecutor::new();
+
+        let call_count = Arc::new(AtomicU32::new(0));
+        let cc = call_count.clone();
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+
+        let _ = run_tool_loop_with_progress(
+            move |_req| {
+                let cc = cc.clone();
+                async move {
+                    let count = cc.fetch_add(1, Ordering::SeqCst);
+                    if count == 0 {
+                        Ok(tool_use_response())
+                    } else {
+                        Ok(text_response("done"))
+                    }
+                }
+            },
+            UniversalRequest {
+                model: "gpt-4".into(),
+                messages: vec![UniversalMessage::text(Role::User, "Hi")],
+                ..Default::default()
+            },
+            &config,
+            &executor,
+            None,
+            Some(tx),
+        )
+        .await
+        .unwrap();
+
+        // Should have received: ToolCallStarted, ToolCallCompleted, Progress
+        let mut events = vec![];
+        while let Ok(event) = rx.try_recv() {
+            events.push(event.event_type().to_string());
+        }
+        assert!(events.contains(&"orthic.tool_call_started".to_string()));
+        assert!(events.contains(&"orthic.tool_call_completed".to_string()));
+        assert!(events.contains(&"orthic.progress".to_string()));
     }
 }

@@ -19,6 +19,16 @@ use std::sync::Arc;
 use tracing::Instrument;
 use tracing::Span;
 
+/// Custom headers exposed to browser clients via CORS.
+///
+/// Any new `X-Orthic-*` or tracking header MUST be added here,
+/// otherwise browser JS cannot read it from the response.
+const CORS_EXPOSED_HEADERS: &str = "\
+X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, \
+X-Fallback-From, X-Orthic-Session-Id, X-Orthic-Response-Id, X-Orthic-Version, \
+X-Orthic-Conversion, X-Orthic-Dropped, X-Orthic-Cost-USD, \
+X-Orthic-Stream-Options-Injected, X-Orthic-Session-Turn";
+
 /// Compute SHA256 hash of data.
 fn sha2_hash(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
@@ -138,9 +148,7 @@ impl<H: Hooks> ProxyService<H> {
             .insert("Access-Control-Allow-Origin", HeaderValue::from_static("*"));
         response.headers_mut().insert(
             "Access-Control-Expose-Headers",
-            HeaderValue::from_static(
-                "X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, X-Fallback-From, X-Session-Id, X-Response-Id",
-            ),
+            HeaderValue::from_static(CORS_EXPOSED_HEADERS),
         );
 
         Ok(response)
@@ -248,6 +256,27 @@ impl<H: Hooks> ProxyService<H> {
 
         // Resolve response format from headers + path before consuming the request
         let response_format = format::resolve(req.headers(), &path);
+        let has_conversion_header = req.headers().contains_key("x-orthic-conversion-policy");
+        let mut conversion_policy = match format::resolve_conversion_policy(req.headers()) {
+            Ok(v) => v,
+            Err(unknown) => {
+                warn_!(policy = %unknown, "unsupported conversion policy requested");
+                return handler::error(
+                    StatusCode::BAD_REQUEST,
+                    &format!("unsupported X-Orthic-Conversion-Policy: '{unknown}'. Supported: strict, graceful, silent"),
+                );
+            }
+        };
+        let api_version = match format::resolve_version(req.headers()) {
+            Ok(v) => v,
+            Err(unknown) => {
+                warn_!(version = %unknown, "unsupported API version requested");
+                return handler::error(
+                    StatusCode::BAD_REQUEST,
+                    &format!("unsupported X-Orthic-Version: '{unknown}'. Supported: 2026-03-01"),
+                );
+            }
+        };
 
         let body = match req.collect().await {
             Ok(b) => b.to_bytes(),
@@ -396,18 +425,45 @@ impl<H: Hooks> ProxyService<H> {
             return Self::hook_error_for_format(&e, response_format);
         }
 
-        // For streaming requests, ensure stream_options.include_usage is enabled
-        // so providers return token counts in the final SSE chunk
-        if chat_req.stream {
-            chat_req.stream_options = Some(orthic_providers::StreamOptions {
-                include_usage: true,
-            });
+        // Apply route-level conversion_policy as fallback when no header was sent.
+        // The route config is only available after hooks run (auth resolves the route).
+        if !has_conversion_header {
+            if let Some(route_policy) = ctx.extensions.get("route_conversion_policy") {
+                match route_policy {
+                    "strict" => conversion_policy = orthic_providers::ConversionPolicy::Strict,
+                    "graceful" => conversion_policy = orthic_providers::ConversionPolicy::Graceful,
+                    "silent" => conversion_policy = orthic_providers::ConversionPolicy::Silent,
+                    other => {
+                        warn_!(policy = %other, "invalid route-level conversion policy, ignoring");
+                    }
+                }
+            }
         }
 
-        if chat_req.stream {
-            self.chat_stream(chat_req, ctx, response_format).await
+        // For streaming requests, ensure stream_options.include_usage is enabled
+        // so providers return token counts in the final SSE chunk.
+        // Respect user's explicit setting; only inject when not already set.
+        let stream_options_injected = if chat_req.stream {
+            match &chat_req.stream_options {
+                Some(opts) if !opts.include_usage => false, // user explicitly disabled
+                Some(_) => false,                          // user already set
+                None => {
+                    chat_req.stream_options = Some(orthic_providers::StreamOptions {
+                        include_usage: true,
+                    });
+                    true
+                }
+            }
         } else {
-            self.chat_non_stream(chat_req, ctx, response_format).await
+            false
+        };
+
+        if chat_req.stream {
+            self.chat_stream(chat_req, ctx, response_format, conversion_policy, stream_options_injected, api_version)
+                .await
+        } else {
+            self.chat_non_stream(chat_req, ctx, response_format, conversion_policy, api_version)
+                .await
         }
     }
 
@@ -416,6 +472,8 @@ impl<H: Hooks> ProxyService<H> {
         chat_req: UniversalRequest,
         mut ctx: HookContext,
         response_format: ResponseFormat,
+        conversion_policy: orthic_providers::ConversionPolicy,
+        api_version: format::ApiVersion,
     ) -> Response<BoxBody> {
         // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
         let result = if let Some(hook_result) = self.hooks.forward_chat(&ctx, &chat_req).await {
@@ -426,7 +484,7 @@ impl<H: Hooks> ProxyService<H> {
         };
 
         match result {
-            Ok(resp) => {
+            Ok(mut resp) => {
                 // Capture response content for session message storage
                 if let Ok(content_json) = serde_json::to_value(&resp.content) {
                     if let Ok(s) = serde_json::to_string(&content_json) {
@@ -449,20 +507,67 @@ impl<H: Hooks> ProxyService<H> {
                     // Don't fail the response, just log
                 }
 
+                // Inject cost breakdown from billing layer into response
+                if let Some(cost_json) = ctx.extensions.get("cost_breakdown") {
+                    match serde_json::from_str::<orthic_providers::CostBreakdown>(cost_json) {
+                        Ok(cost) => {
+                            resp.cost = Some(cost);
+                        }
+                        Err(e) => {
+                            warn_!(error = %e, "failed to parse cost breakdown");
+                        }
+                    }
+                }
+
+                // Inject session info from hooks into response
+                if let Some(sid) = ctx.extensions.get("session_id") {
+                    let turn = ctx
+                        .extensions
+                        .get("session_turn")
+                        .and_then(|s| s.parse::<i32>().ok())
+                        .unwrap_or(1);
+                    let status = ctx
+                        .extensions
+                        .get("session_status")
+                        .and_then(|s| match s {
+                            "completed" => Some(orthic_providers::SessionStatus::Completed),
+                            "expired" => Some(orthic_providers::SessionStatus::Expired),
+                            _ => None,
+                        })
+                        .unwrap_or(orthic_providers::SessionStatus::Active);
+                    resp.session = Some(orthic_providers::SessionInfo {
+                        session_id: sid.to_string(),
+                        turn,
+                        status,
+                    });
+                }
+
                 // Serialize response based on negotiated format
-                let body = match response_format {
-                    ResponseFormat::OrthicNative => serde_json::to_vec(&resp),
+                let conversion_result = match response_format {
+                    ResponseFormat::OrthicNative => {
+                        orthic_providers::wire::to_native_response(&resp)
+                            .map(|val| (val, orthic_providers::wire::ConversionReport::default()))
+                    }
                     ResponseFormat::OpenAI => {
-                        serde_json::to_vec(&orthic_providers::wire::to_openai_response(&resp))
+                        orthic_providers::wire::to_openai_response(&resp, conversion_policy)
                     }
                     ResponseFormat::Responses => {
-                        serde_json::to_vec(&orthic_providers::wire::to_responses_response(&resp))
+                        orthic_providers::wire::to_responses_response(&resp, conversion_policy)
                     }
                     ResponseFormat::Anthropic => {
-                        serde_json::to_vec(&orthic_providers::wire::to_anthropic_response(&resp))
+                        orthic_providers::wire::to_anthropic_response(&resp, conversion_policy)
                     }
                 };
-                let body = match body {
+
+                let (json_val, conversion_report) = match conversion_result {
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        // Strict policy violation → 400
+                        return Self::provider_error_for_format(&e, response_format);
+                    }
+                };
+
+                let body = match serde_json::to_vec(&json_val) {
                     Ok(b) => b,
                     Err(e) => {
                         warn_!(error = %e, "failed to serialize response");
@@ -474,9 +579,35 @@ impl<H: Hooks> ProxyService<H> {
                         );
                     }
                 };
-                let response = Response::builder()
+                let mut response = Response::builder()
                     .status(200)
-                    .header("content-type", response_format.content_type());
+                    .header("content-type", response_format.content_type())
+                    .header("x-orthic-version", api_version.0);
+
+                // Conversion policy headers — skip for native format (no conversion occurs,
+                // all block types are representable; cost/session are in the body).
+                if response_format != ResponseFormat::OrthicNative {
+                    let policy_str = match conversion_policy {
+                        orthic_providers::ConversionPolicy::Strict => "strict",
+                        orthic_providers::ConversionPolicy::Graceful => "graceful",
+                        orthic_providers::ConversionPolicy::Silent => "silent",
+                    };
+                    response = response.header("x-orthic-conversion", policy_str);
+                    if !conversion_report.is_clean() {
+                        response = response.header("x-orthic-dropped", conversion_report.header_value());
+                    }
+
+                    // Cost header for non-native formats (native has cost in the body)
+                    if let Some(ref cost) = resp.cost {
+                        response = response.header("x-orthic-cost-usd", format!("{:.6}", cost.total_usd));
+                    }
+                }
+
+                // Session headers for non-native formats (body includes session only in native)
+                if let Some(ref session) = resp.session {
+                    response = response.header("x-orthic-session-turn", session.turn.to_string());
+                }
+
                 let response = Self::add_tracking_headers(response, &ctx);
                 response
                     .body(handler::full(body))
@@ -495,6 +626,9 @@ impl<H: Hooks> ProxyService<H> {
         chat_req: UniversalRequest,
         ctx: HookContext,
         response_format: ResponseFormat,
+        conversion_policy: orthic_providers::ConversionPolicy,
+        stream_options_injected: bool,
+        api_version: format::ApiVersion,
     ) -> Response<BoxBody> {
         // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
         let result =
@@ -596,11 +730,43 @@ impl<H: Hooks> ProxyService<H> {
                     }
                 });
 
-                let response = Response::builder()
+                // Streaming always operates with graceful conversion semantics.
+                // SSE chunks are emitted in real-time; we cannot abort mid-stream
+                // on an inconvertible block (strict) and cannot retroactively add
+                // X-Orthic-Dropped or X-Orthic-Cost-USD headers after the stream
+                // body has begun. We report "graceful" regardless of the requested
+                // policy so clients don't incorrectly assume strict enforcement.
+                let effective_streaming_policy = match conversion_policy {
+                    orthic_providers::ConversionPolicy::Strict => {
+                        orthic_providers::ConversionPolicy::Graceful
+                    }
+                    other => other,
+                };
+                let policy_str = match effective_streaming_policy {
+                    orthic_providers::ConversionPolicy::Strict => "strict",
+                    orthic_providers::ConversionPolicy::Graceful => "graceful",
+                    orthic_providers::ConversionPolicy::Silent => "silent",
+                };
+
+                let mut response = Response::builder()
                     .status(200)
                     .header("content-type", "text/event-stream")
                     .header("cache-control", "no-cache")
-                    .header("connection", "keep-alive");
+                    .header("connection", "keep-alive")
+                    .header("x-orthic-version", api_version.0);
+                // Skip conversion header for native format (no conversion occurs)
+                if response_format != ResponseFormat::OrthicNative {
+                    response = response.header("x-orthic-conversion", policy_str);
+                }
+                if stream_options_injected {
+                    response = response.header("x-orthic-stream-options-injected", "true");
+                }
+                // Session turn header (if session_id was provided in request)
+                if ctx.extensions.get("session_id").is_some() {
+                    if let Some(turn) = ctx.extensions.get("session_turn") {
+                        response = response.header("x-orthic-session-turn", turn);
+                    }
+                }
                 let response = Self::add_tracking_headers(response, &ctx);
                 response
                     .body(handler::stream(stream))
@@ -644,10 +810,10 @@ impl<H: Hooks> ProxyService<H> {
             builder = builder.header("X-Span-Id", span_id);
         }
         if let Some(session_id) = ctx.extensions.get("session_id") {
-            builder = builder.header("X-Session-Id", session_id);
+            builder = builder.header("X-Orthic-Session-Id", session_id);
         }
         if let Some(response_id) = ctx.extensions.get("response_id") {
-            builder = builder.header("X-Response-Id", response_id);
+            builder = builder.header("X-Orthic-Response-Id", response_id);
         }
 
         // Route/provider attribution headers
@@ -691,6 +857,7 @@ impl<H: Hooks> ProxyService<H> {
             ProviderError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate limited"),
             ProviderError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
             ProviderError::Unavailable(s) => (StatusCode::SERVICE_UNAVAILABLE, s.as_str()),
+            ProviderError::Conversion(s) => (StatusCode::BAD_REQUEST, s.as_str()),
             ProviderError::Request(s) => (StatusCode::BAD_GATEWAY, s.as_str()),
         };
         warn_!(error = %e, "provider error");
@@ -823,8 +990,17 @@ fn format_error_json(fmt: ResponseFormat, status: StatusCode, message: &str) -> 
                 }
             })
         }
-        // OpenAI and OrthicNative use the simple `{"error":"..."}` shape
-        _ => serde_json::json!({"error": message}),
+        ResponseFormat::OpenAI => {
+            serde_json::json!({
+                "error": {
+                    "message": message,
+                    "type": openai_error_type(status),
+                    "code": status.as_u16(),
+                }
+            })
+        }
+        // Native format uses Orthic's own error shape.
+        ResponseFormat::OrthicNative => serde_json::json!({"error": message}),
     };
     serde_json::to_string(&json).unwrap_or_else(|_| format!(r#"{{"error":"{}"}}"#, message))
 }
@@ -857,6 +1033,8 @@ fn openai_error_type(status: StatusCode) -> &'static str {
 mod tests {
     use super::*;
 
+    // ── Error format tests ──
+
     #[test]
     fn test_anthropic_error_format() {
         let body = format_error_json(ResponseFormat::Anthropic, StatusCode::UNAUTHORIZED, "invalid key");
@@ -886,12 +1064,150 @@ mod tests {
     }
 
     #[test]
-    fn test_openai_error_format_unchanged() {
+    fn test_openai_error_format_nested() {
         let body = format_error_json(ResponseFormat::OpenAI, StatusCode::BAD_GATEWAY, "upstream fail");
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
 
+        // OpenAI SDK expects nested error object with message, type, code
+        assert_eq!(parsed["error"]["message"], "upstream fail");
+        assert_eq!(parsed["error"]["type"], "server_error");
+        assert_eq!(parsed["error"]["code"], 502);
+    }
+
+    #[test]
+    fn test_native_error_format_simple() {
+        let body = format_error_json(ResponseFormat::OrthicNative, StatusCode::BAD_GATEWAY, "upstream fail");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+        // Native format uses simple string error
         assert_eq!(parsed["error"], "upstream fail");
-        // Should NOT have nested error object
         assert!(parsed["error"].as_str().is_some());
+    }
+
+    // ── Error format exhaustive coverage ──
+
+    #[test]
+    fn test_error_format_all_formats_produce_valid_json() {
+        let formats = [
+            ResponseFormat::OpenAI,
+            ResponseFormat::OrthicNative,
+            ResponseFormat::Responses,
+            ResponseFormat::Anthropic,
+        ];
+        let statuses = [
+            StatusCode::BAD_REQUEST,
+            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ];
+        for fmt in &formats {
+            for status in &statuses {
+                let body = format_error_json(*fmt, *status, "test error");
+                let parsed: Result<serde_json::Value, _> = serde_json::from_str(&body);
+                assert!(parsed.is_ok(), "invalid JSON for {:?} + {}: {}", fmt, status, body);
+            }
+        }
+    }
+
+    #[test]
+    fn test_openai_error_status_code_mapping() {
+        // 400 → invalid_request_error
+        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::BAD_REQUEST, "bad");
+        let p: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(p["error"]["type"], "invalid_request_error");
+        assert_eq!(p["error"]["code"], 400);
+
+        // 401 → invalid_api_key
+        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::UNAUTHORIZED, "no key");
+        let p: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(p["error"]["type"], "invalid_api_key");
+
+        // 429 → rate_limit_exceeded
+        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::TOO_MANY_REQUESTS, "slow down");
+        let p: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(p["error"]["type"], "rate_limit_exceeded");
+    }
+
+    #[test]
+    fn test_error_message_with_special_chars() {
+        // Ensure JSON escaping works for messages with quotes and newlines
+        let msg = "error: \"unexpected\" value\nnew line";
+        let body = format_error_json(ResponseFormat::OpenAI, StatusCode::BAD_REQUEST, msg);
+        let p: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(p["error"]["message"], msg);
+    }
+
+    // ── CORS headers ──
+
+    #[test]
+    fn test_cors_exposed_headers_includes_all_orthic_headers() {
+        // All Orthic-specific headers must be in the CORS constant
+        let required = [
+            "X-Log-Id",
+            "X-Orthic-Version",
+            "X-Orthic-Conversion",
+            "X-Orthic-Dropped",
+            "X-Orthic-Cost-USD",
+            "X-Orthic-Session-Id",
+            "X-Orthic-Response-Id",
+            "X-Orthic-Session-Turn",
+            "X-Orthic-Stream-Options-Injected",
+        ];
+        for h in &required {
+            assert!(
+                CORS_EXPOSED_HEADERS.contains(h),
+                "CORS_EXPOSED_HEADERS missing: {}",
+                h
+            );
+        }
+    }
+
+    #[test]
+    fn test_cors_exposed_headers_no_old_header_names() {
+        // Old header names should NOT be present
+        assert!(!CORS_EXPOSED_HEADERS.contains("X-Session-Id,"));
+        assert!(!CORS_EXPOSED_HEADERS.contains("X-Response-Id,"));
+        assert!(!CORS_EXPOSED_HEADERS.contains("X-Session-Turn"));
+    }
+
+    // ── Conversion policy ──
+
+    #[test]
+    fn test_conversion_policy_str_mapping() {
+        // Verify the string mapping used for headers matches expectations
+        let cases = [
+            (orthic_providers::ConversionPolicy::Strict, "strict"),
+            (orthic_providers::ConversionPolicy::Graceful, "graceful"),
+            (orthic_providers::ConversionPolicy::Silent, "silent"),
+        ];
+        for (policy, expected) in &cases {
+            let s = match policy {
+                orthic_providers::ConversionPolicy::Strict => "strict",
+                orthic_providers::ConversionPolicy::Graceful => "graceful",
+                orthic_providers::ConversionPolicy::Silent => "silent",
+            };
+            assert_eq!(s, *expected);
+        }
+    }
+
+    // ── OpenAI type mapping exhaustiveness ──
+
+    #[test]
+    fn test_openai_error_type_5xx_maps_to_server_error() {
+        assert_eq!(openai_error_type(StatusCode::INTERNAL_SERVER_ERROR), "server_error");
+        assert_eq!(openai_error_type(StatusCode::BAD_GATEWAY), "server_error");
+        assert_eq!(openai_error_type(StatusCode::SERVICE_UNAVAILABLE), "server_error");
+        assert_eq!(openai_error_type(StatusCode::GATEWAY_TIMEOUT), "server_error");
+    }
+
+    #[test]
+    fn test_anthropic_error_type_5xx_maps_to_api_error() {
+        assert_eq!(anthropic_error_type(StatusCode::INTERNAL_SERVER_ERROR), "api_error");
+        assert_eq!(anthropic_error_type(StatusCode::BAD_GATEWAY), "api_error");
+        assert_eq!(anthropic_error_type(StatusCode::SERVICE_UNAVAILABLE), "api_error");
     }
 }

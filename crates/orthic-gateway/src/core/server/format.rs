@@ -69,6 +69,48 @@ pub fn resolve(headers: &HeaderMap, path: &str) -> ResponseFormat {
     }
 }
 
+/// Resolve conversion policy from `X-Orthic-Conversion-Policy` header.
+///
+/// Returns `Err` with the unknown value when an unrecognized policy is requested.
+/// Returns `Ok(Graceful)` when no header is present.
+pub fn resolve_conversion_policy(
+    headers: &HeaderMap,
+) -> Result<orthic_providers::ConversionPolicy, String> {
+    match headers
+        .get("x-orthic-conversion-policy")
+        .and_then(|v| v.to_str().ok())
+    {
+        Some(s) => match s.to_lowercase().as_str() {
+            "strict" => Ok(orthic_providers::ConversionPolicy::Strict),
+            "graceful" => Ok(orthic_providers::ConversionPolicy::Graceful),
+            "silent" => Ok(orthic_providers::ConversionPolicy::Silent),
+            _ => Err(s.to_string()),
+        },
+        None => Ok(orthic_providers::ConversionPolicy::Graceful),
+    }
+}
+
+/// API version identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiVersion(pub &'static str);
+
+impl ApiVersion {
+    pub const V2026_03_01: Self = Self("2026-03-01");
+    pub const LATEST: Self = Self::V2026_03_01;
+}
+
+/// Resolve API version from `X-Orthic-Version` header.
+///
+/// Returns `Err` with the unknown version string when an unrecognized version is requested.
+/// Returns `Ok(LATEST)` when no header is present.
+pub fn resolve_version(headers: &HeaderMap) -> Result<ApiVersion, String> {
+    match headers.get("x-orthic-version").and_then(|v| v.to_str().ok()) {
+        Some("2026-03-01") => Ok(ApiVersion::V2026_03_01),
+        Some(unknown) => Err(unknown.to_string()),
+        None => Ok(ApiVersion::LATEST),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +231,69 @@ mod tests {
     fn test_x_orthic_format_overrides_messages_path() {
         let h = headers_with("x-orthic-format", "openai");
         assert_eq!(resolve(&h, "/v1/messages"), ResponseFormat::OpenAI);
+    }
+
+    #[test]
+    fn test_resolve_version_known() {
+        let h = headers_with("x-orthic-version", "2026-03-01");
+        assert_eq!(resolve_version(&h).unwrap(), ApiVersion::V2026_03_01);
+    }
+
+    #[test]
+    fn test_resolve_version_no_header() {
+        let h = HeaderMap::new();
+        assert_eq!(resolve_version(&h).unwrap(), ApiVersion::LATEST);
+    }
+
+    #[test]
+    fn test_resolve_version_unknown_rejected() {
+        let h = headers_with("x-orthic-version", "2025-01-01");
+        let result = resolve_version(&h);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "2025-01-01");
+    }
+
+    #[test]
+    fn test_resolve_conversion_policy_strict() {
+        let h = headers_with("x-orthic-conversion-policy", "strict");
+        assert_eq!(
+            resolve_conversion_policy(&h).unwrap(),
+            orthic_providers::ConversionPolicy::Strict
+        );
+    }
+
+    #[test]
+    fn test_resolve_conversion_policy_silent() {
+        let h = headers_with("x-orthic-conversion-policy", "silent");
+        assert_eq!(
+            resolve_conversion_policy(&h).unwrap(),
+            orthic_providers::ConversionPolicy::Silent
+        );
+    }
+
+    #[test]
+    fn test_resolve_conversion_policy_default() {
+        let h = HeaderMap::new();
+        assert_eq!(
+            resolve_conversion_policy(&h).unwrap(),
+            orthic_providers::ConversionPolicy::Graceful
+        );
+    }
+
+    #[test]
+    fn test_resolve_conversion_policy_unknown_rejected() {
+        let h = headers_with("x-orthic-conversion-policy", "stric");
+        let result = resolve_conversion_policy(&h);
+        assert!(result.is_err());
+        assert_eq!(result.unwrap_err(), "stric");
+    }
+
+    #[test]
+    fn test_resolve_conversion_policy_case_insensitive() {
+        let h = headers_with("x-orthic-conversion-policy", "STRICT");
+        assert_eq!(
+            resolve_conversion_policy(&h).unwrap(),
+            orthic_providers::ConversionPolicy::Strict
+        );
     }
 }

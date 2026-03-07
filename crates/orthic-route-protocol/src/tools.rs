@@ -67,6 +67,19 @@ pub struct ToolConfig {
     pub builtin: Option<BuiltinToolConfig>,
 }
 
+/// Classification of tool execution mode.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolType {
+    /// Passed through to the provider as-is (e.g., OpenAI's web_search).
+    #[default]
+    Native,
+    /// Gateway executes via HTTP webhook endpoint.
+    Webhook,
+    /// Gateway-internal implementation (e.g., builtin web search).
+    Builtin,
+}
+
 /// A tool endpoint that the gateway can execute via HTTP.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolEndpoint {
@@ -75,6 +88,11 @@ pub struct ToolEndpoint {
 
     /// HTTP endpoint URL to call when this tool is invoked.
     pub endpoint: String,
+
+    /// Tool execution mode. Defaults to Native; inferred as Webhook when
+    /// `endpoint` is present and `tool_type` is not explicitly set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_type: Option<ToolType>,
 
     /// HTTP method (default: POST).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,6 +105,17 @@ pub struct ToolEndpoint {
     /// Timeout override for this specific tool (ms).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+}
+
+impl ToolEndpoint {
+    /// Effective tool type: if not explicitly set and endpoint is present, infer Webhook.
+    pub fn effective_tool_type(&self) -> ToolType {
+        self.tool_type.unwrap_or(if !self.endpoint.is_empty() {
+            ToolType::Webhook
+        } else {
+            ToolType::Native
+        })
+    }
 }
 
 /// Tool permission controls.
@@ -268,6 +297,7 @@ enabled: true
                 ToolEndpoint {
                     name: "get_weather".to_string(),
                     endpoint: "https://weather.api/v1".to_string(),
+                    tool_type: None,
                     method: None,
                     headers: None,
                     timeout_ms: None,
@@ -275,6 +305,7 @@ enabled: true
                 ToolEndpoint {
                     name: "search".to_string(),
                     endpoint: "https://search.api/v1".to_string(),
+                    tool_type: None,
                     method: None,
                     headers: None,
                     timeout_ms: None,
@@ -432,5 +463,58 @@ builtin:
     fn test_config_without_builtin() {
         let config = ToolConfig::default();
         assert!(config.builtin.is_none());
+    }
+
+    #[test]
+    fn test_tool_type_default_is_native() {
+        assert_eq!(ToolType::default(), ToolType::Native);
+    }
+
+    #[test]
+    fn test_effective_tool_type_infers_webhook() {
+        let endpoint = ToolEndpoint {
+            name: "get_weather".into(),
+            endpoint: "https://api.example.com/weather".into(),
+            tool_type: None,
+            method: None,
+            headers: None,
+            timeout_ms: None,
+        };
+        assert_eq!(endpoint.effective_tool_type(), ToolType::Webhook);
+    }
+
+    #[test]
+    fn test_effective_tool_type_explicit() {
+        let endpoint = ToolEndpoint {
+            name: "web_search".into(),
+            endpoint: String::new(),
+            tool_type: Some(ToolType::Builtin),
+            method: None,
+            headers: None,
+            timeout_ms: None,
+        };
+        assert_eq!(endpoint.effective_tool_type(), ToolType::Builtin);
+    }
+
+    #[test]
+    fn test_tool_type_serde() {
+        let yaml = r#"
+enabled: true
+tools:
+  - name: get_weather
+    endpoint: "https://api.example.com/weather"
+    tool_type: webhook
+  - name: web_search
+    endpoint: ""
+    tool_type: builtin
+  - name: code_interpreter
+    endpoint: ""
+    tool_type: native
+"#;
+        let config: ToolConfig = serde_yaml::from_str(yaml).unwrap();
+        let tools = config.tools.unwrap();
+        assert_eq!(tools[0].tool_type, Some(ToolType::Webhook));
+        assert_eq!(tools[1].tool_type, Some(ToolType::Builtin));
+        assert_eq!(tools[2].tool_type, Some(ToolType::Native));
     }
 }
