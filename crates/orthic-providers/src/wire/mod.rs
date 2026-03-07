@@ -544,6 +544,12 @@ pub fn to_openai_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
 ///
 /// - ToolUse blocks on assistant messages → `tool_calls` array
 /// - ToolResult blocks on user messages → separate `role: "tool"` messages
+///
+/// **Request-path note:** Thinking blocks in conversation history are dropped here
+/// because OpenAI does not support thinking/reasoning in message content arrays.
+/// This is format adaptation, not data loss — the thinking was already consumed by
+/// the originating model. ConversionPolicy is not applied on the request path
+/// (it only governs response-path conversions).
 fn convert_messages_to_openai_format(messages: &mut Vec<Value>) {
     let mut i = 0;
     while i < messages.len() {
@@ -1560,7 +1566,9 @@ fn build_responses_input(messages: &[UniversalMessage]) -> Value {
                     }
                     Some(item)
                 }
-                // Other block types not representable in Responses input
+                // Other block types (Image, Audio, Document) not representable
+                // in Responses input format. Request-path conversion — ConversionPolicy
+                // is not applied here (only governs response-path conversions).
                 _ => None,
             })
         })
@@ -2639,6 +2647,8 @@ fn content_block_to_anthropic(block: &ContentBlock) -> Option<Value> {
             Some(v)
         }
         // Audio and other blocks not natively supported by Anthropic; skip.
+        // Note: this is a request-path function — ConversionPolicy/record_drop
+        // is not applied here (only governs response-path conversions).
         _ => None,
     }
 }

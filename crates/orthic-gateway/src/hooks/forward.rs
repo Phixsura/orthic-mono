@@ -303,13 +303,15 @@ impl ForwardService {
         let is_anthropic = DynamicForwarder::is_anthropic_provider(provider);
 
         // Build endpoint URL
+        // Sanitize model name for Gemini URL path to prevent path injection.
+        let sanitized_model = sanitize_path_segment(&request.model);
         let endpoint_url = if is_responses {
             format!("{}/v1/responses", provider.base_url.trim_end_matches('/'))
         } else if is_gemini {
             format!(
                 "{}/v1beta/models/{}:generateContent",
                 provider.base_url.trim_end_matches('/'),
-                request.model
+                sanitized_model
             )
         } else if is_anthropic {
             format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
@@ -389,6 +391,7 @@ impl ForwardService {
                     response,
                     is_responses,
                     is_gemini,
+                    is_anthropic,
                     &model_for_parse,
                 ))
             }
@@ -445,13 +448,14 @@ impl ForwardService {
         let is_anthropic = DynamicForwarder::is_anthropic_provider(provider);
 
         // Build endpoint URL
+        let sanitized_model = sanitize_path_segment(&request.model);
         let endpoint_url = if is_responses {
             format!("{}/v1/responses", provider.base_url.trim_end_matches('/'))
         } else if is_gemini {
             format!(
                 "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
                 provider.base_url.trim_end_matches('/'),
-                request.model
+                sanitized_model
             )
         } else if is_anthropic {
             format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
@@ -616,6 +620,7 @@ impl ForwardService {
         response: ForwardResponse,
         is_responses: bool,
         is_gemini: bool,
+        is_anthropic: bool,
         model: &str,
     ) -> Result<UniversalResponse, ProviderError> {
         let status =
@@ -652,6 +657,18 @@ impl ForwardService {
                 resp.model = model.to_string();
             }
             return Ok(resp);
+        }
+
+        if is_anthropic {
+            return orthic_providers::wire::parse_anthropic_response(&response.body).map_err(
+                |e| {
+                    ProviderError::Request(format!(
+                        "parse error: {} body: {}",
+                        e,
+                        String::from_utf8_lossy(&response.body)
+                    ))
+                },
+            );
         }
 
         let parse_fn = if is_responses {
@@ -1129,4 +1146,16 @@ impl ForwardService {
             ProviderError::Request(_) => "request",
         }
     }
+}
+
+/// Strip path-unsafe characters from a model name used in URL path segments.
+///
+/// Gemini URLs embed the model name directly in the path:
+///   `/v1beta/models/{model}:generateContent`
+/// Without sanitization, a crafted model name could inject path separators
+/// or query strings (e.g., `../../admin` or `foo?key=stolen`).
+fn sanitize_path_segment(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+        .collect()
 }

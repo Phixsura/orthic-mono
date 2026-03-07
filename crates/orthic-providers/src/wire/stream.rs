@@ -1080,8 +1080,18 @@ struct GeminiStreamUsage {
 }
 
 /// Convert a single parsed Gemini chunk → one or more OpenAI SSE data lines.
+///
+/// Handles three cases:
+/// 1. Content chunks (candidates with text/function_call parts)
+/// 2. Finish chunks (candidate with finish_reason, possibly with usage)
+/// 3. Usage-only chunks (no candidates, just usage_metadata)
 fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<String> {
-    let candidate = chunk.candidates.as_ref()?.first()?;
+    let candidate = chunk.candidates.as_ref().and_then(|c| c.first());
+
+    // Nothing useful in this chunk
+    if candidate.is_none() && chunk.usage_metadata.is_none() {
+        return None;
+    }
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1090,93 +1100,117 @@ fn gemini_chunk_to_openai(chunk: &GeminiStreamChunk, model: &str) -> Option<Stri
 
     let mut output = String::new();
 
-    // Process content parts
-    if let Some(ref content) = candidate.content {
-        if let Some(ref parts) = content.parts {
-            for (part_idx, part) in parts.iter().enumerate() {
-                if let Some(ref text) = part.text {
-                    // Gemini thought parts → reasoning_content
-                    let is_thought = part.thought.unwrap_or(false);
-                    let delta_field = if is_thought {
-                        "reasoning_content"
-                    } else {
-                        "content"
-                    };
-                    let delta = serde_json::json!({
-                        "id": "chatcmpl-gemini",
-                        "object": "chat.completion.chunk",
-                        "created": now,
-                        "model": model,
-                        "choices": [{"index": 0, "delta": {delta_field: text}, "finish_reason": null}]
-                    });
-                    output.push_str("data: ");
-                    output.push_str(
-                        &serde_json::to_string(&delta).unwrap_or_default(),
-                    );
-                    output.push_str("\n\n");
-                }
+    if let Some(candidate) = candidate {
+        // Process content parts
+        if let Some(ref content) = candidate.content {
+            if let Some(ref parts) = content.parts {
+                for (part_idx, part) in parts.iter().enumerate() {
+                    if let Some(ref text) = part.text {
+                        // Gemini thought parts → reasoning_content
+                        let is_thought = part.thought.unwrap_or(false);
+                        let delta_field = if is_thought {
+                            "reasoning_content"
+                        } else {
+                            "content"
+                        };
+                        let delta = serde_json::json!({
+                            "id": "chatcmpl-gemini",
+                            "object": "chat.completion.chunk",
+                            "created": now,
+                            "model": model,
+                            "choices": [{"index": 0, "delta": {delta_field: text}, "finish_reason": null}]
+                        });
+                        output.push_str("data: ");
+                        output.push_str(
+                            &serde_json::to_string(&delta).unwrap_or_default(),
+                        );
+                        output.push_str("\n\n");
+                    }
 
-                if let Some(ref fc) = part.function_call {
-                    let call_id = format!("call_{}", uuid_short());
-                    let args = fc
-                        .args
-                        .as_ref()
-                        .map(|a| a.to_string())
-                        .unwrap_or_else(|| "{}".to_string());
-                    let delta = serde_json::json!({
-                        "id": "chatcmpl-gemini",
-                        "object": "chat.completion.chunk",
-                        "created": now,
-                        "model": model,
-                        "choices": [{"index": 0, "delta": {
-                            "tool_calls": [{"index": part_idx, "id": call_id, "type": "function",
-                                "function": {"name": fc.name, "arguments": args}}]
-                        }, "finish_reason": null}]
-                    });
-                    output.push_str("data: ");
-                    output.push_str(
-                        &serde_json::to_string(&delta).unwrap_or_default(),
-                    );
-                    output.push_str("\n\n");
+                    if let Some(ref fc) = part.function_call {
+                        let call_id = format!("call_{}", uuid_short());
+                        let args = fc
+                            .args
+                            .as_ref()
+                            .map(|a| a.to_string())
+                            .unwrap_or_else(|| "{}".to_string());
+                        let delta = serde_json::json!({
+                            "id": "chatcmpl-gemini",
+                            "object": "chat.completion.chunk",
+                            "created": now,
+                            "model": model,
+                            "choices": [{"index": 0, "delta": {
+                                "tool_calls": [{"index": part_idx, "id": call_id, "type": "function",
+                                    "function": {"name": fc.name, "arguments": args}}]
+                            }, "finish_reason": null}]
+                        });
+                        output.push_str("data: ");
+                        output.push_str(
+                            &serde_json::to_string(&delta).unwrap_or_default(),
+                        );
+                        output.push_str("\n\n");
+                    }
                 }
             }
         }
-    }
 
-    // Handle finish reason
-    if let Some(ref reason) = candidate.finish_reason {
-        let finish = match reason.as_str() {
-            "STOP" => "stop",
-            "MAX_TOKENS" => "length",
-            "FUNCTION_CALL" => "tool_calls",
-            "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => "content_filter",
-            _ => "stop",
-        };
+        // Handle finish reason
+        if let Some(ref reason) = candidate.finish_reason {
+            let finish = match reason.as_str() {
+                "STOP" => "stop",
+                "MAX_TOKENS" => "length",
+                "FUNCTION_CALL" => "tool_calls",
+                "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => {
+                    "content_filter"
+                }
+                _ => "stop",
+            };
 
-        let mut finish_chunk = serde_json::json!({
+            let mut finish_chunk = serde_json::json!({
+                "id": "chatcmpl-gemini",
+                "object": "chat.completion.chunk",
+                "created": now,
+                "model": model,
+                "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]
+            });
+
+            if let Some(ref usage) = chunk.usage_metadata {
+                let prompt = usage.prompt_token_count.unwrap_or(0);
+                let completion = usage.candidates_token_count.unwrap_or(0);
+                finish_chunk["usage"] = serde_json::json!({
+                    "prompt_tokens": prompt,
+                    "completion_tokens": completion,
+                    "total_tokens": prompt + completion,
+                });
+            }
+
+            output.push_str("data: ");
+            output.push_str(
+                &serde_json::to_string(&finish_chunk).unwrap_or_default(),
+            );
+            output.push_str("\n\n");
+            output.push_str("data: [DONE]\n\n");
+        }
+    } else if let Some(ref usage) = chunk.usage_metadata {
+        // Usage-only chunk (no candidates) — Gemini sometimes sends usage
+        // data in a separate final chunk. Emit as an OpenAI usage chunk.
+        let prompt = usage.prompt_token_count.unwrap_or(0);
+        let completion = usage.candidates_token_count.unwrap_or(0);
+        let usage_chunk = serde_json::json!({
             "id": "chatcmpl-gemini",
             "object": "chat.completion.chunk",
             "created": now,
             "model": model,
-            "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]
-        });
-
-        if let Some(ref usage) = chunk.usage_metadata {
-            let prompt = usage.prompt_token_count.unwrap_or(0);
-            let completion = usage.candidates_token_count.unwrap_or(0);
-            finish_chunk["usage"] = serde_json::json!({
+            "choices": [],
+            "usage": {
                 "prompt_tokens": prompt,
                 "completion_tokens": completion,
                 "total_tokens": prompt + completion,
-            });
-        }
-
+            }
+        });
         output.push_str("data: ");
-        output.push_str(
-            &serde_json::to_string(&finish_chunk).unwrap_or_default(),
-        );
+        output.push_str(&serde_json::to_string(&usage_chunk).unwrap_or_default());
         output.push_str("\n\n");
-        output.push_str("data: [DONE]\n\n");
     }
 
     if output.is_empty() {
@@ -1275,7 +1309,12 @@ fn anthropic_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
                 }
                 "input_json_delta" => {
                     let json = delta.get("partial_json")?.as_str()?;
-                    // Use Anthropic's block index for parallel tool call support
+                    // Use Anthropic's block index for parallel tool call support.
+                    // Note: this uses the Anthropic content array index (which includes
+                    // text/thinking blocks), not a tool-call-only index. This means
+                    // indices may have gaps (e.g., 2,3 instead of 0,1 when thinking
+                    // blocks precede tool calls). OpenAI clients accumulate correctly
+                    // because start and delta events share the same index per tool call.
                     let block_idx = parsed.get("index").and_then(|v| v.as_u64()).unwrap_or(0);
                     let chunk = serde_json::json!({
                         "id": "chatcmpl-stream",
@@ -1312,7 +1351,8 @@ fn anthropic_event_to_openai(event_type: &str, data: &str, model: &str) -> Optio
             if block_type == "tool_use" {
                 let id = block.get("id")?.as_str()?;
                 let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                // Use Anthropic's block index as tool_call index for parallel tool calls
+                // Use Anthropic's block index as tool_call index (see note above
+                // in input_json_delta about index gaps with thinking blocks).
                 let block_idx = parsed.get("index").and_then(|v| v.as_u64()).unwrap_or(0);
                 let chunk = serde_json::json!({
                     "id": "chatcmpl-stream",
