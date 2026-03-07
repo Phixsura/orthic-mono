@@ -934,7 +934,12 @@ impl CostBreakdown {
 }
 
 /// Serialize f64 to 6 decimal places (e.g. 0.002500 instead of 0.0024999999999999996).
+/// Non-finite values (NaN, Infinity) are clamped to 0.0 so cost metadata
+/// never causes response serialization failure.
 fn serialize_usd_6dp<S: serde::Serializer>(val: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    if !val.is_finite() {
+        return serializer.serialize_f64(0.0);
+    }
     // Round to 6 decimal places to eliminate floating-point noise
     let rounded = (val * 1_000_000.0).round() / 1_000_000.0;
     serializer.serialize_f64(rounded)
