@@ -135,14 +135,10 @@ export function WebhooksPage() {
   const [formTimeout, setFormTimeout] = useState(30);
 
   // Fetch webhooks
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['webhooks', page, pageSize],
     queryFn: async () => {
-      try {
-        return await webhooksApi.list({ page, per_page: pageSize });
-      } catch {
-        return { items: [], total: 0, page: 1, per_page: pageSize, total_pages: 0 } as WebhookListResponse;
-      }
+      return await webhooksApi.list({ page, per_page: pageSize });
     },
   });
 
@@ -304,6 +300,22 @@ export function WebhooksPage() {
           </Button>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {isError && (
+        <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('webhooks.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
+        </div>
+      )}
 
       {/* Webhooks Table */}
       <Card padding="none">
