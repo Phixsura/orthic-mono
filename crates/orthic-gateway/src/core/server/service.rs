@@ -27,7 +27,7 @@ const CORS_EXPOSED_HEADERS: &str = "\
 X-Log-Id, X-Cache, X-Cache-Age, X-Span-Id, X-Route-Id, X-Provider-Id, \
 X-Fallback-From, X-Orthic-Session-Id, X-Orthic-Response-Id, X-Orthic-Version, \
 X-Orthic-Conversion, X-Orthic-Dropped, X-Orthic-Cost-USD, \
-X-Orthic-Stream-Options-Injected, X-Orthic-Session-Turn";
+X-Orthic-Warning, X-Orthic-Session-Turn";
 
 /// Compute SHA256 hash of data.
 fn sha2_hash(data: &[u8]) -> [u8; 32] {
@@ -443,23 +443,20 @@ impl<H: Hooks> ProxyService<H> {
         // For streaming requests, ensure stream_options.include_usage is enabled
         // so providers return token counts in the final SSE chunk.
         // Respect user's explicit setting; only inject when not already set.
-        let stream_options_injected = if chat_req.stream {
+        if chat_req.stream {
             match &chat_req.stream_options {
-                Some(opts) if !opts.include_usage => false, // user explicitly disabled
-                Some(_) => false,                          // user already set
+                Some(opts) if !opts.include_usage => {} // user explicitly disabled
+                Some(_) => {}                          // user already set
                 None => {
                     chat_req.stream_options = Some(orthic_providers::StreamOptions {
                         include_usage: true,
                     });
-                    true
                 }
             }
-        } else {
-            false
-        };
+        }
 
         if chat_req.stream {
-            self.chat_stream(chat_req, ctx, response_format, conversion_policy, stream_options_injected, api_version)
+            self.chat_stream(chat_req, ctx, response_format, conversion_policy, api_version)
                 .await
         } else {
             self.chat_non_stream(chat_req, ctx, response_format, conversion_policy, api_version)
@@ -530,9 +527,13 @@ impl<H: Hooks> ProxyService<H> {
                         .extensions
                         .get("session_status")
                         .and_then(|s| match s {
+                            "active" => Some(orthic_providers::SessionStatus::Active),
                             "completed" => Some(orthic_providers::SessionStatus::Completed),
                             "expired" => Some(orthic_providers::SessionStatus::Expired),
-                            _ => None,
+                            other => {
+                                warn_!(status = %other, "unrecognized session status, defaulting to active");
+                                None
+                            }
                         })
                         .unwrap_or(orthic_providers::SessionStatus::Active);
                     resp.session = Some(orthic_providers::SessionInfo {
@@ -603,9 +604,11 @@ impl<H: Hooks> ProxyService<H> {
                     }
                 }
 
-                // Session headers for non-native formats (body includes session only in native)
+                // Session turn header for non-native formats (native has session in the body)
                 if let Some(ref session) = resp.session {
-                    response = response.header("x-orthic-session-turn", session.turn.to_string());
+                    if response_format != ResponseFormat::OrthicNative {
+                        response = response.header("x-orthic-session-turn", session.turn.to_string());
+                    }
                 }
 
                 let response = Self::add_tracking_headers(response, &ctx);
@@ -627,7 +630,6 @@ impl<H: Hooks> ProxyService<H> {
         ctx: HookContext,
         response_format: ResponseFormat,
         conversion_policy: orthic_providers::ConversionPolicy,
-        stream_options_injected: bool,
         api_version: format::ApiVersion,
     ) -> Response<BoxBody> {
         // Try hook-based forwarding first (for enterprise mode with DynamicForwarder)
@@ -736,6 +738,10 @@ impl<H: Hooks> ProxyService<H> {
                 // X-Orthic-Dropped or X-Orthic-Cost-USD headers after the stream
                 // body has begun. We report "graceful" regardless of the requested
                 // policy so clients don't incorrectly assume strict enforcement.
+                let strict_downgraded = matches!(
+                    conversion_policy,
+                    orthic_providers::ConversionPolicy::Strict
+                );
                 let effective_streaming_policy = match conversion_policy {
                     orthic_providers::ConversionPolicy::Strict => {
                         orthic_providers::ConversionPolicy::Graceful
@@ -758,11 +764,16 @@ impl<H: Hooks> ProxyService<H> {
                 if response_format != ResponseFormat::OrthicNative {
                     response = response.header("x-orthic-conversion", policy_str);
                 }
-                if stream_options_injected {
-                    response = response.header("x-orthic-stream-options-injected", "true");
+                if strict_downgraded {
+                    response = response.header(
+                        "x-orthic-warning",
+                        "strict conversion policy downgraded to graceful for streaming",
+                    );
                 }
-                // Session turn header (if session_id was provided in request)
-                if ctx.extensions.get("session_id").is_some() {
+                // Session turn header for non-native formats (native has session in the body)
+                if response_format != ResponseFormat::OrthicNative
+                    && ctx.extensions.get("session_id").is_some()
+                {
                     if let Some(turn) = ctx.extensions.get("session_turn") {
                         response = response.header("x-orthic-session-turn", turn);
                     }
@@ -1155,7 +1166,7 @@ mod tests {
             "X-Orthic-Session-Id",
             "X-Orthic-Response-Id",
             "X-Orthic-Session-Turn",
-            "X-Orthic-Stream-Options-Injected",
+            "X-Orthic-Warning",
         ];
         for h in &required {
             assert!(

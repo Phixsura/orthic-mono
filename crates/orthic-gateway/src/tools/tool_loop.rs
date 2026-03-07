@@ -27,14 +27,15 @@ use std::time::{Duration, Instant};
 /// so streaming clients see activity during otherwise-silent tool loops.
 /// Clients that don't recognize custom event types will ignore them per SSE spec.
 ///
+/// The SSE `event:` line carries the event type; the `data:` JSON body contains
+/// only the payload fields (no redundant `"event"` key).
+///
 /// Note: The emission side (via `run_tool_loop_with_progress`) is implemented, but
 /// the consumer side (channel creation in hooks + SSE stream merge in service.rs)
 /// is deferred. Currently `run_tool_loop` passes `None` as the progress sender.
-#[derive(Debug, Clone, Serialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
+#[derive(Debug, Clone)]
 pub enum GatewayEvent {
     /// A tool call is about to be executed.
-    #[serde(rename = "orthic.tool_call_started")]
     ToolCallStarted {
         tool_name: String,
         iteration: u32,
@@ -44,14 +45,12 @@ pub enum GatewayEvent {
     ///
     /// `avg_duration_ms` is the total batch latency divided by tool count
     /// (approximate per-tool duration when tools execute together).
-    #[serde(rename = "orthic.tool_call_completed")]
     ToolCallCompleted {
         tool_name: String,
         avg_duration_ms: u64,
         status: &'static str,
     },
     /// Generic progress update.
-    #[serde(rename = "orthic.progress")]
     Progress {
         phase: &'static str,
         iteration: u32,
@@ -68,9 +67,37 @@ impl GatewayEvent {
         }
     }
 
-    /// Serialize event data for SSE `data:` field.
+    /// Serialize payload-only JSON for the SSE `data:` field.
+    ///
+    /// The event type is communicated via the SSE `event:` line (see
+    /// [`event_type`](Self::event_type)), so it is NOT included in the
+    /// data body to avoid redundancy.
     pub fn to_sse_data(&self) -> String {
-        serde_json::to_string(self)
+        let val = match self {
+            Self::ToolCallStarted {
+                tool_name,
+                iteration,
+                max_iterations,
+            } => serde_json::json!({
+                "tool_name": tool_name,
+                "iteration": iteration,
+                "max_iterations": max_iterations,
+            }),
+            Self::ToolCallCompleted {
+                tool_name,
+                avg_duration_ms,
+                status,
+            } => serde_json::json!({
+                "tool_name": tool_name,
+                "avg_duration_ms": avg_duration_ms,
+                "status": status,
+            }),
+            Self::Progress { phase, iteration } => serde_json::json!({
+                "phase": phase,
+                "iteration": iteration,
+            }),
+        };
+        serde_json::to_string(&val)
             .unwrap_or_else(|_| r#"{"error":"event_serialization_failed"}"#.to_string())
     }
 }
@@ -694,6 +721,8 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
         assert_eq!(parsed["tool_name"], "get_weather");
         assert_eq!(parsed["iteration"], 1);
+        // No redundant "event" key in the data body — event type is in the SSE event: line
+        assert!(parsed.get("event").is_none(), "data body must not contain 'event' key");
     }
 
     #[test]
@@ -708,6 +737,7 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
         assert_eq!(parsed["status"], "ok");
         assert_eq!(parsed["avg_duration_ms"], 150);
+        assert!(parsed.get("event").is_none());
     }
 
     #[test]
@@ -720,6 +750,7 @@ mod tests {
         let data = event.to_sse_data();
         let parsed: serde_json::Value = serde_json::from_str(&data).unwrap();
         assert_eq!(parsed["phase"], "generating");
+        assert!(parsed.get("event").is_none());
     }
 
     // ── ToolLoopMetrics default ──
