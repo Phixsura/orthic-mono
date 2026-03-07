@@ -102,7 +102,7 @@ impl GatewayEvent {
 /// Metrics from the tool loop execution.
 ///
 /// Future: `tool_type_counts: HashMap<String, u32>` could break down calls by
-/// [`ToolType`](orthic_route_protocol::ToolType) (native / webhook / builtin).
+/// `ToolType` (native / webhook / builtin).
 /// Deferred because threading classification through the executor has no
 /// current consumer.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
