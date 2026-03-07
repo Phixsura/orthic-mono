@@ -1013,7 +1013,12 @@ fn format_error_json(fmt: ResponseFormat, status: StatusCode, message: &str) -> 
         // Native format uses Orthic's own error shape.
         ResponseFormat::OrthicNative => serde_json::json!({"error": message}),
     };
-    serde_json::to_string(&json).unwrap_or_else(|_| format!(r#"{{"error":"{}"}}"#, message))
+    serde_json::to_string(&json).unwrap_or_else(|_| {
+        // Fallback: serde_json::to_string should never fail for json!() values,
+        // but if it does, produce safe JSON by escaping the message.
+        let escaped = serde_json::to_string(message).unwrap_or_else(|_| "\"internal error\"".into());
+        format!(r#"{{"error":{}}}"#, escaped)
+    })
 }
 
 fn anthropic_error_type(status: StatusCode) -> &'static str {

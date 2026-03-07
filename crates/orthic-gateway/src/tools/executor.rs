@@ -339,6 +339,13 @@ pub(crate) const MAX_TOOL_RESPONSE_BYTES: u64 = 1_048_576;
 ///
 /// Rejects URLs pointing to localhost, private IPs, link-local,
 /// unspecified addresses, and cloud metadata endpoints.
+///
+/// **Limitation:** Only checks IP addresses that appear directly in the URL.
+/// DNS names that resolve to private IPs bypass this check (e.g.,
+/// `http://evil.com` → `127.0.0.1`). A full defense requires validating
+/// the resolved IP at connect time using a custom DNS resolver/connector.
+/// This is tracked as a known limitation; defense-in-depth (network-level
+/// firewall rules) should be used in production deployments.
 pub(crate) fn validate_endpoint_url(url: &str) -> Result<(), &'static str> {
     use std::net::IpAddr;
 
