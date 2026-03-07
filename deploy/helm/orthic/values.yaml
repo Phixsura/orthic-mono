@@ -339,7 +339,7 @@ redis:
   enabled: true
   architecture: standalone
   auth:
-    enabled: false
+    enabled: true
   master:
     persistence:
       size: 1Gi
