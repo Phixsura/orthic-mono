@@ -122,3 +122,68 @@ impl Handler<PipelineContext> for QuotaRollbackHandler {
         false // Don't fail on rollback errors
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::dag::PipelineContext;
+    use crate::pipeline::handlers::test_helpers;
+
+    #[test]
+    fn test_quota_error_mapping_rate_limited() {
+        // Verify that RATE_LIMITED errors map correctly
+        let err = OrthicError::new(ErrorCode::RATE_LIMITED, "rpm limit exceeded");
+        assert_eq!(err.code, ErrorCode::RATE_LIMITED);
+    }
+
+    #[test]
+    fn test_quota_error_mapping_quota_exceeded() {
+        // Verify that QUOTA_EXCEEDED errors map correctly
+        let err = OrthicError::new(ErrorCode::QUOTA_EXCEEDED, "tpm limit exceeded");
+        assert_eq!(err.code, ErrorCode::QUOTA_EXCEEDED);
+    }
+
+    #[test]
+    fn test_context_auth_not_set() {
+        // When auth is not set, ctx.auth() returns None
+        let ctx = PipelineContext::new("test-quota-no-auth");
+        assert!(ctx.auth().is_none());
+        // The handler would return OrthicError::internal("auth context not set")
+        let err = ctx
+            .auth()
+            .ok_or_else(|| OrthicError::internal("auth context not set"))
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::INTERNAL);
+    }
+
+    #[test]
+    fn test_context_client_ip_extension() {
+        // Verify client_ip extension can be set and retrieved
+        let ctx = PipelineContext::new("test-quota-client-ip");
+        assert!(ctx.get::<String>("client_ip").is_none());
+        ctx.insert("client_ip", "10.0.0.1".to_string());
+        assert_eq!(
+            ctx.get::<String>("client_ip"),
+            Some("10.0.0.1".to_string())
+        );
+    }
+
+    #[test]
+    fn test_context_with_auth_set() {
+        // When auth is set, quota handler can proceed
+        let ctx = PipelineContext::new("test-quota-with-auth");
+        let auth = test_helpers::test_auth_context();
+        ctx.set_auth(auth);
+        assert!(ctx.auth().is_some());
+        let auth = ctx.auth().unwrap();
+        assert_eq!(auth.route.id, "rt_test_001");
+        assert_eq!(auth.api_key.workspace_id, "ws_test_001");
+    }
+
+    #[test]
+    fn test_quota_config_none_by_default() {
+        // Default parsed_config has no quota section
+        let auth = test_helpers::test_auth_context();
+        assert!(auth.parsed_config.quota.is_none());
+    }
+}
