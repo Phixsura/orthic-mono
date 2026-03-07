@@ -656,6 +656,17 @@ export function RouteCreatePage() {
       return;
     }
 
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 63) {
+      toast.error('Route name must be 2-63 characters');
+      return;
+    }
+    const nameRegex = /^[a-z0-9][a-z0-9-]*[a-z0-9]$/;
+    if (!nameRegex.test(trimmedName)) {
+      toast.error('Route name must contain only lowercase letters, numbers, and hyphens');
+      return;
+    }
+
     // Validate targets based on strategy
     if (!['semantic'].includes(strategy)) {
       const validTargets = targets.filter((t) => t.provider_id && t.model);
