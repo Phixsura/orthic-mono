@@ -1,4 +1,5 @@
 import type { ChatLog } from '@/api/console';
+import { useTranslation } from 'react-i18next';
 
 interface LifecycleTiming {
   pipeline_ms?: number;
@@ -21,9 +22,9 @@ function fmt(ms: number | undefined): string {
 }
 
 const segments = [
-  { key: 'pipeline_ms', label: 'Pipeline', color: 'bg-indigo-500', barColor: '#6366f1' },
-  { key: 'provider_request_ms', label: 'Provider', color: 'bg-amber-500', barColor: '#f59e0b' },
-  { key: 'post_response_ms', label: 'Post', color: 'bg-teal-500', barColor: '#14b8a6' },
+  { key: 'pipeline_ms', labelKey: 'trace.phasePipeline', color: 'bg-indigo-500', barColor: '#6366f1' },
+  { key: 'provider_request_ms', labelKey: 'trace.phaseProvider', color: 'bg-amber-500', barColor: '#f59e0b' },
+  { key: 'post_response_ms', labelKey: 'trace.phasePost', color: 'bg-teal-500', barColor: '#14b8a6' },
 ] as const;
 
 interface RequestWaterfallProps {
@@ -31,6 +32,7 @@ interface RequestWaterfallProps {
 }
 
 export function RequestWaterfall({ log }: RequestWaterfallProps) {
+  const { t } = useTranslation();
   const lifecycle = log.lifecycle_timing as LifecycleTiming | undefined;
   const retries = log.retry_attempts as RetryAttempt[] | undefined;
 
@@ -43,7 +45,7 @@ export function RequestWaterfall({ log }: RequestWaterfallProps) {
       {/* Lifecycle waterfall */}
       {lifecycle && total > 0 && (
         <div>
-          <p className="text-xs font-medium uppercase text-slate-500">Request Lifecycle</p>
+          <p className="text-xs font-medium uppercase text-slate-500">{t('trace.requestLifecycle')}</p>
           {/* Stacked bar */}
           <div className="mt-2 flex h-6 rounded overflow-hidden bg-slate-100">
             {segments.map(({ key, barColor }) => {
@@ -62,19 +64,19 @@ export function RequestWaterfall({ log }: RequestWaterfallProps) {
           </div>
           {/* Legend */}
           <div className="mt-1.5 flex items-center gap-4">
-            {segments.map(({ key, label, color }) => {
+            {segments.map(({ key, labelKey, color }) => {
               const ms = lifecycle[key];
               if (ms === undefined || ms === 0) return null;
               return (
                 <div key={key} className="flex items-center gap-1">
                   <div className={`w-2.5 h-2.5 rounded-sm ${color}`} />
-                  <span className="text-[11px] text-slate-600">{label}</span>
+                  <span className="text-[11px] text-slate-600">{t(labelKey)}</span>
                   <span className="text-[10px] font-mono text-slate-400">{fmt(ms)}</span>
                 </div>
               );
             })}
             <span className="ml-auto text-[10px] font-mono text-slate-400">
-              total: {fmt(total)}
+              {t('trace.totalLabel')}{fmt(total)}
             </span>
           </div>
         </div>
@@ -85,19 +87,19 @@ export function RequestWaterfall({ log }: RequestWaterfallProps) {
         <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
           {log.trace_id && (
             <span>
-              <span className="text-slate-400">trace:</span>{' '}
+              <span className="text-slate-400">{t('trace.traceLabel')}</span>{' '}
               <span className="font-mono">{log.trace_id}</span>
             </span>
           )}
           {log.span_id && (
             <span>
-              <span className="text-slate-400">span:</span>{' '}
+              <span className="text-slate-400">{t('trace.spanLabel')}</span>{' '}
               <span className="font-mono">{log.span_id}</span>
             </span>
           )}
           {log.session_id && (
             <span>
-              <span className="text-slate-400">session:</span>{' '}
+              <span className="text-slate-400">{t('trace.sessionLabel')}</span>{' '}
               <span className="font-mono">{log.session_id}</span>
             </span>
           )}
@@ -108,7 +110,7 @@ export function RequestWaterfall({ log }: RequestWaterfallProps) {
       {retries && retries.length > 0 && (
         <div>
           <p className="text-xs font-medium uppercase text-slate-500">
-            Retry Attempts ({retries.length})
+            {t('trace.retryAttempts')} ({retries.length})
           </p>
           <div className="mt-1.5 space-y-1">
             {retries.map((r) => (

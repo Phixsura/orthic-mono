@@ -1,4 +1,5 @@
 import type { ChatLog } from '@/api/console';
+import { useTranslation } from 'react-i18next';
 
 interface HandlerTiming {
   phase: string;
@@ -88,6 +89,7 @@ interface PipelineWaterfallProps {
 }
 
 export function PipelineWaterfall({ log }: PipelineWaterfallProps) {
+  const { t } = useTranslation();
   const timings = log.handler_timings as HandlerTiming[] | undefined;
   if (!timings || timings.length === 0) return null;
 
@@ -96,7 +98,7 @@ export function PipelineWaterfall({ log }: PipelineWaterfallProps) {
 
   return (
     <div>
-      <p className="text-xs font-medium uppercase text-slate-500">Handler Timing</p>
+      <p className="text-xs font-medium uppercase text-slate-500">{t('trace.handlerTiming')}</p>
       <div className="mt-2 space-y-3">
         {phases.map((group) => (
           <div key={group.phase}>
@@ -147,7 +149,7 @@ export function PipelineWaterfall({ log }: PipelineWaterfallProps) {
       {/* Total */}
       <div className="mt-2 flex justify-end">
         <span className="text-[10px] text-slate-400 font-mono">
-          total: {formatDuration(timings.reduce((s, t) => s + t.duration_us, 0))}
+          {t('trace.totalLabel')}{formatDuration(timings.reduce((s, t) => s + t.duration_us, 0))}
         </span>
       </div>
     </div>
