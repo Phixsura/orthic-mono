@@ -1,0 +1,125 @@
+import { useParams, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { sessionsApi } from '@/api/console';
+import { Card } from '@/components/ui';
+import { Hash, Coins, Clock, Zap, CheckCircle, XCircle } from 'lucide-react';
+import { SessionTimeline } from '@/components/trace/SessionTimeline';
+
+function costFmt(usd: number): string {
+  if (usd < 0.01) return `$${usd.toFixed(6)}`;
+  return `$${usd.toFixed(4)}`;
+}
+
+export function SessionDetailPage() {
+  const { id } = useParams<{ id: string }>();
+
+  const { data: detail, isLoading, error } = useQuery({
+    queryKey: ['session-detail', id],
+    queryFn: () => sessionsApi.get(id!),
+    enabled: !!id,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center text-slate-400">
+        Loading session...
+      </div>
+    );
+  }
+
+  if (error || !detail) {
+    return (
+      <div className="space-y-4">
+        <Link to="/sessions" className="text-sm text-indigo-600 hover:text-indigo-700">
+          &larr; Back to Sessions
+        </Link>
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-8 text-center text-rose-700">
+          Session not found or failed to load.
+        </div>
+      </div>
+    );
+  }
+
+  const successRate = detail.request_count > 0
+    ? ((detail.success_count / detail.request_count) * 100).toFixed(1)
+    : '0';
+
+  return (
+    <div className="space-y-6">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-sm">
+        <Link to="/sessions" className="text-indigo-600 hover:text-indigo-700">Sessions</Link>
+        <span className="text-slate-400">/</span>
+        <span className="font-mono text-slate-700 truncate max-w-xs" title={detail.session_id}>
+          {detail.session_id.length > 24
+            ? `${detail.session_id.slice(0, 12)}...${detail.session_id.slice(-8)}`
+            : detail.session_id}
+        </span>
+      </div>
+
+      {/* Summary stats */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <Card>
+          <div className="text-center">
+            <Hash className="mx-auto h-5 w-5 text-slate-400 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Requests</p>
+            <p className="text-xl font-semibold text-slate-900">{detail.request_count}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="text-center">
+            <Zap className="mx-auto h-5 w-5 text-slate-400 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Tokens</p>
+            <p className="text-xl font-semibold text-slate-900">
+              {(detail.total_tokens_in + detail.total_tokens_out).toLocaleString()}
+            </p>
+          </div>
+        </Card>
+        <Card>
+          <div className="text-center">
+            <Coins className="mx-auto h-5 w-5 text-slate-400 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Cost</p>
+            <p className="text-xl font-semibold text-slate-900">{costFmt(detail.total_cost_usd)}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="text-center">
+            <CheckCircle className="mx-auto h-5 w-5 text-emerald-500 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Success</p>
+            <p className="text-xl font-semibold text-emerald-600">{detail.success_count}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="text-center">
+            <XCircle className="mx-auto h-5 w-5 text-rose-500 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Errors</p>
+            <p className="text-xl font-semibold text-rose-600">{detail.error_count}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="text-center">
+            <Clock className="mx-auto h-5 w-5 text-slate-400 mb-1" />
+            <p className="text-[10px] font-medium uppercase text-slate-400">Success Rate</p>
+            <p className="text-xl font-semibold text-slate-900">{successRate}%</p>
+          </div>
+        </Card>
+      </div>
+
+      {/* Timeline */}
+      <Card>
+        <h3 className="text-sm font-semibold text-slate-900 mb-4">Request Timeline</h3>
+        <SessionTimeline requests={detail.requests} />
+      </Card>
+
+      {/* Link to logs */}
+      <div className="text-sm text-slate-500">
+        <Link
+          to={`/logs?session_id=${detail.session_id}`}
+          className="text-indigo-600 hover:text-indigo-700"
+        >
+          View all logs for this session &rarr;
+        </Link>
+      </div>
+    </div>
+  );
+}
