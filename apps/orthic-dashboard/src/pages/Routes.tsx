@@ -52,6 +52,7 @@ export function RoutesPage() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [selectedRoute, setSelectedRoute] = useState<Route | null>(null);
   const [selectedRouteDetail, setSelectedRouteDetail] = useState<RouteWithConfigs | null>(null);
+  const [activateConfirmConfig, setActivateConfirmConfig] = useState<{routeId: string, configId: string} | null>(null);
 
   // Form state for route
   const [routeForm, setRouteForm] = useState<RouteFormData>({
@@ -544,7 +545,7 @@ export function RoutesPage() {
                             variant="secondary"
                             size="sm"
                             onClick={() =>
-                              activateConfigMutation.mutate({
+                              setActivateConfirmConfig({
                                 routeId: selectedRouteDetail.id,
                                 configId: config.id,
                               })
@@ -627,6 +628,21 @@ export function RoutesPage() {
         confirmText="Delete"
         variant="danger"
         loading={deleteMutation.isPending}
+      />
+
+      {/* Activate Config Confirmation */}
+      <ConfirmDialog
+        isOpen={!!activateConfirmConfig}
+        onClose={() => setActivateConfirmConfig(null)}
+        onConfirm={() => {
+          if (activateConfirmConfig) activateConfigMutation.mutate(activateConfirmConfig);
+          setActivateConfirmConfig(null);
+        }}
+        title="Activate Configuration"
+        description="This will change the active configuration for live traffic routing. Are you sure?"
+        confirmText="Activate"
+        variant="warning"
+        loading={activateConfigMutation.isPending}
       />
     </div>
   );

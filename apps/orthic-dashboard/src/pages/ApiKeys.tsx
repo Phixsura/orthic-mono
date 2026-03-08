@@ -14,6 +14,7 @@ export function ApiKeysPage() {
   const [selectedKey, setSelectedKey] = useState<ApiKey | null>(null);
   const [newKeySecret, setNewKeySecret] = useState<string | null>(null);
   const [showSecret, setShowSecret] = useState(false);
+  const [rotateConfirmId, setRotateConfirmId] = useState<string | null>(null);
 
   // Form state
   const [newKeyName, setNewKeyName] = useState('');
@@ -211,7 +212,7 @@ export function ApiKeysPage() {
                           {key.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
                         <button
-                          onClick={() => rotateMutation.mutate(key.id)}
+                          onClick={() => setRotateConfirmId(key.id)}
                           className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
                           title="Rotate key"
                         >
@@ -325,6 +326,21 @@ export function ApiKeysPage() {
         confirmText="Delete"
         variant="danger"
         loading={deleteMutation.isPending}
+      />
+
+      {/* Rotate Confirmation */}
+      <ConfirmDialog
+        isOpen={!!rotateConfirmId}
+        onClose={() => setRotateConfirmId(null)}
+        onConfirm={() => {
+          if (rotateConfirmId) rotateMutation.mutate(rotateConfirmId);
+          setRotateConfirmId(null);
+        }}
+        title="Rotate API Key"
+        description="This will immediately invalidate the current key. Any integrations using this key will stop working. Are you sure?"
+        confirmText="Rotate Key"
+        variant="danger"
+        loading={rotateMutation.isPending}
       />
     </div>
   );
