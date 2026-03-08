@@ -486,7 +486,9 @@ where
         let session_id = format!("sess_{}", uuid::Uuid::new_v4());
 
         // Generate token pair
-        // TODO: M6 - Determine workspace_id from user context
+        // Design decision: workspace_id is not set during OAuth social login because
+        // the user may belong to multiple workspaces. The workspace is selected
+        // post-login via the workspace selector in the dashboard header.
         let token_pair = self.jwt_service.generate_token_pair(
             user_id,
             email,
