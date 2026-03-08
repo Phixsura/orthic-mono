@@ -108,6 +108,8 @@ pub struct ChatLogInfo {
     pub trace_id: Option<String>,
     pub span_id: Option<String>,
     pub session_id: Option<String>,
+    pub response_id: Option<String>,
+    pub previous_response_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -494,6 +496,8 @@ impl From<ChatLog> for ChatLogInfo {
             trace_id: log.trace_id,
             span_id: log.span_id,
             session_id: log.session_id,
+            response_id: log.response_id,
+            previous_response_id: log.previous_response_id,
             created_at: log.created_at,
         }
     }
@@ -617,6 +621,8 @@ mod tests {
             trace_id: None,
             span_id: None,
             session_id: None,
+            response_id: None,
+            previous_response_id: None,
             created_at: now,
         };
 
@@ -682,6 +688,8 @@ mod tests {
             trace_id: None,
             span_id: None,
             session_id: None,
+            response_id: None,
+            previous_response_id: None,
             created_at: now,
         }];
 
