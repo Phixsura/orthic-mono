@@ -205,7 +205,7 @@ export function WebhooksPage() {
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
     },
     onError: () => {
-      toast.error('Failed to update webhook status');
+      toast.error(t('webhooks.updateStatusFailed'));
     },
   });
 

@@ -1283,7 +1283,8 @@
     "deleteFailed": "Failed to delete webhook",
     "deleteConfirm": "Are you sure you want to delete this webhook? This action cannot be undone.",
     "validationError": "Please fill in all required fields and select at least one event.",
-    "loadFailed": "Failed to load webhooks. Please try again."
+    "loadFailed": "Failed to load webhooks. Please try again.",
+    "updateStatusFailed": "Failed to update webhook status"
   },
   "auditLog": {
     "title": "Audit Log",
@@ -1385,7 +1386,8 @@
     "roleUpdated": "User role updated successfully",
     "roleUpdateFailed": "Failed to update user role",
     "statusUpdated": "User status updated successfully",
-    "statusUpdateFailed": "Failed to update user status"
+    "statusUpdateFailed": "Failed to update user status",
+    "loadFailed": "Failed to load users. Please try again."
   },
   "routes": {
     "healthy": "Healthy",
