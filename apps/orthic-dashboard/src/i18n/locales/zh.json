@@ -643,6 +643,18 @@
     "noRoutesAvailable": "暂无可用路由",
     "createRoutesFirst": "请先创建路由以限制 Key 访问"
   },
+  "apiKeys": {
+    "createSuccess": "API Key 创建成功",
+    "createFailed": "创建 API Key 失败",
+    "createDesc": "生成新的 API Key 用于身份验证",
+    "copiedToClipboard": "已复制到剪贴板",
+    "keyCreatedTitle": "API Key 已创建",
+    "keyCreatedDesc": "您的新 API Key 已成功创建",
+    "saveKeySecurely": "请安全保存此 Key",
+    "keyNotVisibleAgain": "离开此页面后将无法再次查看此 Key。",
+    "usageExample": "使用示例",
+    "done": "完成"
+  },
   "logs": {
     "title": "日志",
     "searchLogs": "按 Log ID 搜索...",

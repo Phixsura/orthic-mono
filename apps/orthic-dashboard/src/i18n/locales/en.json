@@ -712,6 +712,18 @@
     "noRoutesAvailable": "No routes available",
     "createRoutesFirst": "Create routes first to restrict key access"
   },
+  "apiKeys": {
+    "createSuccess": "API key created successfully",
+    "createFailed": "Failed to create API key",
+    "createDesc": "Generate a new API key for authentication",
+    "copiedToClipboard": "Copied to clipboard",
+    "keyCreatedTitle": "API Key Created",
+    "keyCreatedDesc": "Your new API key has been created successfully",
+    "saveKeySecurely": "Save this key securely",
+    "keyNotVisibleAgain": "You won't be able to see this key again after leaving this page.",
+    "usageExample": "Usage Example",
+    "done": "Done"
+  },
   "logs": {
     "title": "Logs",
     "searchLogs": "Search by Log ID...",
