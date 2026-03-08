@@ -166,6 +166,12 @@ pub struct ChatLogResponse {
     /// Session ID for multi-request grouping.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// Response ID for chaining (Responses API).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub response_id: Option<String>,
+    /// Previous response ID for building call chains.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_response_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -273,6 +279,8 @@ impl From<ChatLogInfo> for ChatLogResponse {
             trace_id: info.trace_id,
             span_id: info.span_id,
             session_id: info.session_id,
+            response_id: info.response_id,
+            previous_response_id: info.previous_response_id,
             created_at: info.created_at,
         }
     }
