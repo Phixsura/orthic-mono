@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import type { ChatLog } from '@/api/console';
 
 interface HandlerTiming {
@@ -56,6 +57,7 @@ interface TraceComparisonProps {
 }
 
 export function TraceComparison({ logA, logB }: TraceComparisonProps) {
+  const { t } = useTranslation();
   const lifecycleA = logA.lifecycle_timing as LifecycleTiming | undefined;
   const lifecycleB = logB.lifecycle_timing as LifecycleTiming | undefined;
   const handlersA = (logA.handler_timings as HandlerTiming[] | undefined) || [];
@@ -70,23 +72,23 @@ export function TraceComparison({ logA, logB }: TraceComparisonProps) {
     <div className="space-y-5">
       {/* Top-level comparison */}
       <div>
-        <p className="text-xs font-medium uppercase text-slate-500 mb-2">Overview</p>
+        <p className="text-xs font-medium uppercase text-slate-500 mb-2">{t('trace.comparison.overview')}</p>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-100">
-                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">Metric</th>
-                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">A</th>
-                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">B</th>
-                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">Delta</th>
+                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">{t('trace.comparison.metric')}</th>
+                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">{t('trace.comparison.sideA')}</th>
+                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">{t('trace.comparison.sideB')}</th>
+                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">{t('trace.comparison.delta')}</th>
               </tr>
             </thead>
             <tbody className="font-mono">
-              <ComparisonRow label="Latency" a={logA.latency_ms} b={logB.latency_ms} unit="ms" />
-              <ComparisonRow label="TTFB" a={logA.ttft_ms} b={logB.ttft_ms} unit="ms" />
-              <ComparisonRow label="Tokens In" a={logA.tokens_in} b={logB.tokens_in} unit="" lowerIsBetter={false} />
-              <ComparisonRow label="Tokens Out" a={logA.tokens_out} b={logB.tokens_out} unit="" lowerIsBetter={false} />
-              <ComparisonRow label="Cost" a={logA.cost_usd} b={logB.cost_usd} unit="usd" />
+              <ComparisonRow label={t('trace.comparison.latency')} a={logA.latency_ms} b={logB.latency_ms} unit="ms" />
+              <ComparisonRow label={t('trace.comparison.ttfb')} a={logA.ttft_ms} b={logB.ttft_ms} unit="ms" />
+              <ComparisonRow label={t('trace.comparison.tokensIn')} a={logA.tokens_in} b={logB.tokens_in} unit="" lowerIsBetter={false} />
+              <ComparisonRow label={t('trace.comparison.tokensOut')} a={logA.tokens_out} b={logB.tokens_out} unit="" lowerIsBetter={false} />
+              <ComparisonRow label={t('trace.comparison.cost')} a={logA.cost_usd} b={logB.cost_usd} unit="usd" />
             </tbody>
           </table>
         </div>
@@ -95,21 +97,21 @@ export function TraceComparison({ logA, logB }: TraceComparisonProps) {
       {/* Lifecycle comparison */}
       {(lifecycleA || lifecycleB) && (
         <div>
-          <p className="text-xs font-medium uppercase text-slate-500 mb-2">Lifecycle</p>
+          <p className="text-xs font-medium uppercase text-slate-500 mb-2">{t('trace.comparison.lifecycle')}</p>
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-100">
-                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">Phase</th>
-                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">A</th>
-                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">B</th>
-                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">Delta</th>
+                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">{t('trace.comparison.phase')}</th>
+                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">{t('trace.comparison.sideA')}</th>
+                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">{t('trace.comparison.sideB')}</th>
+                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">{t('trace.comparison.delta')}</th>
               </tr>
             </thead>
             <tbody className="font-mono">
-              <ComparisonRow label="Pipeline" a={lifecycleA?.pipeline_ms} b={lifecycleB?.pipeline_ms} unit="ms" />
-              <ComparisonRow label="Provider" a={lifecycleA?.provider_request_ms} b={lifecycleB?.provider_request_ms} unit="ms" />
-              <ComparisonRow label="Post-response" a={lifecycleA?.post_response_ms} b={lifecycleB?.post_response_ms} unit="ms" />
-              <ComparisonRow label="Total" a={lifecycleA?.total_ms} b={lifecycleB?.total_ms} unit="ms" />
+              <ComparisonRow label={t('trace.comparison.pipeline')} a={lifecycleA?.pipeline_ms} b={lifecycleB?.pipeline_ms} unit="ms" />
+              <ComparisonRow label={t('trace.comparison.provider')} a={lifecycleA?.provider_request_ms} b={lifecycleB?.provider_request_ms} unit="ms" />
+              <ComparisonRow label={t('trace.comparison.postResponse')} a={lifecycleA?.post_response_ms} b={lifecycleB?.post_response_ms} unit="ms" />
+              <ComparisonRow label={t('common.total')} a={lifecycleA?.total_ms} b={lifecycleB?.total_ms} unit="ms" />
             </tbody>
           </table>
         </div>
@@ -118,14 +120,14 @@ export function TraceComparison({ logA, logB }: TraceComparisonProps) {
       {/* Handler-level comparison */}
       {allHandlers.length > 0 && (
         <div>
-          <p className="text-xs font-medium uppercase text-slate-500 mb-2">Handler Timing</p>
+          <p className="text-xs font-medium uppercase text-slate-500 mb-2">{t('trace.comparison.handlerTiming')}</p>
           <table className="w-full text-xs">
             <thead>
               <tr className="border-b border-slate-100">
-                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">Handler</th>
-                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">A</th>
-                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">B</th>
-                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">Delta</th>
+                <th className="py-1.5 pr-3 text-left text-slate-400 font-medium">{t('trace.comparison.handler')}</th>
+                <th className="py-1.5 px-3 text-right text-indigo-600 font-medium">{t('trace.comparison.sideA')}</th>
+                <th className="py-1.5 px-3 text-right text-amber-600 font-medium">{t('trace.comparison.sideB')}</th>
+                <th className="py-1.5 pl-3 text-right text-slate-400 font-medium">{t('trace.comparison.delta')}</th>
               </tr>
             </thead>
             <tbody className="font-mono">
@@ -149,21 +151,21 @@ export function TraceComparison({ logA, logB }: TraceComparisonProps) {
 
       {/* Status / Model comparison */}
       <div>
-        <p className="text-xs font-medium uppercase text-slate-500 mb-2">Context</p>
+        <p className="text-xs font-medium uppercase text-slate-500 mb-2">{t('trace.comparison.context')}</p>
         <div className="grid grid-cols-2 gap-4 text-xs">
           <div className="space-y-1">
-            <p className="font-medium text-indigo-600">A</p>
-            <p><span className="text-slate-400">Model:</span> {logA.model || '-'}</p>
-            <p><span className="text-slate-400">Provider:</span> {logA.provider || '-'}</p>
-            <p><span className="text-slate-400">Status:</span> <span className={logA.status === 'success' ? 'text-emerald-600' : 'text-rose-600'}>{logA.status}</span></p>
-            <p><span className="text-slate-400">Streaming:</span> {logA.is_streaming ? 'yes' : 'no'}</p>
+            <p className="font-medium text-indigo-600">{t('trace.comparison.sideA')}</p>
+            <p><span className="text-slate-400">{t('trace.comparison.model')}:</span> {logA.model || '-'}</p>
+            <p><span className="text-slate-400">{t('trace.comparison.providerLabel')}:</span> {logA.provider || '-'}</p>
+            <p><span className="text-slate-400">{t('common.status')}:</span> <span className={logA.status === 'success' ? 'text-emerald-600' : 'text-rose-600'}>{logA.status}</span></p>
+            <p><span className="text-slate-400">{t('trace.comparison.streaming')}:</span> {logA.is_streaming ? t('trace.comparison.yes') : t('trace.comparison.no')}</p>
           </div>
           <div className="space-y-1">
-            <p className="font-medium text-amber-600">B</p>
-            <p><span className="text-slate-400">Model:</span> {logB.model || '-'}</p>
-            <p><span className="text-slate-400">Provider:</span> {logB.provider || '-'}</p>
-            <p><span className="text-slate-400">Status:</span> <span className={logB.status === 'success' ? 'text-emerald-600' : 'text-rose-600'}>{logB.status}</span></p>
-            <p><span className="text-slate-400">Streaming:</span> {logB.is_streaming ? 'yes' : 'no'}</p>
+            <p className="font-medium text-amber-600">{t('trace.comparison.sideB')}</p>
+            <p><span className="text-slate-400">{t('trace.comparison.model')}:</span> {logB.model || '-'}</p>
+            <p><span className="text-slate-400">{t('trace.comparison.providerLabel')}:</span> {logB.provider || '-'}</p>
+            <p><span className="text-slate-400">{t('common.status')}:</span> <span className={logB.status === 'success' ? 'text-emerald-600' : 'text-rose-600'}>{logB.status}</span></p>
+            <p><span className="text-slate-400">{t('trace.comparison.streaming')}:</span> {logB.is_streaming ? t('trace.comparison.yes') : t('trace.comparison.no')}</p>
           </div>
         </div>
       </div>

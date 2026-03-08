@@ -3,6 +3,7 @@
  */
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { X, Plus, Settings, Database, Palette } from 'lucide-react';
 import { MetricSelector } from './MetricSelector';
 import { QueryBuilder } from './QueryBuilder';
@@ -21,6 +22,7 @@ interface PanelConfigModalProps {
 type ConfigTab = 'queries' | 'options' | 'display';
 
 export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfigModalProps) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<ConfigTab>('queries');
   const [title, setTitle] = useState(panel.title);
   const [description, setDescription] = useState(panel.description || '');
@@ -98,7 +100,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
           <div className="flex items-center gap-3">
             <Settings className="w-5 h-5 text-gray-400" />
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Edit Panel
+              {t('dashboard.panelConfig.editPanel')}
             </h3>
           </div>
           <button
@@ -121,7 +123,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
               }`}
             >
               <Database className="w-4 h-4 inline mr-2" />
-              Queries
+              {t('dashboard.panelConfig.queries')}
             </button>
           )}
           <button
@@ -133,7 +135,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
             }`}
           >
             <Palette className="w-4 h-4 inline mr-2" />
-            {isTextPanel ? 'Content' : 'Visualization'}
+            {isTextPanel ? t('dashboard.panelConfig.content') : t('dashboard.panelConfig.visualization')}
           </button>
           <button
             onClick={() => setActiveTab('display')}
@@ -144,7 +146,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
             }`}
           >
             <Settings className="w-4 h-4 inline mr-2" />
-            Display
+            {t('dashboard.panelConfig.display')}
           </button>
         </div>
 
@@ -180,7 +182,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
                           className="w-2 h-2 rounded-full"
                           style={{ backgroundColor: query.color || '#6366f1' }}
                         />
-                        Query {String.fromCharCode(65 + index)}
+                        {t('dashboard.panelConfig.queryLabel', { letter: String.fromCharCode(65 + index) })}
                       </button>
                     ))}
                     <button
@@ -188,7 +190,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
                       className="px-3 py-1.5 text-sm text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg flex items-center gap-1"
                     >
                       <Plus className="w-4 h-4" />
-                      Add Query
+                      {t('dashboard.panelConfig.addQuery')}
                     </button>
                   </div>
 
@@ -204,7 +206,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
 
                   {queries.length === 0 && (
                     <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                      <p>Select a metric from the sidebar to create a query</p>
+                      <p>{t('dashboard.panelConfig.selectMetricPrompt')}</p>
                     </div>
                   )}
                 </div>
@@ -227,7 +229,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
               <div className="max-w-lg space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Title
+                    {t('dashboard.panelConfig.title')}
                   </label>
                   <input
                     type="text"
@@ -238,7 +240,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Description (optional)
+                    {t('dashboard.panelConfig.descriptionOptional')}
                   </label>
                   <textarea
                     value={description}
@@ -258,13 +260,13 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             onClick={handleSave}
             className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
           >
-            Apply
+            {t('common.apply')}
           </button>
         </div>
       </div>
@@ -281,6 +283,7 @@ interface VisualizationOptionsProps {
 }
 
 function VisualizationOptions({ type, options, onChange }: VisualizationOptionsProps) {
+  const { t } = useTranslation();
   switch (type) {
     case 'timeseries':
       return (
@@ -318,7 +321,7 @@ function VisualizationOptions({ type, options, onChange }: VisualizationOptionsP
         />
       );
     default:
-      return <div>Unknown panel type</div>;
+      return <div>{t('dashboard.panelConfig.unknownPanelType')}</div>;
   }
 }
 
@@ -331,22 +334,23 @@ function TimeSeriesOptionsEditor({
   options: TimeSeriesOptions;
   onChange: (options: TimeSeriesOptions) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 max-w-lg">
-      <h4 className="font-medium text-gray-900 dark:text-white">Time Series Options</h4>
+      <h4 className="font-medium text-gray-900 dark:text-white">{t('dashboard.panelConfig.timeSeriesOptions')}</h4>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Chart Style
+          {t('dashboard.panelConfig.chartStyle')}
         </label>
         <select
           value={options.style}
           onChange={(e) => onChange({ ...options, style: e.target.value as 'line' | 'area' | 'bars' })}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
         >
-          <option value="line">Line</option>
-          <option value="area">Area</option>
-          <option value="bars">Bars</option>
+          <option value="line">{t('dashboard.panelConfig.styleLine')}</option>
+          <option value="area">{t('dashboard.panelConfig.styleArea')}</option>
+          <option value="bars">{t('dashboard.panelConfig.styleBars')}</option>
         </select>
       </div>
 
@@ -359,7 +363,7 @@ function TimeSeriesOptionsEditor({
           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         <label htmlFor="showLegend" className="text-sm text-gray-700 dark:text-gray-300">
-          Show Legend
+          {t('dashboard.panelConfig.showLegend')}
         </label>
       </div>
 
@@ -372,13 +376,13 @@ function TimeSeriesOptionsEditor({
           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         <label htmlFor="stacked" className="text-sm text-gray-700 dark:text-gray-300">
-          Stacked
+          {t('dashboard.panelConfig.stacked')}
         </label>
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Line Width
+          {t('dashboard.panelConfig.lineWidth')}
         </label>
         <input
           type="range"
@@ -401,9 +405,10 @@ function PieOptionsEditor({
   options: PieOptions;
   onChange: (options: PieOptions) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 max-w-lg">
-      <h4 className="font-medium text-gray-900 dark:text-white">Pie Chart Options</h4>
+      <h4 className="font-medium text-gray-900 dark:text-white">{t('dashboard.panelConfig.pieChartOptions')}</h4>
 
       <div className="flex items-center gap-2">
         <input
@@ -414,7 +419,7 @@ function PieOptionsEditor({
           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         <label htmlFor="donut" className="text-sm text-gray-700 dark:text-gray-300">
-          Donut Style
+          {t('dashboard.panelConfig.donutStyle')}
         </label>
       </div>
 
@@ -427,7 +432,7 @@ function PieOptionsEditor({
           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         <label htmlFor="showLabels" className="text-sm text-gray-700 dark:text-gray-300">
-          Show Labels
+          {t('dashboard.panelConfig.showLabels')}
         </label>
       </div>
 
@@ -440,7 +445,7 @@ function PieOptionsEditor({
           className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
         />
         <label htmlFor="showLegend" className="text-sm text-gray-700 dark:text-gray-300">
-          Show Legend
+          {t('dashboard.panelConfig.showLegend')}
         </label>
       </div>
     </div>
@@ -454,14 +459,15 @@ function GaugeOptionsEditor({
   options: GaugeOptions;
   onChange: (options: GaugeOptions) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 max-w-lg">
-      <h4 className="font-medium text-gray-900 dark:text-white">Gauge Options</h4>
+      <h4 className="font-medium text-gray-900 dark:text-white">{t('dashboard.panelConfig.gaugeOptions')}</h4>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Min Value
+            {t('dashboard.panelConfig.minValue')}
           </label>
           <input
             type="number"
@@ -472,7 +478,7 @@ function GaugeOptionsEditor({
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Max Value
+            {t('dashboard.panelConfig.maxValue')}
           </label>
           <input
             type="number"
@@ -485,7 +491,7 @@ function GaugeOptionsEditor({
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Unit
+          {t('dashboard.panelConfig.unit')}
         </label>
         <input
           type="text"
@@ -506,42 +512,43 @@ function StatOptionsEditor({
   options: StatOptions;
   onChange: (options: StatOptions) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4 max-w-lg">
-      <h4 className="font-medium text-gray-900 dark:text-white">Stat Options</h4>
+      <h4 className="font-medium text-gray-900 dark:text-white">{t('dashboard.panelConfig.statOptions')}</h4>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Color Mode
+          {t('dashboard.panelConfig.colorMode')}
         </label>
         <select
           value={options.colorMode}
           onChange={(e) => onChange({ ...options, colorMode: e.target.value as StatOptions['colorMode'] })}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
         >
-          <option value="value">Value</option>
-          <option value="background">Background</option>
-          <option value="none">None</option>
+          <option value="value">{t('dashboard.panelConfig.colorValue')}</option>
+          <option value="background">{t('dashboard.panelConfig.colorBackground')}</option>
+          <option value="none">{t('dashboard.panelConfig.colorNone')}</option>
         </select>
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Graph Mode
+          {t('dashboard.panelConfig.graphMode')}
         </label>
         <select
           value={options.graphMode}
           onChange={(e) => onChange({ ...options, graphMode: e.target.value as StatOptions['graphMode'] })}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
         >
-          <option value="none">None</option>
-          <option value="area">Area</option>
+          <option value="none">{t('dashboard.panelConfig.colorNone')}</option>
+          <option value="area">{t('dashboard.panelConfig.styleArea')}</option>
         </select>
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Decimals
+          {t('dashboard.panelConfig.decimals')}
         </label>
         <input
           type="number"
@@ -563,27 +570,28 @@ function TextOptionsEditor({
   options: TextOptions;
   onChange: (options: TextOptions) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <h4 className="font-medium text-gray-900 dark:text-white">Text Content</h4>
+      <h4 className="font-medium text-gray-900 dark:text-white">{t('dashboard.panelConfig.textContent')}</h4>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Mode
+          {t('dashboard.panelConfig.mode')}
         </label>
         <select
           value={options.mode}
           onChange={(e) => onChange({ ...options, mode: e.target.value as TextOptions['mode'] })}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
         >
-          <option value="markdown">Markdown</option>
-          <option value="html">HTML</option>
+          <option value="markdown">{t('dashboard.panelConfig.markdown')}</option>
+          <option value="html">{t('dashboard.panelConfig.html')}</option>
         </select>
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-          Content
+          {t('dashboard.panelConfig.content')}
         </label>
         <textarea
           value={options.content}
