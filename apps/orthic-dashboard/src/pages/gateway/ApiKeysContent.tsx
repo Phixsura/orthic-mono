@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiKeysApi, ApiKey } from '@/api/console';
 import { Button, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
@@ -10,6 +11,7 @@ import toast from 'react-hot-toast';
 type SortOrder = 'desc' | 'asc';
 
 export function ApiKeysContent() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -31,10 +33,10 @@ export function ApiKeysContent() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setDeleteConfirmOpen(false);
       setSelectedKey(null);
-      toast.success('API key deleted');
+      toast.success(t('apiKeys.deleteSuccess'));
     },
     onError: () => {
-      toast.error('Failed to delete API key');
+      toast.error(t('apiKeys.deleteFailed'));
     },
   });
 
@@ -43,7 +45,7 @@ export function ApiKeysContent() {
       apiKeysApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['api-keys'] }),
     onError: () => {
-      toast.error('Failed to update API key status');
+      toast.error(t('apiKeys.updateStatusFailed'));
     },
   });
 
@@ -53,16 +55,16 @@ export function ApiKeysContent() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setRotatedKeySecret(result.secret);
       setRotateConfirmId(null);
-      toast.success('API key rotated');
+      toast.success(t('apiKeys.rotateSuccess'));
     },
     onError: () => {
-      toast.error('Failed to rotate API key');
+      toast.error(t('apiKeys.rotateFailed'));
     },
   });
 
   const handleCopyKey = async (key: string) => {
     const success = await copyToClipboard(key);
-    if (success) toast.success('Copied');
+    if (success) toast.success(t('apiKeys.copiedToClipboard'));
   };
 
   const filteredKeys = useMemo(() => {
@@ -92,7 +94,7 @@ export function ApiKeysContent() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search keys..."
+              placeholder={t('gateway.searchKeys')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-10 w-72 rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -103,17 +105,17 @@ export function ApiKeysContent() {
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <ArrowUpDown className="h-4 w-4" />
-            <span>{sortOrder === 'desc' ? 'Newest' : 'Oldest'}</span>
+            <span>{sortOrder === 'desc' ? t('gateway.newest') : t('gateway.oldest')}</span>
           </button>
         </div>
         <Button onClick={() => navigate('/gateway/api-keys/create')} icon={<Plus className="h-4 w-4" />}>
-          Create Key
+          {t('apiKeys.createKey')}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          Failed to load API keys. Please try again.
+          {t('apiKeys.loadFailed')}
         </div>
       )}
 
@@ -151,7 +153,7 @@ export function ApiKeysContent() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-3">
                   <h3 className="font-semibold text-slate-900">
-                    {key.name || 'Unnamed Key'}
+                    {key.name || t('gateway.unnamedKey')}
                   </h3>
                   <span className={cn(
                     'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium',
@@ -162,10 +164,10 @@ export function ApiKeysContent() {
                     {key.enabled ? (
                       <>
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        Active
+                        {t('common.active')}
                       </>
                     ) : (
-                      'Disabled'
+                      t('common.disabled')
                     )}
                   </span>
                 </div>
@@ -175,10 +177,10 @@ export function ApiKeysContent() {
                   </code>
                   <span className="flex items-center gap-1 text-slate-500">
                     <Clock className="h-3.5 w-3.5" />
-                    {key.last_used_at ? `Used ${formatRelativeTime(key.last_used_at)}` : 'Never used'}
+                    {key.last_used_at ? t('gateway.usedTime', { time: formatRelativeTime(key.last_used_at) }) : t('gateway.neverUsed')}
                   </span>
                   <span className="text-slate-400">
-                    Created {formatRelativeTime(key.created_at)}
+                    {t('gateway.createdTime', { time: formatRelativeTime(key.created_at) })}
                   </span>
                 </div>
               </div>
@@ -188,28 +190,28 @@ export function ApiKeysContent() {
                 <button
                   onClick={() => handleCopyKey(key.key_prefix)}
                   className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                  title="Copy prefix"
+                  title={t('gateway.copyPrefix')}
                 >
                   <Copy className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => navigate(`/gateway/api-keys/${key.id}/edit`)}
                   className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                  title="Edit"
+                  title={t('common.edit')}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => toggleMutation.mutate({ id: key.id, enabled: !key.enabled })}
                   className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                  title={key.enabled ? 'Disable' : 'Enable'}
+                  title={key.enabled ? t('common.disable') : t('common.enable')}
                 >
                   {key.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
                 <button
                   onClick={() => setRotateConfirmId(key.id)}
                   className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                  title="Rotate"
+                  title={t('apiKeys.rotateKey')}
                 >
                   <RotateCw className="h-4 w-4" />
                 </button>
@@ -219,7 +221,7 @@ export function ApiKeysContent() {
                     setDeleteConfirmOpen(true);
                   }}
                   className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                  title="Delete"
+                  title={t('common.delete')}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -232,10 +234,10 @@ export function ApiKeysContent() {
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
             <Key className="h-8 w-8 text-slate-400" />
           </div>
-          <h3 className="mt-4 text-base font-semibold text-slate-900">No API keys</h3>
-          <p className="mt-1 text-sm text-slate-500">Create a key to authenticate your API requests</p>
+          <h3 className="mt-4 text-base font-semibold text-slate-900">{t('gateway.noApiKeysEmpty')}</h3>
+          <p className="mt-1 text-sm text-slate-500">{t('gateway.createKeyToAuth')}</p>
           <Button className="mt-6" onClick={() => navigate('/gateway/api-keys/create')} icon={<Plus className="h-4 w-4" />}>
-            Create API Key
+            {t('gateway.createApiKey')}
           </Button>
         </div>
       )}
@@ -247,16 +249,16 @@ export function ApiKeysContent() {
           setRotatedKeySecret(null);
           setShowSecret(false);
         }}
-        title="New API Key"
+        title={t('gateway.newApiKey')}
         size="md"
       >
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
             <Shield className="h-5 w-5 text-amber-600 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-amber-800">Save this key securely</p>
+              <p className="text-sm font-medium text-amber-800">{t('apiKeys.saveKeySecurely')}</p>
               <p className="mt-0.5 text-sm text-amber-700">
-                You won't be able to see this key again after closing this dialog.
+                {t('apiKeys.keyNotVisibleAgain')}
               </p>
             </div>
           </div>
@@ -287,7 +289,7 @@ export function ApiKeysContent() {
               }}
               icon={<CheckCircle className="h-4 w-4" />}
             >
-              Done
+              {t('apiKeys.done')}
             </Button>
           </ModalFooter>
         </div>
@@ -298,9 +300,9 @@ export function ApiKeysContent() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedKey && deleteMutation.mutate(selectedKey.id)}
-        title="Delete API Key"
-        description={`Are you sure you want to delete "${selectedKey?.name || 'this key'}"? This action cannot be undone.`}
-        confirmText="Delete"
+        title={t('apiKeys.deleteApiKey')}
+        description={t('apiKeys.deleteConfirm', { name: selectedKey?.name || t('gateway.unnamedKey') })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />
@@ -312,9 +314,9 @@ export function ApiKeysContent() {
         onConfirm={() => {
           if (rotateConfirmId) rotateMutation.mutate(rotateConfirmId);
         }}
-        title="Rotate API Key"
-        description="This will immediately invalidate the current key. Any integrations using this key will stop working. Are you sure?"
-        confirmText="Rotate Key"
+        title={t('apiKeys.rotateApiKey')}
+        description={t('apiKeys.rotateConfirm')}
+        confirmText={t('apiKeys.rotateKeyButton')}
         variant="danger"
         loading={rotateMutation.isPending}
       />
