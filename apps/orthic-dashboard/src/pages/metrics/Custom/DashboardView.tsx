@@ -12,6 +12,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   Plus,
@@ -348,7 +349,7 @@ export function DashboardView() {
         setHasUnsavedChanges(false);
       }
     } catch {
-      alert(t('metrics.saveFailed', 'Failed to save dashboard. Please try again.'));
+      toast.error(t('metrics.saveFailed', 'Failed to save dashboard. Please try again.'));
     } finally {
       setIsSaving(false);
     }

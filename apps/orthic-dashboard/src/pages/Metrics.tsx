@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   DollarSign,
   Calendar,
-  Bell,
   Activity,
   Zap,
   CheckCircle,
@@ -185,50 +184,6 @@ const tabs: { id: MetricsTab; labelKey: string; icon: React.ElementType }[] = [
 ];
 
 // --- Components ---
-
-const AlertModal = ({ isOpen, onClose, metricName }: { isOpen: boolean; onClose: () => void; metricName: string }) => {
-  const { t } = useTranslation();
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in duration-200">
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Bell className="w-5 h-5 text-indigo-600" />
-            {t('metrics.configureAlert')}
-          </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600" title={t('common.close')}>
-            <XCircle className="w-6 h-6" />
-          </button>
-        </div>
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.metric')}</label>
-            <input type="text" value={metricName} disabled className="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-600 text-sm" />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.condition')}</label>
-              <select className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 text-sm outline-none">
-                <option>{t('metrics.greaterThan')}</option>
-                <option>{t('metrics.lessThan')}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.threshold')}</label>
-              <input type="number" placeholder="0" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 text-sm outline-none" />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 mt-6">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">{t('common.cancel')}</button>
-            <button onClick={onClose} className="px-4 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm">{t('metrics.saveAlert')}</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 // --- Tab Components ---
 
@@ -2218,8 +2173,6 @@ export function MetricsPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<MetricsTab>('overview');
   const [timeRange, setTimeRange] = useState<TimeRange>('24h');
-  const [alertModalOpen, setAlertModalOpen] = useState(false);
-  const [selectedMetricForAlert, setSelectedMetricForAlert] = useState('');
   const [includeSynthetic, setIncludeSynthetic] = useState(false);
   const [isDemo, setIsDemo] = useState(false);
 
@@ -2246,11 +2199,6 @@ export function MetricsPage() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  const openAlert = (metric: string) => {
-    setSelectedMetricForAlert(metric);
-    setAlertModalOpen(true);
-  };
 
   const handleCustomApply = () => {
     if (customStartDate < customEndDate) {
@@ -2452,7 +2400,7 @@ export function MetricsPage() {
 
       {/* Tab Content - Scrollable Container */}
       <div className="flex-1 min-h-0 overflow-y-auto">
-        {activeTab === 'overview' && <OverviewTab timeRange={timeRange} includeSynthetic={includeSynthetic} openAlert={openAlert} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
+        {activeTab === 'overview' && <OverviewTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
         {activeTab === 'routes' && <RoutesTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
         {activeTab === 'keys' && <ApiKeysTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
         {activeTab === 'providers' && <ProvidersTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
@@ -2460,8 +2408,6 @@ export function MetricsPage() {
         {activeTab === 'costs' && <CostsTab timeRange={timeRange} includeSynthetic={includeSynthetic} customStartDate={customStartDate} customEndDate={customEndDate} isDemo={isDemo} demoData={demoData} />}
       </div>
 
-      {/* Alert Modal */}
-      <AlertModal isOpen={alertModalOpen} onClose={() => setAlertModalOpen(false)} metricName={selectedMetricForAlert} />
     </div>
   );
 }
