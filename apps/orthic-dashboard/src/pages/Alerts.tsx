@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { consoleApi } from '@/api/client';
-import { Card, Button, StatusBadge, Modal, ModalFooter, Input } from '@/components/ui';
+import { Card, Button, StatusBadge, Modal, ModalFooter, Input, ConfirmDialog } from '@/components/ui';
 import {
   Bell,
   Plus,
@@ -95,6 +95,7 @@ export function AlertsPage() {
   const [activeTab, setActiveTab] = useState<'configuration' | 'history'>('configuration');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   // Form state
   const [formName, setFormName] = useState('');
@@ -454,7 +455,7 @@ export function AlertsPage() {
                       <Edit3 className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => deleteMutation.mutate(rule.id)}
+                      onClick={() => setDeleteConfirmId(rule.id)}
                       className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                       title={t('common.delete')}
                     >
@@ -581,6 +582,25 @@ export function AlertsPage() {
           </div>
         </Card>
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={() => {
+          if (deleteConfirmId) {
+            deleteMutation.mutate(deleteConfirmId, {
+              onSuccess: () => setDeleteConfirmId(null),
+            });
+          }
+        }}
+        title={t('alerts.deleteRuleTitle', 'Delete Alert Rule')}
+        description={t('alerts.deleteRuleConfirm', 'Are you sure you want to delete this alert rule? This action cannot be undone.')}
+        confirmText={t('common.delete', 'Delete')}
+        cancelText={t('common.cancel', 'Cancel')}
+        variant="danger"
+        loading={deleteMutation.isPending}
+      />
 
       {/* Create/Edit Alert Rule Modal */}
       <Modal
