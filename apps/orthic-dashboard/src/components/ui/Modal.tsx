@@ -44,10 +44,11 @@ export function Modal({
     }
   }, [isOpen]);
 
-  // Focus trap
+  // Focus trap with focus restoration
   useEffect(() => {
     if (!isOpen || !modalRef.current) return;
 
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     const modal = modalRef.current;
     const focusableSelector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const focusableElements = modal.querySelectorAll<HTMLElement>(focusableSelector);
@@ -69,7 +70,10 @@ export function Modal({
     };
 
     document.addEventListener('keydown', handleTab);
-    return () => document.removeEventListener('keydown', handleTab);
+    return () => {
+      document.removeEventListener('keydown', handleTab);
+      previouslyFocused?.focus();
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -94,6 +98,9 @@ export function Modal({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div
           ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? 'modal-title' : undefined}
           className={cn(
             'relative w-full rounded-xl border border-slate-200 bg-white shadow-xl',
             'animate-scale-in',
@@ -105,7 +112,7 @@ export function Modal({
           {(title || showClose) && (
             <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                {title && <h3 className="text-lg font-semibold text-slate-900">{title}</h3>}
+                {title && <h3 id="modal-title" className="text-lg font-semibold text-slate-900">{title}</h3>}
                 {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
               </div>
               {showClose && (
