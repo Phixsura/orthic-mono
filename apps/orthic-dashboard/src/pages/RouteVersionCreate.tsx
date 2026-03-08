@@ -30,6 +30,7 @@ import {
   Tag,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 
 // ============================================================================
 // Types
@@ -327,6 +328,7 @@ export function RouteVersionCreatePage() {
   const copyFromConfigId = searchParams.get('from');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
 
   // ─────────────────────────────────────────────────────────────────────────
   // Fetch Route
@@ -1092,7 +1094,7 @@ export function RouteVersionCreatePage() {
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Input
                         label="Pattern (regex)"
-                        placeholder="e.g., 代码|编程|code"
+                        placeholder={t('routes.semanticPlaceholder')}
                         value={intent.pattern}
                         onChange={(e) => updateIntent(intent.id, 'pattern', e.target.value)}
                       />

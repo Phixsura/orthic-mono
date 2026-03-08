@@ -31,7 +31,10 @@
     "status": "Status",
     "optional": "optional",
     "add": "Add",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "peak": "Peak",
+    "trend": "Trend",
+    "dateFormat": "{{year}}-{{month}}-{{day}}"
   },
   "errorBoundary": {
     "title": "Something went wrong",
@@ -962,7 +965,16 @@
     "routeName": "Route Name",
     "trend": "Trend",
     "noMatchingRoutes": "No matching routes",
-    "noRouteData": "No route data yet"
+    "noRouteData": "No route data yet",
+    "strategy": {
+      "single": "Single target",
+      "failover": "Failover",
+      "weighted": "Weighted distribution",
+      "roundRobin": "Round robin",
+      "semantic": "Semantic routing",
+      "intelligent": "Intelligent routing"
+    },
+    "semanticPlaceholder": "e.g., code|programming|develop"
   },
   "costs": {
     "timeRange": {
@@ -1314,6 +1326,34 @@
     },
     "custom": {
       "description": "Custom OpenAI-compatible API"
+    }
+  },
+  "demo": {
+    "days": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    },
+    "anomaly": {
+      "lowSuccessRate": "Low success rate",
+      "highLatency": "High latency",
+      "costGrowingFast": "Cost growing too fast",
+      "requestDropSignificant": "Significant request drop"
+    },
+    "cause": {
+      "usageIncrease": "usage increased",
+      "usageDecrease": "usage decreased",
+      "requestSurge": "request surge",
+      "requestDrop": "request drop",
+      "overallTrafficChange": "Overall traffic change",
+      "trafficIncreaseDetail": "Overall request volume increased, possibly due to marketing or product launch",
+      "trafficDecreaseDetail": "Overall request volume decreased, possibly due to degradation or reduced activity",
+      "unknownFactor": "Unknown factor",
+      "needsInvestigation": "Needs further investigation"
     }
   }
 }

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime, cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 
 type SortOrder = 'desc' | 'asc';
 
@@ -51,13 +52,13 @@ function getLast24Hours() {
 }
 
 // Strategy badge colors and labels
-const STRATEGY_CONFIG: Record<string, { color: string; label: string; description: string }> = {
-  single: { color: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', label: 'Single', description: '单一目标' },
-  fallback: { color: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', label: 'Fallback', description: '故障转移' },
-  weighted: { color: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Weighted', description: '权重分配' },
-  round_robin: { color: 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400', label: 'Round Robin', description: '轮询' },
-  semantic: { color: 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', label: 'Semantic', description: '语义路由' },
-  smart: { color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400', label: 'Smart', description: '智能路由' },
+const STRATEGY_CONFIG: Record<string, { color: string; label: string; descriptionKey: string }> = {
+  single: { color: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', label: 'Single', descriptionKey: 'routes.strategy.single' },
+  fallback: { color: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', label: 'Fallback', descriptionKey: 'routes.strategy.failover' },
+  weighted: { color: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Weighted', descriptionKey: 'routes.strategy.weighted' },
+  round_robin: { color: 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400', label: 'Round Robin', descriptionKey: 'routes.strategy.roundRobin' },
+  semantic: { color: 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', label: 'Semantic', descriptionKey: 'routes.strategy.semantic' },
+  smart: { color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400', label: 'Smart', descriptionKey: 'routes.strategy.intelligent' },
 };
 
 // Feature badges - parsed from backend or inferred from route data
@@ -130,6 +131,7 @@ function getRouteFeatures(route: Route): FeatureBadge[] {
 export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
@@ -428,7 +430,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
                             'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
                             strategyConfig.color
                           )}
-                          title={strategyConfig.description}
+                          title={t(strategyConfig.descriptionKey)}
                         >
                           {strategyConfig.label}
                         </span>

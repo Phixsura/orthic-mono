@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { TFunction } from 'i18next';
 
 // Seed-based random number generator for consistent demo data
 function seededRandom(seed: number) {
@@ -277,7 +279,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
   });
 }
 
-function generateByRoute(totalRequests: number, seed: number = 42) {
+function generateByRoute(totalRequests: number, seed: number = 42, t?: TFunction) {
   const routes = [
     { id: 'rt_chat_prod', name: 'Chat API (Production)', strategy: 'fallback', share: 0.32, tags: ['production', 'customer-facing'] },
     { id: 'rt_embed_prod', name: 'Embeddings Service', strategy: 'round_robin', share: 0.22, tags: ['production', 'internal'] },
@@ -422,10 +424,10 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
 
     // 新增: 异常详情
     const anomalyDetails: string[] = [];
-    if (successRate < 98) anomalyDetails.push('成功率偏低');
-    if (latency > 150) anomalyDetails.push('延迟较高');
-    if (changePct > 30) anomalyDetails.push('费用增长过快');
-    if (changePct < -20) anomalyDetails.push('请求量下降明显');
+    if (successRate < 98) anomalyDetails.push(t ? t('demo.anomaly.lowSuccessRate') : 'Low success rate');
+    if (latency > 150) anomalyDetails.push(t ? t('demo.anomaly.highLatency') : 'High latency');
+    if (changePct > 30) anomalyDetails.push(t ? t('demo.anomaly.costGrowingFast') : 'Cost growing too fast');
+    if (changePct < -20) anomalyDetails.push(t ? t('demo.anomaly.requestDropSignificant') : 'Significant request drop');
 
     return {
       route_id: route.id,
@@ -782,9 +784,11 @@ function generateBudgetData(totalCostDollars: number, _seed: number = 42) {
 }
 
 // 生成时段热力图数据 (按小时和星期)
-function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, seed: number = 42) {
+function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, seed: number = 42, t?: TFunction) {
   const heatmapData: { day: number; hour: number; requests: number; cost: number; dayName: string }[] = [];
-  const dayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const dayNames = t
+    ? [t('demo.days.sun'), t('demo.days.mon'), t('demo.days.tue'), t('demo.days.wed'), t('demo.days.thu'), t('demo.days.fri'), t('demo.days.sat')]
+    : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   // 为每个时段分配请求和费用
   for (let day = 0; day < 7; day++) {
@@ -850,7 +854,8 @@ function generateCostAnomalies(
   timeseries: ReturnType<typeof generateTimeseries>,
   byModel: ReturnType<typeof generateByModel>,
   byRoute: ReturnType<typeof generateByRoute>,
-  seed: number = 42
+  seed: number = 42,
+  t?: TFunction,
 ) {
   const anomalies: {
     time: string;
@@ -885,27 +890,27 @@ function generateCostAnomalies(
           primaryCause = model?.model ?? 'gpt-4o';
           causeType = 'model';
           details = changePct > 0
-            ? `${primaryCause} 使用量增加 ${Math.abs(changePct * 0.7).toFixed(0)}%`
-            : `${primaryCause} 使用量减少 ${Math.abs(changePct * 0.6).toFixed(0)}%`;
+            ? `${primaryCause} ${t ? t('demo.cause.usageIncrease') : 'usage increased'} ${Math.abs(changePct * 0.7).toFixed(0)}%`
+            : `${primaryCause} ${t ? t('demo.cause.usageDecrease') : 'usage decreased'} ${Math.abs(changePct * 0.6).toFixed(0)}%`;
         } else if (causeRand < 0.65) {
           // 归因到路由
           const route = byRoute[Math.floor(seededRandom(seed + i * 302) * Math.min(3, byRoute.length))];
           primaryCause = route?.route_name ?? 'Chat API';
           causeType = 'route';
           details = changePct > 0
-            ? `${primaryCause} 请求量激增`
-            : `${primaryCause} 请求量下降`;
+            ? `${primaryCause} ${t ? t('demo.cause.requestSurge') : 'request surge'}`
+            : `${primaryCause} ${t ? t('demo.cause.requestDrop') : 'request drop'}`;
         } else if (causeRand < 0.85) {
           // 归因到流量
-          primaryCause = '整体流量变化';
+          primaryCause = t ? t('demo.cause.overallTrafficChange') : 'Overall traffic change';
           causeType = 'traffic';
           details = changePct > 0
-            ? '整体请求量增加，可能是营销活动或产品发布'
-            : '整体请求量减少，可能是服务降级或用户活跃度下降';
+            ? (t ? t('demo.cause.trafficIncreaseDetail') : 'Overall request volume increased, possibly due to marketing or product launch')
+            : (t ? t('demo.cause.trafficDecreaseDetail') : 'Overall request volume decreased, possibly due to degradation or reduced activity');
         } else {
-          primaryCause = '未知因素';
+          primaryCause = t ? t('demo.cause.unknownFactor') : 'Unknown factor';
           causeType = 'unknown';
-          details = '需要进一步调查';
+          details = t ? t('demo.cause.needsInvestigation') : 'Needs further investigation';
         }
 
         anomalies.push({
@@ -927,6 +932,8 @@ function generateCostAnomalies(
 }
 
 export function useDemoMetrics(timeRange: string) {
+  const { t } = useTranslation();
+
   return useMemo(() => {
     const seed = 42;
     const timeseries = generateTimeseries(timeRange, seed);
@@ -937,23 +944,23 @@ export function useDemoMetrics(timeRange: string) {
     const totalCostDollars = overview.total_cost_micro_cents / 100_000_000;
 
     const byModel = generateByModel(totalRequests, seed);
-    const byRoute = generateByRoute(totalRequests, seed);
+    const byRoute = generateByRoute(totalRequests, seed, t);
     const byApiKey = generateByApiKey(totalRequests, seed);
     const errors = generateErrors(totalErrors, seed);
     const providers = generateProviders(totalRequests, seed);
     const costs = generateCostBreakdown(overview.total_cost_micro_cents, seed);
 
-    // 新增: 缓存统计
+    // Cache stats
     const cacheStats = generateCacheStats(totalRequests, totalCostDollars, seed);
 
-    // 新增: 预算数据
+    // Budget data
     const budget = generateBudgetData(totalCostDollars, seed);
 
-    // 新增: 时段热力图
-    const hourlyHeatmap = generateHourlyHeatmap(totalRequests, totalCostDollars, seed);
+    // Hourly heatmap
+    const hourlyHeatmap = generateHourlyHeatmap(totalRequests, totalCostDollars, seed, t);
 
-    // 新增: 费用异常归因
-    const costAnomalies = generateCostAnomalies(timeseries, byModel, byRoute, seed);
+    // Cost anomaly attribution
+    const costAnomalies = generateCostAnomalies(timeseries, byModel, byRoute, seed, t);
 
     return {
       overview,
@@ -992,7 +999,7 @@ export function useDemoMetrics(timeRange: string) {
         percentage: totalErrors > 0 ? (e.count / totalErrors) * 100 : 0,
       })),
     };
-  }, [timeRange]);
+  }, [timeRange, t]);
 }
 
 export type DemoMetrics = ReturnType<typeof useDemoMetrics>;

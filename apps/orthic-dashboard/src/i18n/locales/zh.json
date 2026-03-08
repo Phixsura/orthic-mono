@@ -31,7 +31,10 @@
     "status": "状态",
     "optional": "可选",
     "add": "添加",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "peak": "峰值",
+    "trend": "趋势",
+    "dateFormat": "{{year}}年{{month}}月{{day}}日"
   },
   "errorBoundary": {
     "title": "出错了",
@@ -893,7 +896,16 @@
     "routeName": "路由名称",
     "trend": "趋势",
     "noMatchingRoutes": "没有匹配的路由",
-    "noRouteData": "暂无路由数据"
+    "noRouteData": "暂无路由数据",
+    "strategy": {
+      "single": "单一目标",
+      "failover": "故障转移",
+      "weighted": "权重分配",
+      "roundRobin": "轮询",
+      "semantic": "语义路由",
+      "intelligent": "智能路由"
+    },
+    "semanticPlaceholder": "e.g., 代码|编程|code"
   },
   "header": {
     "searchPlaceholder": "搜索路由、日志...",
@@ -1312,6 +1324,34 @@
     },
     "custom": {
       "description": "自定义 OpenAI 兼容 API"
+    }
+  },
+  "demo": {
+    "days": {
+      "sun": "周日",
+      "mon": "周一",
+      "tue": "周二",
+      "wed": "周三",
+      "thu": "周四",
+      "fri": "周五",
+      "sat": "周六"
+    },
+    "anomaly": {
+      "lowSuccessRate": "成功率偏低",
+      "highLatency": "延迟较高",
+      "costGrowingFast": "费用增长过快",
+      "requestDropSignificant": "请求量下降明显"
+    },
+    "cause": {
+      "usageIncrease": "使用量增加",
+      "usageDecrease": "使用量减少",
+      "requestSurge": "请求量激增",
+      "requestDrop": "请求量下降",
+      "overallTrafficChange": "整体流量变化",
+      "trafficIncreaseDetail": "整体请求量增加，可能是营销活动或产品发布",
+      "trafficDecreaseDetail": "整体请求量减少，可能是服务降级或用户活跃度下降",
+      "unknownFactor": "未知因素",
+      "needsInvestigation": "需要进一步调查"
     }
   }
 }
