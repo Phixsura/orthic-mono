@@ -32,12 +32,18 @@ export function ApiKeysContent() {
       setSelectedKey(null);
       toast.success('API key deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete API key');
+    },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       apiKeysApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['api-keys'] }),
+    onError: () => {
+      toast.error('Failed to update API key status');
+    },
   });
 
   const rotateMutation = useMutation({
@@ -46,6 +52,9 @@ export function ApiKeysContent() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setRotatedKeySecret(result.secret);
       toast.success('API key rotated');
+    },
+    onError: () => {
+      toast.error('Failed to rotate API key');
     },
   });
 

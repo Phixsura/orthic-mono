@@ -62,6 +62,9 @@ export function ProvidersContent() {
       resetForm();
       toast.success('Provider updated');
     },
+    onError: () => {
+      toast.error('Failed to update provider');
+    },
   });
 
   const deleteMutation = useMutation({
@@ -72,12 +75,18 @@ export function ProvidersContent() {
       setSelectedProvider(null);
       toast.success('Provider deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete provider');
+    },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       providersApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['providers'] }),
+    onError: () => {
+      toast.error('Failed to update provider status');
+    },
   });
 
   const resetForm = () => {
