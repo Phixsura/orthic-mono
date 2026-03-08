@@ -348,6 +348,7 @@ export function RouteCreatePage() {
       setProviderModels((prev) => ({ ...prev, [providerId]: result.models }));
     } catch {
       setProviderModels((prev) => ({ ...prev, [providerId]: [] }));
+      toast.error('Failed to load models for this provider');
     } finally {
       setLoadingModels((prev) => ({ ...prev, [providerId]: false }));
     }
