@@ -2210,6 +2210,13 @@
       "response": "Response"
     }
   },
+  "charts": {
+    "min": "Min",
+    "max": "Max",
+    "avg": "Avg",
+    "current": "Current",
+    "total": "Total"
+  },
   "errors": {
     "unexpected": "An unexpected error occurred",
     "forbidden": "You do not have permission to perform this action",

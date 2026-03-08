@@ -9,6 +9,7 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 
 // Custom styles to override uPlot defaults for Grafana-like appearance
@@ -703,6 +704,7 @@ export function UPlotChart({
   className = '',
   onZoom,
 }: UPlotChartProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<uPlot | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -1089,7 +1091,7 @@ export function UPlotChart({
       <div className={`flex items-center justify-center ${className}`} style={{ height: height === 'auto' ? '100%' : height }}>
         <div className="flex items-center gap-2 text-slate-400">
           <div className="w-5 h-5 border-2 border-slate-600 border-t-indigo-500 rounded-full animate-spin" />
-          <span className="text-sm">Loading...</span>
+          <span className="text-sm">{t('common.loading')}</span>
         </div>
       </div>
     );
@@ -1098,7 +1100,7 @@ export function UPlotChart({
   if (timestamps.length === 0 || series.length === 0) {
     return (
       <div className={`flex items-center justify-center text-slate-500 ${className}`} style={{ height: height === 'auto' ? '100%' : height }}>
-        No data
+        {t('common.noData')}
       </div>
     );
   }
@@ -1125,11 +1127,11 @@ export function UPlotChart({
               <tr className="text-slate-500 border-b border-slate-200">
                 <th className="font-normal px-1 py-0.5 text-left whitespace-nowrap"></th>
                 <th className="w-full"></th>
-                {showMin && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Min</th>}
-                {showMax && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Max</th>}
-                {showAvg && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Avg</th>}
-                {showCurrent && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Current</th>}
-                {showTotal && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Total</th>}
+                {showMin && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.min')}</th>}
+                {showMax && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.max')}</th>}
+                {showAvg && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.avg')}</th>}
+                {showCurrent && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.current')}</th>}
+                {showTotal && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.total')}</th>}
               </tr>
             </thead>
             <tbody>

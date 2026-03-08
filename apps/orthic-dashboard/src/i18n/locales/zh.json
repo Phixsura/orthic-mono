@@ -2209,6 +2209,13 @@
       "response": "响应"
     }
   },
+  "charts": {
+    "min": "最小",
+    "max": "最大",
+    "avg": "平均",
+    "current": "当前",
+    "total": "总计"
+  },
   "errors": {
     "unexpected": "发生了意外错误",
     "forbidden": "您没有权限执行此操作",
