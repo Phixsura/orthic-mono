@@ -25,7 +25,6 @@ export function isCompressionSupported(): boolean {
 export async function compressGzip(data: string): Promise<string> {
   if (!isCompressionSupported()) {
     // Return uncompressed if API not available
-    console.warn('Compression Streams API not supported, skipping compression');
     return data;
   }
 
