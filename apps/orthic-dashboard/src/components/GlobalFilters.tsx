@@ -515,12 +515,7 @@ export function GlobalFilters() {
   // Fetch filter options from backend
   const fetchLabelValues = useCallback(
     async (labelName: string): Promise<string[]> => {
-      try {
-        return await metricsApi.listLabelValues(labelName, timeRange);
-      } catch (error) {
-        console.error(`Failed to fetch ${labelName} values:`, error);
-        return [];
-      }
+      return await metricsApi.listLabelValues(labelName, timeRange);
     },
     [timeRange]
   );
