@@ -101,29 +101,24 @@ export function usePanelData(
       // Fetch data for each query
       const results = await Promise.all(
         panel.queries.map(async (query: PanelQuery) => {
-          try {
-            const response = await metricsApi.queryRange({
-              metric: query.metric,
-              aggregation: query.aggregation,
-              filters: query.filters,
-              group_by: query.groupBy,
-              time_range: timeRange,
-              step,
-            });
+          const response = await metricsApi.queryRange({
+            metric: query.metric,
+            aggregation: query.aggregation,
+            filters: query.filters,
+            group_by: query.groupBy,
+            time_range: timeRange,
+            step,
+          });
 
-            // Convert response to TimeSeriesDataPoint array
-            if (response.series && response.series.length > 0) {
-              return response.series[0].values.map(([timestamp, value]) => ({
-                timestamp,
-                value,
-              }));
-            }
-
-            return [];
-          } catch (error) {
-            console.warn(`Failed to fetch data for query ${query.id}:`, error);
-            return [];
+          // Convert response to TimeSeriesDataPoint array
+          if (response.series && response.series.length > 0) {
+            return response.series[0].values.map(([timestamp, value]) => ({
+              timestamp,
+              value,
+            }));
           }
+
+          return [];
         })
       );
 
@@ -170,28 +165,23 @@ export function usePanelsData(
 
           const queryResults = await Promise.all(
             panel.queries.map(async (query: PanelQuery) => {
-              try {
-                const response = await metricsApi.queryRange({
-                  metric: query.metric,
-                  aggregation: query.aggregation,
-                  filters: query.filters,
-                  group_by: query.groupBy,
-                  time_range: timeRange,
-                  step,
-                });
+              const response = await metricsApi.queryRange({
+                metric: query.metric,
+                aggregation: query.aggregation,
+                filters: query.filters,
+                group_by: query.groupBy,
+                time_range: timeRange,
+                step,
+              });
 
-                if (response.series && response.series.length > 0) {
-                  return response.series[0].values.map(([timestamp, value]) => ({
-                    timestamp,
-                    value,
-                  }));
-                }
-
-                return [];
-              } catch (error) {
-                console.warn(`Failed to fetch data for panel ${panel.id}, query ${query.id}:`, error);
-                return [];
+              if (response.series && response.series.length > 0) {
+                return response.series[0].values.map(([timestamp, value]) => ({
+                  timestamp,
+                  value,
+                }));
               }
+
+              return [];
             })
           );
 
