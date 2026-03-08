@@ -53,8 +53,8 @@ export function RegisterPage() {
 
       setSuccess(true);
       toast.success('Account created successfully!');
-    } catch (err: any) {
-      const message = err?.response?.data?.message || 'Registration failed. Please try again.';
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Registration failed. Please try again.';
       setError(message);
     } finally {
       setLoading(false);

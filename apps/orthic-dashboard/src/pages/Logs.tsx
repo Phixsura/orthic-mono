@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { chatLogsApi, ChatLog } from '@/api/console';
-import { Card, Button, StatusBadge, Modal, ModalFooter } from '@/components/ui';
+import { Card, Button, StatusBadge, StatusBadgeProps, Modal, ModalFooter } from '@/components/ui';
 import { Search, RefreshCw, Eye, ChevronLeft, ChevronRight, Clock, AlertTriangle, X, GitCompare } from 'lucide-react';
 import { PipelineWaterfall } from '@/components/trace/PipelineWaterfall';
 import { RequestWaterfall } from '@/components/trace/RequestWaterfall';
@@ -46,16 +46,16 @@ export function LogsPage() {
     refetchInterval: 30000,
   });
 
-  const getStatusColor = (status: string) => {
+  const getStatusColor = (status: string): StatusBadgeProps['status'] => {
     switch (status) {
       case 'success':
-        return 'success';
+        return 'active';
       case 'error':
         return 'error';
       case 'pending':
-        return 'warning';
+        return 'pending';
       default:
-        return 'default';
+        return 'inactive';
     }
   };
 
@@ -211,7 +211,7 @@ export function LogsPage() {
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-900">{log.model}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={getStatusColor(log.status) as any}>{log.status}</StatusBadge>
+                      <StatusBadge status={getStatusColor(log.status)}>{log.status}</StatusBadge>
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-500">
                       {log.tokens_total ? `${log.tokens_total.toLocaleString()}` : '—'}
@@ -294,7 +294,7 @@ export function LogsPage() {
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
                 <p className="text-xs font-medium uppercase text-slate-500">{t('common.status')}</p>
-                <StatusBadge status={getStatusColor(selectedLog.status) as any} className="mt-1">
+                <StatusBadge status={getStatusColor(selectedLog.status)} className="mt-1">
                   {selectedLog.status}
                 </StatusBadge>
               </div>
