@@ -129,18 +129,12 @@ export function PanelRow({
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
-      console.log('[PanelRow.handleDrop] Drop event received on row', {
-        rowId: row.id,
-        rowTitle: row.title,
-      });
-
       // Check if the drop is on a panel inside the row
       const target = e.target as HTMLElement;
       const isPanelCard = target.closest('[data-panel-card]');
 
       // If dropping on a panel, let the panel handle it
       if (isPanelCard) {
-        console.log('[PanelRow.handleDrop] Dropping on panel inside row, letting panel handle');
         return;
       }
 
@@ -152,25 +146,14 @@ export function PanelRow({
       const panelId = e.dataTransfer.getData('application/panel-id');
       const rowId = e.dataTransfer.getData('application/row-id');
 
-      console.log('[PanelRow.handleDrop] Processing drop', {
-        panelId,
-        rowId,
-        hasOnDropPanel: !!onDropPanel,
-        hasOnDropRow: !!onDropRow,
-      });
-
       // Handle drops on the row header
       if (panelId && onDropPanel) {
-        console.log('[PanelRow] Calling onDropPanel with panelId:', panelId);
         onDropPanel(panelId);
       } else if (rowId && onDropRow) {
-        console.log('[PanelRow] Calling onDropRow with rowId:', rowId);
         onDropRow(rowId);
-      } else {
-        console.log('[PanelRow] No handler called - panelId:', panelId, 'rowId:', rowId);
       }
     },
-    [onDropPanel, onDropRow, row.id, row.title]
+    [onDropPanel, onDropRow]
   );
 
   return (

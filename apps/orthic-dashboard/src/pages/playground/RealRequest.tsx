@@ -74,8 +74,8 @@ const loadSessions = (): ConversationSession[] => {
         messages: s.messages.map(m => ({ ...m, timestamp: new Date(m.timestamp) })),
       }));
     }
-  } catch (e) {
-    console.error('Failed to load sessions', e);
+  } catch {
+    // localStorage read failure is non-critical
   }
   return [];
 };
@@ -84,8 +84,8 @@ const loadSessions = (): ConversationSession[] => {
 const saveSessions = (sessions: ConversationSession[]) => {
   try {
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
-  } catch (e) {
-    console.error('Failed to save sessions', e);
+  } catch {
+    // localStorage write failure is non-critical
   }
 };
 

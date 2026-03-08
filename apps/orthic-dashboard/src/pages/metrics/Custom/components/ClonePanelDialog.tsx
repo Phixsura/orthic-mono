@@ -139,8 +139,7 @@ export function ClonePanelDialog({ isOpen, onClose, panel }: ClonePanelDialogPro
       // Navigate to the dashboard
       navigate(`/metrics/custom/${targetProjectId}/${targetDashboardId}`);
       onClose();
-    } catch (err) {
-      console.error('Failed to clone panel:', err);
+    } catch {
       setError(t('metrics.cloneFailed', 'Failed to clone panel'));
     }
   };
