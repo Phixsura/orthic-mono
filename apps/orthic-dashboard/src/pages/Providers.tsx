@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { providersApi, Provider, CreateProviderRequest, UpdateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
@@ -16,37 +17,45 @@ interface ProviderFilters {
   per_page?: number;
 }
 
-const SOURCE_OPTIONS = [
-  { value: '', label: 'All Sources' },
-  { value: 'platform', label: 'Platform' },
-  { value: 'byok', label: 'BYOK (Bring Your Own Key)' },
-];
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'All Status' },
-  { value: 'true', label: 'Enabled' },
-  { value: 'false', label: 'Disabled' },
-];
-
-const PROVIDER_TYPES = [
-  { value: 'openai', label: 'OpenAI', description: 'GPT-4, GPT-3.5, etc.' },
-  { value: 'anthropic', label: 'Anthropic', description: 'Claude models' },
-  { value: 'azure_openai', label: 'Azure OpenAI', description: 'Microsoft Azure hosted models' },
-  { value: 'openrouter', label: 'OpenRouter', description: 'Multi-provider gateway' },
-  { value: 'deepseek', label: 'DeepSeek', description: 'DeepSeek models' },
-  { value: 'custom', label: 'Custom', description: 'OpenAI-compatible endpoint' },
-];
-
-const FILTER_PROVIDER_TYPES = [
-  { value: '', label: 'All Types' },
-  ...PROVIDER_TYPES.map(t => ({ value: t.value, label: t.label })),
+const PROVIDER_TYPE_KEYS = [
+  { value: 'openai', labelKey: 'providers.typeOpenai', descKey: 'providers.descOpenai' },
+  { value: 'anthropic', labelKey: 'providers.typeAnthropic', descKey: 'providers.descAnthropic' },
+  { value: 'azure_openai', labelKey: 'providers.typeAzureOpenai', descKey: 'providers.descAzureOpenai' },
+  { value: 'openrouter', labelKey: 'providers.typeOpenRouter', descKey: 'providers.descOpenRouter' },
+  { value: 'deepseek', labelKey: 'providers.typeDeepSeek', descKey: 'providers.descDeepSeek' },
+  { value: 'custom', labelKey: 'providers.typeCustom', descKey: 'providers.descCustom' },
 ];
 
 const DEFAULT_PER_PAGE = 20;
 
 export function ProvidersPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
+
+  const SOURCE_OPTIONS = [
+    { value: '', label: t('providers.allSources') },
+    { value: 'platform', label: t('providers.platform') },
+    { value: 'byok', label: t('providers.byok') },
+  ];
+
+  const STATUS_OPTIONS = [
+    { value: '', label: t('providers.allStatus') },
+    { value: 'true', label: t('common.enabled') },
+    { value: 'false', label: t('common.disabled') },
+  ];
+
+  const PROVIDER_TYPES = PROVIDER_TYPE_KEYS.map(pt => ({
+    value: pt.value,
+    label: t(pt.labelKey),
+    description: t(pt.descKey),
+  }));
+
+  const FILTER_PROVIDER_TYPES = [
+    { value: '', label: t('providers.allTypes') },
+    ...PROVIDER_TYPES.map(pt => ({ value: pt.value, label: pt.label })),
+  ];
+
   const [search, setSearch] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -146,10 +155,10 @@ export function ProvidersPage() {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setCreateModalOpen(false);
       resetForm();
-      toast.success('Provider created successfully');
+      toast.success(t('providers.createSuccess'));
     },
     onError: () => {
-      toast.error('Failed to create provider');
+      toast.error(t('providers.createFailed'));
     },
   });
 
@@ -162,10 +171,10 @@ export function ProvidersPage() {
       setEditModalOpen(false);
       setSelectedProvider(null);
       resetForm();
-      toast.success('Provider updated successfully');
+      toast.success(t('providers.updateSuccess'));
     },
     onError: () => {
-      toast.error('Failed to update provider');
+      toast.error(t('providers.updateFailed'));
     },
   });
 
@@ -176,10 +185,10 @@ export function ProvidersPage() {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setDeleteConfirmOpen(false);
       setSelectedProvider(null);
-      toast.success('Provider deleted');
+      toast.success(t('providers.deleteSuccess'));
     },
     onError: () => {
-      toast.error('Failed to delete provider');
+      toast.error(t('providers.deleteFailed'));
     },
   });
 
@@ -191,7 +200,7 @@ export function ProvidersPage() {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
     },
     onError: () => {
-      toast.error('Failed to update provider status');
+      toast.error(t('providers.toggleFailed'));
     },
   });
 
@@ -201,14 +210,14 @@ export function ProvidersPage() {
     onSuccess: (data) => {
       setTestConnectionResult(data);
       if (data.success) {
-        toast.success(`Connection successful! Found ${data.models?.length || 0} models.`);
+        toast.success(t('providers.connectionSuccessModels', { num: data.models?.length || 0 }));
       } else {
-        toast.error(data.error || 'Connection failed');
+        toast.error(data.error || t('providers.connectionFailed'));
       }
     },
     onError: () => {
-      setTestConnectionResult({ success: false, error: 'Failed to test connection' });
-      toast.error('Failed to test connection');
+      setTestConnectionResult({ success: false, error: t('providers.testConnectionFailed') });
+      toast.error(t('providers.testConnectionFailed'));
     },
   });
 
@@ -228,10 +237,10 @@ export function ProvidersPage() {
       setModelsModalOpen(false);
       setSelectedProvider(null);
       setModelsChanged(false);
-      toast.success('Model settings saved');
+      toast.success(t('providers.modelSettingsSaved'));
     },
     onError: () => {
-      toast.error('Failed to save model settings');
+      toast.error(t('providers.modelSettingsFailed'));
     },
   });
 
@@ -324,7 +333,7 @@ export function ProvidersPage() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search providers..."
+                placeholder={t('providers.searchPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="input pl-9"
@@ -339,7 +348,7 @@ export function ProvidersPage() {
               }`}
             >
               <Filter className="h-4 w-4" />
-              Filters
+              {t('common.filters')}
               {hasActiveFilters && (
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-500 text-xs text-white">
                   {[filters.source, filters.provider_type, filters.enabled !== undefined].filter(Boolean).length}
@@ -352,12 +361,12 @@ export function ProvidersPage() {
                 className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
               >
                 <X className="h-4 w-4" />
-                Clear
+                {t('providers.clear')}
               </button>
             )}
           </div>
           <Button onClick={() => setCreateModalOpen(true)} icon={<Plus className="h-4 w-4" />}>
-            Add Provider
+            {t('providers.addProvider')}
           </Button>
         </div>
 
@@ -365,7 +374,7 @@ export function ProvidersPage() {
         {showFilters && (
           <div className="flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/50">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Source</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('providers.source')}</label>
               <select
                 value={filters.source || ''}
                 onChange={(e) => setFilters({ ...filters, source: e.target.value || undefined, page: 1 })}
@@ -380,7 +389,7 @@ export function ProvidersPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Provider Type</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('providers.providerType')}</label>
               <select
                 value={filters.provider_type || ''}
                 onChange={(e) => setFilters({ ...filters, provider_type: e.target.value || undefined, page: 1 })}
@@ -395,7 +404,7 @@ export function ProvidersPage() {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Status</label>
+              <label className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('common.status')}</label>
               <select
                 value={filters.enabled === undefined ? '' : String(filters.enabled)}
                 onChange={(e) => {
@@ -421,7 +430,7 @@ export function ProvidersPage() {
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          Failed to load providers. Please try again.
+          {t('providers.loadFailed')}
         </div>
       )}
 
@@ -452,7 +461,7 @@ export function ProvidersPage() {
                         {provider.name}
                       </h3>
                       <StatusBadge status={provider.enabled ? 'active' : 'inactive'}>
-                        {provider.enabled ? 'Active' : 'Inactive'}
+                        {provider.enabled ? t('common.active') : t('common.inactive')}
                       </StatusBadge>
                     </div>
                     <p className="mt-1 text-sm text-gray-500 capitalize">
@@ -462,7 +471,7 @@ export function ProvidersPage() {
                       <p className="mt-1 text-xs text-gray-400 truncate">{provider.base_url}</p>
                     )}
                     <p className="mt-2 text-xs text-gray-400">
-                      Added {formatDateTime(provider.created_at)}
+                      {t('providers.added', { date: formatDateTime(provider.created_at) })}
                     </p>
                   </div>
                 </div>
@@ -474,7 +483,7 @@ export function ProvidersPage() {
                   onClick={() => toggleMutation.mutate({ id: provider.id, enabled: !provider.enabled })}
                   className="text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
                 >
-                  {provider.enabled ? 'Disable' : 'Enable'}
+                  {provider.enabled ? t('common.disable') : t('common.enable')}
                 </button>
                 {provider.has_api_key && (
                   <button
@@ -483,7 +492,7 @@ export function ProvidersPage() {
                       setModelsModalOpen(true);
                     }}
                     className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
-                    title="View Models"
+                    title={t('providers.viewModels')}
                   >
                     <List className="h-4 w-4" />
                   </button>
@@ -514,13 +523,13 @@ export function ProvidersPage() {
               <Server className="h-6 w-6 text-gray-400" />
             </div>
             <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">
-              No providers yet
+              {t('providers.noProvidersYet')}
             </h3>
             <p className="mt-2 text-sm text-gray-500">
-              Add an LLM provider to start routing requests
+              {t('providers.noProvidersDesc')}
             </p>
             <Button className="mt-4" onClick={() => setCreateModalOpen(true)}>
-              Add Your First Provider
+              {t('providers.addFirstProvider')}
             </Button>
           </div>
         </Card>
@@ -530,9 +539,11 @@ export function ProvidersPage() {
       {pagination && pagination.total > 0 && (
         <div className="flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700">
           <div className="text-sm text-gray-500">
-            Showing {((pagination.page - 1) * pagination.per_page) + 1} to{' '}
-            {Math.min(pagination.page * pagination.per_page, pagination.total)} of{' '}
-            {pagination.total} providers
+            {t('providers.showingPagination', {
+              from: ((pagination.page - 1) * pagination.per_page) + 1,
+              to: Math.min(pagination.page * pagination.per_page, pagination.total),
+              total: pagination.total,
+            })}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -541,7 +552,7 @@ export function ProvidersPage() {
               className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700"
             >
               <ChevronLeft className="h-4 w-4" />
-              Previous
+              {t('providers.previous')}
             </button>
             <div className="flex items-center gap-1">
               {Array.from({ length: Math.min(pagination.total_pages, 5) }, (_, i) => {
@@ -575,7 +586,7 @@ export function ProvidersPage() {
               disabled={pagination.page >= pagination.total_pages}
               className="flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700"
             >
-              Next
+              {t('common.next')}
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -591,21 +602,21 @@ export function ProvidersPage() {
           setSelectedProvider(null);
           resetForm();
         }}
-        title={editModalOpen ? 'Edit Provider' : 'Add Provider'}
+        title={editModalOpen ? t('providers.editProvider') : t('providers.addProvider')}
         size="md"
       >
         <div className="space-y-4">
           <Input
-            label="Provider Name"
-            placeholder="e.g., Production OpenAI"
+            label={t('providers.providerName')}
+            placeholder={t('providers.providerNamePlaceholder')}
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            hint="A friendly name to identify this provider"
+            hint={t('providers.providerNameHint')}
           />
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Provider Type
+              {t('providers.providerType')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {PROVIDER_TYPES.map((type) => (
@@ -628,7 +639,7 @@ export function ProvidersPage() {
 
           <div className="relative">
             <Input
-              label={editModalOpen ? 'API Key (leave empty to keep current)' : 'API Key'}
+              label={editModalOpen ? t('providers.apiKeyKeepCurrent') : t('providers.apiKey')}
               type={showApiKey ? 'text' : 'password'}
               placeholder="sk-..."
               value={formData.api_key ?? ''}
@@ -646,11 +657,11 @@ export function ProvidersPage() {
 
           {(formData.provider_type === 'custom' || formData.provider_type === 'azure_openai') && (
             <Input
-              label="Base URL"
+              label={t('providers.baseUrl')}
               placeholder="https://api.example.com/v1"
               value={formData.base_url}
               onChange={(e) => setFormData({ ...formData, base_url: e.target.value })}
-              hint="Custom API endpoint URL"
+              hint={t('providers.baseUrlHint')}
             />
           )}
 
@@ -661,15 +672,15 @@ export function ProvidersPage() {
               onChange={(e) => setFormEnabled(e.target.checked)}
               className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
-            <span className="text-sm text-gray-600 dark:text-gray-400">Enable this provider</span>
+            <span className="text-sm text-gray-600 dark:text-gray-400">{t('providers.enableThisProvider')}</span>
           </label>
 
           {/* Test Connection Section */}
           <div className="border-t border-gray-200 pt-4 dark:border-gray-700">
             <div className="flex items-center justify-between">
               <div>
-                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Test Connection</h4>
-                <p className="text-xs text-gray-500">Verify your API key works before saving</p>
+                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('providers.testConnection')}</h4>
+                <p className="text-xs text-gray-500">{t('providers.testConnectionDesc')}</p>
               </div>
               <Button
                 variant="secondary"
@@ -687,7 +698,7 @@ export function ProvidersPage() {
                 disabled={!formData.api_key || testConnectionMutation.isPending}
                 icon={testConnectionMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
               >
-                {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
+                {testConnectionMutation.isPending ? t('providers.testing') : t('providers.testConnection')}
               </Button>
             </div>
 
@@ -711,8 +722,8 @@ export function ProvidersPage() {
                         : 'text-error-700 dark:text-error-300'
                     }`}>
                       {testConnectionResult.success
-                        ? `Connection successful! Found ${testConnectionResult.models?.length || 0} models.`
-                        : 'Connection failed'}
+                        ? t('providers.connectionSuccessModels', { num: testConnectionResult.models?.length || 0 })
+                        : t('providers.connectionFailed')}
                     </p>
                     {testConnectionResult.error && (
                       <p className="mt-1 text-xs text-error-600 dark:text-error-400">
@@ -721,7 +732,7 @@ export function ProvidersPage() {
                     )}
                     {testConnectionResult.success && testConnectionResult.models && testConnectionResult.models.length > 0 && (
                       <div className="mt-2">
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Available models (first 5):</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{t('providers.availableModelsFirst5')}</p>
                         <div className="flex flex-wrap gap-1">
                           {testConnectionResult.models.slice(0, 5).map((model) => (
                             <span
@@ -733,7 +744,7 @@ export function ProvidersPage() {
                           ))}
                           {testConnectionResult.models.length > 5 && (
                             <span className="text-xs text-gray-500">
-                              +{testConnectionResult.models.length - 5} more
+                              {t('providers.moreModels', { num: testConnectionResult.models.length - 5 })}
                             </span>
                           )}
                         </div>
@@ -754,7 +765,7 @@ export function ProvidersPage() {
                 resetForm();
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() => {
@@ -771,7 +782,7 @@ export function ProvidersPage() {
               }}
               loading={createMutation.isPending || updateMutation.isPending}
             >
-              {editModalOpen ? 'Save Changes' : 'Add Provider'}
+              {editModalOpen ? t('providers.saveChanges') : t('providers.addProvider')}
             </Button>
           </ModalFooter>
         </div>
@@ -782,9 +793,9 @@ export function ProvidersPage() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedProvider && deleteMutation.mutate(selectedProvider.id)}
-        title="Delete Provider"
-        description={`Are you sure you want to delete "${selectedProvider?.name}"? All routes using this provider will stop working.`}
-        confirmText="Delete"
+        title={t('providers.deleteProvider')}
+        description={t('providers.deleteProviderConfirm', { name: selectedProvider?.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />
@@ -797,19 +808,19 @@ export function ProvidersPage() {
           setSelectedProvider(null);
           setModelsChanged(false);
         }}
-        title={`Models - ${selectedProvider?.name || ''}`}
+        title={t('providers.modelsTitle', { name: selectedProvider?.name || '' })}
         size="md"
       >
         <div className="space-y-4">
           {modelsLoading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-primary-500" />
-              <span className="ml-3 text-gray-500">Loading models...</span>
+              <span className="ml-3 text-gray-500">{t('providers.loadingModels')}</span>
             </div>
           ) : modelsError ? (
             <div className="rounded-lg border border-error-200 bg-error-50 p-4 dark:border-error-900 dark:bg-error-900/20">
               <p className="text-sm text-error-600 dark:text-error-400">
-                Failed to load models. Please check the provider configuration.
+                {t('providers.modelsLoadFailed')}
               </p>
             </div>
           ) : modelsData?.models && modelsData.models.length > 0 ? (
@@ -823,17 +834,17 @@ export function ProvidersPage() {
                   {enabledModels.size === modelsData.models.length ? (
                     <>
                       <Square className="h-4 w-4" />
-                      Deselect All
+                      {t('providers.deselectAll')}
                     </>
                   ) : (
                     <>
                       <CheckSquare className="h-4 w-4" />
-                      Select All
+                      {t('providers.selectAll')}
                     </>
                   )}
                 </button>
                 <span className="text-sm text-gray-500">
-                  {enabledModels.size} of {modelsData.models.length} enabled
+                  {t('providers.enabledOfTotal', { enabled: enabledModels.size, total: modelsData.models.length })}
                 </span>
               </div>
 
@@ -877,14 +888,14 @@ export function ProvidersPage() {
             </>
           ) : (
             <div className="py-8 text-center text-gray-500">
-              No models available from this provider.
+              {t('providers.noModelsAvailable')}
             </div>
           )}
 
           <div className="text-xs text-gray-400">
-            {modelsData?.models?.length || 0} model(s) available
+            {t('providers.modelsAvailableNum', { num: modelsData?.models?.length || 0 })}
             {modelsChanged && (
-              <span className="ml-2 text-warning-600">• Unsaved changes</span>
+              <span className="ml-2 text-warning-600">{t('providers.unsavedChanges')}</span>
             )}
           </div>
 
@@ -897,14 +908,14 @@ export function ProvidersPage() {
                 setModelsChanged(false);
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={handleSaveModels}
               loading={saveModelsMutation.isPending}
               disabled={!modelsChanged || enabledModels.size === 0}
             >
-              Save Changes
+              {t('providers.saveChanges')}
             </Button>
           </ModalFooter>
         </div>
