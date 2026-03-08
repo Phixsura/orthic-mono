@@ -2134,6 +2134,7 @@ function ErrorsTab({
 
 // Demo mode warning banner component
 function DemoBanner({ onExit }: { onExit: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="relative overflow-hidden">
       {/* Animated yellow-black striped background */}
@@ -2153,15 +2154,15 @@ function DemoBanner({ onExit }: { onExit: () => void }) {
       <div className="relative flex items-center justify-between px-4 py-2 bg-gradient-to-r from-amber-500/90 via-amber-400/90 to-amber-500/90">
         <div className="flex items-center gap-3">
           <FlaskConical className="w-5 h-5 text-slate-900" />
-          <span className="font-bold text-slate-900">DEMO MODE</span>
-          <span className="text-slate-800 text-sm">You are viewing sample data for demonstration purposes</span>
+          <span className="font-bold text-slate-900">{t('metrics.demoMode')}</span>
+          <span className="text-slate-800 text-sm">{t('metrics.demoDescription')}</span>
         </div>
         <button
           onClick={onExit}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          Exit Demo
+          {t('metrics.exitDemo')}
         </button>
       </div>
     </div>
@@ -2302,7 +2303,7 @@ export function MetricsPage() {
               }`}
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              {isDemo ? 'Demo' : 'View Demo'}
+              {isDemo ? t('metrics.demo') : t('metrics.viewDemo')}
             </button>
 
             {/* Custom Range Button */}
