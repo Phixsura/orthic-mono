@@ -491,7 +491,45 @@
       "provider": "Provider",
       "requests": "请求数",
       "noResults": "未找到匹配的模型",
-      "noData": "暂无模型数据"
+      "noData": "暂无模型数据",
+      "availability": "可用性",
+      "successRate": "成功率",
+      "modelsCount": "模型 ({{num}})",
+      "noProviderData": "暂无提供商数据",
+      "noLatencyData": "API 暂无延迟数据",
+      "latencySubtitle": "平均 / P95 / P99"
+    },
+    "errors": {
+      "authFailuresDesc": "无效或过期的 API Key",
+      "signatureFailuresDesc": "HMAC 签名验证失败",
+      "blockedRequestsDesc": "安全策略违规",
+      "inputBlockedDesc": "输入内容被护栏拦截",
+      "outputBlockedDesc": "输出内容被护栏拦截",
+      "piiDetectedDesc": "检测到个人身份信息",
+      "injectionDetectedDesc": "检测到提示词注入尝试",
+      "quotaExceededDesc": "速率限制或配额超限",
+      "providerErrorsDesc": "LLM 提供商返回错误",
+      "ofRequests": "共 {{total}} 个请求",
+      "securitySubtitle": "认证 + 签名 + 拦截",
+      "guardrailSubtitle": "输入/输出 + PII + 注入",
+      "quotaSubtitle": "速率限制违规",
+      "errorCountPerBucket": "每时间段错误数",
+      "errorsLabel": "错误",
+      "breakdownByCategory": "按类别分布",
+      "routeColumn": "路由",
+      "errorsColumn": "错误",
+      "errorRateColumn": "错误率",
+      "noRouteErrorData": "暂无路由错误数据"
+    },
+    "keys": {
+      "ofTotal": "共 {{total}} 个",
+      "noTrendData": "暂无趋势数据",
+      "keyColumn": "Key",
+      "requestsColumn": "请求数",
+      "tokensColumn": "Token",
+      "successColumn": "成功率",
+      "noMatchingKeys": "未找到匹配的 Key",
+      "noData": "暂无 API Key 数据"
     }
   },
   "overview": {

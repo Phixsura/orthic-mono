@@ -419,7 +419,7 @@ export function KeysTab({
         <MetricCard
           title={t('metrics.activeKeys', 'Active Keys')}
           value={summary.activeKeys}
-          subtitle={`of ${summary.totalKeys} total`}
+          subtitle={t('metrics.keys.ofTotal', 'of {{total}} total', { total: summary.totalKeys })}
           icon={Key}
           loading={loading}
         />
@@ -486,7 +486,7 @@ export function KeysTab({
               </ResponsiveContainer>
             ) : (
               <div className="flex items-center justify-center h-full text-sm text-slate-400">
-                Trend data not available
+                {t('metrics.keys.noTrendData', 'Trend data not available')}
               </div>
             )}
           </ChartCard>
@@ -555,10 +555,10 @@ export function KeysTab({
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Key</th>
-                    <th className="px-4 py-2 text-right font-medium">Requests</th>
-                    <th className="px-4 py-2 text-right font-medium">Tokens</th>
-                    <th className="px-4 py-2 text-right font-medium">Success</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('metrics.keys.keyColumn', 'Key')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.requestsColumn', 'Requests')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.tokensColumn', 'Tokens')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.successColumn', 'Success')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -590,7 +590,7 @@ export function KeysTab({
                   {filteredKeys.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                        {searchQuery ? 'No matching keys found' : 'No API keys data available'}
+                        {searchQuery ? t('metrics.keys.noMatchingKeys', 'No matching keys found') : t('metrics.keys.noData', 'No API keys data available')}
                       </td>
                     </tr>
                   )}
