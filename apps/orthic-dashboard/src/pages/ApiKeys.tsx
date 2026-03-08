@@ -47,6 +47,9 @@ export function ApiKeysPage() {
       setSelectedKey(null);
       toast.success('API key deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete API key');
+    },
   });
 
   // Toggle enabled mutation
@@ -55,6 +58,9 @@ export function ApiKeysPage() {
       apiKeysApi.update(id, { enabled }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+    },
+    onError: () => {
+      toast.error('Failed to update API key status');
     },
   });
 
@@ -65,6 +71,9 @@ export function ApiKeysPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setNewKeySecret(result.secret);
       toast.success('API key rotated successfully');
+    },
+    onError: () => {
+      toast.error('Failed to rotate API key');
     },
   });
 

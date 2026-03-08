@@ -170,11 +170,17 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
       setSelectedRoute(null);
       toast.success('Route deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete route');
+    },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => routesApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routes'] }),
+    onError: () => {
+      toast.error('Failed to update route status');
+    },
   });
 
   const handleNavigateToDetail = (route: Route) => {

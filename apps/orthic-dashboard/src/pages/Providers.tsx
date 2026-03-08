@@ -178,6 +178,9 @@ export function ProvidersPage() {
       setSelectedProvider(null);
       toast.success('Provider deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete provider');
+    },
   });
 
   // Toggle enabled mutation
@@ -186,6 +189,9 @@ export function ProvidersPage() {
       providersApi.update(id, { enabled }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
+    },
+    onError: () => {
+      toast.error('Failed to update provider status');
     },
   });
 

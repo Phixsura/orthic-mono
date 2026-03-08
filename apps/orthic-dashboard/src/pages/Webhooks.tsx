@@ -204,6 +204,9 @@ export function WebhooksPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
     },
+    onError: () => {
+      toast.error('Failed to update webhook status');
+    },
   });
 
   const openCreateModal = () => {

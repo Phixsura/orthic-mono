@@ -173,6 +173,9 @@ export function AlertsPage() {
       queryClient.invalidateQueries({ queryKey: ['alert-rules'] });
       toast.success(t('alerts.ruleDeleted'));
     },
+    onError: () => {
+      toast.error('Failed to delete alert rule');
+    },
   });
 
   // Toggle mutation
@@ -181,6 +184,9 @@ export function AlertsPage() {
       consoleApi.patch(`/alerts/rules/${id}`, { enabled }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['alert-rules'] });
+    },
+    onError: () => {
+      toast.error('Failed to update alert rule status');
     },
   });
 

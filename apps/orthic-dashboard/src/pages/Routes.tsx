@@ -107,6 +107,9 @@ export function RoutesPage() {
       setSelectedRoute(null);
       toast.success('Route deleted');
     },
+    onError: () => {
+      toast.error('Failed to delete route');
+    },
   });
 
   // Toggle enabled mutation
@@ -114,6 +117,9 @@ export function RoutesPage() {
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => routesApi.update(id, { enabled }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
+    },
+    onError: () => {
+      toast.error('Failed to update route status');
     },
   });
 
@@ -141,6 +147,9 @@ export function RoutesPage() {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       queryClient.invalidateQueries({ queryKey: ['route', selectedRouteDetail?.id] });
       toast.success('Configuration activated');
+    },
+    onError: () => {
+      toast.error('Failed to activate configuration');
     },
   });
 

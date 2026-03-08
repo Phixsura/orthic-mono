@@ -125,6 +125,9 @@ export function RouteEditPage() {
       toast.success('Route deleted');
       navigate('/gateway?tab=routes');
     },
+    onError: () => {
+      toast.error('Failed to delete route');
+    },
   });
 
   const toggleMutation = useMutation({
@@ -133,6 +136,9 @@ export function RouteEditPage() {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
       queryClient.invalidateQueries({ queryKey: ['routes'] });
     },
+    onError: () => {
+      toast.error('Failed to update route status');
+    },
   });
 
   const activateConfigMutation = useMutation({
@@ -140,6 +146,9 @@ export function RouteEditPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
       toast.success('Version activated');
+    },
+    onError: () => {
+      toast.error('Failed to activate configuration');
     },
   });
 
@@ -150,6 +159,9 @@ export function RouteEditPage() {
       setDeleteConfigConfirmOpen(false);
       setSelectedConfigId(null);
       toast.success('Version deleted');
+    },
+    onError: () => {
+      toast.error('Failed to delete configuration');
     },
   });
 
