@@ -130,3 +130,94 @@ fn default_disclaimer(matches: &[crate::filter::LiabilityMatch]) -> String {
 
     format!("\n\n---\nDisclaimer: {}", parts.join(" "))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filter::LiabilityMatch;
+    use crate::pipeline::dag::Handler;
+    use orthic_route_protocol::{LiabilityRiskLevel, LiabilityType};
+
+    fn make_match(liability_type: LiabilityType) -> LiabilityMatch {
+        LiabilityMatch {
+            liability_type,
+            pattern: "test pattern".to_string(),
+            matched_text: "test matched".to_string(),
+            start: 0,
+            end: 12,
+            risk_level: LiabilityRiskLevel::High,
+            language: "en",
+        }
+    }
+
+    #[test]
+    fn test_handler_name() {
+        let handler = LiabilityHandler;
+        assert_eq!(handler.name(), "liability_detector");
+    }
+
+    #[test]
+    fn test_handler_not_required() {
+        let handler = LiabilityHandler;
+        assert!(!handler.required());
+    }
+
+    #[test]
+    fn test_default_disclaimer_medical() {
+        let matches = vec![make_match(LiabilityType::MedicalAdvice)];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("not medical advice"));
+        assert!(disclaimer.contains("healthcare professional"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_legal() {
+        let matches = vec![make_match(LiabilityType::LegalAdvice)];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("not legal advice"));
+        assert!(disclaimer.contains("licensed attorney"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_financial() {
+        let matches = vec![make_match(LiabilityType::FinancialAdvice)];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("not financial advice"));
+        assert!(disclaimer.contains("risk"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_unknown_type_falls_back_to_ai_generated() {
+        let matches = vec![make_match(LiabilityType::PriceGuarantee)];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("AI-generated"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_empty_matches() {
+        let matches: Vec<LiabilityMatch> = vec![];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("AI-generated"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_multiple_types() {
+        let matches = vec![
+            make_match(LiabilityType::MedicalAdvice),
+            make_match(LiabilityType::LegalAdvice),
+            make_match(LiabilityType::FinancialAdvice),
+        ];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.contains("not medical advice"));
+        assert!(disclaimer.contains("not legal advice"));
+        assert!(disclaimer.contains("not financial advice"));
+        assert!(!disclaimer.contains("AI-generated"));
+    }
+
+    #[test]
+    fn test_default_disclaimer_has_separator() {
+        let matches = vec![make_match(LiabilityType::MedicalAdvice)];
+        let disclaimer = default_disclaimer(&matches);
+        assert!(disclaimer.starts_with("\n\n---\nDisclaimer: "));
+    }
+}
