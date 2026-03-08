@@ -1107,5 +1107,213 @@
       "costConcentratedInSingleRouteDesc": "{{name}} accounts for {{percentage}}%, consider optimizing this route's model configuration",
       "targetedOptimization": "Targeted optimization possible"
     }
+  },
+  "providerCreate": {
+    "openai": {
+      "description": "GPT series, o-series reasoning models"
+    },
+    "anthropic": {
+      "description": "Claude series conversation models"
+    },
+    "google": {
+      "description": "Gemini multimodal models"
+    },
+    "xai": {
+      "description": "Grok conversation and vision models"
+    },
+    "deepseek": {
+      "description": "Chat, reasoning, and code models"
+    },
+    "groq": {
+      "description": "LPU ultra-low latency inference"
+    },
+    "openrouter": {
+      "description": "Multi-model aggregation gateway (300+)"
+    },
+    "azureOpenai": {
+      "description": "Azure-hosted OpenAI models"
+    },
+    "vertexAi": {
+      "description": "Enterprise Gemini and Claude"
+    },
+    "databricks": {
+      "description": "DBRX, Mosaic ML models"
+    },
+    "ai21": {
+      "description": "Jamba series models"
+    },
+    "reka": {
+      "description": "Multimodal reasoning models"
+    },
+    "writer": {
+      "description": "Enterprise content generation models"
+    },
+    "watsonx": {
+      "description": "IBM enterprise AI platform"
+    },
+    "snowflake": {
+      "description": "Snowflake built-in AI features"
+    },
+    "oracle": {
+      "description": "Oracle Cloud generative AI"
+    },
+    "doubao": {
+      "label": "Doubao",
+      "description": "ByteDance large language model"
+    },
+    "qwen": {
+      "label": "Qwen",
+      "description": "Alibaba Cloud multimodal LLM"
+    },
+    "zhipu": {
+      "label": "Zhipu AI",
+      "description": "GLM conversation and vision models"
+    },
+    "baidu": {
+      "label": "Baidu ERNIE",
+      "description": "ERNIE series large models"
+    },
+    "moonshot": {
+      "label": "Moonshot",
+      "description": "Kimi long-context models"
+    },
+    "minimax": {
+      "description": "Chat and speech synthesis models"
+    },
+    "yi": {
+      "label": "01.AI",
+      "description": "Yi conversation and vision models"
+    },
+    "baichuan": {
+      "label": "Baichuan",
+      "description": "Baichuan intelligent LLM"
+    },
+    "stepfun": {
+      "label": "StepFun",
+      "description": "Step multimodal models"
+    },
+    "hunyuan": {
+      "label": "Hunyuan",
+      "description": "Tencent Hunyuan LLM"
+    },
+    "spark": {
+      "label": "Spark",
+      "description": "iFlytek Spark models"
+    },
+    "sensetime": {
+      "label": "SenseTime",
+      "description": "SenseTime multimodal LLM"
+    },
+    "tiangong": {
+      "label": "Tiangong",
+      "description": "Kunlun Tiangong LLM"
+    },
+    "internlm": {
+      "label": "InternLM",
+      "description": "Shanghai AI Lab open-source models"
+    },
+    "ai360": {
+      "label": "360 AI Brain",
+      "description": "360 Group large models"
+    },
+    "coze": {
+      "label": "Coze",
+      "description": "ByteDance AI Bot platform"
+    },
+    "siliconflow": {
+      "label": "SiliconFlow",
+      "description": "Cost-effective model inference platform"
+    },
+    "together": {
+      "description": "Open-source model inference platform"
+    },
+    "fireworks": {
+      "description": "High-performance open-source model inference"
+    },
+    "perplexity": {
+      "description": "Web search augmented models"
+    },
+    "anyscale": {
+      "description": "Ray distributed inference platform"
+    },
+    "lepton": {
+      "description": "Open-source model cloud inference"
+    },
+    "octoai": {
+      "description": "Efficient model inference service"
+    },
+    "replicate": {
+      "description": "One-click open-source model deployment"
+    },
+    "huggingface": {
+      "description": "Model community inference API"
+    },
+    "cerebras": {
+      "description": "Chip-accelerated ultra-fast inference"
+    },
+    "sambanova": {
+      "description": "RDU chip-accelerated inference"
+    },
+    "hyperbolic": {
+      "description": "Open-source model inference service"
+    },
+    "novita": {
+      "description": "Chat and image generation"
+    },
+    "nebius": {
+      "description": "Cloud model inference service"
+    },
+    "deepinfra": {
+      "description": "Low-cost open-source model inference"
+    },
+    "cloudflare": {
+      "description": "Edge AI inference service"
+    },
+    "modal": {
+      "description": "Serverless GPU inference"
+    },
+    "runpod": {
+      "description": "GPU cloud computing inference"
+    },
+    "baseten": {
+      "description": "Model deployment and inference platform"
+    },
+    "lambda": {
+      "description": "GPU cloud inference service"
+    },
+    "voyage": {
+      "description": "High-quality vector embeddings"
+    },
+    "jina": {
+      "description": "Vector embeddings and reranking"
+    },
+    "stability": {
+      "description": "Stable Diffusion image generation"
+    },
+    "runway": {
+      "description": "AI video generation"
+    },
+    "kling": {
+      "label": "Kling AI",
+      "description": "Kuaishou video generation models"
+    },
+    "elevenlabs": {
+      "description": "Speech synthesis and cloning"
+    },
+    "assemblyai": {
+      "description": "Speech recognition and transcription"
+    },
+    "ollama": {
+      "description": "Run models locally"
+    },
+    "lmstudio": {
+      "description": "Local model GUI"
+    },
+    "vllm": {
+      "description": "High-throughput inference server"
+    },
+    "custom": {
+      "description": "Custom OpenAI-compatible API"
+    }
   }
 }

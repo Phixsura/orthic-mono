@@ -1105,5 +1105,213 @@
       "costConcentratedInSingleRouteDesc": "{{name}} 占 {{percentage}}%，考虑优化该路由的模型配置",
       "targetedOptimization": "可针对性优化"
     }
+  },
+  "providerCreate": {
+    "openai": {
+      "description": "GPT 系列, o 系列推理模型"
+    },
+    "anthropic": {
+      "description": "Claude 系列对话模型"
+    },
+    "google": {
+      "description": "Gemini 多模态模型"
+    },
+    "xai": {
+      "description": "Grok 对话与视觉模型"
+    },
+    "deepseek": {
+      "description": "对话、推理、代码模型"
+    },
+    "groq": {
+      "description": "LPU 超低延迟推理"
+    },
+    "openrouter": {
+      "description": "多模型聚合网关 (300+)"
+    },
+    "azureOpenai": {
+      "description": "Azure 托管 OpenAI 模型"
+    },
+    "vertexAi": {
+      "description": "企业级 Gemini 与 Claude"
+    },
+    "databricks": {
+      "description": "DBRX, Mosaic ML 模型"
+    },
+    "ai21": {
+      "description": "Jamba 系列模型"
+    },
+    "reka": {
+      "description": "多模态推理模型"
+    },
+    "writer": {
+      "description": "企业级内容生成模型"
+    },
+    "watsonx": {
+      "description": "IBM 企业级 AI 平台"
+    },
+    "snowflake": {
+      "description": "Snowflake 内置 AI 功能"
+    },
+    "oracle": {
+      "description": "Oracle 云生成式 AI"
+    },
+    "doubao": {
+      "label": "豆包",
+      "description": "字节跳动大模型"
+    },
+    "qwen": {
+      "label": "通义千问",
+      "description": "阿里云多模态大模型"
+    },
+    "zhipu": {
+      "label": "智谱 AI",
+      "description": "GLM 对话与视觉模型"
+    },
+    "baidu": {
+      "label": "文心一言",
+      "description": "ERNIE 系列大模型"
+    },
+    "moonshot": {
+      "label": "月之暗面",
+      "description": "Kimi 长上下文模型"
+    },
+    "minimax": {
+      "description": "对话、语音合成模型"
+    },
+    "yi": {
+      "label": "零一万物",
+      "description": "Yi 对话与视觉模型"
+    },
+    "baichuan": {
+      "label": "百川",
+      "description": "百川智能大模型"
+    },
+    "stepfun": {
+      "label": "阶跃星辰",
+      "description": "Step 多模态模型"
+    },
+    "hunyuan": {
+      "label": "腾讯混元",
+      "description": "腾讯混元大模型"
+    },
+    "spark": {
+      "label": "讯飞星火",
+      "description": "科大讯飞星火模型"
+    },
+    "sensetime": {
+      "label": "商汤日日新",
+      "description": "商汤多模态大模型"
+    },
+    "tiangong": {
+      "label": "天工",
+      "description": "昆仑万维天工大模型"
+    },
+    "internlm": {
+      "label": "书生",
+      "description": "上海AI实验室开源模型"
+    },
+    "ai360": {
+      "label": "360智脑",
+      "description": "360集团大模型"
+    },
+    "coze": {
+      "label": "扣子",
+      "description": "字节跳动 AI Bot 平台"
+    },
+    "siliconflow": {
+      "label": "硅基流动",
+      "description": "高性价比模型推理平台"
+    },
+    "together": {
+      "description": "开源模型推理平台"
+    },
+    "fireworks": {
+      "description": "高性能开源模型推理"
+    },
+    "perplexity": {
+      "description": "联网搜索增强模型"
+    },
+    "anyscale": {
+      "description": "Ray 分布式推理平台"
+    },
+    "lepton": {
+      "description": "开源模型云端推理"
+    },
+    "octoai": {
+      "description": "高效模型推理服务"
+    },
+    "replicate": {
+      "description": "开源模型一键部署"
+    },
+    "huggingface": {
+      "description": "模型社区推理 API"
+    },
+    "cerebras": {
+      "description": "芯片加速超快推理"
+    },
+    "sambanova": {
+      "description": "RDU 芯片加速推理"
+    },
+    "hyperbolic": {
+      "description": "开源模型推理服务"
+    },
+    "novita": {
+      "description": "对话与图像生成"
+    },
+    "nebius": {
+      "description": "云端模型推理服务"
+    },
+    "deepinfra": {
+      "description": "低成本开源模型推理"
+    },
+    "cloudflare": {
+      "description": "边缘 AI 推理服务"
+    },
+    "modal": {
+      "description": "无服务器 GPU 推理"
+    },
+    "runpod": {
+      "description": "GPU 云计算推理"
+    },
+    "baseten": {
+      "description": "模型部署与推理平台"
+    },
+    "lambda": {
+      "description": "GPU 云推理服务"
+    },
+    "voyage": {
+      "description": "高质量向量嵌入"
+    },
+    "jina": {
+      "description": "向量嵌入与重排序"
+    },
+    "stability": {
+      "description": "Stable Diffusion 图像生成"
+    },
+    "runway": {
+      "description": "AI 视频生成"
+    },
+    "kling": {
+      "label": "可灵",
+      "description": "快手视频生成模型"
+    },
+    "elevenlabs": {
+      "description": "语音合成与克隆"
+    },
+    "assemblyai": {
+      "description": "语音识别转写"
+    },
+    "ollama": {
+      "description": "本地模型运行"
+    },
+    "lmstudio": {
+      "description": "本地模型图形界面"
+    },
+    "vllm": {
+      "description": "高吞吐推理服务器"
+    },
+    "custom": {
+      "description": "自定义 OpenAI 兼容 API"
+    }
   }
 }
