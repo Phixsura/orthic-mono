@@ -16,6 +16,7 @@ import { usageApi, apiKeysApi, routesApi } from '@/api/console';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
 import { getTimezone, getDateLocale } from '@/i18n';
+import { useTranslation } from 'react-i18next';
 
 // --- Types ---
 
@@ -302,6 +303,7 @@ function ComparisonCard({
   previous: number;
   loading?: boolean;
 }) {
+  const { t } = useTranslation();
   const change = previous > 0 ? ((current - previous) / previous) * 100 : 0;
   const isUp = change > 0;
   const isDown = change < 0;
@@ -315,7 +317,7 @@ function ComparisonCard({
         <>
           <div className="text-xl font-bold text-slate-900">{formatDollars(current)}</div>
           <div className="flex items-center gap-2 mt-2">
-            <span className="text-xs text-slate-500">vs 上期 {formatDollars(previous)}</span>
+            <span className="text-xs text-slate-500">vs {t('costs.previousPeriod')} {formatDollars(previous)}</span>
             <span className={cn(
               "flex items-center text-xs font-medium",
               isUp ? 'text-rose-600' : isDown ? 'text-emerald-600' : 'text-slate-500'
@@ -375,7 +377,7 @@ function Sparkline({
         strokeLinejoin="round"
       />
       {onClick && (
-        <title>点击查看详细趋势</title>
+        <title>Click to view trend details</title>
       )}
     </svg>
   );
@@ -400,6 +402,7 @@ function CrossFilter({
     models: { id: string; name: string }[];
   };
 }) {
+  const { t } = useTranslation();
   const [activeDropdown, setActiveDropdown] = useState<FilterDimension | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -454,9 +457,9 @@ function CrossFilter({
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Search className="w-4 h-4 text-slate-500" />
-          <span className="text-sm font-medium text-slate-700">交叉筛选</span>
+          <span className="text-sm font-medium text-slate-700">{t('costs.crossFilter')}</span>
           <span className="text-xs text-slate-400">
-            (已选 {selectedFilters.length}/{MAX_FILTER_SELECTIONS})
+            ({t('costs.selected')} {selectedFilters.length}/{MAX_FILTER_SELECTIONS})
           </span>
         </div>
         {selectedFilters.length > 0 && (
@@ -465,7 +468,7 @@ function CrossFilter({
             className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
           >
             <X className="w-3 h-3" />
-            清空筛选
+            {t('costs.clearFilter')}
           </button>
         )}
       </div>
@@ -514,7 +517,7 @@ function CrossFilter({
                   <div className="p-2 border-b border-slate-100">
                     <input
                       type="text"
-                      placeholder={`搜索 ${config.label}...`}
+                      placeholder={`${t('common.search')} ${config.label}...`}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -543,7 +546,7 @@ function CrossFilter({
                       ))
                     ) : (
                       <div className="px-3 py-4 text-xs text-slate-400 text-center">
-                        {searchTerm ? '无匹配结果' : '无可选项'}
+                        {searchTerm ? t('costs.noMatch') : t('costs.noOptions')}
                       </div>
                     )}
                   </div>
@@ -579,7 +582,7 @@ function CrossFilter({
       {/* Hint text */}
       {selectedFilters.length === 0 && (
         <p className="text-xs text-slate-400 mt-2">
-          选择维度进行交叉筛选，最多选择 {MAX_FILTER_SELECTIONS} 项
+          {t('costs.crossFilterHint', { max: MAX_FILTER_SELECTIONS })}
         </p>
       )}
     </div>
@@ -605,6 +608,7 @@ function CrossFilterResults({
   relatedBreakdowns: RelatedBreakdown[];
   formatDollars: (n: number) => string;
 }) {
+  const { t } = useTranslation();
   if (selectedFilters.length === 0 || relatedBreakdowns.length === 0) return null;
 
   const percentage = totalCost > 0 ? (filteredCost / totalCost) * 100 : 0;
@@ -615,11 +619,11 @@ function CrossFilterResults({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <Lightbulb className="w-4 h-4 text-indigo-600" />
-          <span className="text-sm font-semibold text-slate-700">关联维度分析</span>
+          <span className="text-sm font-semibold text-slate-700">{t('costs.correlatedDimensionAnalysis')}</span>
         </div>
         <div className="flex items-center gap-3 text-xs">
           <span className="text-slate-500">
-            筛选占比: <span className="font-semibold text-indigo-600">{percentage.toFixed(1)}%</span>
+            {t('costs.filterRatio')}: <span className="font-semibold text-indigo-600">{percentage.toFixed(1)}%</span>
           </span>
           <div className="w-20 bg-slate-200 rounded-full h-1.5">
             <div
@@ -639,7 +643,7 @@ function CrossFilterResults({
             <div key={breakdown.dimension} className="bg-white rounded-lg p-3 border border-slate-200">
               <div className="flex items-center gap-2 mb-3">
                 <Icon className="w-3.5 h-3.5" style={{ color: config.color }} />
-                <span className="text-xs font-medium text-slate-600">{config.label} 分布</span>
+                <span className="text-xs font-medium text-slate-600">{config.label} {t('costs.distribution')}</span>
               </div>
               <div className="space-y-2">
                 {breakdown.items.slice(0, 5).map((item, idx) => (
@@ -659,11 +663,11 @@ function CrossFilterResults({
                 ))}
                 {breakdown.items.length > 5 && (
                   <div className="text-xs text-slate-400 text-center pt-1">
-                    +{breakdown.items.length - 5} 更多
+                    +{breakdown.items.length - 5} {t('costs.more')}
                   </div>
                 )}
                 {breakdown.items.length === 0 && (
-                  <div className="text-xs text-slate-400 text-center py-2">无数据</div>
+                  <div className="text-xs text-slate-400 text-center py-2">{t('costs.noData')}</div>
                 )}
               </div>
             </div>
@@ -684,15 +688,15 @@ interface TrendModalData {
   timeRange: TimeRange;
 }
 
-// Time range labels for display
-const TIME_RANGE_LABELS: Record<TimeRange, string> = {
-  '15m': '15分钟',
-  '1h': '1小时',
-  '6h': '6小时',
-  '24h': '24小时',
-  '7d': '7天',
-  '30d': '30天',
-  'custom': '自定义',
+// Time range label keys for i18n
+const TIME_RANGE_LABEL_KEYS: Record<TimeRange, string> = {
+  '15m': 'costs.timeRange.15min',
+  '1h': 'costs.timeRange.1h',
+  '6h': 'costs.timeRange.6h',
+  '24h': 'costs.timeRange.24h',
+  '7d': 'costs.timeRange.7d',
+  '30d': 'costs.timeRange.30d',
+  'custom': 'costs.timeRange.custom',
 };
 
 // Get axis label format based on time range
@@ -724,6 +728,7 @@ function TrendModal({
   onClose: () => void;
   onTimeRangeChange?: (timeRange: TimeRange) => void;
 }) {
+  const { t } = useTranslation();
   const [showComparison, setShowComparison] = useState(true);
   const [localTimeRange, setLocalTimeRange] = useState<TimeRange>(data?.timeRange ?? '7d');
 
@@ -802,7 +807,7 @@ function TrendModal({
               style={{ backgroundColor: color }}
             />
             <h3 className="text-lg font-semibold text-slate-900">{name}</h3>
-            <span className="text-sm text-slate-500">费用趋势</span>
+            <span className="text-sm text-slate-500">{t('costs.trend')}</span>
           </div>
           <button
             onClick={onClose}
@@ -827,14 +832,14 @@ function TrendModal({
                     : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
                 )}
               >
-                {TIME_RANGE_LABELS[range]}
+                {t(TIME_RANGE_LABEL_KEYS[range])}
               </button>
             ))}
           </div>
 
           {/* Comparison Toggle */}
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500">环比对比</span>
+            <span className="text-xs text-slate-500">{t('costs.comparison')}</span>
             <button
               onClick={() => setShowComparison(!showComparison)}
               className={cn(
@@ -855,26 +860,26 @@ function TrendModal({
         {/* Stats Row */}
         <div className="grid grid-cols-4 gap-4 p-4 border-b border-slate-100">
           <div className="text-center">
-            <div className="text-xs text-slate-500 mb-1">当前</div>
+            <div className="text-xs text-slate-500 mb-1">{t('costs.current')}</div>
             <div className="text-lg font-bold text-slate-900">{formatDollars(current)}</div>
           </div>
           <div className="text-center">
-            <div className="text-xs text-slate-500 mb-1">平均</div>
+            <div className="text-xs text-slate-500 mb-1">{t('costs.average')}</div>
             <div className="text-lg font-semibold text-slate-700">{formatDollars(avg)}</div>
           </div>
           <div className="text-center">
-            <div className="text-xs text-slate-500 mb-1">最高</div>
+            <div className="text-xs text-slate-500 mb-1">{t('costs.highest')}</div>
             <div className="text-lg font-semibold text-rose-600">{formatDollars(max)}</div>
           </div>
           <div className="text-center">
-            <div className="text-xs text-slate-500 mb-1">最低</div>
+            <div className="text-xs text-slate-500 mb-1">{t('costs.lowest')}</div>
             <div className="text-lg font-semibold text-emerald-600">{formatDollars(min)}</div>
           </div>
         </div>
 
         {/* Change indicator */}
         <div className="flex items-center justify-center gap-3 py-3 border-b border-slate-100">
-          <span className="text-sm text-slate-500">{TIME_RANGE_LABELS[localTimeRange]}变化:</span>
+          <span className="text-sm text-slate-500">{t(TIME_RANGE_LABEL_KEYS[localTimeRange])}{t('costs.change')}:</span>
           <div className={cn(
             "flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium",
             isUp ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
@@ -889,7 +894,7 @@ function TrendModal({
           {showComparison && changePct !== undefined && (
             <>
               <span className="text-slate-300">|</span>
-              <span className="text-sm text-slate-500">环比:</span>
+              <span className="text-sm text-slate-500">{t('costs.comparison')}:</span>
               <div className={cn(
                 "flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium",
                 changePct > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
@@ -906,11 +911,11 @@ function TrendModal({
           <div className="flex items-center justify-center gap-6 py-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <div className="w-3 h-0.5 rounded" style={{ backgroundColor: color }} />
-              <span className="text-xs text-slate-600">本期</span>
+              <span className="text-xs text-slate-600">{t('costs.currentPeriod')}</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-0.5 rounded bg-slate-400" style={{ borderStyle: 'dashed' }} />
-              <span className="text-xs text-slate-500">上期 (环比)</span>
+              <span className="text-xs text-slate-500">{t('costs.previousPeriod')} ({t('costs.comparison')})</span>
             </div>
           </div>
         )}
@@ -953,18 +958,18 @@ function TrendModal({
                     <div className="bg-slate-900 text-white px-3 py-2 rounded-lg shadow-lg text-sm min-w-[140px]">
                       <div className="font-medium text-slate-300 mb-1">{d.label}</div>
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-slate-400">本期:</span>
+                        <span className="text-slate-400">{t('costs.currentPeriod')}:</span>
                         <span className="font-bold" style={{ color }}>{formatDollars(d.value)}</span>
                       </div>
                       {d.prevValue !== undefined && (
                         <>
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-slate-400">上期:</span>
+                            <span className="text-slate-400">{t('costs.previousPeriod')}:</span>
                             <span className="text-slate-300">{formatDollars(d.prevValue)}</span>
                           </div>
                           {diff !== null && (
                             <div className="flex items-center justify-between gap-3 mt-1 pt-1 border-t border-slate-700">
-                              <span className="text-slate-400">变化:</span>
+                              <span className="text-slate-400">{t('costs.change')}:</span>
                               <span className={diff >= 0 ? 'text-rose-400' : 'text-emerald-400'}>
                                 {diff >= 0 ? '+' : ''}{formatDollars(diff)} ({diffPct !== null ? (diffPct >= 0 ? '+' : '') + diffPct.toFixed(1) + '%' : ''})
                               </span>
@@ -980,7 +985,7 @@ function TrendModal({
                 y={avg}
                 stroke="#94a3b8"
                 strokeDasharray="5 5"
-                label={{ value: '平均', position: 'right', fill: '#94a3b8', fontSize: 10 }}
+                label={{ value: t('costs.average'), position: 'right', fill: '#94a3b8', fontSize: 10 }}
               />
               {/* Previous period line (环比) - render first so it's behind */}
               {showComparison && prevTrend && (
@@ -1011,7 +1016,7 @@ function TrendModal({
 
         {/* Footer hint */}
         <div className="px-4 pb-3 text-center">
-          <span className="text-xs text-slate-400">ESC 或点击外部关闭</span>
+          <span className="text-xs text-slate-400">{t('costs.escOrClickToClose')}</span>
         </div>
       </div>
     </div>
@@ -1153,6 +1158,8 @@ export function CostsTab({
   isDemo = false,
   demoData,
 }: CostsTabProps) {
+
+  const { t } = useTranslation();
 
   // State for expanded items (cross-analysis)
   const [expandedRoutes, setExpandedRoutes] = useState<Set<string>>(new Set());
@@ -1297,12 +1304,12 @@ export function CostsTab({
   const timeseriesLoading = isDemo ? false : realTimeseriesLoading;
 
   const timeseries = isDemo
-    ? (demoData?.timeseries ?? []).map(t => ({
-        time_bucket: t.time_bucket || t.bucket,
-        total_cost: t.total_cost ?? t.total_cost_micro_cents ?? 0,
-        request_count: t.request_count,
-        input_tokens: t.input_tokens,
-        output_tokens: t.output_tokens,
+    ? (demoData?.timeseries ?? []).map(ts => ({
+        time_bucket: ts.time_bucket || ts.bucket,
+        total_cost: ts.total_cost ?? ts.total_cost_micro_cents ?? 0,
+        request_count: ts.request_count,
+        input_tokens: ts.input_tokens,
+        output_tokens: ts.output_tokens,
       }))
     : (realTimeseriesData?.data ?? []);
 
@@ -1810,18 +1817,18 @@ export function CostsTab({
 
   // Cost trend data - scaled by filter ratio when filters applied
   const costTrendData = useMemo(() => {
-    return timeseries.map(t => ({
-      time_bucket: t.time_bucket,
-      cost: microCentsToDollars(t.total_cost ?? 0) * filterRatio,
+    return timeseries.map(ts => ({
+      time_bucket: ts.time_bucket,
+      cost: microCentsToDollars(ts.total_cost ?? 0) * filterRatio,
     }));
   }, [timeseries, filterRatio]);
 
   // Cumulative cost - scaled by filter ratio when filters applied
   const cumulativeCostData = useMemo(() => {
     let cumulative = 0;
-    return timeseries.map(t => {
-      cumulative += microCentsToDollars(t.total_cost ?? 0) * filterRatio;
-      return { time_bucket: t.time_bucket, cumulative };
+    return timeseries.map(ts => {
+      cumulative += microCentsToDollars(ts.total_cost ?? 0) * filterRatio;
+      return { time_bucket: ts.time_bucket, cumulative };
     });
   }, [timeseries, filterRatio]);
 
@@ -1895,9 +1902,9 @@ export function CostsTab({
     if (topModels.length > 0 && topModels[0].percentage > 40) {
       suggestions.push({
         priority: 'high',
-        title: `${topModels[0].name} 费用占比过高`,
-        description: `该模型占总费用的 ${topModels[0].percentage.toFixed(1)}%，考虑使用更经济的替代模型`,
-        impact: `潜在节省 ${formatDollars(topModels[0].cost * 0.3)}+`,
+        title: t('costs.suggestions.highCostRatioTitle', { name: topModels[0].name }),
+        description: t('costs.suggestions.highCostRatioDesc', { percentage: topModels[0].percentage.toFixed(1) }),
+        impact: t('costs.suggestions.potentialSavings', { amount: formatDollars(topModels[0].cost * 0.3) }),
         color: 'rose',
       });
     }
@@ -1906,9 +1913,9 @@ export function CostsTab({
     if (outputCostRatio > 35) {
       suggestions.push({
         priority: 'medium',
-        title: 'Output Token 占比较高',
-        description: `Output 占 ${outputCostRatio.toFixed(1)}%，尝试限制 max_tokens 或精简输出格式`,
-        impact: '预计节省 10-20%',
+        title: t('costs.suggestions.highOutputTokenRatio'),
+        description: t('costs.suggestions.highOutputTokenRatioDesc', { percentage: outputCostRatio.toFixed(1) }),
+        impact: t('costs.suggestions.estimatedSavings10_20'),
         color: 'amber',
       });
     }
@@ -1917,17 +1924,17 @@ export function CostsTab({
     if (cacheStats && cacheStats.hit_rate < 20) {
       suggestions.push({
         priority: 'medium',
-        title: '缓存命中率偏低',
-        description: `当前命中率 ${cacheStats.hit_rate.toFixed(1)}%，启用语义缓存可提升至 25%+`,
-        impact: `预计每月节省 ${formatDollars(totalCost * 0.15)}+`,
+        title: t('costs.suggestions.lowCacheHitRate'),
+        description: t('costs.suggestions.lowCacheHitRateDesc', { rate: cacheStats.hit_rate.toFixed(1) }),
+        impact: t('costs.suggestions.estimatedMonthlySavings', { amount: formatDollars(totalCost * 0.15) }),
         color: 'blue',
       });
     } else if (!cacheStats || !cacheStats.enabled) {
       suggestions.push({
         priority: 'medium',
-        title: '启用语义缓存',
-        description: '相似请求复用缓存结果，减少重复 API 调用',
-        impact: '预计节省 15-25%',
+        title: t('costs.suggestions.enableSemanticCache'),
+        description: t('costs.suggestions.enableSemanticCacheDesc'),
+        impact: t('costs.suggestions.estimatedSavings15_25'),
         color: 'blue',
       });
     }
@@ -1939,9 +1946,9 @@ export function CostsTab({
     if (expensiveModels.length > 0) {
       suggestions.push({
         priority: 'low',
-        title: '考虑模型降级',
-        description: `${expensiveModels[0].name} 使用量较低，对于简单任务可使用 gpt-4o-mini`,
-        impact: '单请求成本降低 90%',
+        title: t('costs.suggestions.considerModelDowngrade'),
+        description: t('costs.suggestions.considerModelDowngradeDesc', { name: expensiveModels[0].name }),
+        impact: t('costs.suggestions.perRequestCostReduction90'),
         color: 'slate',
       });
     }
@@ -1950,9 +1957,9 @@ export function CostsTab({
     if (allRoutes.length > 0 && allRoutes[0].percentage > 45) {
       suggestions.push({
         priority: 'low',
-        title: '费用集中在单一 Route',
-        description: `${allRoutes[0].name} 占 ${allRoutes[0].percentage.toFixed(1)}%，考虑优化该路由的模型配置`,
-        impact: '可针对性优化',
+        title: t('costs.suggestions.costConcentratedInSingleRoute'),
+        description: t('costs.suggestions.costConcentratedInSingleRouteDesc', { name: allRoutes[0].name, percentage: allRoutes[0].percentage.toFixed(1) }),
+        impact: t('costs.suggestions.targetedOptimization'),
         color: 'indigo',
       });
     }
@@ -1970,7 +1977,7 @@ export function CostsTab({
     <div className="space-y-6 animate-in fade-in duration-300">
 
       {/* ===== 概览 (Overview) ===== */}
-      <CollapsibleSection title="费用概览" icon={DollarSign} defaultOpen={true}>
+      <CollapsibleSection title={t('costs.overview')} icon={DollarSign} defaultOpen={true}>
         {/* 交叉筛选器 */}
         <CrossFilter
           selectedFilters={selectedFilters}
@@ -1992,46 +1999,46 @@ export function CostsTab({
         {/* 汇总卡片 */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
           <MetricCard
-            title={selectedFilters.length > 0 ? "筛选费用" : "总费用"}
+            title={selectedFilters.length > 0 ? t('costs.filteredCost') : t('costs.totalCost')}
             value={formatDollars(displayCost)}
-            subtitle={selectedFilters.length > 0 ? `${selectedFilters.length} 项筛选` : `${timeRange} 时段`}
+            subtitle={selectedFilters.length > 0 ? t('costs.nFiltersApplied', { count: selectedFilters.length }) : t('costs.timePeriod', { range: timeRange })}
             icon={DollarSign}
             trend={displayCost > prevTotalCost ? 'up' : displayCost < prevTotalCost ? 'down' : 'neutral'}
             trendValue={prevTotalCost > 0 && selectedFilters.length === 0 ? `${((displayCost - prevTotalCost) / prevTotalCost * 100).toFixed(1)}%` : undefined}
             loading={loading}
           />
           <MetricCard
-            title="每请求费用"
+            title={t('costs.costPerRequest')}
             value={formatDollars(displayCostPerRequest)}
-            subtitle="平均单次成本"
+            subtitle={t('costs.avgPerRequestCost')}
             icon={Target}
             loading={loading}
           />
           <MetricCard
-            title="每千Token费用"
+            title={t('costs.costPerKToken')}
             value={formatDollars(displayCostPer1kTokens)}
-            subtitle="实际单价"
+            subtitle={t('costs.actualUnitPrice')}
             icon={TrendingUp}
             loading={loading}
           />
           <MetricCard
             title="Input Tokens"
             value={formatCompactNumber(displayInputTokens)}
-            subtitle={`占比 ${formatPercent(displayInputCostRatio)}`}
+            subtitle={`${t('costs.share')} ${formatPercent(displayInputCostRatio)}`}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
             title="Output Tokens"
             value={formatCompactNumber(displayOutputTokens)}
-            subtitle={`占比 ${formatPercent(displayOutputCostRatio)}`}
+            subtitle={`${t('costs.share')} ${formatPercent(displayOutputCostRatio)}`}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
-            title="月度预测"
+            title={t('costs.monthlyForecast')}
             value={formatDollars(selectedFilters.length > 0 ? displayCost * 30 / 7 : predictedMonthlyCost)}
-            subtitle="按当前速率"
+            subtitle={t('costs.atCurrentRate')}
             icon={Calendar}
             variant={predictedMonthlyCost > totalCost * 10 ? 'warning' : 'default'}
             loading={chartLoading}
@@ -2040,25 +2047,25 @@ export function CostsTab({
 
         {/* 费用趋势图 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <ChartCard title="费用趋势" subtitle="每时段费用" loading={chartLoading}>
+          <ChartCard title={t('costs.trend')} subtitle={t('costs.costPerPeriod')} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={costTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatDollars(v)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={60} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatDollars(value), '费用']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatDollars(value), t('metrics.cost')]} />
                 <Line type="monotone" dataKey="cost" stroke={COLORS.primary} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </ChartCard>
 
-          <ChartCard title="累计费用" subtitle={`${timeRange} 时段累计`} loading={chartLoading}>
+          <ChartCard title={t('costs.cumulativeCost')} subtitle={t('costs.periodCumulative', { range: timeRange })} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={cumulativeCostData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatDollars(v)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={60} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatDollars(value), '累计费用']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatDollars(value), t('costs.cumulativeCost')]} />
                 <Line type="monotone" dataKey="cumulative" stroke={COLORS.success} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -2067,30 +2074,30 @@ export function CostsTab({
       </CollapsibleSection>
 
       {/* ===== 维度分析 (Dimension Analysis) ===== */}
-      <CollapsibleSection title="维度分析" icon={Server} defaultOpen={true} badge={`4 维度`}>
+      <CollapsibleSection title={t('costs.dimensionAnalysis')} icon={Server} defaultOpen={true} badge={t('costs.nDimensions', { count: 4 })}>
         {/* 图例说明 */}
         <div className="flex flex-wrap items-center gap-4 mb-4 text-xs text-slate-500">
           <div className="flex items-center gap-1">
             <div className="w-10 h-3 bg-slate-100 rounded overflow-hidden">
               <div className="w-3/4 h-full bg-indigo-500" />
             </div>
-            <span>费用占比</span>
+            <span>{t('costs.costShare')}</span>
           </div>
           <div className="flex items-center gap-1">
             <Sparkline data={[1, 2, 1.5, 3, 2.5, 4, 3.5]} color="#6366F1" height={12} />
-            <span>7日趋势</span>
+            <span>{t('costs.sevenDayTrend')}</span>
           </div>
           <div className="flex items-center gap-1">
             <ArrowUpRight className="w-3 h-3 text-rose-500" />
-            <span>环比上涨</span>
+            <span>{t('costs.periodUp')}</span>
           </div>
           <div className="flex items-center gap-1">
             <ArrowDownRight className="w-3 h-3 text-emerald-500" />
-            <span>环比下降</span>
+            <span>{t('costs.periodDown')}</span>
           </div>
           <div className="flex items-center gap-1">
             <AlertTriangle className="w-3 h-3 text-rose-500" />
-            <span>异常项</span>
+            <span>{t('costs.anomaly')}</span>
           </div>
         </div>
 
@@ -2100,10 +2107,10 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Server className="w-4 h-4 text-indigo-500" />
-                <h4 className="text-sm font-semibold text-slate-700">按 Provider</h4>
-                <span className="text-xs text-slate-400">(点击展开模型分布)</span>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.byProvider')}</h4>
+                <span className="text-xs text-slate-400">({t('costs.clickToExpandModelDist')})</span>
               </div>
-              <span className="text-xs text-slate-500">{byProvider.length} 项</span>
+              <span className="text-xs text-slate-500">{byProvider.length} {t('costs.items')}</span>
             </div>
             <div className="max-h-[400px] overflow-y-auto">
               {byProvider.map((p, idx) => {
@@ -2125,7 +2132,7 @@ export function CostsTab({
                   >
                     {hasModelBreakdown && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-xs text-slate-500 mb-2">模型分布:</div>
+                        <div className="text-xs text-slate-500 mb-2">{t('costs.modelDistribution')}:</div>
                         {p.model_breakdown!.map((mb, mIdx) => (
                           <div key={mIdx} className="flex items-center gap-2 text-xs">
                             <div className="w-28 text-slate-600 truncate">{mb.model}</div>
@@ -2145,7 +2152,7 @@ export function CostsTab({
                 );
               })}
               {byProvider.length === 0 && (
-                <div className="text-center text-slate-500 py-8">暂无数据</div>
+                <div className="text-center text-slate-500 py-8">{t('costs.noData')}</div>
               )}
             </div>
           </div>
@@ -2155,9 +2162,9 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Cpu className="w-4 h-4 text-purple-500" />
-                <h4 className="text-sm font-semibold text-slate-700">按 Model</h4>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.byModel')}</h4>
               </div>
-              <span className="text-xs text-slate-500">{byModel.length} 项</span>
+              <span className="text-xs text-slate-500">{byModel.length} {t('costs.items')}</span>
             </div>
             <div className="max-h-[350px] overflow-y-auto">
               {byModel.map((m, idx) => (
@@ -2175,7 +2182,7 @@ export function CostsTab({
                 />
               ))}
               {byModel.length === 0 && (
-                <div className="text-center text-slate-500 py-8">暂无数据</div>
+                <div className="text-center text-slate-500 py-8">{t('costs.noData')}</div>
               )}
             </div>
           </div>
@@ -2185,10 +2192,10 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Network className="w-4 h-4 text-emerald-500" />
-                <h4 className="text-sm font-semibold text-slate-700">按 Route</h4>
-                <span className="text-xs text-slate-400">(点击展开模型分布)</span>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.byRoute')}</h4>
+                <span className="text-xs text-slate-400">({t('costs.clickToExpandModelDist')})</span>
               </div>
-              <span className="text-xs text-slate-500">{byRoute.length} 项</span>
+              <span className="text-xs text-slate-500">{byRoute.length} {t('costs.items')}</span>
             </div>
             <div className="max-h-[400px] overflow-y-auto">
               {byRoute.map((r, idx) => {
@@ -2214,7 +2221,7 @@ export function CostsTab({
                   >
                     {hasModelBreakdown && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-xs text-slate-500 mb-2">模型分布:</div>
+                        <div className="text-xs text-slate-500 mb-2">{t('costs.modelDistribution')}:</div>
                         {r.model_breakdown!.map((mb, mIdx) => (
                           <div key={mIdx} className="flex items-center gap-2 text-xs">
                             <div className="w-24 text-slate-600 truncate">{mb.model}</div>
@@ -2234,7 +2241,7 @@ export function CostsTab({
                 );
               })}
               {byRoute.length === 0 && (
-                <div className="text-center text-slate-500 py-8">暂无数据</div>
+                <div className="text-center text-slate-500 py-8">{t('costs.noData')}</div>
               )}
             </div>
           </div>
@@ -2244,10 +2251,10 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Key className="w-4 h-4 text-amber-500" />
-                <h4 className="text-sm font-semibold text-slate-700">按 API Key</h4>
-                <span className="text-xs text-slate-400">(点击展开路由分布)</span>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.byApiKey')}</h4>
+                <span className="text-xs text-slate-400">({t('costs.clickToExpandRouteDist')})</span>
               </div>
-              <span className="text-xs text-slate-500">{byApiKey.length} 项</span>
+              <span className="text-xs text-slate-500">{byApiKey.length} {t('costs.items')}</span>
             </div>
             <div className="max-h-[400px] overflow-y-auto">
               {byApiKey.map((k, idx) => {
@@ -2273,7 +2280,7 @@ export function CostsTab({
                   >
                     {hasRouteBreakdown && (
                       <div className="space-y-1 mt-2">
-                        <div className="text-xs text-slate-500 mb-2">路由分布:</div>
+                        <div className="text-xs text-slate-500 mb-2">{t('costs.routeDistribution')}:</div>
                         {k.route_breakdown!.map((rb, rIdx) => (
                           <div key={rIdx} className="flex items-center gap-2 text-xs">
                             <div className="w-24 text-slate-600 truncate">{rb.route_name}</div>
@@ -2293,7 +2300,7 @@ export function CostsTab({
                 );
               })}
               {byApiKey.length === 0 && (
-                <div className="text-center text-slate-500 py-8">暂无数据</div>
+                <div className="text-center text-slate-500 py-8">{t('costs.noData')}</div>
               )}
             </div>
           </div>
@@ -2301,7 +2308,7 @@ export function CostsTab({
       </CollapsibleSection>
 
       {/* ===== 缓存节省统计 (Cache Savings) ===== */}
-      <CollapsibleSection title="缓存节省" icon={Database} defaultOpen={true} badge={cacheStats ? `${cacheStats.hit_rate.toFixed(1)}%` : undefined}>
+      <CollapsibleSection title={t('costs.cacheSavings')} icon={Database} defaultOpen={true} badge={cacheStats ? `${cacheStats.hit_rate.toFixed(1)}%` : undefined}>
         {cacheStats ? (
           <div className="space-y-6">
             {/* 缓存概览卡片 */}
@@ -2309,25 +2316,25 @@ export function CostsTab({
               <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl p-4 text-white">
                 <div className="flex items-center gap-2 mb-2">
                   <Database className="w-4 h-4" />
-                  <span className="text-xs text-emerald-100">缓存命中率</span>
+                  <span className="text-xs text-emerald-100">{t('costs.cacheHitRate')}</span>
                 </div>
                 <div className="text-2xl font-bold">{cacheStats.hit_rate.toFixed(1)}%</div>
-                <div className="text-xs text-emerald-100 mt-1">{formatCompactNumber(cacheStats.total_hits)} 次命中</div>
+                <div className="text-xs text-emerald-100 mt-1">{formatCompactNumber(cacheStats.total_hits)} {t('costs.hits')}</div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <div className="text-xs text-slate-500 mb-1">总节省费用</div>
+                <div className="text-xs text-slate-500 mb-1">{t('costs.totalSavings')}</div>
                 <div className="text-2xl font-bold text-emerald-600">{formatDollars(cacheStats.total_savings)}</div>
-                <div className="text-xs text-slate-500 mt-1">占原费用 {cacheStats.savings_percentage.toFixed(1)}%</div>
+                <div className="text-xs text-slate-500 mt-1">{t('costs.ofOriginalCost', { percentage: cacheStats.savings_percentage.toFixed(1) })}</div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <div className="text-xs text-slate-500 mb-1">语义缓存命中</div>
+                <div className="text-xs text-slate-500 mb-1">{t('costs.semanticCacheHits')}</div>
                 <div className="text-2xl font-bold text-indigo-600">{formatCompactNumber(cacheStats.semantic_hits)}</div>
-                <div className="text-xs text-slate-500 mt-1">相似问题复用</div>
+                <div className="text-xs text-slate-500 mt-1">{t('costs.similarQueryReuse')}</div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <div className="text-xs text-slate-500 mb-1">精确缓存命中</div>
+                <div className="text-xs text-slate-500 mb-1">{t('costs.exactCacheHits')}</div>
                 <div className="text-2xl font-bold text-blue-600">{formatCompactNumber(cacheStats.exact_hits)}</div>
-                <div className="text-xs text-slate-500 mt-1">完全匹配</div>
+                <div className="text-xs text-slate-500 mt-1">{t('costs.exactMatch')}</div>
               </div>
             </div>
 
@@ -2335,7 +2342,7 @@ export function CostsTab({
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <div className="flex items-center gap-2 mb-4">
                 <Cpu className="w-4 h-4 text-slate-500" />
-                <h4 className="text-sm font-semibold text-slate-700">各模型缓存效果</h4>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.cacheEffectByModel')}</h4>
               </div>
               <div className="space-y-3">
                 {cacheStats.by_model.map((m, idx) => (
@@ -2363,17 +2370,17 @@ export function CostsTab({
         ) : (
           <div className="text-center py-12 text-slate-500">
             <Database className="w-16 h-16 mx-auto mb-3 opacity-30" />
-            <p className="text-base font-medium">缓存未启用</p>
-            <p className="text-sm mt-1">启用语义缓存可显著降低重复请求费用</p>
+            <p className="text-base font-medium">{t('costs.cacheNotEnabled')}</p>
+            <p className="text-sm mt-1">{t('costs.enableCacheDescription')}</p>
             <button className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition-colors">
-              启用缓存
+              {t('costs.enableCache')}
             </button>
           </div>
         )}
       </CollapsibleSection>
 
       {/* ===== 时段分析 (Hourly Heatmap) ===== */}
-      <CollapsibleSection title="时段分析" icon={Clock} defaultOpen={false}>
+      <CollapsibleSection title={t('costs.periodAnalysis')} icon={Clock} defaultOpen={false}>
         {hourlyHeatmap ? (
           <div className="space-y-6">
             {/* 热力图 */}
@@ -2381,16 +2388,16 @@ export function CostsTab({
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-slate-500" />
-                  <h4 className="text-sm font-semibold text-slate-700">费用时段热力图</h4>
+                  <h4 className="text-sm font-semibold text-slate-700">{t('costs.heatMap')}</h4>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span>低</span>
+                  <span>{t('costs.low')}</span>
                   <div className="flex gap-0.5">
                     {['bg-emerald-100', 'bg-emerald-200', 'bg-amber-200', 'bg-orange-300', 'bg-rose-400'].map((c, i) => (
                       <div key={i} className={cn('w-4 h-3 rounded-sm', c)} />
                     ))}
                   </div>
-                  <span>高</span>
+                  <span>{t('costs.high')}</span>
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -2439,7 +2446,7 @@ export function CostsTab({
               <div className="bg-white rounded-xl border border-slate-200 p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <TrendingUp className="w-4 h-4 text-rose-500" />
-                  <h4 className="text-sm font-semibold text-slate-700">费用高峰时段</h4>
+                  <h4 className="text-sm font-semibold text-slate-700">{t('costs.peakHours')}</h4>
                 </div>
                 <div className="space-y-2">
                   {hourlyHeatmap.peak_hours.slice(0, 5).map((h, idx) => (
@@ -2453,7 +2460,7 @@ export function CostsTab({
               <div className="bg-white rounded-xl border border-slate-200 p-4">
                 <div className="flex items-center gap-2 mb-3">
                   <TrendingDown className="w-4 h-4 text-emerald-500" />
-                  <h4 className="text-sm font-semibold text-slate-700">费用低谷时段</h4>
+                  <h4 className="text-sm font-semibold text-slate-700">{t('costs.offPeakHours')}</h4>
                 </div>
                 <div className="space-y-2">
                   {hourlyHeatmap.low_hours.slice(0, 5).map((h, idx) => (
@@ -2470,13 +2477,13 @@ export function CostsTab({
             <div className="bg-slate-50 rounded-xl p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-sm text-slate-600">工作日平均</span>
-                  <span className="ml-2 text-lg font-semibold text-slate-900">{formatDollars(hourlyHeatmap.weekday_avg)}/时</span>
+                  <span className="text-sm text-slate-600">{t('costs.weekdayAvg')}</span>
+                  <span className="ml-2 text-lg font-semibold text-slate-900">{formatDollars(hourlyHeatmap.weekday_avg)}/{t('costs.perHour')}</span>
                 </div>
                 <div className="text-slate-300">vs</div>
                 <div className="text-right">
-                  <span className="text-sm text-slate-600">周末平均</span>
-                  <span className="ml-2 text-lg font-semibold text-slate-900">{formatDollars(hourlyHeatmap.weekend_avg)}/时</span>
+                  <span className="text-sm text-slate-600">{t('costs.weekendAvg')}</span>
+                  <span className="ml-2 text-lg font-semibold text-slate-900">{formatDollars(hourlyHeatmap.weekend_avg)}/{t('costs.perHour')}</span>
                 </div>
               </div>
             </div>
@@ -2484,38 +2491,38 @@ export function CostsTab({
         ) : (
           <div className="text-center py-12 text-slate-500">
             <Clock className="w-16 h-16 mx-auto mb-3 opacity-30" />
-            <p className="text-base font-medium">暂无时段数据</p>
-            <p className="text-sm mt-1">需要更长时间范围的数据</p>
+            <p className="text-base font-medium">{t('costs.noPeriodData')}</p>
+            <p className="text-sm mt-1">{t('costs.needsLongerTimeRange')}</p>
           </div>
         )}
       </CollapsibleSection>
 
       {/* ===== 趋势预测 (Trend & Prediction) ===== */}
-      <CollapsibleSection title="趋势预测" icon={TrendingUp} defaultOpen={true}>
+      <CollapsibleSection title={t('costs.trendForecast')} icon={TrendingUp} defaultOpen={true}>
         {/* 对比卡片 */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           <ComparisonCard
-            title="本期 vs 上期"
+            title={t('costs.currentVsPrevious')}
             current={totalCost}
             previous={prevTotalCost}
             loading={loading || prevOverviewLoading}
           />
           <ComparisonCard
-            title="Input Token 费用估算"
+            title={t('costs.inputTokenCostEstimate')}
             current={microCentsToDollars((overview?.total_input_tokens ?? 0) * 0.003 * 100000000 / 1000)} // ~$0.003/1k tokens
             previous={microCentsToDollars((prevOverview?.total_input_tokens ?? 0) * 0.003 * 100000000 / 1000)}
             loading={loading || prevOverviewLoading}
           />
           <ComparisonCard
-            title="Output Token 费用估算"
+            title={t('costs.outputTokenCostEstimate')}
             current={microCentsToDollars((overview?.total_output_tokens ?? 0) * 0.015 * 100000000 / 1000)} // ~$0.015/1k tokens
             previous={microCentsToDollars((prevOverview?.total_output_tokens ?? 0) * 0.015 * 100000000 / 1000)}
             loading={loading || prevOverviewLoading}
           />
           <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-xl p-4 text-white">
-            <div className="text-xs text-indigo-200 mb-1">月度预测费用</div>
+            <div className="text-xs text-indigo-200 mb-1">{t('costs.monthlyForecastCost')}</div>
             <div className="text-2xl font-bold">{formatDollars(predictedMonthlyCost)}</div>
-            <div className="text-xs text-indigo-200 mt-2">基于当前 {timeRange} 趋势外推</div>
+            <div className="text-xs text-indigo-200 mt-2">{t('costs.basedOnCurrentTrend', { range: timeRange })}</div>
           </div>
         </div>
 
@@ -2525,16 +2532,16 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <PiggyBank className="w-4 h-4 text-slate-500" />
-                <h4 className="text-sm font-semibold text-slate-700">预算使用进度</h4>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.budgetProgress')}</h4>
               </div>
               <div className="flex items-center gap-2">
                 {budget.is_critical && (
-                  <span className="px-2 py-0.5 text-xs bg-rose-100 text-rose-700 rounded-full">超预算警告</span>
+                  <span className="px-2 py-0.5 text-xs bg-rose-100 text-rose-700 rounded-full">{t('costs.overBudgetWarning')}</span>
                 )}
                 {budget.is_warning && !budget.is_critical && (
-                  <span className="px-2 py-0.5 text-xs bg-amber-100 text-amber-700 rounded-full">接近预算</span>
+                  <span className="px-2 py-0.5 text-xs bg-amber-100 text-amber-700 rounded-full">{t('costs.nearBudget')}</span>
                 )}
-                <span className="text-xs text-slate-500">剩余 {budget.days_remaining} 天</span>
+                <span className="text-xs text-slate-500">{t('costs.daysRemaining', { days: budget.days_remaining })}</span>
               </div>
             </div>
 
@@ -2542,10 +2549,10 @@ export function CostsTab({
             <div className="mb-6">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm text-slate-600">
-                  已使用 <span className="font-semibold text-slate-900">{formatDollars(budget.current_spent)}</span>
+                  {t('costs.used')} <span className="font-semibold text-slate-900">{formatDollars(budget.current_spent)}</span>
                 </span>
                 <span className="text-sm text-slate-600">
-                  预算 <span className="font-semibold text-slate-900">{formatDollars(budget.monthly_budget)}</span>
+                  {t('costs.budget')} <span className="font-semibold text-slate-900">{formatDollars(budget.monthly_budget)}</span>
                 </span>
               </div>
               <div className="h-4 bg-slate-100 rounded-full overflow-hidden relative">
@@ -2568,9 +2575,9 @@ export function CostsTab({
                 />
               </div>
               <div className="flex items-center justify-between mt-1">
-                <span className="text-xs text-slate-500">{budget.usage_percentage.toFixed(1)}% 已使用</span>
+                <span className="text-xs text-slate-500">{budget.usage_percentage.toFixed(1)}% {t('costs.used')}</span>
                 <span className="text-xs text-slate-500">
-                  日均剩余额度: {formatDollars(budget.daily_budget_remaining)}
+                  {t('costs.dailyBudgetRemaining')}: {formatDollars(budget.daily_budget_remaining)}
                 </span>
               </div>
             </div>
@@ -2581,7 +2588,7 @@ export function CostsTab({
                 "rounded-lg p-3",
                 budget.projected_percentage > 100 ? 'bg-rose-50 border border-rose-200' : 'bg-slate-50'
               )}>
-                <div className="text-xs text-slate-500 mb-1">月底预测费用</div>
+                <div className="text-xs text-slate-500 mb-1">{t('costs.monthEndProjectedCost')}</div>
                 <div className={cn(
                   "text-xl font-bold",
                   budget.projected_percentage > 100 ? 'text-rose-600' : 'text-slate-900'
@@ -2589,16 +2596,16 @@ export function CostsTab({
                   {formatDollars(budget.projected_month_end)}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
-                  预算的 {budget.projected_percentage.toFixed(0)}%
+                  {t('costs.ofBudget', { percentage: budget.projected_percentage.toFixed(0) })}
                 </div>
               </div>
               <div className="bg-slate-50 rounded-lg p-3">
-                <div className="text-xs text-slate-500 mb-1">剩余可用</div>
+                <div className="text-xs text-slate-500 mb-1">{t('costs.remaining')}</div>
                 <div className="text-xl font-bold text-slate-900">
                   {formatDollars(Math.max(0, budget.monthly_budget - budget.current_spent))}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
-                  {budget.days_remaining} 天内
+                  {t('costs.withinDays', { days: budget.days_remaining })}
                 </div>
               </div>
             </div>
@@ -2606,7 +2613,7 @@ export function CostsTab({
             {/* 团队预算分配 */}
             {budget.by_team && budget.by_team.length > 0 && (
               <div className="border-t border-slate-100 pt-4 mt-4">
-                <div className="text-xs text-slate-500 mb-3">团队预算使用</div>
+                <div className="text-xs text-slate-500 mb-3">{t('costs.teamBudgetUsage')}</div>
                 <div className="space-y-2">
                   {budget.by_team.map((team, idx) => {
                     const pct = team.budget > 0 ? (team.spent / team.budget) * 100 : 0;
@@ -2637,25 +2644,25 @@ export function CostsTab({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <PiggyBank className="w-4 h-4 text-slate-500" />
-                <h4 className="text-sm font-semibold text-slate-700">预算使用进度</h4>
+                <h4 className="text-sm font-semibold text-slate-700">{t('costs.budgetProgress')}</h4>
               </div>
-              <span className="text-xs text-slate-500">月度预算</span>
+              <span className="text-xs text-slate-500">{t('costs.monthlyBudget')}</span>
             </div>
             <div className="text-center py-8 text-slate-500">
               <PiggyBank className="w-12 h-12 mx-auto mb-2 opacity-30" />
-              <p className="text-sm">尚未设置预算</p>
-              <p className="text-xs mt-1">在设置中配置月度费用预算</p>
+              <p className="text-sm">{t('costs.noBudgetSet')}</p>
+              <p className="text-xs mt-1">{t('costs.configureBudgetInSettings')}</p>
             </div>
           </div>
         )}
       </CollapsibleSection>
 
       {/* ===== 费用归因分析 (Cost Attribution) ===== */}
-      <CollapsibleSection title="费用归因" icon={Search} defaultOpen={false} badge={costAnomalies && costAnomalies.length > 0 ? `${costAnomalies.length} 异常` : undefined}>
+      <CollapsibleSection title={t('costs.costAttribution')} icon={Search} defaultOpen={false} badge={costAnomalies && costAnomalies.length > 0 ? `${costAnomalies.length} ${t('costs.anomalies')}` : undefined}>
         {costAnomalies && costAnomalies.length > 0 ? (
           <div className="space-y-4">
             <div className="text-sm text-slate-600 mb-4">
-              系统自动分析费用异常时段，并归因到具体原因
+              {t('costs.costAttributionDescription')}
             </div>
             <div className="space-y-3">
               {costAnomalies.map((anomaly, idx) => (
@@ -2692,15 +2699,15 @@ export function CostsTab({
                       anomaly.cause_type === 'traffic' ? 'bg-blue-100 text-blue-700' :
                       'bg-slate-100 text-slate-700'
                     )}>
-                      {anomaly.cause_type === 'model' ? '模型' :
-                       anomaly.cause_type === 'route' ? '路由' :
-                       anomaly.cause_type === 'traffic' ? '流量' : '其他'}
+                      {anomaly.cause_type === 'model' ? t('costs.causeModel') :
+                       anomaly.cause_type === 'route' ? t('costs.causeRoute') :
+                       anomaly.cause_type === 'traffic' ? t('costs.causeTraffic') : t('costs.causeOther')}
                     </span>
                     <span className="text-sm font-medium text-slate-700">{anomaly.primary_cause}</span>
                   </div>
                   <p className="text-sm text-slate-600">{anomaly.details}</p>
                   <div className="mt-2 text-xs text-slate-500">
-                    影响金额: <span className="font-medium">{formatDollars(anomaly.impact)}</span>
+                    {t('costs.impactAmount')}: <span className="font-medium">{formatDollars(anomaly.impact)}</span>
                   </div>
                 </div>
               ))}
@@ -2709,14 +2716,14 @@ export function CostsTab({
         ) : (
           <div className="text-center py-12 text-slate-500">
             <CheckCircle className="w-16 h-16 mx-auto mb-3 opacity-30 text-emerald-400" />
-            <p className="text-base font-medium text-emerald-600">费用波动正常</p>
-            <p className="text-sm mt-1">未检测到显著费用异常</p>
+            <p className="text-base font-medium text-emerald-600">{t('costs.costFluctuationNormal')}</p>
+            <p className="text-sm mt-1">{t('costs.noSignificantAnomalies')}</p>
           </div>
         )}
       </CollapsibleSection>
 
       {/* ===== 优化建议 (Optimization) ===== */}
-      <CollapsibleSection title="智能优化建议" icon={Sparkles} defaultOpen={true} badge={dynamicSuggestions.length > 0 ? `${dynamicSuggestions.length} 条` : undefined}>
+      <CollapsibleSection title={t('costs.smartOptimizationSuggestions')} icon={Sparkles} defaultOpen={true} badge={dynamicSuggestions.length > 0 ? `${dynamicSuggestions.length}` : undefined}>
         {dynamicSuggestions.length > 0 ? (
           <div className="space-y-4">
             {/* 高优先级建议 */}
@@ -2724,7 +2731,7 @@ export function CostsTab({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-rose-700">
                   <AlertTriangle className="w-4 h-4" />
-                  <span>需要关注</span>
+                  <span>{t('costs.needsAttention')}</span>
                 </div>
                 {dynamicSuggestions.filter(s => s.priority === 'high').map((s, idx) => (
                   <div key={idx} className="bg-rose-50 border border-rose-200 rounded-xl p-4">
@@ -2747,7 +2754,7 @@ export function CostsTab({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-amber-700">
                   <Lightbulb className="w-4 h-4" />
-                  <span>优化建议</span>
+                  <span>{t('costs.optimizationSuggestions')}</span>
                 </div>
                 {dynamicSuggestions.filter(s => s.priority === 'medium').map((s, idx) => (
                   <div key={idx} className="bg-amber-50 border border-amber-200 rounded-xl p-4">
@@ -2770,7 +2777,7 @@ export function CostsTab({
               <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
                   <Info className="w-4 h-4" />
-                  <span>其他建议</span>
+                  <span>{t('costs.otherSuggestions')}</span>
                 </div>
                 {dynamicSuggestions.filter(s => s.priority === 'low').map((s, idx) => (
                   <div key={idx} className="bg-slate-50 border border-slate-200 rounded-xl p-4">
@@ -2791,8 +2798,8 @@ export function CostsTab({
         ) : (
           <div className="text-center py-12 text-slate-500">
             <CheckCircle className="w-16 h-16 mx-auto mb-3 opacity-30 text-emerald-400" />
-            <p className="text-base font-medium text-emerald-600">费用优化良好</p>
-            <p className="text-sm mt-1">暂无特别需要优化的地方</p>
+            <p className="text-base font-medium text-emerald-600">{t('costs.costOptimizationGood')}</p>
+            <p className="text-sm mt-1">{t('costs.noOptimizationNeeded')}</p>
           </div>
         )}
       </CollapsibleSection>
