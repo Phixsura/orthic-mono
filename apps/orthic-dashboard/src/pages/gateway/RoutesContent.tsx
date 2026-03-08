@@ -141,7 +141,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
   const dateRange = useMemo(() => getLast24Hours(), []);
 
   // Fetch routes
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: routesError } = useQuery({
     queryKey: ['routes'],
     queryFn: () => routesApi.list(),
   });
@@ -349,6 +349,12 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
               Clear filters
             </button>
           )}
+        </div>
+      )}
+
+      {routesError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load routes. Please try again.
         </div>
       )}
 
