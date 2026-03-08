@@ -679,7 +679,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: OpenAILogo,
     color: 'text-[#10A37F]',
     bgColor: 'bg-[#10A37F]/10',
-    description: 'GPT 系列, o 系列推理模型',
+    description: 'providerCreate.openai.description',
     baseUrl: 'https://api.openai.com/v1',
     category: ['popular', 'openai-compatible'],
   },
@@ -689,7 +689,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AnthropicLogo,
     color: 'text-[#D4A27F]',
     bgColor: 'bg-[#D4A27F]/10',
-    description: 'Claude 系列对话模型',
+    description: 'providerCreate.anthropic.description',
     baseUrl: 'https://api.anthropic.com',
     category: ['popular'],
   },
@@ -699,7 +699,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: GeminiLogo,
     color: 'text-[#4285F4]',
     bgColor: 'bg-[#4285F4]/10',
-    description: 'Gemini 多模态模型',
+    description: 'providerCreate.google.description',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     category: ['popular'],
   },
@@ -709,7 +709,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: XAILogo,
     color: 'text-slate-900',
     bgColor: 'bg-slate-100',
-    description: 'Grok 对话与视觉模型',
+    description: 'providerCreate.xai.description',
     baseUrl: 'https://api.x.ai/v1',
     category: ['popular', 'openai-compatible'],
   },
@@ -729,7 +729,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: DeepSeekLogo,
     color: 'text-[#4D6BFE]',
     bgColor: 'bg-[#4D6BFE]/10',
-    description: '对话、推理、代码模型',
+    description: 'providerCreate.deepseek.description',
     baseUrl: 'https://api.deepseek.com/v1',
     category: ['popular', 'openai-compatible', 'china'],
   },
@@ -739,7 +739,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: GroqLogo,
     color: 'text-[#F55036]',
     bgColor: 'bg-[#F55036]/10',
-    description: 'LPU 超低延迟推理',
+    description: 'providerCreate.groq.description',
     baseUrl: 'https://api.groq.com/openai/v1',
     category: ['popular', 'openai-compatible', 'open-source'],
   },
@@ -749,7 +749,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: Globe,
     color: 'text-cyan-600',
     bgColor: 'bg-cyan-50',
-    description: '多模型聚合网关 (300+)',
+    description: 'providerCreate.openrouter.description',
     baseUrl: 'https://openrouter.ai/api/v1',
     category: ['popular', 'openai-compatible'],
   },
@@ -760,7 +760,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AzureLogo,
     color: 'text-[#0089D6]',
     bgColor: 'bg-[#0089D6]/10',
-    description: 'Azure 托管 OpenAI 模型',
+    description: 'providerCreate.azureOpenai.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -782,7 +782,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: GoogleLogo,
     color: 'text-[#4285F4]',
     bgColor: 'bg-[#4285F4]/10',
-    description: '企业级 Gemini 与 Claude',
+    description: 'providerCreate.vertexAi.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -793,7 +793,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: DatabricksLogo,
     color: 'text-[#FF3621]',
     bgColor: 'bg-[#FF3621]/10',
-    description: 'DBRX, Mosaic ML 模型',
+    description: 'providerCreate.databricks.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise', 'openai-compatible'],
@@ -814,7 +814,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AI21Logo,
     color: 'text-[#6C63FF]',
     bgColor: 'bg-[#6C63FF]/10',
-    description: 'Jamba 系列模型',
+    description: 'providerCreate.ai21.description',
     baseUrl: 'https://api.ai21.com/studio/v1',
     category: ['enterprise'],
   },
@@ -824,7 +824,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: RekaLogo,
     color: 'text-[#10B981]',
     bgColor: 'bg-[#10B981]/10',
-    description: '多模态推理模型',
+    description: 'providerCreate.reka.description',
     baseUrl: 'https://api.reka.ai/v1',
     category: ['enterprise', 'openai-compatible'],
   },
@@ -834,7 +834,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: WriterLogo,
     color: 'text-slate-900',
     bgColor: 'bg-slate-100',
-    description: '企业级内容生成模型',
+    description: 'providerCreate.writer.description',
     baseUrl: 'https://api.writer.com/v1',
     category: ['enterprise', 'openai-compatible'],
   },
@@ -844,7 +844,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: WatsonxLogo,
     color: 'text-[#0F62FE]',
     bgColor: 'bg-[#0F62FE]/10',
-    description: 'IBM 企业级 AI 平台',
+    description: 'providerCreate.watsonx.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -855,7 +855,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: SnowflakeLogo,
     color: 'text-[#29B5E8]',
     bgColor: 'bg-[#29B5E8]/10',
-    description: 'Snowflake 内置 AI 功能',
+    description: 'providerCreate.snowflake.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -866,7 +866,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: OracleLogo,
     color: 'text-[#C74634]',
     bgColor: 'bg-[#C74634]/10',
-    description: 'Oracle 云生成式 AI',
+    description: 'providerCreate.oracle.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -874,51 +874,51 @@ const PROVIDER_TYPES: ProviderType[] = [
   // ===== China =====
   {
     value: 'doubao',
-    label: 'Doubao (豆包)',
+    label: 'providerCreate.doubao.label',
     logo: DoubaoLogo,
     color: 'text-[#1E37FC]',
     bgColor: 'bg-[#1E37FC]/10',
-    description: '字节跳动大模型',
+    description: 'providerCreate.doubao.description',
     baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'qwen',
-    label: 'Qwen (通义千问)',
+    label: 'providerCreate.qwen.label',
     logo: QwenLogo,
     color: 'text-[#6336E7]',
     bgColor: 'bg-[#6336E7]/10',
-    description: '阿里云多模态大模型',
+    description: 'providerCreate.qwen.description',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'zhipu',
-    label: 'Zhipu AI (智谱)',
+    label: 'providerCreate.zhipu.label',
     logo: ZhipuLogo,
     color: 'text-[#4F46E5]',
     bgColor: 'bg-[#4F46E5]/10',
-    description: 'GLM 对话与视觉模型',
+    description: 'providerCreate.zhipu.description',
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'baidu',
-    label: 'Baidu (文心一言)',
+    label: 'providerCreate.baidu.label',
     logo: BaiduLogo,
     color: 'text-[#2932E1]',
     bgColor: 'bg-[#2932E1]/10',
-    description: 'ERNIE 系列大模型',
+    description: 'providerCreate.baidu.description',
     baseUrl: 'https://aip.baidubce.com',
     category: ['china'],
   },
   {
     value: 'moonshot',
-    label: 'Moonshot (月之暗面)',
+    label: 'providerCreate.moonshot.label',
     logo: MoonshotLogo,
     color: 'text-slate-900',
     bgColor: 'bg-slate-100',
-    description: 'Kimi 长上下文模型',
+    description: 'providerCreate.moonshot.description',
     baseUrl: 'https://api.moonshot.cn/v1',
     category: ['china', 'openai-compatible'],
   },
@@ -928,117 +928,117 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: MinimaxLogo,
     color: 'text-[#E2167E]',
     bgColor: 'bg-[#E2167E]/10',
-    description: '对话、语音合成模型',
+    description: 'providerCreate.minimax.description',
     baseUrl: 'https://api.minimax.chat/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'yi',
-    label: '01.AI (零一万物)',
+    label: 'providerCreate.yi.label',
     logo: YiLogo,
     color: 'text-[#6366F1]',
     bgColor: 'bg-[#6366F1]/10',
-    description: 'Yi 对话与视觉模型',
+    description: 'providerCreate.yi.description',
     baseUrl: 'https://api.lingyiwanwu.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'baichuan',
-    label: 'Baichuan (百川)',
+    label: 'providerCreate.baichuan.label',
     logo: BaichuanLogo,
     color: 'text-[#FEC13E]',
     bgColor: 'bg-[#FEC13E]/10',
-    description: '百川智能大模型',
+    description: 'providerCreate.baichuan.description',
     baseUrl: 'https://api.baichuan-ai.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'stepfun',
-    label: 'StepFun (阶跃星辰)',
+    label: 'providerCreate.stepfun.label',
     logo: StepFunLogo,
     color: 'text-[#01A9FF]',
     bgColor: 'bg-[#01A9FF]/10',
-    description: 'Step 多模态模型',
+    description: 'providerCreate.stepfun.description',
     baseUrl: 'https://api.stepfun.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'hunyuan',
-    label: 'Hunyuan (腾讯混元)',
+    label: 'providerCreate.hunyuan.label',
     logo: HunyuanLogo,
     color: 'text-[#00BCFF]',
     bgColor: 'bg-[#00BCFF]/10',
-    description: '腾讯混元大模型',
+    description: 'providerCreate.hunyuan.description',
     baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'spark',
-    label: 'Spark (讯飞星火)',
+    label: 'providerCreate.spark.label',
     logo: SparkLogo,
     color: 'text-[#3DC8F9]',
     bgColor: 'bg-[#3DC8F9]/10',
-    description: '科大讯飞星火模型',
+    description: 'providerCreate.spark.description',
     baseUrl: 'https://spark-api-open.xf-yun.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'sensetime',
-    label: 'SenseTime (商汤日日新)',
+    label: 'providerCreate.sensetime.label',
     logo: SenseLogo,
     color: 'text-[#FF4D4F]',
     bgColor: 'bg-[#FF4D4F]/10',
-    description: '商汤多模态大模型',
+    description: 'providerCreate.sensetime.description',
     baseUrl: 'https://api.sensenova.cn/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'tiangong',
-    label: 'Tiangong (天工)',
+    label: 'providerCreate.tiangong.label',
     logo: TiangongLogo,
     color: 'text-[#6366F1]',
     bgColor: 'bg-[#6366F1]/10',
-    description: '昆仑万维天工大模型',
+    description: 'providerCreate.tiangong.description',
     baseUrl: 'https://sky-api.singularity-ai.com/saas/api/v4',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'internlm',
-    label: 'InternLM (书生)',
+    label: 'providerCreate.internlm.label',
     logo: InternLMLogo,
     color: 'text-[#1D4ED8]',
     bgColor: 'bg-[#1D4ED8]/10',
-    description: '上海AI实验室开源模型',
+    description: 'providerCreate.internlm.description',
     baseUrl: 'https://internlm-chat.intern-ai.org.cn/puyu/api/v1',
     category: ['china', 'openai-compatible', 'open-source'],
   },
   {
     value: 'ai360',
-    label: '360智脑',
+    label: 'providerCreate.ai360.label',
     logo: Ai360Logo,
     color: 'text-[#00B140]',
     bgColor: 'bg-[#00B140]/10',
-    description: '360集团大模型',
+    description: 'providerCreate.ai360.description',
     baseUrl: 'https://api.360.cn/v1',
     category: ['china', 'openai-compatible'],
   },
   {
     value: 'coze',
-    label: 'Coze (扣子)',
+    label: 'providerCreate.coze.label',
     logo: CozeLogo,
     color: 'text-[#7C3AED]',
     bgColor: 'bg-[#7C3AED]/10',
-    description: '字节跳动 AI Bot 平台',
+    description: 'providerCreate.coze.description',
     baseUrl: 'https://api.coze.cn/open_api/v2',
     category: ['china'],
   },
   {
     value: 'siliconflow',
-    label: 'SiliconFlow (硅基流动)',
+    label: 'providerCreate.siliconflow.label',
     logo: SiliconFlowLogo,
     color: 'text-[#6366F1]',
     bgColor: 'bg-[#6366F1]/10',
-    description: '高性价比模型推理平台',
+    description: 'providerCreate.siliconflow.description',
     baseUrl: 'https://api.siliconflow.cn/v1',
     category: ['china', 'openai-compatible', 'open-source'],
   },
@@ -1049,7 +1049,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: TogetherLogo,
     color: 'text-[#6366F1]',
     bgColor: 'bg-[#6366F1]/10',
-    description: '开源模型推理平台',
+    description: 'providerCreate.together.description',
     baseUrl: 'https://api.together.xyz/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1059,7 +1059,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: FireworksLogo,
     color: 'text-[#FF6B35]',
     bgColor: 'bg-[#FF6B35]/10',
-    description: '高性能开源模型推理',
+    description: 'providerCreate.fireworks.description',
     baseUrl: 'https://api.fireworks.ai/inference/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1069,7 +1069,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: PerplexityLogo,
     color: 'text-[#20B2AA]',
     bgColor: 'bg-[#20B2AA]/10',
-    description: '联网搜索增强模型',
+    description: 'providerCreate.perplexity.description',
     baseUrl: 'https://api.perplexity.ai',
     category: ['openai-compatible'],
   },
@@ -1079,7 +1079,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AnyscaleLogo,
     color: 'text-[#00BCD4]',
     bgColor: 'bg-[#00BCD4]/10',
-    description: 'Ray 分布式推理平台',
+    description: 'providerCreate.anyscale.description',
     baseUrl: 'https://api.endpoints.anyscale.com/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1089,7 +1089,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: LeptonLogo,
     color: 'text-[#10B981]',
     bgColor: 'bg-[#10B981]/10',
-    description: '开源模型云端推理',
+    description: 'providerCreate.lepton.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1100,7 +1100,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: OctoAILogo,
     color: 'text-[#8B5CF6]',
     bgColor: 'bg-[#8B5CF6]/10',
-    description: '高效模型推理服务',
+    description: 'providerCreate.octoai.description',
     baseUrl: 'https://text.octoai.run/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1110,7 +1110,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: ReplicateLogo,
     color: 'text-slate-700',
     bgColor: 'bg-slate-100',
-    description: '开源模型一键部署',
+    description: 'providerCreate.replicate.description',
     baseUrl: 'https://api.replicate.com/v1',
     category: ['open-source'],
   },
@@ -1120,7 +1120,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: HuggingFaceLogo,
     color: 'text-[#FFD21E]',
     bgColor: 'bg-[#FFD21E]/10',
-    description: '模型社区推理 API',
+    description: 'providerCreate.huggingface.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['open-source'],
@@ -1131,7 +1131,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: CerebrasLogo,
     color: 'text-[#EF4444]',
     bgColor: 'bg-[#EF4444]/10',
-    description: '芯片加速超快推理',
+    description: 'providerCreate.cerebras.description',
     baseUrl: 'https://api.cerebras.ai/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1141,7 +1141,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: SambaNovaLogo,
     color: 'text-[#FF5722]',
     bgColor: 'bg-[#FF5722]/10',
-    description: 'RDU 芯片加速推理',
+    description: 'providerCreate.sambanova.description',
     baseUrl: 'https://api.sambanova.ai/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1151,7 +1151,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: HyperbolicLogo,
     color: 'text-[#EC4899]',
     bgColor: 'bg-[#EC4899]/10',
-    description: '开源模型推理服务',
+    description: 'providerCreate.hyperbolic.description',
     baseUrl: 'https://api.hyperbolic.xyz/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1161,7 +1161,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: NovitaLogo,
     color: 'text-[#8B5CF6]',
     bgColor: 'bg-[#8B5CF6]/10',
-    description: '对话与图像生成',
+    description: 'providerCreate.novita.description',
     baseUrl: 'https://api.novita.ai/v3/openai',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1171,7 +1171,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: NebiusLogo,
     color: 'text-[#3B82F6]',
     bgColor: 'bg-[#3B82F6]/10',
-    description: '云端模型推理服务',
+    description: 'providerCreate.nebius.description',
     baseUrl: 'https://api.studio.nebius.ai/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1181,7 +1181,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: DeepInfraLogo,
     color: 'text-[#FF6B6B]',
     bgColor: 'bg-[#FF6B6B]/10',
-    description: '低成本开源模型推理',
+    description: 'providerCreate.deepinfra.description',
     baseUrl: 'https://api.deepinfra.com/v1/openai',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1191,7 +1191,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: CloudflareLogo,
     color: 'text-[#F38020]',
     bgColor: 'bg-[#F38020]/10',
-    description: '边缘 AI 推理服务',
+    description: 'providerCreate.cloudflare.description',
     baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1202,7 +1202,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: ModalLogo,
     color: 'text-[#00A67E]',
     bgColor: 'bg-[#00A67E]/10',
-    description: '无服务器 GPU 推理',
+    description: 'providerCreate.modal.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1213,7 +1213,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: RunPodLogo,
     color: 'text-[#673AB7]',
     bgColor: 'bg-[#673AB7]/10',
-    description: 'GPU 云计算推理',
+    description: 'providerCreate.runpod.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1224,7 +1224,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: BasetenLogo,
     color: 'text-[#2563EB]',
     bgColor: 'bg-[#2563EB]/10',
-    description: '模型部署与推理平台',
+    description: 'providerCreate.baseten.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1235,7 +1235,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: LambdaLogo,
     color: 'text-[#FF6600]',
     bgColor: 'bg-[#FF6600]/10',
-    description: 'GPU 云推理服务',
+    description: 'providerCreate.lambda.description',
     baseUrl: 'https://api.lambdalabs.com/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1246,7 +1246,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: VoyageLogo,
     color: 'text-[#0EA5E9]',
     bgColor: 'bg-[#0EA5E9]/10',
-    description: '高质量向量嵌入',
+    description: 'providerCreate.voyage.description',
     baseUrl: 'https://api.voyageai.com/v1',
     category: ['embedding'],
   },
@@ -1256,7 +1256,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: JinaLogo,
     color: 'text-[#F59E0B]',
     bgColor: 'bg-[#F59E0B]/10',
-    description: '向量嵌入与重排序',
+    description: 'providerCreate.jina.description',
     baseUrl: 'https://api.jina.ai/v1',
     category: ['embedding', 'openai-compatible'],
   },
@@ -1267,7 +1267,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: StabilityLogo,
     color: 'text-[#A855F7]',
     bgColor: 'bg-[#A855F7]/10',
-    description: 'Stable Diffusion 图像生成',
+    description: 'providerCreate.stability.description',
     baseUrl: 'https://api.stability.ai/v1',
     category: ['image'],
   },
@@ -1277,17 +1277,17 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: RunwayLogo,
     color: 'text-slate-900',
     bgColor: 'bg-slate-100',
-    description: 'AI 视频生成',
+    description: 'providerCreate.runway.description',
     baseUrl: 'https://api.runwayml.com/v1',
     category: ['image'],
   },
   {
     value: 'kling',
-    label: 'Kling AI (可灵)',
+    label: 'providerCreate.kling.label',
     logo: KlingLogo,
     color: 'text-[#1E40AF]',
     bgColor: 'bg-[#1E40AF]/10',
-    description: '快手视频生成模型',
+    description: 'providerCreate.kling.description',
     baseUrl: 'https://api.klingai.com/v1',
     category: ['image', 'china'],
   },
@@ -1298,7 +1298,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: ElevenLabsLogo,
     color: 'text-slate-900',
     bgColor: 'bg-slate-100',
-    description: '语音合成与克隆',
+    description: 'providerCreate.elevenlabs.description',
     baseUrl: 'https://api.elevenlabs.io/v1',
     category: ['audio'],
   },
@@ -1308,7 +1308,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AssemblyAILogo,
     color: 'text-[#0066FF]',
     bgColor: 'bg-[#0066FF]/10',
-    description: '语音识别转写',
+    description: 'providerCreate.assemblyai.description',
     baseUrl: 'https://api.assemblyai.com/v2',
     category: ['audio'],
   },
@@ -1319,7 +1319,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: OllamaLogo,
     color: 'text-slate-700',
     bgColor: 'bg-slate-100',
-    description: '本地模型运行',
+    description: 'providerCreate.ollama.description',
     baseUrl: 'http://localhost:11434/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1329,7 +1329,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: LMStudioLogo,
     color: 'text-[#7C3AED]',
     bgColor: 'bg-[#7C3AED]/10',
-    description: '本地模型图形界面',
+    description: 'providerCreate.lmstudio.description',
     baseUrl: 'http://localhost:1234/v1',
     category: ['openai-compatible', 'open-source'],
   },
@@ -1339,7 +1339,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: Server,
     color: 'text-orange-600',
     bgColor: 'bg-orange-50',
-    description: '高吞吐推理服务器',
+    description: 'providerCreate.vllm.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible', 'open-source'],
@@ -1351,7 +1351,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: Server,
     color: 'text-amber-600',
     bgColor: 'bg-amber-50',
-    description: '自定义 OpenAI 兼容 API',
+    description: 'providerCreate.custom.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['openai-compatible'],
@@ -1415,14 +1415,23 @@ export function ProviderCreatePage() {
     setProviderConfig(prev => ({ ...prev, [fieldName]: value }));
   };
 
+  // Helper to resolve possibly-i18n label/description
+  const tl = (key: string) => {
+    const translated = t(key);
+    return translated !== key ? translated : key;
+  };
+
   const filteredProviders = useMemo(() => {
     return PROVIDER_TYPES.filter((provider) => {
-      const matchesSearch = provider.label.toLowerCase().includes(search.toLowerCase()) ||
-        provider.description.toLowerCase().includes(search.toLowerCase());
+      const label = tl(provider.label);
+      const desc = tl(provider.description);
+      const matchesSearch = label.toLowerCase().includes(search.toLowerCase()) ||
+        desc.toLowerCase().includes(search.toLowerCase());
       const matchesCategory = category === 'all' || provider.category.includes(category);
       return matchesSearch && matchesCategory;
     });
-  }, [search, category]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, category, t]);
 
   // Create mutation
   const createMutation = useMutation({
@@ -1683,7 +1692,7 @@ export function ProviderCreatePage() {
                     }
                     // Auto-fill name
                     if (!name) {
-                      setName(`My ${provider.label}`);
+                      setName(`My ${tl(provider.label)}`);
                     }
                   }}
                   className={cn(
@@ -1698,9 +1707,9 @@ export function ProviderCreatePage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className={cn('font-medium truncate', isSelected ? 'text-indigo-900' : 'text-slate-900')}>
-                      {provider.label}
+                      {tl(provider.label)}
                     </p>
-                    <p className="text-xs text-slate-500 truncate">{provider.description}</p>
+                    <p className="text-xs text-slate-500 truncate">{tl(provider.description)}</p>
                   </div>
                   {isSelected && (
                     <CheckCircle className="h-5 w-5 text-indigo-500 flex-shrink-0" />
@@ -1726,7 +1735,7 @@ export function ProviderCreatePage() {
                 <selectedProvider.logo className={cn('h-5 w-5', selectedProvider.color)} />
               </div>
               <div>
-                <h2 className="font-semibold text-slate-900">{selectedProvider.label} Credentials</h2>
+                <h2 className="font-semibold text-slate-900">{tl(selectedProvider.label)} Credentials</h2>
                 <p className="text-sm text-slate-500">API key and endpoint configuration</p>
               </div>
             </div>
@@ -1734,7 +1743,7 @@ export function ProviderCreatePage() {
             <div className="space-y-4">
               <Input
                 label="Name"
-                placeholder={`e.g., My ${selectedProvider.label}`}
+                placeholder={`e.g., My ${tl(selectedProvider.label)}`}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 hint="A descriptive name to identify this provider"
@@ -1745,7 +1754,7 @@ export function ProviderCreatePage() {
               {providerConfigFields.length > 0 && (
                 <div className="space-y-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
                   <div className="text-sm font-medium text-slate-700">
-                    {selectedProvider.label} Configuration
+                    {tl(selectedProvider.label)} Configuration
                   </div>
                   {providerConfigFields.map((field) => (
                     <div key={field.name}>
