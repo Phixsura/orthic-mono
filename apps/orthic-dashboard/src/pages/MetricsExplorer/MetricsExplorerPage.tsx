@@ -323,19 +323,6 @@ export function MetricsExplorerPage() {
     }
   }, [existingPanel]);
 
-  // Debug: Log key parameters
-  useEffect(() => {
-    console.log('[MetricsExplorer] Component mounted/updated', {
-      dashboardId,
-      panelId,
-      projectId,
-      isDashboardMode,
-      hasDashboard: !!dashboard,
-      hasElements: dashboard && 'elements' in dashboard,
-      elementsCount: dashboard && 'elements' in dashboard ? dashboard.elements.length : 0,
-    });
-  }, [dashboardId, panelId, projectId, isDashboardMode, dashboard]);
-
   // UI state
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [activeQueryTab, setActiveQueryTab] = useState<QueryBuilderTab>('query');
@@ -535,27 +522,12 @@ export function MetricsExplorerPage() {
   }, [isDashboardMode, projectId, dashboardId]);
 
   const handleSave = useCallback(async () => {
-    console.log('[handleSave] Starting save', {
-      isDashboardMode,
-      dashboardId,
-      hasDashboard: !!dashboard,
-      hasElements: dashboard && 'elements' in dashboard,
-      panelConfig,
-    });
-
     if (isDashboardMode && dashboardId && dashboard && 'elements' in dashboard) {
       // Convert PanelConfig to Panel and save to dashboard
       const panel = panelConfigToPanel(panelConfig, existingPanel);
 
-      console.log('[handleSave] Panel created', {
-        panelId: panel.id,
-        isEditing: isEditingExistingPanel,
-        selectedRowId,
-      });
-
       if (isEditingExistingPanel && panelId) {
         // Update existing panel
-        console.log('[handleSave] Updating existing panel', panelId);
         updatePanelElement(dashboardId, panelId, panel);
       } else {
         // Add new panel
@@ -564,37 +536,29 @@ export function MetricsExplorerPage() {
         // If a row is selected, insert panel right after the row
         if (selectedRowId) {
           const rowIndex = getElementIndex(dashboardId, selectedRowId);
-          console.log('[handleSave] Row selected', { selectedRowId, rowIndex });
           if (rowIndex !== -1) {
             insertIndex = rowIndex + 1;
           }
         }
 
-        console.log('[handleSave] Adding new panel at index', insertIndex);
         addPanelElement(dashboardId, panel, insertIndex);
       }
 
       // CRITICAL: Save dashboard to ensure changes are persisted before navigation
       // This prevents fetchDashboard from overwriting local changes
-      console.log('[handleSave] Saving dashboard to backend before navigation');
       try {
         await saveDashboard(dashboardId);
-        console.log('[handleSave] Dashboard saved successfully');
-      } catch (error) {
-        console.error('[handleSave] Failed to save dashboard:', error);
+      } catch {
         // Continue navigation even if save fails - user can save manually later
       }
 
       // Navigate back to dashboard
-      console.log('[handleSave] Navigating back to', getBackUrl());
       navigate(getBackUrl());
     } else {
-      console.log('[handleSave] Not in dashboard mode or dashboard not loaded');
-      // Standalone mode - just log for now
-      console.log('Saving panel:', panelConfig);
+      // Standalone mode
       navigate('/metrics');
     }
-  }, [isDashboardMode, dashboardId, dashboard, panelConfig, existingPanel, isEditingExistingPanel, panelId, selectedRowId, updatePanelElement, addPanelElement, getElementIndex, navigate, getBackUrl]);
+  }, [isDashboardMode, dashboardId, dashboard, panelConfig, existingPanel, isEditingExistingPanel, panelId, selectedRowId, updatePanelElement, addPanelElement, getElementIndex, navigate, getBackUrl, saveDashboard]);
 
   const handleDiscard = useCallback(() => {
     navigate(getBackUrl());

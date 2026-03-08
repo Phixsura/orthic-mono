@@ -117,8 +117,8 @@ export function DashboardViewGrid() {
       try {
         await fetchProjects();
         await fetchDashboard(dashboardId);
-      } catch (error) {
-        console.error('Failed to load dashboard:', error);
+      } catch {
+        // Dashboard load failure handled by store
       } finally {
         setIsInitialLoading(false);
       }
@@ -270,8 +270,7 @@ export function DashboardViewGrid() {
     try {
       await saveDashboard(dashboardId);
       setHasUnsavedChanges(false);
-    } catch (error) {
-      console.error('Failed to save dashboard:', error);
+    } catch {
       alert(t('metrics.saveFailed', 'Failed to save dashboard'));
     } finally {
       setIsSaving(false);

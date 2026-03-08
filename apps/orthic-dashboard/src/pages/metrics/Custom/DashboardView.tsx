@@ -110,15 +110,6 @@ export function DashboardView() {
   // Fetch project and dashboard only when dashboardId changes or dashboard not in store
   useEffect(() => {
     const loadData = async () => {
-      console.log('[DashboardView useEffect v2.0] Triggered', {
-        codeVersion: 'FIXED_2024_01_26',
-        projectId,
-        dashboardId,
-        lastFetchedDashboardId,
-        hasDashboard: !!dashboard,
-        dashboardElementsCount: dashboard?.elements?.length || 0,
-      });
-
       if (!projectId || !dashboardId) {
         setIsInitialLoading(false);
         return;
@@ -130,28 +121,15 @@ export function DashboardView() {
       // Also check if we already have the dashboard in store with data
       const hasDashboardData = dashboard && dashboard.id === dashboardId;
 
-      console.log('[DashboardView useEffect] Check fetch condition:', {
-        dashboardIdChanged,
-        lastFetchedDashboardId,
-        currentDashboardId: dashboardId,
-        hasDashboardData,
-        dashboardElementsCount: dashboard?.elements?.length || 0,
-        willFetch: dashboardIdChanged && !hasDashboardData,
-      });
-
       // Skip fetch if:
       // 1. Dashboard ID hasn't changed (lastFetchedDashboardId === dashboardId)
       // OR
       // 2. We already have the dashboard data in store
       if (!dashboardIdChanged || hasDashboardData) {
-        console.log('[DashboardView useEffect] Skipping fetch - dashboard already loaded', {
-          reason: !dashboardIdChanged ? 'ID not changed' : 'Has data in store',
-        });
         setIsInitialLoading(false);
         return;
       }
 
-      console.log('[DashboardView useEffect] Will fetch dashboard');
       setIsInitialLoading(true);
 
       try {
@@ -160,8 +138,8 @@ export function DashboardView() {
 
         // Fetch dashboard when ID changes
         await fetchDashboard(dashboardId);
-      } catch (error) {
-        console.error('Failed to load dashboard:', error);
+      } catch {
+        // Dashboard load failure handled by store
       } finally {
         setIsInitialLoading(false);
       }
@@ -175,11 +153,6 @@ export function DashboardView() {
     if (dashboard) {
       // Reset tracking when dashboard ID changes or on first load
       if (originalVersionRef.current === null || dashboard.id !== dashboardId) {
-        console.log('[DashboardView] Resetting tracking:', {
-          dashboardId: dashboard.id,
-          version: dashboard.version,
-          elementsCount: dashboard.elements?.length || 0,
-        });
         originalVersionRef.current = dashboard.version;
         dashboardHashRef.current = JSON.stringify(dashboard);
         setHasUnsavedChanges(false);
@@ -192,11 +165,6 @@ export function DashboardView() {
     if (dashboard && dashboardHashRef.current) {
       const currentHash = JSON.stringify(dashboard);
       const changed = currentHash !== dashboardHashRef.current;
-      console.log('[DashboardView] Change detection:', {
-        changed,
-        elementsCount: dashboard.elements?.length || 0,
-        hasOriginalHash: !!dashboardHashRef.current,
-      });
       setHasUnsavedChanges(changed);
     }
   }, [dashboard]);
@@ -272,7 +240,6 @@ export function DashboardView() {
   const handleDropElementToIndex = useCallback(
     (elementId: string, targetIndex: number) => {
       if (!dashboardId || !dashboard) return;
-      console.log('[handleDropElementToIndex]', { elementId, targetIndex });
 
       const currentIndex = getElementIndex(dashboardId, elementId);
       if (currentIndex !== -1 && currentIndex !== targetIndex) {
@@ -355,8 +322,6 @@ export function DashboardView() {
     (targetElementId: string, draggedElementId: string) => {
       if (!dashboardId || !dashboard || targetElementId === draggedElementId) return;
 
-      console.log('[handleSwapElements]', { targetElementId, draggedElementId });
-
       const targetIndex = getElementIndex(dashboardId, targetElementId);
       const draggedIndex = getElementIndex(dashboardId, draggedElementId);
 
@@ -382,8 +347,7 @@ export function DashboardView() {
         dashboardHashRef.current = JSON.stringify(savedDashboard);
         setHasUnsavedChanges(false);
       }
-    } catch (error) {
-      console.error('Failed to save dashboard:', error);
+    } catch {
       alert(t('metrics.saveFailed', 'Failed to save dashboard. Please try again.'));
     } finally {
       setIsSaving(false);
