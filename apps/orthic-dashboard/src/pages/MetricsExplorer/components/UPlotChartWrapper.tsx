@@ -5,6 +5,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Query, PanelConfig, BatchQueryResults } from '@/types/metricsExplorer';
 import type { TimeRangeValue } from '@/components/TimeRangePicker';
 import { UPlotChart } from '@/components/charts/UPlotChart';
@@ -34,6 +35,7 @@ export function UPlotChartWrapper({
   timeRangeValue,
   onZoom,
 }: UPlotChartWrapperProps) {
+  const { t } = useTranslation();
   // Convert batch results to chart format
   const { timestamps, series } = useMemo(() => {
     if (!batchResults?.results || batchResults.results.length === 0) {
@@ -251,7 +253,7 @@ export function UPlotChartWrapper({
         {/* 趋势指示器 - 无数据时显示灰色占位 */}
         {showEmptyState ? (
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium z-10 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500">
-            <span>No data</span>
+            <span>{t('common.noData')}</span>
           </div>
         ) : validValues.length > 1 && Math.abs(trendPercent) >= 0.01 ? (
           <div
@@ -541,7 +543,7 @@ export function UPlotChartWrapper({
             className="text-slate-400 dark:text-slate-500"
             style={{ fontSize: '5px', fontWeight: 500 }}
           >
-            {isEmpty ? 'No data' : (label.length > 25 ? label.slice(0, 22) + '...' : label)}
+            {isEmpty ? t('common.noData') : (label.length > 25 ? label.slice(0, 22) + '...' : label)}
           </text>
 
           {/* Min/Max 标签 - 更清晰的位置 */}
@@ -761,7 +763,7 @@ export function UPlotChartWrapper({
     if (total === 0 || series.length === 0) {
       return (
         <div className="h-full flex items-center justify-center text-slate-500">
-          No data
+          {t('common.noData')}
         </div>
       );
     }
@@ -1042,7 +1044,7 @@ export function UPlotChartWrapper({
           <svg className="w-12 h-12 mx-auto mb-2 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
           </svg>
-          <span className="text-sm">No data</span>
+          <span className="text-sm">{t('common.noData')}</span>
         </div>
       </div>
     );

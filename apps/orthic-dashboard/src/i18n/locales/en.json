@@ -796,7 +796,8 @@
       "compressFailed": "Failed to compress dashboard",
       "compressedImportFailed": "Failed to import compressed dashboard",
       "compressionInfoFailed": "Failed to get compression info"
-    }
+    },
+    "dropHere": "Drop here"
   },
   "gateway": {
     "title": "Gateway",
@@ -2176,6 +2177,16 @@
     "deleteWarning": "This action cannot be undone. Routes using this provider will stop working."
   },
   "trace": {
+    "handlerTiming": "Handler Timing",
+    "totalLabel": "total: ",
+    "requestLifecycle": "Request Lifecycle",
+    "phasePipeline": "Pipeline",
+    "phaseProvider": "Provider",
+    "phasePost": "Post",
+    "traceLabel": "trace:",
+    "spanLabel": "span:",
+    "sessionLabel": "session:",
+    "retryAttempts": "Retry Attempts",
     "comparison": {
       "overview": "Overview",
       "metric": "Metric",

@@ -1689,7 +1689,8 @@
       "compressFailed": "压缩仪表盘失败",
       "compressedImportFailed": "导入压缩仪表盘失败",
       "compressionInfoFailed": "获取压缩信息失败"
-    }
+    },
+    "dropHere": "拖放到此处"
   },
   "costs": {
     "timeRange": {
@@ -2175,6 +2176,16 @@
     "deleteWarning": "此操作不可撤销。使用此供应商的路由将停止工作。"
   },
   "trace": {
+    "handlerTiming": "处理器耗时",
+    "totalLabel": "总计: ",
+    "requestLifecycle": "请求生命周期",
+    "phasePipeline": "管道",
+    "phaseProvider": "提供商",
+    "phasePost": "后处理",
+    "traceLabel": "trace:",
+    "spanLabel": "span:",
+    "sessionLabel": "session:",
+    "retryAttempts": "重试次数",
     "comparison": {
       "overview": "概览",
       "metric": "指标",
