@@ -498,7 +498,7 @@ function GaugeOptionsEditor({
           type="text"
           value={options.unit || ''}
           onChange={(e) => onChange({ ...options, unit: e.target.value })}
-          placeholder="e.g., %, ms, req/s"
+          placeholder={t('dashboard.panelConfig.unitPlaceholder')}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white"
         />
       </div>
@@ -599,7 +599,7 @@ function TextOptionsEditor({
           onChange={(e) => onChange({ ...options, content: e.target.value })}
           rows={12}
           className="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-          placeholder="# Title&#10;&#10;Write your content here..."
+          placeholder={t('dashboard.panelConfig.textPlaceholder')}
         />
       </div>
     </div>

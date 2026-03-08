@@ -928,7 +928,7 @@ export function TimeRangePicker({
                         type="text"
                         value={expressionInput}
                         onChange={(e) => setExpressionInput(e.target.value)}
-                        placeholder="Type: 1h, 2h to 1h, yesterday..."
+                        placeholder={t('timeRange.inputPlaceholder', 'Type: 1h, 2h to 1h, yesterday...')}
                         aria-describedby={expressionInput ? 'expression-hint' : undefined}
                         className={`w-full pl-3 pr-20 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-700 dark:text-slate-200 font-mono placeholder-slate-400 dark:placeholder-slate-500 outline-none transition-all ${
                           expressionInput
@@ -950,7 +950,7 @@ export function TimeRangePicker({
                               if (parsed) handleApplyExpression(parsed);
                             }}
                             className="p-1.5 text-success-600 dark:text-success-400 hover:bg-success-50 dark:hover:bg-success-900/30 rounded transition-colors cursor-pointer"
-                            title="Apply (Enter)"
+                            title={t('timeRange.applyEnter', 'Apply (Enter)')}
                             aria-label={t('timeRange.apply', 'Apply time range')}
                           >
                             <Check className="w-4 h-4" />

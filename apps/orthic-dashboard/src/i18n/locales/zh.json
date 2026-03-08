@@ -189,6 +189,10 @@
     "day": "天",
     "week": "周"
   },
+  "timeRange": {
+    "inputPlaceholder": "输入: 1h, 2h to 1h, yesterday...",
+    "applyEnter": "应用 (Enter)"
+  },
   "metrics": {
     "title": "指标",
     "overview": "概览",
@@ -484,6 +488,11 @@
     "greaterThan": "大于 (>)",
     "lessThan": "小于 (<)",
     "saveAlert": "保存告警",
+    "demoMode": "演示模式",
+    "demoDescription": "您正在查看用于演示目的的示例数据",
+    "exitDemo": "退出演示",
+    "demo": "演示",
+    "viewDemo": "查看演示",
     "apiKeys": {
       "title": "API Key 指标",
       "description": "监控每个 API Key 的使用情况和性能",
@@ -1616,7 +1625,9 @@
       "textContent": "文本内容",
       "mode": "模式",
       "markdown": "Markdown",
-      "html": "HTML"
+      "html": "HTML",
+      "unitPlaceholder": "例如 %, ms, req/s",
+      "textPlaceholder": "# 标题\n\n在此输入内容..."
     },
     "queryBuilder": {
       "query": "查询",
@@ -1690,7 +1701,8 @@
       "compressedImportFailed": "导入压缩仪表盘失败",
       "compressionInfoFailed": "获取压缩信息失败"
     },
-    "dropHere": "拖放到此处"
+    "dropHere": "拖放到此处",
+    "searchMetrics": "搜索指标..."
   },
   "costs": {
     "timeRange": {

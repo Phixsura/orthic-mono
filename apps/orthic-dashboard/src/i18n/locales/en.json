@@ -189,6 +189,10 @@
     "day": "Day",
     "week": "Week"
   },
+  "timeRange": {
+    "inputPlaceholder": "Type: 1h, 2h to 1h, yesterday...",
+    "applyEnter": "Apply (Enter)"
+  },
   "metrics": {
     "title": "Metrics",
     "overview": "Overview",
@@ -484,6 +488,11 @@
     "greaterThan": "Greater than (>)",
     "lessThan": "Less than (<)",
     "saveAlert": "Save Alert",
+    "demoMode": "DEMO MODE",
+    "demoDescription": "You are viewing sample data for demonstration purposes",
+    "exitDemo": "Exit Demo",
+    "demo": "Demo",
+    "viewDemo": "View Demo",
     "apiKeys": {
       "title": "API Key Metrics",
       "description": "Monitor usage and performance by API key",
@@ -723,7 +732,9 @@
       "textContent": "Text Content",
       "mode": "Mode",
       "markdown": "Markdown",
-      "html": "HTML"
+      "html": "HTML",
+      "unitPlaceholder": "e.g., %, ms, req/s",
+      "textPlaceholder": "# Title\n\nWrite your content here..."
     },
     "queryBuilder": {
       "query": "Query",
@@ -797,7 +808,8 @@
       "compressedImportFailed": "Failed to import compressed dashboard",
       "compressionInfoFailed": "Failed to get compression info"
     },
-    "dropHere": "Drop here"
+    "dropHere": "Drop here",
+    "searchMetrics": "Search metrics..."
   },
   "gateway": {
     "title": "Gateway",
