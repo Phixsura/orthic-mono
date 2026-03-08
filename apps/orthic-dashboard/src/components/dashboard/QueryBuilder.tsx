@@ -127,6 +127,7 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
             <button
               onClick={onDelete}
               className="p-1 text-gray-400 hover:text-red-600 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+              title={t('dashboard.queryBuilder.deleteQuery')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -266,6 +267,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             <button
               onClick={() => onRemove(label)}
               className="ml-auto p-0.5 text-gray-400 hover:text-red-600"
+              title={t('dashboard.queryBuilder.removeFilter')}
             >
               <X className="w-3 h-3" />
             </button>
@@ -305,6 +307,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             onClick={handleAdd}
             disabled={!newLabel || !newValue}
             className="p-1 text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded disabled:opacity-50"
+            title={t('dashboard.queryBuilder.confirmFilter')}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -315,6 +318,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
               setNewValue('');
             }}
             className="p-1 text-gray-400 hover:text-gray-600"
+            title={t('common.cancel')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -370,6 +374,7 @@ function GroupBySelector({ labels, selected, onChange }: GroupBySelectorProps) {
             <button
               onClick={() => toggleLabel(label)}
               className="hover:text-primary-900 dark:hover:text-primary-200"
+              title={t('dashboard.queryBuilder.removeLabel')}
             >
               <X className="w-3 h-3" />
             </button>

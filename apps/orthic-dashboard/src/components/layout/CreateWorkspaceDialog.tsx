@@ -75,6 +75,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg transition-colors text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            title={t('common.close')}
           >
             <X className="h-5 w-5" />
           </button>

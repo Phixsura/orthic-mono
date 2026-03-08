@@ -417,6 +417,7 @@ export function DashboardView() {
             <button
               onClick={() => setShowEditDialog(true)}
               className="p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+              title={t('common.edit')}
             >
               <Pencil className="w-3.5 h-3.5" />
             </button>
@@ -500,6 +501,7 @@ export function DashboardView() {
                 <button
                   onClick={() => setShowSettingsMenu(!showSettingsMenu)}
                   className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-700 rounded-md transition-colors"
+                  title={t('nav.settings')}
                 >
                   <Settings className="w-5 h-5" />
                 </button>

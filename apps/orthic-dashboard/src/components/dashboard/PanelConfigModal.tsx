@@ -106,6 +106,7 @@ export function PanelConfigModal({ panel, isOpen, onClose, onSave }: PanelConfig
           <button
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            title={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>
