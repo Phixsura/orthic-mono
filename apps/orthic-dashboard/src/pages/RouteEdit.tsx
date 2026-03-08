@@ -146,6 +146,7 @@ export function RouteEditPage() {
     mutationFn: (configId: string) => routesApi.activateConfig(id!, configId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
+      setActivateConfirmConfigId(null);
       toast.success('Version activated');
     },
     onError: () => {
@@ -617,7 +618,7 @@ export function RouteEditPage() {
                         <Copy className="h-4 w-4" />
                       </button>
                       {!config.is_active && (
-                        <Button variant="secondary" size="sm" onClick={() => setActivateConfirmConfigId(config.id)} loading={activateConfigMutation.isPending}>
+                        <Button variant="secondary" size="sm" onClick={() => setActivateConfirmConfigId(config.id)}>
                           Activate
                         </Button>
                       )}
@@ -701,7 +702,6 @@ export function RouteEditPage() {
         onClose={() => setActivateConfirmConfigId(null)}
         onConfirm={() => {
           if (activateConfirmConfigId) activateConfigMutation.mutate(activateConfirmConfigId);
-          setActivateConfirmConfigId(null);
         }}
         title="Activate Configuration"
         description="This will change the active configuration for live traffic routing. Are you sure?"

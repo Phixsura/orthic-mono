@@ -147,6 +147,7 @@ export function RoutesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       queryClient.invalidateQueries({ queryKey: ['route', selectedRouteDetail?.id] });
+      setActivateConfirmConfig(null);
       toast.success('Configuration activated');
     },
     onError: () => {
@@ -550,7 +551,6 @@ export function RoutesPage() {
                                 configId: config.id,
                               })
                             }
-                            loading={activateConfigMutation.isPending}
                           >
                             Activate
                           </Button>
@@ -636,7 +636,6 @@ export function RoutesPage() {
         onClose={() => setActivateConfirmConfig(null)}
         onConfirm={() => {
           if (activateConfirmConfig) activateConfigMutation.mutate(activateConfirmConfig);
-          setActivateConfirmConfig(null);
         }}
         title="Activate Configuration"
         description="This will change the active configuration for live traffic routing. Are you sure?"
