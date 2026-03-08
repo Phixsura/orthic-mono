@@ -373,7 +373,7 @@ export function OverviewTab({
     <div className="space-y-6 animate-in fade-in duration-300">
 
       {/* ===== 请求指标 (Request Metrics) ===== */}
-      <CollapsibleSection title={t('metrics.requestMetrics', '请求指标')} icon={Activity} defaultOpen={true}>
+      <CollapsibleSection title={t('metrics.requestMetrics', 'Request Metrics')} icon={Activity} defaultOpen={true}>
         {/* 汇总卡片 */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
           <MetricCard title={t('overview.totalRequests')} value={formatCompactNumber(totalRequests)} icon={Activity} loading={loading} />
@@ -463,7 +463,7 @@ export function OverviewTab({
       </CollapsibleSection>
 
       {/* ===== 费用指标 (Cost Metrics) ===== */}
-      <CollapsibleSection title={t('metrics.costMetrics', '费用指标')} icon={DollarSign} defaultOpen={true}>
+      <CollapsibleSection title={t('metrics.costMetrics', 'Cost Metrics')} icon={DollarSign} defaultOpen={true}>
         {/* Token & Cost Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
           <MetricCard

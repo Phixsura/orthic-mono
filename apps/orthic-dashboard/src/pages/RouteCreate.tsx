@@ -1095,7 +1095,7 @@ export function RouteCreatePage() {
             {strategy === 'smart' && (
               <div className="mt-4">
                 <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Optimize For</label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   {(['cost', 'latency', 'quality', 'balanced'] as const).map((opt) => (
                     <button
                       key={opt}
@@ -1111,7 +1111,7 @@ export function RouteCreatePage() {
             )}
 
             {/* Retry & Timeout */}
-            <div className="mt-4 grid gap-4 sm:grid-cols-4">
+            <div className="mt-4 grid gap-4 grid-cols-2 lg:grid-cols-4">
               <Input
                 label="Timeout (sec)"
                 type="number"
