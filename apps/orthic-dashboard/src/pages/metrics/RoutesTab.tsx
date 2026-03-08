@@ -200,19 +200,21 @@ function QuickFilterPanel({
   onToggleHealthStatus: (status: string) => void;
   onClearAll: () => void;
 }) {
+  const { t } = useTranslation();
+
   // Collect all unique tags
   const allTags = useMemo(() => {
     const tags = new Set<string>();
-    routes.forEach(r => r.tags.forEach(t => tags.add(t)));
+    routes.forEach(r => r.tags.forEach(tag => tags.add(tag)));
     return Array.from(tags);
   }, [routes]);
 
   const hasFilters = selectedTags.size > 0 || selectedHealthStatus.size > 0;
 
   const healthStatusConfig = [
-    { id: 'healthy', label: '健康', icon: CheckCircle, color: 'emerald' },
-    { id: 'warning', label: '警告', icon: AlertTriangle, color: 'amber' },
-    { id: 'critical', label: '异常', icon: XCircle, color: 'rose' },
+    { id: 'healthy', label: t('routes.healthy'), icon: CheckCircle, color: 'emerald' },
+    { id: 'warning', label: t('routes.warning'), icon: AlertTriangle, color: 'amber' },
+    { id: 'critical', label: t('routes.critical'), icon: XCircle, color: 'rose' },
   ];
 
   return (
@@ -220,11 +222,11 @@ function QuickFilterPanel({
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-slate-500" />
-          <span className="text-sm font-medium text-slate-700">快速筛选</span>
+          <span className="text-sm font-medium text-slate-700">{t('routes.quickFilter')}</span>
         </div>
         {hasFilters && (
           <button onClick={onClearAll} className="text-xs text-slate-500 hover:text-slate-700">
-            清除全部
+            {t('common.clearAll')}
           </button>
         )}
       </div>
@@ -232,7 +234,7 @@ function QuickFilterPanel({
       <div className="space-y-3">
         {/* Health Status Filter */}
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500 w-16">健康状态</span>
+          <span className="text-xs text-slate-500 w-16">{t('routes.healthStatus')}</span>
           <div className="flex flex-wrap gap-2">
             {healthStatusConfig.map(({ id, label, icon: Icon, color }) => {
               const isSelected = selectedHealthStatus.has(id);
@@ -262,7 +264,7 @@ function QuickFilterPanel({
         {/* Tags Filter */}
         {allTags.length > 0 && (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 w-16">标签</span>
+            <span className="text-xs text-slate-500 w-16">{t('routes.tags')}</span>
             <div className="flex flex-wrap gap-2">
               {allTags.map((tag) => {
                 const isSelected = selectedTags.has(tag);
@@ -301,6 +303,7 @@ function TrendRouteSelector({
   onToggleRoute: (routeId: string) => void;
   maxSelection?: number;
 }) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -323,7 +326,7 @@ function TrendRouteSelector({
       >
         <Network className="w-4 h-4 text-slate-500" />
         <span className="text-slate-700">
-          {selectedRouteIds.size === 0 ? '添加对比路由' : `对比 ${selectedRouteIds.size} 个路由`}
+          {selectedRouteIds.size === 0 ? t('routes.addCompareRoute') : t('routes.compareNRoutes', { count: selectedRouteIds.size })}
         </span>
         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
@@ -360,7 +363,7 @@ function TrendRouteSelector({
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="搜索路由..."
+                placeholder={t('routes.searchRoutes')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -398,11 +401,11 @@ function TrendRouteSelector({
               );
             })}
             {filteredRoutes.length === 0 && (
-              <div className="px-3 py-4 text-center text-sm text-slate-400">无匹配结果</div>
+              <div className="px-3 py-4 text-center text-sm text-slate-400">{t('routes.noMatchingResults')}</div>
             )}
           </div>
           <div className="p-2 border-t border-slate-100 text-xs text-slate-400 text-center">
-            最多选择 {maxSelection} 个路由
+            {t('routes.maxSelection', { count: maxSelection })}
           </div>
         </div>
       )}
@@ -428,6 +431,8 @@ function RouteRow({
   onToggleSelect: () => void;
   showComparison: boolean;
 }) {
+  const { t } = useTranslation();
+
   return (
     <>
       <tr className={`group hover:bg-indigo-50/30 transition-colors ${isSelected ? 'bg-indigo-50/50' : ''}`}>
@@ -454,7 +459,7 @@ function RouteRow({
               <div className="font-medium text-slate-900 flex items-center gap-1.5">
                 {route.route_name}
                 {route.is_anomaly && (
-                  <span title="异常检测">
+                  <span title={t('routes.anomalyDetection')}>
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                   </span>
                 )}
@@ -516,7 +521,7 @@ function RouteRow({
             className="text-indigo-600 hover:text-indigo-800 font-medium text-xs flex items-center gap-1"
           >
             <Eye className="w-3.5 h-3.5" />
-            详情
+            {t('common.details')}
           </button>
         </td>
       </tr>
@@ -530,7 +535,7 @@ function RouteRow({
               <div>
                 <h4 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-violet-500" />
-                  模型分布
+                  {t('routes.modelDistribution')}
                 </h4>
                 <div className="space-y-2">
                   {route.model_breakdown.map((m) => (
@@ -548,7 +553,7 @@ function RouteRow({
                         </div>
                       </div>
                       <span className="text-xs text-slate-500 font-mono w-16 text-right">
-                        {formatNumber(m.requests)} 次
+                        {formatNumber(m.requests)} {t('routes.times')}
                       </span>
                     </div>
                   ))}
@@ -559,7 +564,7 @@ function RouteRow({
               <div>
                 <h4 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
                   <Key className="w-4 h-4 text-amber-500" />
-                  API Key 分布
+                  {t('routes.apiKeyDistribution')}
                 </h4>
                 <div className="space-y-2">
                   {route.api_key_breakdown.map((k) => (
@@ -577,7 +582,7 @@ function RouteRow({
                         </div>
                       </div>
                       <span className="text-xs text-slate-500 font-mono w-16 text-right">
-                        {formatNumber(k.requests)} 次
+                        {formatNumber(k.requests)} {t('routes.times')}
                       </span>
                     </div>
                   ))}
@@ -590,7 +595,7 @@ function RouteRow({
               <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                 <div className="flex items-center gap-2 text-amber-700 text-sm font-medium mb-1">
                   <AlertTriangle className="w-4 h-4" />
-                  检测到的问题
+                  {t('routes.detectedIssues')}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {route.anomaly_details.map((detail, idx) => (
@@ -616,6 +621,7 @@ function RouteDetailSidebar({
   route: RouteData;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'overview' | 'models' | 'keys'>('overview');
 
   return (
@@ -625,7 +631,7 @@ function RouteDetailSidebar({
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <Network className="w-5 h-5 text-indigo-600" />
-            路由详情
+            {t('routes.routeDetails')}
           </h2>
           <button
             onClick={onClose}
@@ -647,8 +653,8 @@ function RouteDetailSidebar({
       <div className="flex-shrink-0 px-6 border-b border-slate-200">
         <div className="flex gap-4">
           {[
-            { id: 'overview', label: '概览', icon: BarChart3 },
-            { id: 'models', label: '模型', icon: Cpu },
+            { id: 'overview', label: t('routes.overview'), icon: BarChart3 },
+            { id: 'models', label: t('routes.models'), icon: Cpu },
             { id: 'keys', label: 'API Keys', icon: Key },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -677,30 +683,30 @@ function RouteDetailSidebar({
             {/* Key Metrics */}
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-slate-50 p-4 rounded-xl">
-                <div className="text-xs text-slate-500 mb-1">请求数</div>
+                <div className="text-xs text-slate-500 mb-1">{t('routes.requestCount')}</div>
                 <div className="text-xl font-bold text-slate-900">{formatNumber(route.request_count)}</div>
                 <TrendIndicator value={route.change_pct} />
               </div>
               <div className="bg-slate-50 p-4 rounded-xl">
-                <div className="text-xs text-slate-500 mb-1">成功率</div>
+                <div className="text-xs text-slate-500 mb-1">{t('routes.successRate')}</div>
                 <div className={`text-xl font-bold ${route.success_rate >= 99 ? 'text-emerald-600' : route.success_rate >= 95 ? 'text-amber-600' : 'text-rose-600'}`}>
                   {formatPercent(route.success_rate)}
                 </div>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl">
-                <div className="text-xs text-slate-500 mb-1">平均延迟</div>
+                <div className="text-xs text-slate-500 mb-1">{t('routes.avgLatency')}</div>
                 <div className="text-xl font-bold text-slate-900">{formatLatency(route.avg_latency_ms)}</div>
                 <div className="text-xs text-slate-400">P99: {formatLatency(route.p99_latency_ms)}</div>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl">
-                <div className="text-xs text-slate-500 mb-1">费用</div>
+                <div className="text-xs text-slate-500 mb-1">{t('routes.cost')}</div>
                 <div className="text-xl font-bold text-slate-900">{route.total_cost_formatted}</div>
               </div>
             </div>
 
             {/* Request Trend Chart */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">请求趋势</h3>
+              <h3 className="text-sm font-semibold text-slate-700 mb-3">{t('routes.requestTrend')}</h3>
               <div className="h-40 bg-slate-50 rounded-xl p-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={route.request_trend.map((v, i) => ({ day: i + 1, requests: v }))}>
@@ -718,7 +724,7 @@ function RouteDetailSidebar({
             <div>
               <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
                 <Tag className="w-4 h-4" />
-                标签
+                {t('routes.tags')}
               </h3>
               <div className="flex flex-wrap gap-2">
                 {route.tags.map((tag) => (
@@ -731,7 +737,7 @@ function RouteDetailSidebar({
 
             {/* Strategy */}
             <div>
-              <h3 className="text-sm font-semibold text-slate-700 mb-2">路由策略</h3>
+              <h3 className="text-sm font-semibold text-slate-700 mb-2">{t('routes.routeStrategy')}</h3>
               <div className="px-3 py-2 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-medium inline-flex items-center gap-2">
                 <Zap className="w-4 h-4" />
                 {route.strategy}
@@ -755,7 +761,7 @@ function RouteDetailSidebar({
                   />
                 </div>
                 <div className="flex justify-between text-xs text-slate-500">
-                  <span>{formatNumber(m.requests)} 请求</span>
+                  <span>{formatNumber(m.requests)} {t('routes.requests')}</span>
                   <span>{formatDollars(m.cost)}</span>
                 </div>
               </div>
@@ -778,7 +784,7 @@ function RouteDetailSidebar({
                   />
                 </div>
                 <div className="flex justify-between text-xs text-slate-500">
-                  <span>{formatNumber(k.requests)} 请求</span>
+                  <span>{formatNumber(k.requests)} {t('routes.requests')}</span>
                   <span>{formatDollars(k.cost)}</span>
                 </div>
               </div>
@@ -800,14 +806,16 @@ function RouteComparisonPanel({
   onClose: () => void;
   onRemoveRoute: (routeId: string) => void;
 }) {
+  const { t } = useTranslation();
+
   if (routes.length < 2) return null;
 
   const metrics = [
-    { key: 'request_count', label: '请求数', format: formatNumber },
-    { key: 'success_rate', label: '成功率', format: formatPercent },
-    { key: 'avg_latency_ms', label: '平均延迟', format: formatLatency },
-    { key: 'total_cost_formatted', label: '费用', format: (v: string) => v },
-    { key: 'health_score', label: '健康评分', format: (v: number) => v.toString() },
+    { key: 'request_count', label: t('routes.requestCount'), format: formatNumber },
+    { key: 'success_rate', label: t('routes.successRate'), format: formatPercent },
+    { key: 'avg_latency_ms', label: t('routes.avgLatency'), format: formatLatency },
+    { key: 'total_cost_formatted', label: t('routes.cost'), format: (v: string) => v },
+    { key: 'health_score', label: t('routes.healthScore'), format: (v: number) => v.toString() },
   ];
 
   return (
@@ -815,7 +823,7 @@ function RouteComparisonPanel({
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <GitCompare className="w-5 h-5 text-indigo-600" />
-          路由对比 ({routes.length})
+          {t('routes.routeComparison')} ({routes.length})
         </h3>
         <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
           <X className="w-5 h-5" />
@@ -826,7 +834,7 @@ function RouteComparisonPanel({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200">
-              <th className="text-left py-2 px-3 font-semibold text-slate-700">指标</th>
+              <th className="text-left py-2 px-3 font-semibold text-slate-700">{t('routes.metric')}</th>
               {routes.map((r) => (
                 <th key={r.route_id} className="text-center py-2 px-3">
                   <div className="flex items-center justify-center gap-2">
@@ -862,7 +870,7 @@ function RouteComparisonPanel({
 
       {/* Sparkline Comparison */}
       <div className="mt-4 pt-4 border-t border-slate-200">
-        <h4 className="text-sm font-semibold text-slate-700 mb-3">请求趋势对比</h4>
+        <h4 className="text-sm font-semibold text-slate-700 mb-3">{t('routes.requestTrendComparison')}</h4>
         <div className="h-32">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart>
@@ -909,8 +917,7 @@ export function RoutesTab({
   // These props are kept for future API integration
   void _timeRange; void _includeSynthetic; void _customStartDate; void _customEndDate;
 
-  const { t: _t } = useTranslation();
-  void _t; // Reserved for i18n
+  const { t } = useTranslation();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -1070,16 +1077,16 @@ export function RoutesTab({
       // Add aggregate data (always shown)
       switch (chartType) {
         case 'requests':
-          data['全部路由'] = aggregateData.request_trend[idx];
+          data[t('routes.allRoutes')] = aggregateData.request_trend[idx];
           break;
         case 'success_rate':
-          data['全部路由'] = aggregateData.success_rate_trend[idx];
+          data[t('routes.allRoutes')] = aggregateData.success_rate_trend[idx];
           break;
         case 'latency':
-          data['全部路由'] = aggregateData.latency_trend[idx];
+          data[t('routes.allRoutes')] = aggregateData.latency_trend[idx];
           break;
         case 'cost':
-          data['全部路由'] = aggregateData.cost_trend[idx];
+          data[t('routes.allRoutes')] = aggregateData.cost_trend[idx];
           break;
       }
 
@@ -1205,8 +1212,8 @@ export function RoutesTab({
       {/* Header */}
       <div className="flex justify-between items-end">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">路由性能分析</h2>
-          <p className="text-slate-500">全面监控路由健康状态、性能指标和资源消耗</p>
+          <h2 className="text-2xl font-bold text-slate-900">{t('routes.performanceAnalysis')}</h2>
+          <p className="text-slate-500">{t('routes.performanceAnalysisDesc')}</p>
         </div>
         <div className="flex items-center gap-3">
           {/* Comparison Toggle */}
@@ -1220,7 +1227,7 @@ export function RoutesTab({
               }`}
             >
               <GitCompare className="w-4 h-4" />
-              对比 ({selectedRoutes.size})
+              {t('routes.compare')} ({selectedRoutes.size})
             </button>
           )}
           {/* Search */}
@@ -1228,7 +1235,7 @@ export function RoutesTab({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
             <input
               type="text"
-              placeholder="搜索路由..."
+              placeholder={t('routes.searchRoutes')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none w-64"
@@ -1242,21 +1249,21 @@ export function RoutesTab({
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <Network className="w-4 h-4" />
-            总路由数
+            {t('routes.totalRoutes')}
           </div>
           <div className="text-2xl font-bold text-slate-900">{summaryStats.totalRoutes}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <Activity className="w-4 h-4" />
-            总请求数
+            {t('routes.totalRequests')}
           </div>
           <div className="text-2xl font-bold text-indigo-600">{formatNumber(summaryStats.totalRequests)}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <CheckCircle className="w-4 h-4" />
-            平均成功率
+            {t('routes.avgSuccessRate')}
           </div>
           <div className={`text-2xl font-bold ${summaryStats.avgSuccessRate >= 99 ? 'text-emerald-600' : summaryStats.avgSuccessRate >= 95 ? 'text-amber-600' : 'text-rose-600'}`}>
             {formatPercent(summaryStats.avgSuccessRate)}
@@ -1265,26 +1272,26 @@ export function RoutesTab({
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <Clock className="w-4 h-4" />
-            平均延迟
+            {t('routes.avgLatency')}
           </div>
           <div className="text-2xl font-bold text-slate-900">{formatLatency(summaryStats.avgLatency)}</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <Heart className="w-4 h-4" />
-            健康评分
+            {t('routes.healthScore')}
           </div>
           <div className="text-2xl font-bold text-slate-900">{summaryStats.avgHealthScore}</div>
           <div className="flex gap-2 mt-1 text-xs">
-            <span className="text-emerald-600">{summaryStats.healthyCount} 健康</span>
-            <span className="text-amber-600">{summaryStats.degradedCount} 警告</span>
-            <span className="text-rose-600">{summaryStats.unhealthyCount} 异常</span>
+            <span className="text-emerald-600">{summaryStats.healthyCount} {t('routes.healthy')}</span>
+            <span className="text-amber-600">{summaryStats.degradedCount} {t('routes.warning')}</span>
+            <span className="text-rose-600">{summaryStats.unhealthyCount} {t('routes.critical')}</span>
           </div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
             <span className="text-lg">$</span>
-            总费用
+            {t('routes.totalCost')}
           </div>
           <div className="text-2xl font-bold text-slate-900">{formatDollars(summaryStats.totalCost)}</div>
         </div>
@@ -1319,7 +1326,7 @@ export function RoutesTab({
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-4">
-            <h3 className="text-lg font-bold text-slate-900">趋势分析</h3>
+            <h3 className="text-lg font-bold text-slate-900">{t('routes.trendAnalysis')}</h3>
             <TrendRouteSelector
               routes={routes}
               selectedRouteIds={chartRoutes}
@@ -1329,10 +1336,10 @@ export function RoutesTab({
           </div>
           <div className="flex items-center gap-2">
             {[
-              { id: 'requests', label: '请求数', icon: Activity },
-              { id: 'success_rate', label: '成功率', icon: CheckCircle },
-              { id: 'latency', label: '延迟', icon: Clock },
-              { id: 'cost', label: '费用', icon: BarChart3 },
+              { id: 'requests', label: t('routes.requestCount'), icon: Activity },
+              { id: 'success_rate', label: t('routes.successRate'), icon: CheckCircle },
+              { id: 'latency', label: t('routes.latency'), icon: Clock },
+              { id: 'cost', label: t('routes.cost'), icon: BarChart3 },
             ].map((type) => {
               const Icon = type.icon;
               return (
@@ -1363,7 +1370,7 @@ export function RoutesTab({
               {/* Aggregate line - always shown, bold */}
               <Line
                 type="monotone"
-                dataKey="全部路由"
+                dataKey={t('routes.allRoutes')}
                 stroke="#1E293B"
                 strokeWidth={3}
                 dot={{ r: 3, fill: '#1E293B' }}
@@ -1385,7 +1392,7 @@ export function RoutesTab({
         </div>
         {chartSelectedRoutes.length === 0 && (
           <p className="text-center text-xs text-slate-400 mt-2">
-            提示：可选择单独路由与汇总曲线进行对比
+            {t('routes.trendHint')}
           </p>
         )}
       </div>
@@ -1400,16 +1407,16 @@ export function RoutesTab({
                 <th className="px-2 py-3 w-10"></th>
                 <th className="px-3 py-3 font-semibold whitespace-nowrap cursor-pointer hover:bg-slate-100" onClick={() => handleSort('name')}>
                   <div className="flex items-center gap-1">
-                    路由名称
+                    {t('routes.routeName')}
                     {sortField === 'name' && (sortOrder === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
                   </div>
                 </th>
-                <th className="px-3 py-3 font-semibold whitespace-nowrap">标签</th>
-                <SortHeader field="requests" label="请求数" />
-                <th className="px-3 py-3 font-semibold whitespace-nowrap">趋势</th>
-                <SortHeader field="success_rate" label="成功率" />
-                <SortHeader field="latency" label="延迟" />
-                <SortHeader field="cost" label="费用" />
+                <th className="px-3 py-3 font-semibold whitespace-nowrap">{t('routes.tags')}</th>
+                <SortHeader field="requests" label={t('routes.requestCount')} />
+                <th className="px-3 py-3 font-semibold whitespace-nowrap">{t('routes.trend')}</th>
+                <SortHeader field="success_rate" label={t('routes.successRate')} />
+                <SortHeader field="latency" label={t('routes.latency')} />
+                <SortHeader field="cost" label={t('routes.cost')} />
                 <th className="px-3 py-3 font-semibold"></th>
               </tr>
             </thead>
@@ -1430,7 +1437,7 @@ export function RoutesTab({
                 <tr>
                   <td colSpan={10} className="px-6 py-12 text-center text-slate-500">
                     <Network className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                    {searchQuery || selectedTags.size > 0 || selectedHealthStatus.size > 0 ? '没有匹配的路由' : '暂无路由数据'}
+                    {searchQuery || selectedTags.size > 0 || selectedHealthStatus.size > 0 ? t('routes.noMatchingRoutes') : t('routes.noRouteData')}
                   </td>
                 </tr>
               )}
