@@ -547,6 +547,9 @@ export function RealRequestPage() {
                     'focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500'
                   )}
                 />
+                <p className="mt-1 text-xs text-slate-400">
+                  Paste the full API key secret (sk-air-...). This is shown only once when creating the key.
+                </p>
               </div>
             </div>
 
