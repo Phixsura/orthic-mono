@@ -652,7 +652,7 @@ function RouteDetailSidebar({
 
       {/* Tabs */}
       <div className="flex-shrink-0 px-6 border-b border-slate-200">
-        <div className="flex gap-4">
+        <div role="tablist" className="flex gap-4">
           {[
             { id: 'overview', label: t('routes.overview'), icon: BarChart3 },
             { id: 'models', label: t('routes.models'), icon: Cpu },
@@ -662,6 +662,8 @@ function RouteDetailSidebar({
             return (
               <button
                 key={tab.id}
+                role="tab"
+                aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id as typeof activeTab)}
                 className={`flex items-center gap-1.5 px-1 py-3 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.id
@@ -678,7 +680,7 @@ function RouteDetailSidebar({
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div role="tabpanel" className="flex-1 overflow-y-auto p-6">
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {/* Key Metrics */}

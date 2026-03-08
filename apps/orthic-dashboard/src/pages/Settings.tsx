@@ -76,10 +76,12 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       {/* Tabs */}
-      <div className="mb-6 flex border-b border-slate-200">
+      <div role="tablist" className="mb-6 flex border-b border-slate-200">
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
               activeTab === tab.id
@@ -95,7 +97,7 @@ export function SettingsPage() {
 
       {/* Profile Tab */}
       {activeTab === 'profile' && (
-        <Card>
+        <Card role="tabpanel">
           <CardHeader title={t('settings.profileSettings')} />
           <div className="mt-6 space-y-4">
             <Input
@@ -124,7 +126,7 @@ export function SettingsPage() {
 
       {/* Security Tab */}
       {activeTab === 'security' && (
-        <div className="space-y-6">
+        <div role="tabpanel" className="space-y-6">
           <Card>
             <CardHeader title={t('settings.password')} description={t('settings.changeYourPassword')} />
             <div className="mt-6">
@@ -157,7 +159,7 @@ export function SettingsPage() {
 
       {/* Organization Tab */}
       {activeTab === 'organization' && (
-        <Card>
+        <Card role="tabpanel">
           <CardHeader
             title={t('settings.organizationSettings')}
           />

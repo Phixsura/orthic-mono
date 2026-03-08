@@ -272,7 +272,7 @@ function DashboardCard({
         <div className="mt-4 flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
           <div className="flex items-center gap-1">
             <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>{t('dashboard.list.panelsNum', { num: (dashboard as any).elements?.filter((el: any) => el.type === 'panel').length || 0 })}</span>
+            <span>{t('dashboard.list.panelsNum', { num: dashboard.panels.length })}</span>
           </div>
           <div className="flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
