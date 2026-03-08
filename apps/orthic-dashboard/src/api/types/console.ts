@@ -571,10 +571,14 @@ export interface components {
       pipeline_timing?: {
         [key: string]: number;
       } | null;
+      /** @description Previous response ID for building call chains. */
+      previous_response_id?: string | null;
       prompt_content?: string | null;
       provider?: string | null;
       provider_id?: string | null;
       response_content?: string | null;
+      /** @description Response ID for chaining (Responses API). */
+      response_id?: string | null;
       /** @description Retry attempts with per-attempt timing and status. */
       retry_attempts?: components["schemas"]["RetryAttemptEntry"][] | null;
       risk_level?: string | null;
