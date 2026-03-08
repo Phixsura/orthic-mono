@@ -91,7 +91,7 @@ export function LogsPage() {
           {compareSelection.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500">
-                {compareSelection.length}/2 selected
+                {compareSelection.length}/2 {t('logs.selected')}
               </span>
               {compareSelection.length === 2 && (
                 <Button
@@ -100,7 +100,7 @@ export function LogsPage() {
                   onClick={() => setShowComparison(true)}
                   icon={<GitCompare className="h-3.5 w-3.5" />}
                 >
-                  Compare
+                  {t('logs.compare')}
                 </Button>
               )}
               <Button
@@ -108,7 +108,7 @@ export function LogsPage() {
                 size="sm"
                 onClick={() => setCompareSelection([])}
               >
-                Clear
+                {t('logs.clear')}
               </Button>
             </div>
           )}
@@ -126,7 +126,7 @@ export function LogsPage() {
       {/* Session filter badge */}
       {sessionFilter && (
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-slate-500">Filtered by session:</span>
+          <span className="text-slate-500">{t('logs.filteredBySession')}:</span>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 font-mono text-xs text-indigo-700">
             {sessionFilter.length > 24 ? `${sessionFilter.slice(0, 12)}...${sessionFilter.slice(-8)}` : sessionFilter}
             <button
@@ -227,7 +227,7 @@ export function LogsPage() {
                         <button
                           onClick={() => setSelectedLog(log)}
                           className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                          title="View details"
+                          title={t('logs.viewDetails')}
                         >
                           <Eye className="h-4 w-4" />
                         </button>
@@ -418,7 +418,7 @@ export function LogsPage() {
       <Modal
         isOpen={showComparison && compareSelection.length === 2}
         onClose={() => setShowComparison(false)}
-        title="Trace Comparison"
+        title={t('logs.traceComparison')}
         size="xl"
       >
         {compareSelection.length === 2 && (
@@ -439,7 +439,7 @@ export function LogsPage() {
             <TraceComparison logA={compareSelection[0]} logB={compareSelection[1]} />
             <ModalFooter>
               <Button variant="secondary" onClick={() => setShowComparison(false)}>
-                Close
+                {t('logs.close')}
               </Button>
             </ModalFooter>
           </div>
