@@ -198,7 +198,7 @@ const AlertModal = ({ isOpen, onClose, metricName }: { isOpen: boolean; onClose:
             <Bell className="w-5 h-5 text-indigo-600" />
             {t('metrics.configureAlert')}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600" title={t('common.close')}>
             <XCircle className="w-6 h-6" />
           </button>
         </div>

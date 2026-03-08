@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronRight, X } from 'lucide-react';
 import type { AppliedOperation, OperationParam } from '@/types/metricsExplorer';
 
@@ -21,6 +22,7 @@ export function AppliedOperationCard({
   onUpdateParams,
   onRemove,
 }: AppliedOperationCardProps) {
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
 
   const renderParamInput = (param: OperationParam) => {
@@ -113,6 +115,7 @@ export function AppliedOperationCard({
         <button
           onClick={onRemove}
           className="p-1 text-slate-400 hover:text-error-500 hover:bg-slate-100 rounded"
+          title={t('common.delete')}
         >
           <X className="w-4 h-4" />
         </button>

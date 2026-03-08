@@ -174,7 +174,7 @@ export function PanelRow({
         onDrop={handleDrop}
       >
         {/* Collapse icon */}
-        <button className="p-0.5 text-gray-500 dark:text-gray-400">
+        <button className="p-0.5 text-gray-500 dark:text-gray-400" title={row.collapsed ? t('common.expand') : t('common.collapse')}>
           {row.collapsed ? (
             <ChevronRight className="w-4 h-4" />
           ) : (

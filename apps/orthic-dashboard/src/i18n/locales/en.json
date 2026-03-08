@@ -39,7 +39,14 @@
     "disable": "Disable",
     "close": "Close",
     "retry": "Retry",
-    "user": "User"
+    "user": "User",
+    "copy": "Copy",
+    "show": "Show",
+    "hide": "Hide",
+    "send": "Send",
+    "moreOptions": "More options",
+    "expand": "Expand",
+    "collapse": "Collapse"
   },
   "filters": {
     "dashboardFilters": "Dashboard filters",

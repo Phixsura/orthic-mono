@@ -447,7 +447,7 @@ function RouteRow({
         </td>
         {/* Expand toggle */}
         <td className="px-2 py-3">
-          <button onClick={onToggleExpand} className="p-1 hover:bg-slate-100 rounded">
+          <button onClick={onToggleExpand} className="p-1 hover:bg-slate-100 rounded" title={isExpanded ? t('common.collapse') : t('common.expand')}>
             {isExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
           </button>
         </td>
@@ -636,6 +636,7 @@ function RouteDetailSidebar({
           <button
             onClick={onClose}
             className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+            title={t('common.close')}
           >
             <X className="w-5 h-5 text-slate-500" />
           </button>
@@ -825,7 +826,7 @@ function RouteComparisonPanel({
           <GitCompare className="w-5 h-5 text-indigo-600" />
           {t('routes.routeComparison')} ({routes.length})
         </h3>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+        <button onClick={onClose} className="text-slate-400 hover:text-slate-600" title={t('common.close')}>
           <X className="w-5 h-5" />
         </button>
       </div>

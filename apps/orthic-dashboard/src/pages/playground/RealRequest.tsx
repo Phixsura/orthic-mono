@@ -474,6 +474,7 @@ export function RealRequestPage() {
                       deleteSession(session.id);
                     }}
                     className="opacity-0 group-hover:opacity-100 p-1 hover:bg-slate-200 rounded transition-all"
+                    title={t('common.delete')}
                   >
                     <Trash2 className="h-3.5 w-3.5 text-slate-400" />
                   </button>
@@ -811,6 +812,7 @@ export function RealRequestPage() {
                   'hover:bg-indigo-700 transition-all',
                   'disabled:opacity-50 disabled:cursor-not-allowed'
                 )}
+                title={t('common.send')}
               >
                 {isLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

@@ -131,6 +131,7 @@ export function ProjectList() {
                           setMenuOpen(menuOpen === project.id ? null : project.id);
                         }}
                         className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                        title={t('common.moreOptions')}
                       >
                         <MoreVertical className="w-4 h-4" />
                       </button>

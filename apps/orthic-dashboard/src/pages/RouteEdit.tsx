@@ -278,10 +278,10 @@ export function RouteEditPage() {
                     className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xl font-bold focus:border-primary-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800"
                     autoFocus
                   />
-                  <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50">
+                  <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50" title={t('common.save')}>
                     <Check className="h-5 w-5" />
                   </button>
-                  <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100">
+                  <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100" title={t('common.cancel')}>
                     <X className="h-5 w-5" />
                   </button>
                 </div>
@@ -342,7 +342,7 @@ export function RouteEditPage() {
                 <StatusBadge status={route.enabled ? 'active' : 'inactive'}>
                   {route.enabled ? t('common.active') : t('common.disabled')}
                 </StatusBadge>
-                <button onClick={startEditingInfo} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                <button onClick={startEditingInfo} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title={t('common.edit')}>
                   <Edit2 className="h-4 w-4" />
                 </button>
               </div>
@@ -628,6 +628,7 @@ export function RouteEditPage() {
                         <button
                           onClick={() => { setSelectedConfigId(config.id); setDeleteConfigConfirmOpen(true); }}
                           className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                          title={t('common.delete')}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

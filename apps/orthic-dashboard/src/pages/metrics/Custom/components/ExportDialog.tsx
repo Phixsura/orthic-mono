@@ -97,6 +97,7 @@ export function ExportDialog({ isOpen, onClose, dashboardId }: ExportDialogProps
           <button
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700"
+            title={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>

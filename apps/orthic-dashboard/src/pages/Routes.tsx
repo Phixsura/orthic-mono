@@ -323,6 +323,7 @@ export function RoutesPage() {
                   <button
                     onClick={() => handleEdit(route)}
                     className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
+                    title={t('common.edit')}
                   >
                     <Edit2 className="h-4 w-4" />
                   </button>
@@ -332,6 +333,7 @@ export function RoutesPage() {
                       setDeleteConfirmOpen(true);
                     }}
                     className="rounded p-1.5 text-gray-400 hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-900/20"
+                    title={t('common.delete')}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

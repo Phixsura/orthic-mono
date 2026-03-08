@@ -136,6 +136,7 @@ export function LogsPage() {
                 setPage(1);
               }}
               className="ml-1 rounded-full p-0.5 hover:bg-indigo-100"
+              title={t('common.close')}
             >
               <X className="h-3 w-3" />
             </button>
