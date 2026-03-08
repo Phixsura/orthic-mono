@@ -4,6 +4,7 @@
 
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import {
   Plus,
   LayoutDashboard,
@@ -92,7 +93,7 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
         if (dashboard) {
           onSelectDashboard(dashboard.id);
         } else {
-          alert(t('dashboard.list.importFailed'));
+          toast.error(t('dashboard.list.importFailed'));
         }
       }
     };

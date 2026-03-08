@@ -27,7 +27,6 @@ interface OverviewTabProps {
   customEndDate?: Date;
   isDemo?: boolean;
   demoData?: DemoMetrics;
-  openAlert?: (metric: string) => void;
 }
 
 // --- Utility Functions ---

@@ -11,6 +11,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   Plus,
@@ -271,7 +272,7 @@ export function DashboardViewGrid() {
       await saveDashboard(dashboardId);
       setHasUnsavedChanges(false);
     } catch {
-      alert(t('metrics.saveFailed', 'Failed to save dashboard'));
+      toast.error(t('metrics.saveFailed', 'Failed to save dashboard'));
     } finally {
       setIsSaving(false);
     }
