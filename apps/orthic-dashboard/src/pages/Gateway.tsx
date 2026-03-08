@@ -51,25 +51,19 @@ export function GatewayPage() {
   );
 
   // Fetch counts for summary
-  const { data: keysData } = useQuery({
+  const { data: keysData, error: keysError } = useQuery({
     queryKey: ['api-keys'],
-    queryFn: async () => {
-      try { return await apiKeysApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => apiKeysApi.list(),
   });
 
-  const { data: providersData } = useQuery({
+  const { data: providersData, error: providersError } = useQuery({
     queryKey: ['providers'],
-    queryFn: async () => {
-      try { return await providersApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => providersApi.list(),
   });
 
-  const { data: routesData } = useQuery({
+  const { data: routesData, error: routesError } = useQuery({
     queryKey: ['routes'],
-    queryFn: async () => {
-      try { return await routesApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => routesApi.list(),
   });
 
   const counts = {
@@ -197,6 +191,13 @@ export function GatewayPage() {
           <p className="text-xs text-slate-500">{t(activeTabData.descriptionKey)}</p>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {(keysError || providersError || routesError) && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {t('gateway.fetchError', 'Failed to load gateway data. Please check your connection and try again.')}
+        </div>
+      )}
 
       {/* Tab Content */}
       <div>
