@@ -40,7 +40,7 @@ impl From<OrganizationMember> for MemberInfo {
     fn from(m: OrganizationMember) -> Self {
         Self {
             user_id: m.user_id,
-            role: m.role_id, // role_id contains the role name (TODO: M6 - resolve via roles table)
+            role: m.role_id, // role_id stores the role name directly (admin/member/viewer)
             joined_at: m.joined_at.to_rfc3339(),
             invited_by: m.invited_by,
         }
