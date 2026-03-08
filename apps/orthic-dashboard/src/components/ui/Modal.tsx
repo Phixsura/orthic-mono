@@ -1,4 +1,5 @@
 import { Fragment, ReactNode, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { Button } from './Button';
@@ -22,6 +23,7 @@ export function Modal({
   size = 'md',
   showClose = true,
 }: ModalProps) {
+  const { t } = useTranslation();
   const modalRef = useRef<HTMLDivElement>(null);
 
   // Escape key handler
@@ -119,6 +121,7 @@ export function Modal({
                 <button
                   onClick={onClose}
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                  title={t('common.close')}
                 >
                   <X className="h-5 w-5" />
                 </button>

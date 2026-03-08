@@ -738,7 +738,11 @@
       "addFilter": "Add filter",
       "groupBy": "Group By",
       "selectLabels": "Select labels...",
-      "numSelected": "{{num}} selected"
+      "numSelected": "{{num}} selected",
+      "deleteQuery": "Delete query",
+      "removeFilter": "Remove filter",
+      "confirmFilter": "Confirm filter",
+      "removeLabel": "Remove label"
     },
     "list": {
       "dashboards": "Dashboards",
