@@ -695,8 +695,8 @@ export function OverviewTab({
               <h4 className="font-semibold text-amber-800">{t('overview.costAnomalyWarning')}</h4>
             </div>
             <div className="space-y-2">
-              {costAnomalies.slice(0, 5).map((anomaly, idx) => (
-                <div key={idx} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-amber-200">
+              {costAnomalies.slice(0, 5).map((anomaly) => (
+                <div key={anomaly.time_bucket} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-amber-200">
                   <span className="text-sm text-slate-700">
                     {new Date(anomaly.time_bucket).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   </span>
