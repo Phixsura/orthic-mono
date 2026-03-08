@@ -122,13 +122,13 @@ interface RetryConfig {
 // Constants
 // ============================================================================
 
-const STRATEGY_OPTIONS: { value: RoutingStrategy; label: string; description: string; icon: string }[] = [
-  { value: 'single', label: 'Single', description: 'Route all requests to one provider/model', icon: '1' },
-  { value: 'fallback', label: 'Fallback', description: 'Try providers in order until one succeeds', icon: 'F' },
-  { value: 'weighted', label: 'Weighted', description: 'Distribute traffic by weight percentage', icon: 'W' },
-  { value: 'round_robin', label: 'Round Robin', description: 'Distribute requests evenly in rotation', icon: 'R' },
-  { value: 'semantic', label: 'Semantic', description: 'Route based on request content/intent', icon: 'S' },
-  { value: 'smart', label: 'Smart', description: 'Auto-optimize for cost/latency/quality', icon: 'A' },
+const STRATEGY_OPTIONS: { value: RoutingStrategy; labelKey: string; descriptionKey: string; icon: string }[] = [
+  { value: 'single', labelKey: 'routes.create.strategySingle', descriptionKey: 'routes.create.strategySingleDesc', icon: '1' },
+  { value: 'fallback', labelKey: 'routes.create.strategyFallback', descriptionKey: 'routes.create.strategyFallbackDesc', icon: 'F' },
+  { value: 'weighted', labelKey: 'routes.create.strategyWeighted', descriptionKey: 'routes.create.strategyWeightedDesc', icon: 'W' },
+  { value: 'round_robin', labelKey: 'routes.create.strategyRoundRobin', descriptionKey: 'routes.create.strategyRoundRobinDesc', icon: 'R' },
+  { value: 'semantic', labelKey: 'routes.create.strategySemantic', descriptionKey: 'routes.create.strategySemanticDesc', icon: 'S' },
+  { value: 'smart', labelKey: 'routes.create.strategySmart', descriptionKey: 'routes.create.strategySmartDesc', icon: 'A' },
 ];
 
 const PII_TYPES = ['email', 'phone', 'id_card', 'credit_card', 'address', 'name', 'ssn'];
@@ -350,7 +350,7 @@ export function RouteCreatePage() {
       setProviderModels((prev) => ({ ...prev, [providerId]: result.models }));
     } catch {
       setProviderModels((prev) => ({ ...prev, [providerId]: [] }));
-      toast.error('Failed to load models for this provider');
+      toast.error(t('routes.create.modelsLoadFailed'));
     } finally {
       setLoadingModels((prev) => ({ ...prev, [providerId]: false }));
     }
@@ -385,11 +385,11 @@ export function RouteCreatePage() {
     mutationFn: (data: CreateRouteRequest) => routesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
-      toast.success('Route created successfully');
+      toast.success(t('routes.create.routeCreated'));
       navigate('/routes');
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create route: ${error.message}`);
+      toast.error(t('routes.create.createFailed', { message: error.message }));
     },
   });
 
@@ -660,18 +660,18 @@ export function RouteCreatePage() {
 
   const handleSubmit = () => {
     if (!name.trim()) {
-      toast.error('Route name is required');
+      toast.error(t('routes.create.nameRequired'));
       return;
     }
 
     const trimmedName = name.trim();
     if (trimmedName.length < 2 || trimmedName.length > 63) {
-      toast.error('Route name must be 2-63 characters');
+      toast.error(t('routes.create.nameLengthError'));
       return;
     }
     const nameRegex = /^[a-z0-9][a-z0-9-]*[a-z0-9]$/;
     if (!nameRegex.test(trimmedName)) {
-      toast.error('Route name must contain only lowercase letters, numbers, and hyphens');
+      toast.error(t('routes.create.nameFormatError'));
       return;
     }
 
@@ -679,7 +679,7 @@ export function RouteCreatePage() {
     if (!['semantic'].includes(strategy)) {
       const validTargets = targets.filter((t) => t.provider_id && t.model);
       if (validTargets.length === 0) {
-        toast.error('Please configure at least one routing target');
+        toast.error(t('routes.create.targetRequired'));
         return;
       }
     }
@@ -687,7 +687,7 @@ export function RouteCreatePage() {
     if (strategy === 'semantic') {
       const validIntents = semanticIntents.filter((i) => i.pattern && i.provider_id && i.model);
       if (validIntents.length === 0) {
-        toast.error('Please configure at least one semantic intent');
+        toast.error(t('routes.create.intentRequired'));
         return;
       }
     }
@@ -695,7 +695,7 @@ export function RouteCreatePage() {
     if (strategy === 'weighted') {
       const totalWeight = targets.reduce((sum, t) => sum + t.weight, 0);
       if (totalWeight !== 100) {
-        toast.error(`Weights must total 100% (currently ${totalWeight}%)`);
+        toast.error(t('routes.create.weightError', { value: totalWeight }));
         return;
       }
     }
@@ -776,8 +776,8 @@ export function RouteCreatePage() {
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Create Route</h1>
-              <p className="mt-1 text-sm text-gray-500">Configure an LLM routing endpoint with full protocol support</p>
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{t('routes.createRoute')}</h1>
+              <p className="mt-1 text-sm text-gray-500">{t('routes.create.subtitle')}</p>
             </div>
           </div>
 
@@ -786,28 +786,28 @@ export function RouteCreatePage() {
           {/* Basic Information */}
           <Card>
             <div className="space-y-4 p-4">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Basic Information</h2>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{t('routes.basicInfo')}</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
-                  label="Route Name"
-                  placeholder="e.g., finance-bot, code-assistant"
+                  label={t('routes.routeNameLabel')}
+                  placeholder={t('routes.create.routeNamePlaceholder')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  hint="Used as model name in API: model='your-route-name'"
+                  hint={t('routes.create.routeNameHint')}
                   required
                 />
                 <Input
-                  label="Version Alias"
-                  placeholder="e.g., stable, production"
+                  label={t('routes.create.versionAlias')}
+                  placeholder={t('routes.create.versionAliasPlaceholder')}
                   value={configAlias}
                   onChange={(e) => setConfigAlias(e.target.value)}
-                  hint="Optional alias for this version (e.g., 'stable', 'canary')"
+                  hint={t('routes.create.versionAliasHint')}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Description</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.description')}</label>
                 <textarea
-                  placeholder="What is this route used for?"
+                  placeholder={t('routes.create.descriptionPlaceholder')}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="input min-h-[60px]"
@@ -815,7 +815,7 @@ export function RouteCreatePage() {
               </div>
               {/* Tags Input */}
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Tags</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.tags')}</label>
                 <div className="space-y-2">
                   {/* Display current tags */}
                   {tags.length > 0 && (
@@ -843,7 +843,7 @@ export function RouteCreatePage() {
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="Add tag and press Enter..."
+                      placeholder={t('routes.create.tagInputPlaceholder')}
                       value={tagInput}
                       onChange={(e) => setTagInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -870,12 +870,12 @@ export function RouteCreatePage() {
                       }}
                       disabled={!tagInput.trim()}
                     >
-                      Add
+                      {t('common.add')}
                     </Button>
                   </div>
                   {/* Common tags suggestions */}
                   <div className="flex flex-wrap gap-1">
-                    <span className="text-xs text-gray-500">Common:</span>
+                    <span className="text-xs text-gray-500">{t('routes.create.commonTags')}:</span>
                     {COMMON_TAGS.filter((t) => !tags.includes(t)).slice(0, 6).map((tag) => (
                       <button
                         key={tag}
@@ -894,15 +894,15 @@ export function RouteCreatePage() {
 
           {/* 1. Routing Strategy */}
           <Section
-            title="Routing Strategy"
-            description="Configure how requests are routed to providers"
+            title={t('routes.create.routingStrategy')}
+            description={t('routes.create.routingStrategyDesc')}
             icon={Zap}
             defaultOpen
-            badge="Required"
+            badge={t('routes.create.required')}
           >
             {/* Strategy Selection */}
             <div className="mb-6">
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Strategy</label>
+              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.strategyLabel')}</label>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {STRATEGY_OPTIONS.map((opt) => (
                   <button
@@ -919,9 +919,9 @@ export function RouteCreatePage() {
                       <span className="flex h-6 w-6 items-center justify-center rounded bg-gray-200 text-xs font-bold dark:bg-gray-700">
                         {opt.icon}
                       </span>
-                      <span className="font-medium text-gray-900 dark:text-white">{opt.label}</span>
+                      <span className="font-medium text-gray-900 dark:text-white">{t(opt.labelKey)}</span>
                     </div>
-                    <span className="mt-1 text-xs text-gray-500">{opt.description}</span>
+                    <span className="mt-1 text-xs text-gray-500">{t(opt.descriptionKey)}</span>
                   </button>
                 ))}
               </div>
@@ -932,11 +932,11 @@ export function RouteCreatePage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {strategy === 'fallback' ? 'Fallback Chain' : strategy === 'smart' ? 'Candidate Models' : 'Targets'}
+                    {strategy === 'fallback' ? t('routes.create.fallbackChain') : strategy === 'smart' ? t('routes.create.candidateModels') : t('routes.create.targets')}
                   </label>
                   {strategy === 'weighted' && (
                     <button type="button" onClick={distributeWeights} className="text-sm text-primary-600 hover:text-primary-700">
-                      Distribute evenly
+                      {t('routes.create.distributeEvenly')}
                     </button>
                   )}
                 </div>
@@ -947,7 +947,7 @@ export function RouteCreatePage() {
                       <div className="mb-2 flex items-center gap-2">
                         <GripVertical className="h-4 w-4 text-gray-400" />
                         <span className="text-xs font-medium text-gray-500">
-                          {idx === 0 ? 'Primary' : `Fallback ${idx}`}
+                          {idx === 0 ? t('routes.create.primary') : t('routes.create.fallbackN', { num: idx })}
                         </span>
                       </div>
                     )}
@@ -959,7 +959,7 @@ export function RouteCreatePage() {
                           className="input text-sm"
                           disabled={providersLoading}
                         >
-                          <option value="">Provider...</option>
+                          <option value="">{t('routes.create.providerPlaceholder')}</option>
                           {providers.map((p: Provider) => (
                             <option key={p.id} value={p.id}>
                               {p.name} ({p.provider_type})
@@ -975,7 +975,7 @@ export function RouteCreatePage() {
                             className="input text-sm"
                             disabled={!target.provider_id || loadingModels[target.provider_id]}
                           >
-                            <option value="">{loadingModels[target.provider_id] ? 'Loading...' : 'Select model...'}</option>
+                            <option value="">{loadingModels[target.provider_id] ? t('common.loading') : t('routes.create.selectModel')}</option>
                             {getModelsForProvider(target.provider_id).map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.name || m.id}
@@ -1013,7 +1013,7 @@ export function RouteCreatePage() {
                     </div>
                     {target.provider_id && !loadingModels[target.provider_id] && getModelsForProvider(target.provider_id).length === 0 && (
                       <p className="mt-2 flex items-center gap-1 text-xs text-warning-600">
-                        <AlertCircle className="h-3 w-3" /> No models found. Check provider credentials.
+                        <AlertCircle className="h-3 w-3" /> {t('routes.create.noModelsFound')}
                       </p>
                     )}
                   </div>
@@ -1021,13 +1021,13 @@ export function RouteCreatePage() {
 
                 {(strategy !== 'single' || targets.length === 0) && (
                   <Button type="button" variant="secondary" onClick={addTarget} icon={<Plus className="h-4 w-4" />} className="w-full">
-                    Add {strategy === 'fallback' ? 'Fallback' : strategy === 'smart' ? 'Candidate' : 'Target'}
+                    {strategy === 'fallback' ? t('routes.create.addFallback') : strategy === 'smart' ? t('routes.create.addCandidate') : t('routes.create.addTarget')}
                   </Button>
                 )}
 
                 {strategy === 'weighted' && (
                   <div className={`rounded-lg p-2 text-sm ${weightTotal === 100 ? 'bg-success-50 text-success-700 dark:bg-success-900/20' : 'bg-warning-50 text-warning-700 dark:bg-warning-900/20'}`}>
-                    {weightTotal === 100 ? `Total: 100%` : <><AlertCircle className="mr-1 inline h-4 w-4" />Total: {weightTotal}% (must equal 100%)</>}
+                    {weightTotal === 100 ? t('routes.create.weightTotalOk') : <><AlertCircle className="mr-1 inline h-4 w-4" />{t('routes.create.weightTotalError', { value: weightTotal })}</>}
                   </div>
                 )}
               </div>
@@ -1036,19 +1036,19 @@ export function RouteCreatePage() {
             {/* Semantic Intents */}
             {strategy === 'semantic' && (
               <div className="space-y-3">
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Intent Rules</label>
+                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.intentRules')}</label>
                 {semanticIntents.map((intent) => (
                   <div key={intent.id} className="rounded-lg border border-gray-200 bg-gray-50/50 p-3 dark:border-gray-700 dark:bg-gray-800/50">
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Input
-                        label="Pattern (regex)"
+                        label={t('routes.create.patternRegex')}
                         placeholder={t('routes.semanticPlaceholder')}
                         value={intent.pattern}
                         onChange={(e) => updateIntent(intent.id, 'pattern', e.target.value)}
                       />
                       <Input
-                        label="Description"
-                        placeholder="e.g., Code-related tasks"
+                        label={t('routes.description')}
+                        placeholder={t('routes.create.intentDescPlaceholder')}
                         value={intent.description}
                         onChange={(e) => updateIntent(intent.id, 'description', e.target.value)}
                       />
@@ -1060,7 +1060,7 @@ export function RouteCreatePage() {
                           onChange={(e) => updateIntent(intent.id, 'provider_id', e.target.value)}
                           className="input text-sm"
                         >
-                          <option value="">Provider...</option>
+                          <option value="">{t('routes.create.providerPlaceholder')}</option>
                           {providers.map((p: Provider) => (
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}
@@ -1073,7 +1073,7 @@ export function RouteCreatePage() {
                           className="input text-sm"
                           disabled={!intent.provider_id}
                         >
-                          <option value="">Select model...</option>
+                          <option value="">{t('routes.create.selectModel')}</option>
                           {getModelsForProvider(intent.provider_id).map((m) => (
                             <option key={m.id} value={m.id}>{m.name || m.id}</option>
                           ))}
@@ -1086,7 +1086,7 @@ export function RouteCreatePage() {
                   </div>
                 ))}
                 <Button type="button" variant="secondary" onClick={addIntent} icon={<Plus className="h-4 w-4" />} className="w-full">
-                  Add Intent Rule
+                  {t('routes.create.addIntentRule')}
                 </Button>
               </div>
             )}
@@ -1094,16 +1094,16 @@ export function RouteCreatePage() {
             {/* Smart optimization */}
             {strategy === 'smart' && (
               <div className="mt-4">
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Optimize For</label>
+                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.optimizeFor')}</label>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   {(['cost', 'latency', 'quality', 'balanced'] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setSmartOptimizeFor(opt)}
-                      className={`rounded-lg border p-2 text-sm capitalize ${smartOptimizeFor === opt ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20' : 'border-gray-200 dark:border-gray-700'}`}
+                      className={`rounded-lg border p-2 text-sm ${smartOptimizeFor === opt ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20' : 'border-gray-200 dark:border-gray-700'}`}
                     >
-                      {opt}
+                      {t(`routes.create.optimize.${opt}`)}
                     </button>
                   ))}
                 </div>
@@ -1113,88 +1113,88 @@ export function RouteCreatePage() {
             {/* Retry & Timeout */}
             <div className="mt-4 grid gap-4 grid-cols-2 lg:grid-cols-4">
               <Input
-                label="Timeout (sec)"
+                label={t('routes.create.timeoutSec')}
                 type="number"
                 value={timeoutSecs}
                 onChange={(e) => setTimeoutSecs(e.target.value)}
               />
               <Input
-                label="Max Attempts"
+                label={t('routes.create.maxAttempts')}
                 type="number"
                 value={retry.max_attempts}
                 onChange={(e) => setRetry({ ...retry, max_attempts: e.target.value })}
               />
               <Input
-                label="Initial Backoff (ms)"
+                label={t('routes.create.initialBackoff')}
                 type="number"
                 value={retry.initial_backoff_ms}
                 onChange={(e) => setRetry({ ...retry, initial_backoff_ms: e.target.value })}
               />
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Backoff</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.backoff')}</label>
                 <select value={retry.backoff} onChange={(e) => setRetry({ ...retry, backoff: e.target.value as 'fixed' | 'exponential' | 'linear' })} className="input">
-                  <option value="exponential">Exponential</option>
-                  <option value="linear">Linear</option>
-                  <option value="fixed">Fixed</option>
+                  <option value="exponential">{t('routes.create.backoffExponential')}</option>
+                  <option value="linear">{t('routes.create.backoffLinear')}</option>
+                  <option value="fixed">{t('routes.create.backoffFixed')}</option>
                 </select>
               </div>
             </div>
           </Section>
 
           {/* 2. Quota */}
-          <Section title="Quota & Rate Limits" description="Control request rates and budget" icon={Clock}>
+          <Section title={t('routes.create.quotaRateLimits')} description={t('routes.create.quotaRateLimitsDesc')} icon={Clock}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Input label="RPM (Requests/min)" type="number" placeholder="e.g., 60" value={quota.rpm} onChange={(e) => setQuota({ ...quota, rpm: e.target.value })} />
-              <Input label="TPM (Tokens/min)" type="number" placeholder="e.g., 100000" value={quota.tpm} onChange={(e) => setQuota({ ...quota, tpm: e.target.value })} />
-              <Input label="RPD (Requests/day)" type="number" placeholder="e.g., 10000" value={quota.rpd} onChange={(e) => setQuota({ ...quota, rpd: e.target.value })} />
-              <Input label="TPD (Tokens/day)" type="number" placeholder="e.g., 10000000" value={quota.tpd} onChange={(e) => setQuota({ ...quota, tpd: e.target.value })} />
+              <Input label={t('routes.create.rpm')} type="number" placeholder="e.g., 60" value={quota.rpm} onChange={(e) => setQuota({ ...quota, rpm: e.target.value })} />
+              <Input label={t('routes.create.tpm')} type="number" placeholder="e.g., 100000" value={quota.tpm} onChange={(e) => setQuota({ ...quota, tpm: e.target.value })} />
+              <Input label={t('routes.create.rpd')} type="number" placeholder="e.g., 10000" value={quota.rpd} onChange={(e) => setQuota({ ...quota, rpd: e.target.value })} />
+              <Input label={t('routes.create.tpd')} type="number" placeholder="e.g., 10000000" value={quota.tpd} onChange={(e) => setQuota({ ...quota, tpd: e.target.value })} />
             </div>
             <div className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
-              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">Budget</h4>
+              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.budget')}</h4>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Daily Limit (USD)" type="number" placeholder="e.g., 100" value={quota.budget_daily_usd} onChange={(e) => setQuota({ ...quota, budget_daily_usd: e.target.value })} />
-                <Input label="Monthly Limit (USD)" type="number" placeholder="e.g., 2000" value={quota.budget_monthly_usd} onChange={(e) => setQuota({ ...quota, budget_monthly_usd: e.target.value })} />
-                <Input label="Alert Threshold" type="number" step="0.1" min="0" max="1" value={quota.budget_alert_threshold} onChange={(e) => setQuota({ ...quota, budget_alert_threshold: e.target.value })} />
+                <Input label={t('routes.create.dailyLimitUsd')} type="number" placeholder="e.g., 100" value={quota.budget_daily_usd} onChange={(e) => setQuota({ ...quota, budget_daily_usd: e.target.value })} />
+                <Input label={t('routes.create.monthlyLimitUsd')} type="number" placeholder="e.g., 2000" value={quota.budget_monthly_usd} onChange={(e) => setQuota({ ...quota, budget_monthly_usd: e.target.value })} />
+                <Input label={t('routes.create.alertThreshold')} type="number" step="0.1" min="0" max="1" value={quota.budget_alert_threshold} onChange={(e) => setQuota({ ...quota, budget_alert_threshold: e.target.value })} />
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Action on Limit</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.actionOnLimit')}</label>
                   <select value={quota.budget_action} onChange={(e) => setQuota({ ...quota, budget_action: e.target.value as 'alert' | 'block' })} className="input">
-                    <option value="alert">Alert (allow requests)</option>
-                    <option value="block">Block (return 429)</option>
+                    <option value="alert">{t('routes.create.actionAlert')}</option>
+                    <option value="block">{t('routes.create.actionBlock')}</option>
                   </select>
                 </div>
               </div>
             </div>
             <div className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
-              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">Concurrency</h4>
+              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.concurrency')}</h4>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Max Concurrent" type="number" placeholder="e.g., 50" value={quota.max_concurrent} onChange={(e) => setQuota({ ...quota, max_concurrent: e.target.value })} />
-                <Input label="Queue Size" type="number" placeholder="e.g., 100" value={quota.queue_size} onChange={(e) => setQuota({ ...quota, queue_size: e.target.value })} />
+                <Input label={t('routes.create.maxConcurrent')} type="number" placeholder="e.g., 50" value={quota.max_concurrent} onChange={(e) => setQuota({ ...quota, max_concurrent: e.target.value })} />
+                <Input label={t('routes.create.queueSize')} type="number" placeholder="e.g., 100" value={quota.queue_size} onChange={(e) => setQuota({ ...quota, queue_size: e.target.value })} />
               </div>
             </div>
           </Section>
 
           {/* 3. Guardrails */}
-          <Section title="Guardrails" description="Input/output security checks" icon={Shield}>
+          <Section title={t('routes.create.guardrails')} description={t('routes.create.guardrailsDesc')} icon={Shield}>
             <div className="space-y-4">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Input Guards</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.inputGuards')}</h4>
               {/* PII Detection */}
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={guardrails.input_pii_enabled} onChange={(e) => setGuardrails({ ...guardrails, input_pii_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="font-medium">PII Detection</span>
+                  <span className="font-medium">{t('routes.create.piiDetection')}</span>
                 </label>
                 {guardrails.input_pii_enabled && (
                   <div className="mt-3 space-y-3">
                     <div>
-                      <label className="mb-1 block text-xs text-gray-500">Action</label>
+                      <label className="mb-1 block text-xs text-gray-500">{t('routes.create.action')}</label>
                       <select value={guardrails.input_pii_action} onChange={(e) => setGuardrails({ ...guardrails, input_pii_action: e.target.value as 'block' | 'mask' | 'log_only' })} className="input text-sm">
-                        <option value="mask">Mask</option>
-                        <option value="block">Block</option>
-                        <option value="log_only">Log Only</option>
+                        <option value="mask">{t('routes.create.actionMask')}</option>
+                        <option value="block">{t('routes.create.actionBlockShort')}</option>
+                        <option value="log_only">{t('routes.create.actionLogOnly')}</option>
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-gray-500">Types to detect</label>
+                      <label className="mb-1 block text-xs text-gray-500">{t('routes.create.typesToDetect')}</label>
                       <div className="flex flex-wrap gap-2">
                         {PII_TYPES.map((type) => (
                           <label key={type} className={`cursor-pointer rounded border px-2 py-1 text-xs ${guardrails.input_pii_types.includes(type) ? 'border-primary-500 bg-primary-50 text-primary-700' : 'border-gray-200 text-gray-600'}`}>
@@ -1222,13 +1222,13 @@ export function RouteCreatePage() {
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={guardrails.input_injection_enabled} onChange={(e) => setGuardrails({ ...guardrails, input_injection_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="font-medium">Injection Detection</span>
+                  <span className="font-medium">{t('routes.create.injectionDetection')}</span>
                 </label>
                 {guardrails.input_injection_enabled && (
                   <div className="mt-3">
                     <select value={guardrails.input_injection_action} onChange={(e) => setGuardrails({ ...guardrails, input_injection_action: e.target.value as 'block' | 'log_only' })} className="input text-sm">
-                      <option value="block">Block</option>
-                      <option value="log_only">Log Only</option>
+                      <option value="block">{t('routes.create.actionBlockShort')}</option>
+                      <option value="log_only">{t('routes.create.actionLogOnly')}</option>
                     </select>
                   </div>
                 )}
@@ -1237,13 +1237,13 @@ export function RouteCreatePage() {
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={guardrails.input_sensitive_words_enabled} onChange={(e) => setGuardrails({ ...guardrails, input_sensitive_words_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="font-medium">Sensitive Words Filter</span>
+                  <span className="font-medium">{t('routes.create.sensitiveWordsFilter')}</span>
                 </label>
                 {guardrails.input_sensitive_words_enabled && (
                   <div className="mt-3 space-y-3">
                     <select value={guardrails.input_sensitive_words_action} onChange={(e) => setGuardrails({ ...guardrails, input_sensitive_words_action: e.target.value as 'block' | 'mask' })} className="input text-sm">
-                      <option value="block">Block</option>
-                      <option value="mask">Mask</option>
+                      <option value="block">{t('routes.create.actionBlockShort')}</option>
+                      <option value="mask">{t('routes.create.actionMask')}</option>
                     </select>
                     <div className="flex flex-wrap gap-2">
                       {SENSITIVE_CATEGORIES.map((cat) => (
@@ -1258,15 +1258,15 @@ export function RouteCreatePage() {
               </div>
             </div>
             <div className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
-              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">Output Guards</h4>
+              <h4 className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.outputGuards')}</h4>
               <div className="space-y-3">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={guardrails.output_pii_enabled} onChange={(e) => setGuardrails({ ...guardrails, output_pii_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span>PII Masking in Responses</span>
+                  <span>{t('routes.create.piiMaskingResponses')}</span>
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={guardrails.output_content_filter_enabled} onChange={(e) => setGuardrails({ ...guardrails, output_content_filter_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span>Content Filter</span>
+                  <span>{t('routes.create.contentFilter')}</span>
                 </label>
                 {guardrails.output_content_filter_enabled && (
                   <div className="ml-6 flex flex-wrap gap-2">
@@ -1283,132 +1283,132 @@ export function RouteCreatePage() {
           </Section>
 
           {/* 4. Prompt Engineering */}
-          <Section title="Prompt Engineering" description="System prompt and template configuration" icon={FileText}>
+          <Section title={t('routes.create.promptEngineering')} description={t('routes.create.promptEngineeringDesc')} icon={FileText}>
             <div className="space-y-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">System Prompt Mode</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.systemPromptMode')}</label>
                 <select value={prompt.system_prompt_mode} onChange={(e) => setPrompt({ ...prompt, system_prompt_mode: e.target.value as PromptConfig['system_prompt_mode'] })} className="input">
-                  <option value="prepend">Prepend (platform first, then user)</option>
-                  <option value="replace">Replace (ignore user prompt)</option>
-                  <option value="merge">Merge (intelligently combine)</option>
-                  <option value="user_only">User Only (no platform prompt)</option>
+                  <option value="prepend">{t('routes.create.promptModePrepend')}</option>
+                  <option value="replace">{t('routes.create.promptModeReplace')}</option>
+                  <option value="merge">{t('routes.create.promptModeMerge')}</option>
+                  <option value="user_only">{t('routes.create.promptModeUserOnly')}</option>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">System Prompt Template</label>
+                <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.systemPromptTemplate')}</label>
                 <textarea
-                  placeholder="Enter your system prompt template..."
+                  placeholder={t('routes.create.systemPromptPlaceholder')}
                   value={prompt.system_prompt_template}
                   onChange={(e) => setPrompt({ ...prompt, system_prompt_template: e.target.value })}
                   className="input min-h-[120px] font-mono text-sm"
                 />
-                <p className="mt-1 text-xs text-gray-500">Variables: {'{{user.id}}'}, {'{{user.name}}'}, {'{{now}}'}, {'{{date}}'}, {'{{route_name}}'}</p>
+                <p className="mt-1 text-xs text-gray-500">{t('routes.create.promptVariables')}: {'{{user.id}}'}, {'{{user.name}}'}, {'{{now}}'}, {'{{date}}'}, {'{{route_name}}'}</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={prompt.allow_user_override} onChange={(e) => setPrompt({ ...prompt, allow_user_override: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                    <span className="text-sm">Allow user to override system prompt</span>
+                    <span className="text-sm">{t('routes.create.allowUserOverride')}</span>
                   </label>
                 </div>
-                <Input label="Max User Prompt Length" type="number" value={prompt.max_user_length} onChange={(e) => setPrompt({ ...prompt, max_user_length: e.target.value })} />
+                <Input label={t('routes.create.maxUserPromptLength')} type="number" value={prompt.max_user_length} onChange={(e) => setPrompt({ ...prompt, max_user_length: e.target.value })} />
               </div>
             </div>
           </Section>
 
           {/* 5. Transform */}
-          <Section title="Transform" description="Request/response parameter modifications" icon={Repeat}>
+          <Section title={t('routes.create.transform')} description={t('routes.create.transformDesc')} icon={Repeat}>
             <div className="space-y-4">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Request Parameters</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.requestParameters')}</h4>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Input label="Temperature" type="number" step="0.1" min="0" max="2" placeholder="e.g., 0.7" value={transform.request_temperature} onChange={(e) => setTransform({ ...transform, request_temperature: e.target.value })} />
-                <Input label="Max Tokens" type="number" placeholder="e.g., 4096" value={transform.request_max_tokens} onChange={(e) => setTransform({ ...transform, request_max_tokens: e.target.value })} />
-                <Input label="Top P" type="number" step="0.1" min="0" max="1" placeholder="e.g., 0.9" value={transform.request_top_p} onChange={(e) => setTransform({ ...transform, request_top_p: e.target.value })} />
+                <Input label={t('routes.create.temperature')} type="number" step="0.1" min="0" max="2" placeholder="e.g., 0.7" value={transform.request_temperature} onChange={(e) => setTransform({ ...transform, request_temperature: e.target.value })} />
+                <Input label={t('routes.create.maxTokens')} type="number" placeholder="e.g., 4096" value={transform.request_max_tokens} onChange={(e) => setTransform({ ...transform, request_max_tokens: e.target.value })} />
+                <Input label={t('routes.create.topP')} type="number" step="0.1" min="0" max="1" placeholder="e.g., 0.9" value={transform.request_top_p} onChange={(e) => setTransform({ ...transform, request_top_p: e.target.value })} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Max Messages" type="number" placeholder="e.g., 20" value={transform.request_max_messages} onChange={(e) => setTransform({ ...transform, request_max_messages: e.target.value })} />
+                <Input label={t('routes.create.maxMessages')} type="number" placeholder="e.g., 20" value={transform.request_max_messages} onChange={(e) => setTransform({ ...transform, request_max_messages: e.target.value })} />
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Truncate Strategy</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.truncateStrategy')}</label>
                   <select value={transform.request_truncate_strategy} onChange={(e) => setTransform({ ...transform, request_truncate_strategy: e.target.value as 'tail' | 'head' | 'middle' })} className="input">
-                    <option value="tail">Tail (keep recent)</option>
-                    <option value="head">Head (keep oldest)</option>
-                    <option value="middle">Middle</option>
+                    <option value="tail">{t('routes.create.truncateTail')}</option>
+                    <option value="head">{t('routes.create.truncateHead')}</option>
+                    <option value="middle">{t('routes.create.truncateMiddle')}</option>
                   </select>
                 </div>
               </div>
               <div className="border-t border-gray-200 pt-4 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={transform.response_normalize} onChange={(e) => setTransform({ ...transform, response_normalize: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="text-sm">Normalize responses to OpenAI format</span>
+                  <span className="text-sm">{t('routes.create.normalizeResponses')}</span>
                 </label>
               </div>
             </div>
           </Section>
 
           {/* 6. Cache */}
-          <Section title="Cache" description="Response caching for performance" icon={Database}>
+          <Section title={t('routes.create.cache')} description={t('routes.create.cacheDesc')} icon={Database}>
             <div className="space-y-4">
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={cache.exact_enabled} onChange={(e) => setCache({ ...cache, exact_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="font-medium">Exact Match Cache</span>
+                  <span className="font-medium">{t('routes.create.exactMatchCache')}</span>
                 </label>
                 {cache.exact_enabled && (
                   <div className="mt-3">
-                    <Input label="TTL (seconds)" type="number" value={cache.exact_ttl_secs} onChange={(e) => setCache({ ...cache, exact_ttl_secs: e.target.value })} />
+                    <Input label={t('routes.create.ttlSeconds')} type="number" value={cache.exact_ttl_secs} onChange={(e) => setCache({ ...cache, exact_ttl_secs: e.target.value })} />
                   </div>
                 )}
               </div>
               <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={cache.semantic_enabled} onChange={(e) => setCache({ ...cache, semantic_enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                  <span className="font-medium">Semantic Cache</span>
+                  <span className="font-medium">{t('routes.create.semanticCache')}</span>
                 </label>
                 {cache.semantic_enabled && (
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <Input label="Similarity Threshold" type="number" step="0.01" min="0" max="1" value={cache.semantic_similarity_threshold} onChange={(e) => setCache({ ...cache, semantic_similarity_threshold: e.target.value })} />
-                    <Input label="TTL (seconds)" type="number" value={cache.semantic_ttl_secs} onChange={(e) => setCache({ ...cache, semantic_ttl_secs: e.target.value })} />
+                    <Input label={t('routes.create.similarityThreshold')} type="number" step="0.01" min="0" max="1" value={cache.semantic_similarity_threshold} onChange={(e) => setCache({ ...cache, semantic_similarity_threshold: e.target.value })} />
+                    <Input label={t('routes.create.ttlSeconds')} type="number" value={cache.semantic_ttl_secs} onChange={(e) => setCache({ ...cache, semantic_ttl_secs: e.target.value })} />
                   </div>
                 )}
               </div>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={cache.exclude_stream} onChange={(e) => setCache({ ...cache, exclude_stream: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                <span className="text-sm">Exclude streaming requests from cache</span>
+                <span className="text-sm">{t('routes.create.excludeStreaming')}</span>
               </label>
             </div>
           </Section>
 
           {/* 7. Logging */}
-          <Section title="Logging & Audit" description="Request/response logging configuration" icon={ScrollText}>
+          <Section title={t('routes.create.loggingAudit')} description={t('routes.create.loggingAuditDesc')} icon={ScrollText}>
             <div className="space-y-4">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={logging.enabled} onChange={(e) => setLogging({ ...logging, enabled: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                <span className="font-medium">Enable Logging</span>
+                <span className="font-medium">{t('routes.create.enableLogging')}</span>
               </label>
               {logging.enabled && (
                 <>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Log Level</label>
+                    <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.logLevel')}</label>
                     <select value={logging.level} onChange={(e) => setLogging({ ...logging, level: e.target.value as 'full' | 'minimal' | 'none' })} className="input">
-                      <option value="full">Full (most verbose)</option>
-                      <option value="minimal">Minimal (recommended)</option>
-                      <option value="none">None (disabled)</option>
+                      <option value="full">{t('routes.create.logLevelFull')}</option>
+                      <option value="minimal">{t('routes.create.logLevelMinimal')}</option>
+                      <option value="none">{t('routes.create.logLevelNone')}</option>
                     </select>
                   </div>
                   <div className="space-y-2">
                       <label className="flex items-center gap-2">
                         <input type="checkbox" checked={logging.record_request_body} onChange={(e) => setLogging({ ...logging, record_request_body: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                        <span className="text-sm">Record request body</span>
+                        <span className="text-sm">{t('routes.create.recordRequestBody')}</span>
                       </label>
                       <label className="flex items-center gap-2">
                         <input type="checkbox" checked={logging.record_response_body} onChange={(e) => setLogging({ ...logging, record_response_body: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                        <span className="text-sm">Record response body</span>
+                        <span className="text-sm">{t('routes.create.recordResponseBody')}</span>
                       </label>
                       <label className="flex items-center gap-2">
                         <input type="checkbox" checked={logging.redact_pii} onChange={(e) => setLogging({ ...logging, redact_pii: e.target.checked })} className="h-4 w-4 rounded border-gray-300 text-primary-600" />
-                        <span className="text-sm">Redact PII in logs</span>
+                        <span className="text-sm">{t('routes.create.redactPii')}</span>
                       </label>
-                      <Input label="Sampling Rate (0-1)" type="number" step="0.1" min="0" max="1" value={logging.sampling_rate} onChange={(e) => setLogging({ ...logging, sampling_rate: e.target.value })} />
+                      <Input label={t('routes.create.samplingRate')} type="number" step="0.1" min="0" max="1" value={logging.sampling_rate} onChange={(e) => setLogging({ ...logging, sampling_rate: e.target.value })} />
                     </div>
                 </>
               )}
@@ -1417,8 +1417,8 @@ export function RouteCreatePage() {
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 border-t border-gray-200 pt-6 dark:border-gray-700">
-            <Button type="button" variant="secondary" onClick={() => navigate('/routes')}>Cancel</Button>
-            <Button type="submit" loading={createMutation.isPending}>Create Route</Button>
+            <Button type="button" variant="secondary" onClick={() => navigate('/routes')}>{t('common.cancel')}</Button>
+            <Button type="submit" loading={createMutation.isPending}>{t('routes.createRoute')}</Button>
           </div>
           </form>
         </div>
@@ -1429,7 +1429,7 @@ export function RouteCreatePage() {
             <Card className="overflow-hidden">
               <div className="border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Configuration Preview</h3>
+                  <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.create.configPreview')}</h3>
                   <span className="rounded bg-gray-200 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-400">YAML</span>
                 </div>
               </div>
@@ -1440,7 +1440,7 @@ export function RouteCreatePage() {
               </div>
               {name && (
                 <div className="border-t border-gray-200 p-4 dark:border-gray-700">
-                  <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">API Usage</h4>
+                  <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">{t('routes.apiUsage')}</h4>
                   <pre className="overflow-x-auto rounded-lg bg-gray-100 p-3 text-xs dark:bg-gray-800">
                     <code className="text-gray-700 dark:text-gray-300">
 {`curl https://api.orthic.io/v1/chat/completions \\
