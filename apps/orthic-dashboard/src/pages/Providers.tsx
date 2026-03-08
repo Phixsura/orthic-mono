@@ -87,7 +87,7 @@ export function ProvidersPage() {
 
   // Fetch providers - use primitive values in queryKey for proper change detection
   // The backend extracts workspace_id from JWT token, so we only need isAuthenticated
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: [
       'providers',
       filters.source,
@@ -418,6 +418,12 @@ export function ProvidersPage() {
           </div>
         )}
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load providers. Please try again.
+        </div>
+      )}
 
       {/* Providers Grid */}
       {isLoading ? (

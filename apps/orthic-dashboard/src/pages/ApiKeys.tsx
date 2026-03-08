@@ -19,7 +19,7 @@ export function ApiKeysPage() {
   const [newKeyName, setNewKeyName] = useState('');
 
   // Fetch API keys
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['api-keys'],
     queryFn: () => apiKeysApi.list(),
   });
@@ -113,6 +113,12 @@ export function ApiKeysPage() {
           Create API Key
         </Button>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load API keys. Please try again.
+        </div>
+      )}
 
       {/* API Keys Table */}
       <Card padding="none">

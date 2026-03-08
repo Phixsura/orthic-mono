@@ -33,7 +33,7 @@ export function SessionsPage() {
   const pageSize = 20;
 
   // Fetch sessions list
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['sessions', page, pageSize],
     queryFn: () => sessionsApi.list({ page, per_page: pageSize }),
     refetchInterval: 30000,
@@ -90,6 +90,12 @@ export function SessionsPage() {
           <option value="error">Has Errors</option>
         </select>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load sessions. Please try again.
+        </div>
+      )}
 
       {/* Sessions table */}
       <Card>

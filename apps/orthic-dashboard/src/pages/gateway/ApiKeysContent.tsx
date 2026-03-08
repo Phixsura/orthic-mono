@@ -19,7 +19,7 @@ export function ApiKeysContent() {
   const [showSecret, setShowSecret] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['api-keys'],
     queryFn: () => apiKeysApi.list(),
   });
@@ -108,6 +108,12 @@ export function ApiKeysContent() {
           Create Key
         </Button>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load API keys. Please try again.
+        </div>
+      )}
 
       {/* Content */}
       {isLoading ? (
