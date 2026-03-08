@@ -388,7 +388,7 @@ export function ErrorsTab({
         count: 0,
         icon: KeyRound,
         color: COLORS.error,
-        description: 'Invalid or expired API keys',
+        description: t('metrics.errors.authFailuresDesc', 'Invalid or expired API keys'),
         trend: [],
         change_pct: null,
       },
@@ -398,7 +398,7 @@ export function ErrorsTab({
         count: 0,
         icon: Lock,
         color: COLORS.orange,
-        description: 'HMAC signature verification failed',
+        description: t('metrics.errors.signatureFailuresDesc', 'HMAC signature verification failed'),
         trend: [],
         change_pct: null,
       },
@@ -408,7 +408,7 @@ export function ErrorsTab({
         count: 0,
         icon: Ban,
         color: COLORS.rose,
-        description: 'Security policy violations',
+        description: t('metrics.errors.blockedRequestsDesc', 'Security policy violations'),
         trend: [],
         change_pct: null,
       },
@@ -418,7 +418,7 @@ export function ErrorsTab({
         count: 0,
         icon: ShieldAlert,
         color: COLORS.warning,
-        description: 'Input content blocked by guardrails',
+        description: t('metrics.errors.inputBlockedDesc', 'Input content blocked by guardrails'),
         trend: [],
         change_pct: null,
       },
@@ -428,7 +428,7 @@ export function ErrorsTab({
         count: 0,
         icon: Eye,
         color: COLORS.purple,
-        description: 'Output content blocked by guardrails',
+        description: t('metrics.errors.outputBlockedDesc', 'Output content blocked by guardrails'),
         trend: [],
         change_pct: null,
       },
@@ -438,7 +438,7 @@ export function ErrorsTab({
         count: 0,
         icon: Fingerprint,
         color: COLORS.pink,
-        description: 'Personal identifiable information detected',
+        description: t('metrics.errors.piiDetectedDesc', 'Personal identifiable information detected'),
         trend: [],
         change_pct: null,
       },
@@ -448,7 +448,7 @@ export function ErrorsTab({
         count: 0,
         icon: Code,
         color: COLORS.cyan,
-        description: 'Prompt injection attempts detected',
+        description: t('metrics.errors.injectionDetectedDesc', 'Prompt injection attempts detected'),
         trend: [],
         change_pct: null,
       },
@@ -458,7 +458,7 @@ export function ErrorsTab({
         count: 0,
         icon: Gauge,
         color: COLORS.info,
-        description: 'Rate limit or quota exceeded',
+        description: t('metrics.errors.quotaExceededDesc', 'Rate limit or quota exceeded'),
         trend: [],
         change_pct: null,
       },
@@ -468,7 +468,7 @@ export function ErrorsTab({
         count: totalErrors,
         icon: Server,
         color: '#64748B',
-        description: 'LLM provider returned errors',
+        description: t('metrics.errors.providerErrorsDesc', 'LLM provider returned errors'),
         trend: [],
         change_pct: null,
       },
@@ -561,7 +561,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.totalErrors', 'Total Errors')}
           value={formatCompactNumber(summary.totalErrors)}
-          subtitle={`of ${formatCompactNumber(summary.totalRequests)} requests`}
+          subtitle={t('metrics.errors.ofRequests', 'of {{total}} requests', { total: formatCompactNumber(summary.totalRequests) })}
           icon={XCircle}
           variant={summary.totalErrors > 0 ? 'error' : 'success'}
           loading={loading}
@@ -569,7 +569,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.securityErrors', 'Security Errors')}
           value={formatCompactNumber(summary.securityErrors)}
-          subtitle="Auth + Signature + Blocked"
+          subtitle={t('metrics.errors.securitySubtitle', 'Auth + Signature + Blocked')}
           icon={ShieldAlert}
           iconColor={COLORS.error}
           variant={summary.securityErrors > 0 ? 'error' : 'success'}
@@ -578,7 +578,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.guardrailErrors', 'Guardrail Blocks')}
           value={formatCompactNumber(summary.guardrailErrors)}
-          subtitle="Input/Output + PII + Injection"
+          subtitle={t('metrics.errors.guardrailSubtitle', 'Input/Output + PII + Injection')}
           icon={Ban}
           iconColor={COLORS.warning}
           variant={summary.guardrailErrors > 0 ? 'warning' : 'success'}
@@ -587,7 +587,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.quotaErrors', 'Quota Exceeded')}
           value={formatCompactNumber(summary.quotaErrors)}
-          subtitle="Rate limit violations"
+          subtitle={t('metrics.errors.quotaSubtitle', 'Rate limit violations')}
           icon={Gauge}
           iconColor={COLORS.info}
           variant={summary.quotaErrors > 0 ? 'warning' : 'success'}
@@ -613,7 +613,7 @@ export function ErrorsTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <ChartCard
             title={t('metrics.errorOverTime', 'Errors Over Time')}
-            subtitle="Error count per time bucket"
+            subtitle={t('metrics.errors.errorCountPerBucket', 'Error count per time bucket')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -641,7 +641,7 @@ export function ErrorsTab({
                 <Line
                   type="monotone"
                   dataKey="errors"
-                  name="Errors"
+                  name={t('metrics.errors.errorsLabel', 'Errors')}
                   stroke={COLORS.error}
                   strokeWidth={2}
                   dot={false}
@@ -652,7 +652,7 @@ export function ErrorsTab({
 
           <ChartCard
             title={t('metrics.errorDistribution', 'Error Distribution')}
-            subtitle="Breakdown by category"
+            subtitle={t('metrics.errors.breakdownByCategory', 'Breakdown by category')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -697,7 +697,7 @@ export function ErrorsTab({
                   width={120}
                 />
                 <RechartsTooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="errors" name="Errors" fill={COLORS.error} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="errors" name={t('metrics.errors.errorsLabel', 'Errors')} fill={COLORS.error} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
@@ -711,9 +711,9 @@ export function ErrorsTab({
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Route</th>
-                    <th className="px-4 py-2 text-right font-medium">Errors</th>
-                    <th className="px-4 py-2 text-right font-medium">Error Rate</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('metrics.errors.routeColumn', 'Route')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.errors.errorsColumn', 'Errors')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.errors.errorRateColumn', 'Error Rate')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -742,7 +742,7 @@ export function ErrorsTab({
                   {routeErrorsData.length === 0 && (
                     <tr>
                       <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
-                        No route error data available
+                        {t('metrics.errors.noRouteErrorData', 'No route error data available')}
                       </td>
                     </tr>
                   )}

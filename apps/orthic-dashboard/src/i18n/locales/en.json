@@ -492,7 +492,45 @@
       "provider": "Provider",
       "requests": "Requests",
       "noResults": "No matching models",
-      "noData": "No model data"
+      "noData": "No model data",
+      "availability": "Availability",
+      "successRate": "Success Rate",
+      "modelsCount": "Models ({{num}})",
+      "noProviderData": "No provider data available",
+      "noLatencyData": "Latency data not available from API",
+      "latencySubtitle": "Avg / P95 / P99"
+    },
+    "errors": {
+      "authFailuresDesc": "Invalid or expired API keys",
+      "signatureFailuresDesc": "HMAC signature verification failed",
+      "blockedRequestsDesc": "Security policy violations",
+      "inputBlockedDesc": "Input content blocked by guardrails",
+      "outputBlockedDesc": "Output content blocked by guardrails",
+      "piiDetectedDesc": "Personal identifiable information detected",
+      "injectionDetectedDesc": "Prompt injection attempts detected",
+      "quotaExceededDesc": "Rate limit or quota exceeded",
+      "providerErrorsDesc": "LLM provider returned errors",
+      "ofRequests": "of {{total}} requests",
+      "securitySubtitle": "Auth + Signature + Blocked",
+      "guardrailSubtitle": "Input/Output + PII + Injection",
+      "quotaSubtitle": "Rate limit violations",
+      "errorCountPerBucket": "Error count per time bucket",
+      "errorsLabel": "Errors",
+      "breakdownByCategory": "Breakdown by category",
+      "routeColumn": "Route",
+      "errorsColumn": "Errors",
+      "errorRateColumn": "Error Rate",
+      "noRouteErrorData": "No route error data available"
+    },
+    "keys": {
+      "ofTotal": "of {{total}} total",
+      "noTrendData": "Trend data not available",
+      "keyColumn": "Key",
+      "requestsColumn": "Requests",
+      "tokensColumn": "Tokens",
+      "successColumn": "Success",
+      "noMatchingKeys": "No matching keys found",
+      "noData": "No API keys data available"
     }
   },
   "overview": {

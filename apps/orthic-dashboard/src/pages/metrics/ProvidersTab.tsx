@@ -552,7 +552,7 @@ export function ProvidersTab({
                 <div className="space-y-3">
                   <div>
                     <div className="flex justify-between text-xs text-slate-500 mb-1">
-                      <span>Availability</span>
+                      <span>{t('metrics.providers.availability', 'Availability')}</span>
                       <span>{provider.availability !== null ? formatPercent(provider.availability) : '\u2014'}</span>
                     </div>
                     {provider.availability !== null ? (
@@ -566,15 +566,15 @@ export function ProvidersTab({
 
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div>
-                      <div className="text-xs text-slate-500">Requests</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.requests', 'Requests')}</div>
                       <div className="font-mono font-medium">{formatCompactNumber(provider.request_count)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Avg Latency</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.avgLatency', 'Avg Latency')}</div>
                       <div className="font-mono font-medium">{formatLatency(provider.avg_latency_ms)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Success Rate</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.successRate', 'Success Rate')}</div>
                       <div className={cn(
                         "font-mono font-medium",
                         provider.success_rate === null ? 'text-slate-400' :
@@ -585,13 +585,13 @@ export function ProvidersTab({
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Cost</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.cost', 'Cost')}</div>
                       <div className="font-mono font-medium">{formatDollars(microCentsToDollars(provider.total_cost_micro_cents))}</div>
                     </div>
                   </div>
 
                   <div>
-                    <div className="text-xs text-slate-500 mb-1">Models ({provider.models.length})</div>
+                    <div className="text-xs text-slate-500 mb-1">{t('metrics.providers.modelsCount', 'Models ({{num}})', { num: provider.models.length })}</div>
                     <div className="flex flex-wrap gap-1">
                       {provider.models.slice(0, 3).map((model) => (
                         <span key={model} className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-xs">
@@ -612,7 +612,7 @@ export function ProvidersTab({
           {providerMetrics.length === 0 && (
             <div className="col-span-full text-center py-8 text-slate-400">
               <Server className="w-12 h-12 mx-auto mb-2 opacity-30" />
-              No provider data available
+              {t('metrics.providers.noProviderData', 'No provider data available')}
             </div>
           )}
         </div>
@@ -683,7 +683,7 @@ export function ProvidersTab({
       <CollapsibleSection title={t('metrics.latencyComparison', 'Latency Comparison')} icon={Clock}>
         <ChartCard
           title={t('metrics.latencyByProvider', 'Latency by Provider')}
-          subtitle="Avg / P95 / P99"
+          subtitle={t('metrics.providers.latencySubtitle', 'Avg / P95 / P99')}
           loading={chartLoading}
           height={300}
         >
@@ -702,7 +702,7 @@ export function ProvidersTab({
             </ResponsiveContainer>
           ) : (
             <div className="flex items-center justify-center h-full text-sm text-slate-400">
-              Latency data not available from API
+              {t('metrics.providers.noLatencyData', 'Latency data not available from API')}
             </div>
           )}
         </ChartCard>
