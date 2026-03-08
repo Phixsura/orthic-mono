@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -24,6 +25,7 @@ import {
 import { routesApi, Route } from '@/api/console';
 
 export function SyntheticTrafficPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedScenarios, setSelectedScenarios] = useState<ScenarioConfig[]>([]);
   const [rpm, setRpm] = useState(60);
@@ -65,22 +67,22 @@ export function SyntheticTrafficPage() {
   const startMutation = useMutation({
     mutationFn: syntheticApi.start,
     onSuccess: () => {
-      toast.success('Synthetic traffic started');
+      toast.success(t('playground.syntheticStarted'));
       queryClient.invalidateQueries({ queryKey: ['synthetic'] });
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to start');
+      toast.error(error.message || t('playground.failedToStart'));
     },
   });
 
   const stopMutation = useMutation({
     mutationFn: syntheticApi.stop,
     onSuccess: () => {
-      toast.success('Synthetic traffic stopped');
+      toast.success(t('playground.syntheticStopped'));
       queryClient.invalidateQueries({ queryKey: ['synthetic'] });
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to stop');
+      toast.error(error.message || t('playground.failedToStop'));
     },
   });
 
@@ -89,19 +91,19 @@ export function SyntheticTrafficPage() {
     onSuccess: (result) => {
       setTestResult(result);
       if (result.success) {
-        toast.success(`Test completed in ${result.latency_ms}ms`);
+        toast.success(t('playground.testCompleted', { latency: result.latency_ms }));
       } else {
-        toast.error(result.error || 'Test failed');
+        toast.error(result.error || t('playground.testFailed'));
       }
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Test request failed');
+      toast.error(error.message || t('playground.testRequestFailed'));
     },
   });
 
   const handleStart = () => {
     if (selectedScenarios.length === 0) {
-      toast.error('Please select at least one scenario');
+      toast.error(t('playground.selectScenarioError'));
       return;
     }
     startMutation.mutate({
@@ -113,7 +115,7 @@ export function SyntheticTrafficPage() {
 
   const handleTest = () => {
     if (!testScenarioId) {
-      toast.error('Please select a scenario to test');
+      toast.error(t('playground.selectTestScenarioError'));
       return;
     }
     testMutation.mutate({ scenario_id: testScenarioId });
@@ -153,9 +155,9 @@ export function SyntheticTrafficPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">Synthetic Traffic</h2>
+          <h2 className="text-xl font-semibold text-slate-900">{t('playground.syntheticTraffic')}</h2>
           <p className="text-slate-500 mt-1">
-            Generate mock traffic to validate metrics and test your gateway
+            {t('playground.syntheticTrafficDesc')}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -170,7 +172,7 @@ export function SyntheticTrafficPage() {
               )}
             >
               <Square className="h-4 w-4" />
-              {stopMutation.isPending ? 'Stopping...' : 'Stop'}
+              {stopMutation.isPending ? t('playground.stopping') : t('playground.stop')}
             </button>
           ) : (
             <button
@@ -183,7 +185,7 @@ export function SyntheticTrafficPage() {
               )}
             >
               <Play className="h-4 w-4" />
-              {startMutation.isPending ? 'Starting...' : 'Start Traffic'}
+              {startMutation.isPending ? t('playground.starting') : t('playground.startTraffic')}
             </button>
           )}
         </div>
@@ -194,27 +196,27 @@ export function SyntheticTrafficPage() {
         <Card>
           <div className="flex items-center gap-3 mb-4">
             <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
-            <h2 className="text-lg font-semibold text-slate-900">Traffic Running</h2>
+            <h2 className="text-lg font-semibold text-slate-900">{t('playground.trafficRunning')}</h2>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
               <div className="flex items-center gap-2 text-slate-500 text-sm mb-1">
                 <Gauge className="h-4 w-4" />
-                RPM
+                {t('playground.rpm')}
               </div>
               <div className="text-2xl font-bold text-slate-900">{config.requests_per_minute}</div>
             </div>
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
               <div className="flex items-center gap-2 text-slate-500 text-sm mb-1">
                 <Activity className="h-4 w-4" />
-                Requests Sent
+                {t('playground.requestsSent')}
               </div>
               <div className="text-2xl font-bold text-slate-900">{config.requests_sent}</div>
             </div>
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
               <div className="flex items-center gap-2 text-slate-500 text-sm mb-1">
                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                Success
+                {t('common.success')}
               </div>
               <div className="text-2xl font-bold text-emerald-600">
                 {config.stats?.success_count || 0}
@@ -223,7 +225,7 @@ export function SyntheticTrafficPage() {
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
               <div className="flex items-center gap-2 text-slate-500 text-sm mb-1">
                 <XCircle className="h-4 w-4 text-red-500" />
-                Errors
+                {t('playground.errors')}
               </div>
               <div className="text-2xl font-bold text-red-600">
                 {config.stats?.error_count || 0}
@@ -233,13 +235,13 @@ export function SyntheticTrafficPage() {
           {config.stats && (
             <div className="mt-4 pt-4 border-t border-slate-200 grid grid-cols-2 gap-4">
               <div className="text-slate-500 text-sm">
-                Avg Latency:{' '}
+                {t('playground.avgLatency')}:{' '}
                 <span className="text-slate-900 font-medium">
                   {config.stats.avg_latency_ms.toFixed(1)}ms
                 </span>
               </div>
               <div className="text-slate-500 text-sm">
-                Total Tokens:{' '}
+                {t('playground.totalTokens')}:{' '}
                 <span className="text-slate-900 font-medium">
                   {config.stats.total_tokens.toLocaleString()}
                 </span>
@@ -254,11 +256,11 @@ export function SyntheticTrafficPage() {
         <div className="lg:col-span-2 space-y-6">
           {/* RPM & Route Selection */}
           <Card>
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">Configuration</h2>
+            <h2 className="text-lg font-semibold text-slate-900 mb-4">{t('playground.configuration')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Requests Per Minute (RPM)
+                  {t('playground.requestsPerMinute')}
                 </label>
                 <input
                   type="number"
@@ -276,7 +278,7 @@ export function SyntheticTrafficPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Route (Optional)</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">{t('playground.routeOptional')}</label>
                 <select
                   value={selectedRouteId || ''}
                   onChange={(e) => setSelectedRouteId(e.target.value || undefined)}
@@ -288,7 +290,7 @@ export function SyntheticTrafficPage() {
                     'disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-50'
                   )}
                 >
-                  <option value="">All routes</option>
+                  <option value="">{t('playground.allRoutes')}</option>
                   {routes.map((route: Route) => (
                     <option key={route.id} value={route.id}>
                       {route.name}
@@ -301,7 +303,7 @@ export function SyntheticTrafficPage() {
 
           {/* Scenarios */}
           <Card>
-            <h2 className="text-lg font-semibold text-slate-900 mb-4">Scenarios</h2>
+            <h2 className="text-lg font-semibold text-slate-900 mb-4">{t('playground.scenarios')}</h2>
             <div className="space-y-3">
               {scenarios.map((scenario) => {
                 const selected = selectedScenarios.find((s) => s.scenario_id === scenario.id);
@@ -350,7 +352,7 @@ export function SyntheticTrafficPage() {
                     </div>
                     {selected && (
                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                        <label className="text-xs text-slate-500">Weight:</label>
+                        <label className="text-xs text-slate-500">{t('playground.weight')}:</label>
                         <input
                           type="number"
                           min={0}
@@ -375,7 +377,7 @@ export function SyntheticTrafficPage() {
             {selectedScenarios.length > 0 && (
               <div className="mt-4 pt-4 border-t border-slate-200">
                 <div className="text-sm text-slate-500">
-                  Total Weight:{' '}
+                  {t('playground.totalWeight')}:{' '}
                   <span
                     className={cn(
                       'font-medium',
@@ -386,7 +388,7 @@ export function SyntheticTrafficPage() {
                   >
                     {selectedScenarios.reduce((sum, s) => sum + s.weight, 0).toFixed(2)}
                   </span>
-                  <span className="text-slate-400 ml-2">(should be 1.0)</span>
+                  <span className="text-slate-400 ml-2">{t('playground.shouldBeOne')}</span>
                 </div>
               </div>
             )}
@@ -398,11 +400,11 @@ export function SyntheticTrafficPage() {
           <Card>
             <h2 className="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
               <TestTube2 className="h-5 w-5 text-indigo-500" />
-              Single Test
+              {t('playground.singleTest')}
             </h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Scenario</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">{t('playground.scenario')}</label>
                 <select
                   value={testScenarioId}
                   onChange={(e) => setTestScenarioId(e.target.value)}
@@ -430,14 +432,14 @@ export function SyntheticTrafficPage() {
                 )}
               >
                 <Zap className="h-4 w-4" />
-                {testMutation.isPending ? 'Testing...' : 'Run Test'}
+                {testMutation.isPending ? t('playground.testing') : t('playground.runTest')}
               </button>
             </div>
 
             {/* Test Result */}
             {testResult && (
               <div className="mt-6 pt-6 border-t border-slate-200">
-                <h3 className="text-sm font-medium text-slate-700 mb-3">Result</h3>
+                <h3 className="text-sm font-medium text-slate-700 mb-3">{t('playground.result')}</h3>
                 <div
                   className={cn(
                     'p-4 rounded-xl border',
@@ -458,18 +460,18 @@ export function SyntheticTrafficPage() {
                         testResult.success ? 'text-emerald-700' : 'text-red-700'
                       )}
                     >
-                      {testResult.success ? 'Success' : 'Error'}
+                      {testResult.success ? t('common.success') : t('common.error')}
                     </span>
                   </div>
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center gap-2 text-slate-600">
                       <Clock className="h-4 w-4" />
-                      Latency: <span className="text-slate-900 font-medium">{testResult.latency_ms}ms</span>
+                      {t('playground.latency')}: <span className="text-slate-900 font-medium">{testResult.latency_ms}ms</span>
                     </div>
                     {testResult.tokens && (
                       <div className="text-slate-600">
-                        Tokens: <span className="text-slate-900 font-medium">{testResult.tokens.input}</span> in,{' '}
-                        <span className="text-slate-900 font-medium">{testResult.tokens.output}</span> out
+                        {t('playground.tokensLabel')}: <span className="text-slate-900 font-medium">{testResult.tokens.input}</span> {t('playground.tokensIn')},{' '}
+                        <span className="text-slate-900 font-medium">{testResult.tokens.output}</span> {t('playground.tokensOut')}
                       </div>
                     )}
                     {testResult.error && (
@@ -477,7 +479,7 @@ export function SyntheticTrafficPage() {
                     )}
                   </div>
                   <div className="mt-3 pt-3 border-t border-slate-200">
-                    <div className="text-xs text-slate-500">Metrics recorded:</div>
+                    <div className="text-xs text-slate-500">{t('playground.metricsRecorded')}:</div>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {testResult.metrics_recorded.map((metric) => (
                         <span

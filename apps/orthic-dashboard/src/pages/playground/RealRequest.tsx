@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -90,6 +91,7 @@ const saveSessions = (sessions: ConversationSession[]) => {
 };
 
 export function RealRequestPage() {
+  const { t } = useTranslation();
   // State
   const [sessions, setSessions] = useState<ConversationSession[]>(() => loadSessions());
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(
@@ -145,7 +147,7 @@ export function RealRequestPage() {
   const createNewSession = useCallback(() => {
     const newSession: ConversationSession = {
       id: generateId(),
-      name: `Chat ${sessions.length + 1}`,
+      name: t('playground.chatSessionName', { num: sessions.length + 1 }),
       messages: [],
       routeId: selectedRouteId,
       apiKeyId: selectedApiKeyId,
@@ -210,15 +212,15 @@ export function RealRequestPage() {
   // Send message
   const handleSend = async () => {
     if (!prompt.trim()) {
-      toast.error('Please enter a message');
+      toast.error(t('playground.enterMessage'));
       return;
     }
     if (!selectedRouteId) {
-      toast.error('Please select a route');
+      toast.error(t('playground.selectRouteError'));
       return;
     }
     if (!selectedApiKeySecret) {
-      toast.error('Please select an API key (you need to create one with a secret first)');
+      toast.error(t('playground.selectApiKeyError'));
       return;
     }
 
@@ -439,14 +441,14 @@ export function RealRequestPage() {
           )}
         >
           <Plus className="h-5 w-5" />
-          New Chat
+          {t('playground.newChat')}
         </button>
 
         <Card className="flex-1 !p-2 overflow-y-auto">
           <div className="space-y-1">
             {sessions.length === 0 ? (
               <div className="text-center py-8 text-slate-400 text-sm">
-                No conversations yet
+                {t('playground.noConversations')}
               </div>
             ) : (
               sessions.map(session => (
@@ -463,7 +465,7 @@ export function RealRequestPage() {
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{session.name}</div>
                     <div className="text-xs text-slate-400 truncate">
-                      {session.messages.length} messages
+                      {t('playground.messageCount', { num: session.messages.length })}
                     </div>
                   </div>
                   <button
@@ -490,7 +492,7 @@ export function RealRequestPage() {
             <div className="flex items-center gap-4">
               {/* Route Selector */}
               <div className="flex items-center gap-2">
-                <label className="text-xs text-slate-500 font-medium">Route</label>
+                <label className="text-xs text-slate-500 font-medium">{t('playground.route')}</label>
                 <select
                   value={selectedRouteId}
                   onChange={(e) => setSelectedRouteId(e.target.value)}
@@ -501,7 +503,7 @@ export function RealRequestPage() {
                     'focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500'
                   )}
                 >
-                  <option value="">Select route...</option>
+                  <option value="">{t('playground.selectRoutePlaceholder')}</option>
                   {routes.map((route: Route) => (
                     <option key={route.id} value={route.id}>
                       {route.name} {route.primary_model ? `(${route.primary_model})` : ''}
@@ -512,7 +514,7 @@ export function RealRequestPage() {
 
               {/* API Key Selector */}
               <div className="flex items-center gap-2">
-                <label className="text-xs text-slate-500 font-medium">API Key</label>
+                <label className="text-xs text-slate-500 font-medium">{t('playground.apiKey')}</label>
                 <select
                   value={selectedApiKeyId}
                   onChange={(e) => {
@@ -525,7 +527,7 @@ export function RealRequestPage() {
                     'focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500'
                   )}
                 >
-                  <option value="">Select key...</option>
+                  <option value="">{t('playground.selectKeyPlaceholder')}</option>
                   {apiKeys.map((key: ApiKey) => (
                     <option key={key.id} value={key.id}>
                       {key.name || key.key_prefix}
@@ -540,7 +542,7 @@ export function RealRequestPage() {
                   type="password"
                   value={selectedApiKeySecret}
                   onChange={(e) => setSelectedApiKeySecret(e.target.value)}
-                  placeholder="Enter API key secret..."
+                  placeholder={t('playground.apiKeySecretPlaceholder')}
                   className={cn(
                     'w-48 px-3 py-1.5 rounded-lg border border-slate-200 bg-white',
                     'text-sm text-slate-900 placeholder-slate-400',
@@ -548,7 +550,7 @@ export function RealRequestPage() {
                   )}
                 />
                 <p className="mt-1 text-xs text-slate-400">
-                  Paste the full API key secret (sk-air-...). This is shown only once when creating the key.
+                  {t('playground.apiKeySecretHint')}
                 </p>
               </div>
             </div>
@@ -567,7 +569,7 @@ export function RealRequestPage() {
                 onClick={clearMessages}
                 disabled={messages.length === 0}
                 className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 rounded-lg transition-all disabled:opacity-50"
-                title="Clear messages"
+                title={t('playground.clearMessages')}
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -575,7 +577,7 @@ export function RealRequestPage() {
                 onClick={exportConversation}
                 disabled={messages.length === 0}
                 className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 rounded-lg transition-all disabled:opacity-50"
-                title="Export conversation"
+                title={t('playground.exportConversation')}
               >
                 <Download className="h-4 w-4" />
               </button>
@@ -588,12 +590,12 @@ export function RealRequestPage() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {/* System Prompt */}
                 <div className="col-span-2">
-                  <label className="block text-xs text-slate-500 mb-1">System Prompt</label>
+                  <label className="block text-xs text-slate-500 mb-1">{t('playground.systemPrompt')}</label>
                   <textarea
                     value={systemPrompt}
                     onChange={(e) => setSystemPrompt(e.target.value)}
                     rows={2}
-                    placeholder="You are a helpful assistant..."
+                    placeholder={t('playground.systemPromptDefault')}
                     className={cn(
                       'w-full px-3 py-2 rounded-lg border border-slate-200 bg-white',
                       'text-sm text-slate-900 placeholder-slate-400 resize-none',
@@ -605,7 +607,7 @@ export function RealRequestPage() {
                 {/* Temperature */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-slate-500">Temperature</label>
+                    <label className="text-xs text-slate-500">{t('playground.temperature')}</label>
                     <span className="text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{temperature}</span>
                   </div>
                   <input
@@ -622,7 +624,7 @@ export function RealRequestPage() {
                 {/* Max Tokens */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-slate-500">Max Tokens</label>
+                    <label className="text-xs text-slate-500">{t('playground.maxTokens')}</label>
                     <span className="text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{maxTokens}</span>
                   </div>
                   <input
@@ -639,7 +641,7 @@ export function RealRequestPage() {
                 {/* Top P */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-slate-500">Top P</label>
+                    <label className="text-xs text-slate-500">{t('playground.topP')}</label>
                     <span className="text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{topP}</span>
                   </div>
                   <input
@@ -655,7 +657,7 @@ export function RealRequestPage() {
 
                 {/* Stream Toggle */}
                 <div>
-                  <label className="text-xs text-slate-500 mb-1 block">Streaming</label>
+                  <label className="text-xs text-slate-500 mb-1 block">{t('playground.streaming')}</label>
                   <button
                     onClick={() => setStream(!stream)}
                     className={cn(
@@ -665,7 +667,7 @@ export function RealRequestPage() {
                         : 'bg-slate-50 border-slate-200 text-slate-500'
                     )}
                   >
-                    {stream ? 'Enabled' : 'Disabled'}
+                    {stream ? t('common.enabled') : t('common.disabled')}
                   </button>
                 </div>
               </div>
@@ -677,8 +679,8 @@ export function RealRequestPage() {
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-slate-400">
                 <Sparkles className="h-12 w-12 mb-4 opacity-50" />
-                <p className="text-lg font-medium text-slate-600">Start a conversation</p>
-                <p className="text-sm mt-1">Select a route and API key, then type a message</p>
+                <p className="text-lg font-medium text-slate-600">{t('playground.startConversation')}</p>
+                <p className="text-sm mt-1">{t('playground.startConversationHint')}</p>
               </div>
             ) : (
               messages.map((message) => (
@@ -747,7 +749,7 @@ export function RealRequestPage() {
                           </span>
                           <span className="flex items-center gap-1">
                             <Zap className="h-3 w-3" />
-                            {message.metrics.tokens_in + message.metrics.tokens_out} tokens
+                            {message.metrics.tokens_in + message.metrics.tokens_out} {t('playground.tokensUnit')}
                           </span>
                           {message.metrics.model && (
                             <span className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-500">
@@ -784,7 +786,7 @@ export function RealRequestPage() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Type your message... (Shift+Enter for new line)"
+                placeholder={t('playground.typeMessagePlaceholder')}
                 rows={1}
                 disabled={isLoading}
                 className={cn(
@@ -825,7 +827,7 @@ export function RealRequestPage() {
       {currentSession && messages.length > 0 && (
         <div className="w-64">
           <Card className="!p-4 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Session Stats</h3>
+            <h3 className="text-sm font-bold text-slate-900">{t('playground.sessionStats')}</h3>
 
             {/* Summary */}
             {(() => {
@@ -838,34 +840,34 @@ export function RealRequestPage() {
               return (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-500">Messages</span>
+                    <span className="text-xs text-slate-500">{t('playground.messages')}</span>
                     <span className="text-sm font-bold text-slate-900">{messages.length}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      Avg Latency
+                      {t('playground.avgLatency')}
                     </span>
                     <span className="text-sm font-bold text-slate-900">{avgLatency}ms</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 flex items-center gap-1">
                       <Zap className="h-3 w-3" />
-                      Input Tokens
+                      {t('playground.inputTokens')}
                     </span>
                     <span className="text-sm font-bold text-slate-900">{totalTokensIn.toLocaleString()}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 flex items-center gap-1">
                       <Zap className="h-3 w-3" />
-                      Output Tokens
+                      {t('playground.outputTokens')}
                     </span>
                     <span className="text-sm font-bold text-slate-900">{totalTokensOut.toLocaleString()}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-500 flex items-center gap-1">
                       <Zap className="h-3 w-3" />
-                      Total Tokens
+                      {t('playground.totalTokens')}
                     </span>
                     <span className="text-sm font-bold text-indigo-600">{(totalTokensIn + totalTokensOut).toLocaleString()}</span>
                   </div>
@@ -880,22 +882,22 @@ export function RealRequestPage() {
 
               return (
                 <div className="pt-4 border-t border-slate-200 space-y-2">
-                  <h4 className="text-xs font-medium text-slate-500">Last Response</h4>
+                  <h4 className="text-xs font-medium text-slate-500">{t('playground.lastResponse')}</h4>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
                       <div className="text-lg font-bold text-slate-900">{lastAssistant.metrics.latency_ms}</div>
-                      <div className="text-[10px] text-slate-400">ms</div>
+                      <div className="text-[10px] text-slate-400">{t('playground.msUnit')}</div>
                     </div>
                     <div className="bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
                       <div className="text-lg font-bold text-slate-900">
                         {lastAssistant.metrics.tokens_in + lastAssistant.metrics.tokens_out}
                       </div>
-                      <div className="text-[10px] text-slate-400">tokens</div>
+                      <div className="text-[10px] text-slate-400">{t('playground.tokensUnit')}</div>
                     </div>
                   </div>
                   {lastAssistant.metrics.model && (
                     <div className="text-xs text-slate-500 text-center">
-                      Model: <span className="text-slate-700">{lastAssistant.metrics.model}</span>
+                      {t('playground.model')}: <span className="text-slate-700">{lastAssistant.metrics.model}</span>
                     </div>
                   )}
                 </div>
