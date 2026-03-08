@@ -52,6 +52,7 @@ export function ApiKeysContent() {
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setRotatedKeySecret(result.secret);
+      setRotateConfirmId(null);
       toast.success('API key rotated');
     },
     onError: () => {
@@ -310,7 +311,6 @@ export function ApiKeysContent() {
         onClose={() => setRotateConfirmId(null)}
         onConfirm={() => {
           if (rotateConfirmId) rotateMutation.mutate(rotateConfirmId);
-          setRotateConfirmId(null);
         }}
         title="Rotate API Key"
         description="This will immediately invalidate the current key. Any integrations using this key will stop working. Are you sure?"
