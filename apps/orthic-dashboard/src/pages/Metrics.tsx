@@ -187,6 +187,7 @@ const tabs: { id: MetricsTab; labelKey: string; icon: React.ElementType }[] = [
 // --- Components ---
 
 const AlertModal = ({ isOpen, onClose, metricName }: { isOpen: boolean; onClose: () => void; metricName: string }) => {
+  const { t } = useTranslation();
   if (!isOpen) return null;
 
   return (
@@ -195,7 +196,7 @@ const AlertModal = ({ isOpen, onClose, metricName }: { isOpen: boolean; onClose:
         <div className="flex justify-between items-center mb-6">
           <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <Bell className="w-5 h-5 text-indigo-600" />
-            Configure Alert
+            {t('metrics.configureAlert')}
           </h3>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <XCircle className="w-6 h-6" />
@@ -203,25 +204,25 @@ const AlertModal = ({ isOpen, onClose, metricName }: { isOpen: boolean; onClose:
         </div>
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Metric</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.metric')}</label>
             <input type="text" value={metricName} disabled className="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-600 text-sm" />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Condition</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.condition')}</label>
               <select className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 text-sm outline-none">
-                <option>Greater than (&gt;)</option>
-                <option>Less than (&lt;)</option>
+                <option>{t('metrics.greaterThan')}</option>
+                <option>{t('metrics.lessThan')}</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Threshold</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">{t('metrics.threshold')}</label>
               <input type="number" placeholder="0" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-900 text-sm outline-none" />
             </div>
           </div>
           <div className="flex justify-end gap-3 mt-6">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
-            <button onClick={onClose} className="px-4 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm">Save Alert</button>
+            <button onClick={onClose} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">{t('common.cancel')}</button>
+            <button onClick={onClose} className="px-4 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm">{t('metrics.saveAlert')}</button>
           </div>
         </div>
       </div>
@@ -473,8 +474,8 @@ function ApiKeysTab({
                     contentStyle={{ borderRadius: '8px' }}
                   />
                   <Legend />
-                  <Bar dataKey="input" stackId="tokens" fill="#6366F1" name="Input" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="output" stackId="tokens" fill="#8B5CF6" name="Output" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="input" stackId="tokens" fill="#6366F1" name={t('metrics.inputTokens')} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="output" stackId="tokens" fill="#8B5CF6" name={t('metrics.outputTokens')} radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -1026,7 +1027,7 @@ function ProvidersTab({
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex justify-between items-center mb-2">
             <h3 className="text-base font-bold text-slate-900">{t('metrics.providers.inputTokens', 'Input Tokens')}</h3>
-            <span className="text-xs text-slate-500">tokens</span>
+            <span className="text-xs text-slate-500">{t('metrics.tokens')}</span>
           </div>
           <ProviderLegend
             providerStats={providerStats}
@@ -1089,7 +1090,7 @@ function ProvidersTab({
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex justify-between items-center mb-2">
             <h3 className="text-base font-bold text-slate-900">{t('metrics.providers.outputTokens', 'Output Tokens')}</h3>
-            <span className="text-xs text-slate-500">tokens</span>
+            <span className="text-xs text-slate-500">{t('metrics.tokens')}</span>
           </div>
           <ProviderLegend
             providerStats={providerStats}

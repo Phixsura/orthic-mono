@@ -107,8 +107,8 @@ export function LoginPage() {
               <Sparkles size={24} className="text-white" />
             </div>
             <div>
-              <h1 className="text-white text-2xl font-bold tracking-tight">Orthic AI</h1>
-              <p className="text-ink-400 text-sm">Enterprise Gateway</p>
+              <h1 className="text-white text-2xl font-bold tracking-tight">{t('auth.brandName')}</h1>
+              <p className="text-ink-400 text-sm">{t('auth.brandSubtitle')}</p>
             </div>
           </div>
 
@@ -154,8 +154,8 @@ export function LoginPage() {
               <Sparkles size={32} className="text-white" />
             </div>
             <div className="text-center">
-              <h1 className="text-ink-900 text-2xl font-bold">Orthic AI</h1>
-              <p className="text-primary-600 text-sm font-medium">Enterprise Gateway</p>
+              <h1 className="text-ink-900 text-2xl font-bold">{t('auth.brandName')}</h1>
+              <p className="text-primary-600 text-sm font-medium">{t('auth.brandSubtitle')}</p>
             </div>
           </div>
 

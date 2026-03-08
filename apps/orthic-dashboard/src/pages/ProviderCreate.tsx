@@ -719,7 +719,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: MistralLogo,
     color: 'text-[#F7D046]',
     bgColor: 'bg-[#F7D046]/10',
-    description: 'Mistral, Mixtral, Codestral',
+    description: 'providerCreate.mistral.description',
     baseUrl: 'https://api.mistral.ai/v1',
     category: ['popular', 'openai-compatible'],
   },
@@ -771,7 +771,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: AWSLogo,
     color: 'text-[#FF9900]',
     bgColor: 'bg-[#FF9900]/10',
-    description: 'Claude, Llama, Titan, Nova',
+    description: 'providerCreate.awsBedrock.description',
     baseUrl: '',
     requiresBaseUrl: true,
     category: ['enterprise'],
@@ -804,7 +804,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     logo: CohereLogo,
     color: 'text-[#39594D]',
     bgColor: 'bg-[#39594D]/10',
-    description: 'Command, Embed, Rerank',
+    description: 'providerCreate.cohere.description',
     baseUrl: 'https://api.cohere.ai/v1',
     category: ['enterprise'],
   },
@@ -1347,7 +1347,7 @@ const PROVIDER_TYPES: ProviderType[] = [
   // ===== Custom =====
   {
     value: 'custom',
-    label: 'Custom Provider',
+    label: 'providerCreate.custom.label',
     logo: Server,
     color: 'text-amber-600',
     bgColor: 'bg-amber-50',
@@ -1359,15 +1359,15 @@ const PROVIDER_TYPES: ProviderType[] = [
 ];
 
 const CATEGORIES = [
-  { value: 'all', label: 'All', icon: List },
-  { value: 'popular', label: 'Popular', icon: Sparkles },
-  { value: 'china', label: 'China', icon: Globe },
-  { value: 'openai-compatible', label: 'OpenAI Compatible', icon: Zap },
-  { value: 'enterprise', label: 'Enterprise', icon: Server },
-  { value: 'open-source', label: 'Open Source', icon: Globe },
-  { value: 'embedding', label: 'Embedding', icon: List },
-  { value: 'image', label: 'Image/Video', icon: Sparkles },
-  { value: 'audio', label: 'Audio', icon: Sparkles },
+  { value: 'all', labelKey: 'gateway.allProviders', icon: List },
+  { value: 'popular', labelKey: 'gateway.popular', icon: Sparkles },
+  { value: 'china', labelKey: 'gateway.china', icon: Globe },
+  { value: 'openai-compatible', labelKey: 'gateway.openaiCompatible', icon: Zap },
+  { value: 'enterprise', labelKey: 'gateway.enterprise', icon: Server },
+  { value: 'open-source', labelKey: 'gateway.openSource', icon: Globe },
+  { value: 'embedding', labelKey: 'gateway.embedding', icon: List },
+  { value: 'image', labelKey: 'gateway.imageVideo', icon: Sparkles },
+  { value: 'audio', labelKey: 'gateway.audio', icon: Sparkles },
 ] as const;
 
 export function ProviderCreatePage() {
@@ -1448,13 +1448,13 @@ export function ProviderCreatePage() {
 
   const handleTestConnection = async () => {
     if (!apiKey || !selectedProvider) {
-      toast.error('API key is required');
+      toast.error(t('gateway.apiKeyRequired'));
       return;
     }
 
     const effectiveBaseUrl = baseUrl || selectedProvider.baseUrl;
     if (selectedProvider.requiresBaseUrl && !effectiveBaseUrl) {
-      toast.error('Base URL is required for this provider');
+      toast.error(t('gateway.baseUrlRequired'));
       return;
     }
 
@@ -1474,13 +1474,13 @@ export function ProviderCreatePage() {
         // By default, enable all discovered models
         setEnabledModels(new Set(result.models.map(m => m.id)));
         setSelectAllModels(true);
-        toast.success(`Connected! Found ${result.models.length} models`);
+        toast.success(t('gateway.connectedFoundModels', { num: result.models.length }));
       } else if (!result.success) {
-        toast.error(result.error || 'Connection failed');
+        toast.error(result.error || t('gateway.connectionFailed'));
       }
     } catch {
-      setTestResult({ success: false, error: 'Connection test failed' });
-      toast.error('Connection test failed');
+      setTestResult({ success: false, error: t('gateway.connectionTestFailed') });
+      toast.error(t('gateway.connectionTestFailed'));
     } finally {
       setTesting(false);
     }
@@ -1534,12 +1534,12 @@ export function ProviderCreatePage() {
 
   const handleSubmit = () => {
     if (!name.trim()) {
-      toast.error('Name is required');
+      toast.error(t('gateway.nameRequired'));
       return;
     }
 
     if (!selectedProvider) {
-      toast.error('Please select a provider');
+      toast.error(t('gateway.selectProviderRequired'));
       return;
     }
 
@@ -1548,7 +1548,7 @@ export function ProviderCreatePage() {
       .filter(f => f.required && !providerConfig[f.name]?.trim())
       .map(f => f.label);
     if (missingFields.length > 0) {
-      toast.error(`Required fields: ${missingFields.join(', ')}`);
+      toast.error(t('gateway.requiredFields', { fields: missingFields.join(', ') }));
       return;
     }
 
@@ -1558,7 +1558,7 @@ export function ProviderCreatePage() {
       // For non-cloud providers, require API key or custom headers
       const hasAuth = apiKey || customHeaders.some(h => h.name && h.value);
       if (!hasAuth) {
-        toast.error('API key or custom headers are required for authentication');
+        toast.error(t('gateway.authRequired'));
         return;
       }
     }
@@ -1575,7 +1575,7 @@ export function ProviderCreatePage() {
     }
 
     if (selectedProvider.requiresBaseUrl && !effectiveBaseUrl) {
-      toast.error('Base URL is required for this provider');
+      toast.error(t('gateway.baseUrlRequired'));
       return;
     }
 
@@ -1643,7 +1643,7 @@ export function ProviderCreatePage() {
               <p className="text-sm text-slate-500">{t('gateway.selectProviderDesc') || 'Choose your LLM provider'}</p>
             </div>
             <div className="text-sm text-slate-500">
-              {PROVIDER_TYPES.length} providers
+              {PROVIDER_TYPES.length} {t('gateway.providersCount')}
             </div>
           </div>
 
@@ -1673,7 +1673,7 @@ export function ProviderCreatePage() {
                   )}
                 >
                   <cat.icon className="h-3.5 w-3.5" />
-                  {cat.label}
+                  {t(cat.labelKey)}
                 </button>
               ))}
             </div>
@@ -1728,7 +1728,7 @@ export function ProviderCreatePage() {
           {filteredProviders.length === 0 && (
             <div className="text-center py-8 text-slate-500">
               <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              <p>No providers found</p>
+              <p>{t('gateway.noProvidersFound')}</p>
             </div>
           )}
         </div>
@@ -1741,18 +1741,18 @@ export function ProviderCreatePage() {
                 <selectedProvider.logo className={cn('h-5 w-5', selectedProvider.color)} />
               </div>
               <div>
-                <h2 className="font-semibold text-slate-900">{tl(selectedProvider.label)} Credentials</h2>
-                <p className="text-sm text-slate-500">API key and endpoint configuration</p>
+                <h2 className="font-semibold text-slate-900">{tl(selectedProvider.label)} {t('gateway.credentials')}</h2>
+                <p className="text-sm text-slate-500">{t('gateway.credentialsDesc')}</p>
               </div>
             </div>
 
             <div className="space-y-4">
               <Input
-                label="Name"
+                label={t('gateway.providerName')}
                 placeholder={`e.g., My ${tl(selectedProvider.label)}`}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                hint="A descriptive name to identify this provider"
+                hint={t('gateway.providerNameHint')}
                 required
               />
 
@@ -1760,7 +1760,7 @@ export function ProviderCreatePage() {
               {providerConfigFields.length > 0 && (
                 <div className="space-y-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
                   <div className="text-sm font-medium text-slate-700">
-                    {tl(selectedProvider.label)} Configuration
+                    {tl(selectedProvider.label)} {t('gateway.configuration')}
                   </div>
                   {providerConfigFields.map((field) => (
                     <div key={field.name}>
@@ -1773,7 +1773,7 @@ export function ProviderCreatePage() {
                           onChange={(e) => updateProviderConfig(field.name, e.target.value)}
                           className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         >
-                          <option value="">Select...</option>
+                          <option value="">{t('gateway.selectOption')}</option>
                           {field.options?.map((opt) => (
                             <option key={opt.value} value={opt.value}>
                               {opt.label}
@@ -1804,7 +1804,7 @@ export function ProviderCreatePage() {
                 !(providerType === 'azure_openai' && providerConfig.auth_mode && providerConfig.auth_mode !== 'api_key')) && (
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    API Key {!['azure_openai'].includes(providerType) && <span className="text-red-500">*</span>}
+                    {t('gateway.apiKey')} {!['azure_openai'].includes(providerType) && <span className="text-red-500">*</span>}
                   </label>
                   <div className="relative">
                     <input
@@ -1833,7 +1833,7 @@ export function ProviderCreatePage() {
                !['azure_openai', 'aws_bedrock', 'vertex_ai'].includes(providerType) && (
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Base URL <span className="text-red-500">*</span>
+                    {t('gateway.baseUrl')} <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <ExternalLink className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1849,7 +1849,7 @@ export function ProviderCreatePage() {
                     />
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    The base URL for the provider's API endpoint
+                    {t('gateway.baseUrlHint')}
                   </p>
                 </div>
               )}
@@ -1857,7 +1857,7 @@ export function ProviderCreatePage() {
               {!selectedProvider.requiresBaseUrl && selectedProvider.baseUrl && !useCustomBaseUrl && (
                 <div className="flex items-center gap-2 text-sm text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
                   <ExternalLink className="h-4 w-4" />
-                  <span>Default endpoint: <code className="text-slate-700">{selectedProvider.baseUrl}</code></span>
+                  <span>{t('gateway.defaultEndpoint')}: <code className="text-slate-700">{selectedProvider.baseUrl}</code></span>
                 </div>
               )}
 
@@ -1869,12 +1869,12 @@ export function ProviderCreatePage() {
                   className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
                 >
                   <Settings2 className="h-4 w-4" />
-                  <span>Advanced Configuration</span>
+                  <span>{t('gateway.advancedConfiguration')}</span>
                   <span className={cn(
                     "text-xs px-2 py-0.5 rounded-full transition-colors",
                     showAdvanced ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
                   )}>
-                    {showAdvanced ? 'Hide' : 'Show'}
+                    {showAdvanced ? t('gateway.hide') : t('gateway.show')}
                   </span>
                 </button>
 
@@ -1895,7 +1895,7 @@ export function ProviderCreatePage() {
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
                           <label htmlFor="useCustomBaseUrl" className="text-sm font-medium text-slate-700">
-                            Use Custom Host
+                            {t('gateway.useCustomHost')}
                           </label>
                         </div>
                         {useCustomBaseUrl && (
@@ -1914,7 +1914,7 @@ export function ProviderCreatePage() {
                               />
                             </div>
                             <p className="mt-1 text-xs text-slate-500">
-                              Override the default endpoint URL. Useful for proxies, Azure OpenAI, or self-hosted services.
+                              {t('gateway.customHostHint')}
                             </p>
                           </div>
                         )}
@@ -1925,7 +1925,7 @@ export function ProviderCreatePage() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <label className="text-sm font-medium text-slate-700">
-                          Custom Headers
+                          {t('gateway.customHeaders')}
                         </label>
                         <button
                           type="button"
@@ -1933,11 +1933,11 @@ export function ProviderCreatePage() {
                           className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:text-indigo-700 font-medium"
                         >
                           <Plus className="h-4 w-4" />
-                          Add Header
+                          {t('gateway.addHeader')}
                         </button>
                       </div>
                       <p className="text-xs text-slate-500 mb-3">
-                        Add custom HTTP headers for authentication or routing. Useful for Azure OpenAI (api-key header), enterprise gateways, or custom auth schemes.
+                        {t('gateway.customHeadersDesc')}
                       </p>
 
                       {customHeaders.length > 0 ? (
@@ -1946,14 +1946,14 @@ export function ProviderCreatePage() {
                             <div key={index} className="flex items-center gap-2">
                               <input
                                 type="text"
-                                placeholder="Header name (e.g., api-key)"
+                                placeholder={t('gateway.headerNamePlaceholder')}
                                 value={header.name}
                                 onChange={(e) => handleUpdateHeader(index, 'name', e.target.value)}
                                 className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                               />
                               <input
                                 type="password"
-                                placeholder="Header value"
+                                placeholder={t('gateway.headerValuePlaceholder')}
                                 value={header.value}
                                 onChange={(e) => handleUpdateHeader(index, 'value', e.target.value)}
                                 className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -1970,7 +1970,7 @@ export function ProviderCreatePage() {
                         </div>
                       ) : (
                         <div className="text-sm text-slate-400 bg-slate-50 rounded-lg px-4 py-3 text-center">
-                          No custom headers configured. Click "Add Header" to add one.
+                          {t('gateway.noCustomHeaders')}
                         </div>
                       )}
                     </div>
@@ -1983,15 +1983,15 @@ export function ProviderCreatePage() {
                 <div className="border-t border-slate-200 pt-4 mt-4">
                   <div className="flex items-center gap-2 mb-3">
                     <Zap className="h-4 w-4 text-amber-500" />
-                    <span className="text-sm font-medium text-slate-700">Cost Configuration (Optional)</span>
+                    <span className="text-sm font-medium text-slate-700">{t('gateway.costConfigOptional')}</span>
                   </div>
                   <p className="text-xs text-slate-500 mb-4">
-                    Configure token pricing for accurate cost tracking. Prices are in USD per 1 million tokens.
+                    {t('gateway.costConfigDesc')}
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                        Input Cost <span className="text-slate-400">($/1M tokens)</span>
+                        {t('gateway.inputCost')} <span className="text-slate-400">({t('gateway.perMillionTokens')})</span>
                       </label>
                       <input
                         type="number"
@@ -2005,7 +2005,7 @@ export function ProviderCreatePage() {
                     </div>
                     <div>
                       <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                        Output Cost <span className="text-slate-400">($/1M tokens)</span>
+                        {t('gateway.outputCost')} <span className="text-slate-400">({t('gateway.perMillionTokens')})</span>
                       </label>
                       <input
                         type="number"
@@ -2019,7 +2019,7 @@ export function ProviderCreatePage() {
                     </div>
                   </div>
                   <div className="mt-3 text-xs text-slate-500">
-                    <p>Example pricing for common models:</p>
+                    <p>{t('gateway.examplePricing')}</p>
                     <ul className="mt-1 list-disc list-inside">
                       <li>GPT-4o: Input $2.50 / Output $10.00</li>
                       <li>Claude 3.5 Sonnet: Input $3.00 / Output $15.00</li>
@@ -2040,8 +2040,8 @@ export function ProviderCreatePage() {
                 <CheckCircle className="h-5 w-5 text-indigo-600" />
               </div>
               <div>
-                <h2 className="font-semibold text-slate-900">Test Connection</h2>
-                <p className="text-sm text-slate-500">Verify your credentials before saving</p>
+                <h2 className="font-semibold text-slate-900">{t('gateway.testConnection')}</h2>
+                <p className="text-sm text-slate-500">{t('gateway.testConnectionDesc')}</p>
               </div>
             </div>
 
@@ -2056,10 +2056,10 @@ export function ProviderCreatePage() {
                   {testing ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      Testing...
+                      {t('gateway.testing')}
                     </>
                   ) : (
-                    'Test Connection'
+                    t('gateway.testConnection')
                   )}
                 </Button>
 
@@ -2073,12 +2073,12 @@ export function ProviderCreatePage() {
                     {testResult.success ? (
                       <>
                         <CheckCircle className="h-5 w-5" />
-                        <span>Connection successful</span>
+                        <span>{t('gateway.connectionSuccessful')}</span>
                       </>
                     ) : (
                       <>
                         <XCircle className="h-5 w-5" />
-                        <span>{testResult.error || 'Connection failed'}</span>
+                        <span>{testResult.error || t('gateway.connectionFailed')}</span>
                       </>
                     )}
                   </div>
@@ -2092,7 +2092,7 @@ export function ProviderCreatePage() {
                     <div className="flex items-center gap-2">
                       <List className="h-4 w-4 text-slate-500" />
                       <span className="text-sm font-medium text-slate-700">
-                        Available Models ({enabledModels.size}/{discoveredModels.length} enabled)
+                        {t('gateway.availableModels', { enabled: enabledModels.size, total: discoveredModels.length })}
                       </span>
                     </div>
                     <button
@@ -2100,11 +2100,11 @@ export function ProviderCreatePage() {
                       onClick={toggleAllModels}
                       className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
                     >
-                      {selectAllModels ? 'Deselect All' : 'Select All'}
+                      {selectAllModels ? t('gateway.deselectAll') : t('gateway.selectAll')}
                     </button>
                   </div>
                   <p className="text-xs text-slate-500 mb-3">
-                    Select which models to enable for this provider. Disabled models won't be available in routes.
+                    {t('gateway.modelsSelectionHint')}
                   </p>
                   <div className="max-h-64 overflow-y-auto space-y-1">
                     {discoveredModels.map((model) => (
