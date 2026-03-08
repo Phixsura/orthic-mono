@@ -1315,6 +1315,20 @@
       "intentRequired": "请至少配置一个语义意图",
       "weightError": "权重总和必须为 100%（当前 {{value}}%）",
       "modelsLoadFailed": "加载此供应商的模型失败"
+    },
+    "versionCreate": {
+      "editConfiguration": "编辑配置",
+      "basedOn": "基于 {{tag}}",
+      "version": "版本",
+      "versionBumpQuestion": "您希望如何更新版本？",
+      "bump_patch": "补丁",
+      "bump_minor": "次版本",
+      "bump_major": "主版本",
+      "aliasLabel": "别名（可选）",
+      "aliasPlaceholder": "例如 dev, staging, canary",
+      "aliasHint": "此版本的可读名称",
+      "current": "当前",
+      "saveConfiguration": "保存配置"
     }
   },
   "header": {

@@ -1384,6 +1384,20 @@
       "intentRequired": "Please configure at least one semantic intent",
       "weightError": "Weights must total 100% (currently {{value}}%)",
       "modelsLoadFailed": "Failed to load models for this provider"
+    },
+    "versionCreate": {
+      "editConfiguration": "Edit Configuration",
+      "basedOn": "Based on {{tag}}",
+      "version": "Version",
+      "versionBumpQuestion": "How would you like to update the version?",
+      "bump_patch": "Patch",
+      "bump_minor": "Minor",
+      "bump_major": "Major",
+      "aliasLabel": "Alias (optional)",
+      "aliasPlaceholder": "e.g., dev, staging, canary",
+      "aliasHint": "A human-readable name for this version",
+      "current": "current",
+      "saveConfiguration": "Save Configuration"
     }
   },
   "costs": {
