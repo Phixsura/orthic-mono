@@ -782,6 +782,20 @@
       "statDesc": "Big number with trend",
       "text": "Text",
       "textDesc": "Markdown text panel"
+    },
+    "store": {
+      "loadFailed": "Failed to load dashboard",
+      "updateProjectFailed": "Failed to update project",
+      "saveFailed": "Failed to save dashboard",
+      "syncFailed": "Failed to sync dashboard",
+      "cloneFailed": "Failed to clone dashboard",
+      "importFailed": "Failed to import dashboard",
+      "invalidGrafanaFormat": "Invalid Grafana dashboard format",
+      "grafanaSyncFailed": "Failed to sync Grafana import",
+      "grafanaImportFailed": "Failed to import Grafana dashboard",
+      "compressFailed": "Failed to compress dashboard",
+      "compressedImportFailed": "Failed to import compressed dashboard",
+      "compressionInfoFailed": "Failed to get compression info"
     }
   },
   "gateway": {

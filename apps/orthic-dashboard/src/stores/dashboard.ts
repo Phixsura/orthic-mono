@@ -13,6 +13,7 @@
 
 import { create } from 'zustand';
 import toast from 'react-hot-toast';
+import i18n from '@/i18n';
 import {
   Dashboard,
   Panel,
@@ -454,7 +455,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       }));
       return dashboard;
     } catch (error) {
-      toast.error('Failed to load dashboard');
+      toast.error(i18n.t('dashboard.store.loadFailed'));
       set({ error: (error as Error).message, isLoading: false });
       return null;
     }
@@ -499,7 +500,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
         description: updates.description,
       });
     } catch (error) {
-      toast.error('Failed to update project');
+      toast.error(i18n.t('dashboard.store.updateProjectFailed'));
     }
   },
 
@@ -599,7 +600,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return localDashboard;
     } catch (error) {
-      toast.error('Failed to save dashboard');
+      toast.error(i18n.t('dashboard.store.saveFailed'));
       throw error;
     }
   },
@@ -702,7 +703,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
     const state = get();
     const dashboard = findDashboard(state, dashboardId);
     if (dashboard) {
-      dashboardsApi.update(dashboardId, { project_id: projectId }).catch(() => toast.error('Failed to sync dashboard'));
+      dashboardsApi.update(dashboardId, { project_id: projectId }).catch(() => toast.error(i18n.t('dashboard.store.syncFailed')));
     }
   },
 
@@ -793,7 +794,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return dashboard;
     } catch (error) {
-      toast.error('Failed to clone dashboard');
+      toast.error(i18n.t('dashboard.store.cloneFailed'));
       set({ error: (error as Error).message, isLoading: false });
       // Return null on failure - don't create local-only dashboard
       return null;
@@ -1205,7 +1206,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return newDashboard;
     } catch {
-      toast.error('Failed to import dashboard');
+      toast.error(i18n.t('dashboard.store.importFailed'));
       return null;
     }
   },
@@ -1719,7 +1720,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       const data = JSON.parse(json);
 
       if (!validateGrafanaDashboard(data)) {
-        toast.error('Invalid Grafana dashboard format');
+        toast.error(i18n.t('dashboard.store.invalidGrafanaFormat'));
         return null;
       }
 
@@ -1743,12 +1744,12 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
           ),
         }));
       } catch (error) {
-        toast.error('Failed to sync Grafana import');
+        toast.error(i18n.t('dashboard.store.grafanaSyncFailed'));
       }
 
       return localDashboard;
     } catch (error) {
-      toast.error('Failed to import Grafana dashboard');
+      toast.error(i18n.t('dashboard.store.grafanaImportFailed'));
       return null;
     }
   },
@@ -1768,7 +1769,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       const compressed = await compressDashboardContent(dashboard);
       return compressed;
     } catch (error) {
-      toast.error('Failed to compress dashboard');
+      toast.error(i18n.t('dashboard.store.compressFailed'));
       // Fallback to uncompressed JSON
       return JSON.stringify(dashboard);
     }
@@ -1859,12 +1860,12 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
               d.id === newDashboard.id ? apiDashboardToLocal(apiDashboard) : d
             ),
           }));
-        }).catch(() => toast.error('Failed to sync dashboard'));
+        }).catch(() => toast.error(i18n.t('dashboard.store.syncFailed')));
       }
 
       return newDashboard;
     } catch (error) {
-      toast.error('Failed to import compressed dashboard');
+      toast.error(i18n.t('dashboard.store.compressedImportFailed'));
       return null;
     }
   },
@@ -1889,7 +1890,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
         ratio: ratio,
       };
     } catch (error) {
-      toast.error('Failed to get compression info');
+      toast.error(i18n.t('dashboard.store.compressionInfoFailed'));
       return null;
     }
   },

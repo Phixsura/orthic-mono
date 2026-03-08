@@ -1673,6 +1673,20 @@
       "statDesc": "带趋势的大数字",
       "text": "文本",
       "textDesc": "Markdown 文本面板"
+    },
+    "store": {
+      "loadFailed": "加载仪表盘失败",
+      "updateProjectFailed": "更新项目失败",
+      "saveFailed": "保存仪表盘失败",
+      "syncFailed": "同步仪表盘失败",
+      "cloneFailed": "克隆仪表盘失败",
+      "importFailed": "导入仪表盘失败",
+      "invalidGrafanaFormat": "无效的 Grafana 仪表盘格式",
+      "grafanaSyncFailed": "同步 Grafana 导入失败",
+      "grafanaImportFailed": "导入 Grafana 仪表盘失败",
+      "compressFailed": "压缩仪表盘失败",
+      "compressedImportFailed": "导入压缩仪表盘失败",
+      "compressionInfoFailed": "获取压缩信息失败"
     }
   },
   "costs": {
