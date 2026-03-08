@@ -1064,8 +1064,7 @@ export function UPlotChart({
       // Create new chart
       try {
         chartRef.current = new uPlot(currentOptions, currentData, containerRef.current);
-      } catch (err) {
-        console.error('Failed to create uPlot chart:', err);
+      } catch {
         chartRef.current = null;
       }
     }, 16); // ~1 frame delay to batch rapid changes

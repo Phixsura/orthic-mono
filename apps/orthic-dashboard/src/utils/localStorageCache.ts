@@ -60,9 +60,7 @@ export async function saveToCache<T>(key: string, data: T): Promise<boolean> {
     const json = JSON.stringify(entry);
     localStorage.setItem(buildKey(key), json);
     return true;
-  } catch (error) {
-    console.error(`[LocalStorageCache] Failed to save ${key}:`, error);
-
+  } catch {
     // If compression fails, try without compression
     try {
       const entry: CacheEntry<T> = {
@@ -73,8 +71,7 @@ export async function saveToCache<T>(key: string, data: T): Promise<boolean> {
       };
       localStorage.setItem(buildKey(key), JSON.stringify(entry));
       return true;
-    } catch (fallbackError) {
-      console.error(`[LocalStorageCache] Fallback save also failed:`, fallbackError);
+    } catch {
       return false;
     }
   }
@@ -92,7 +89,6 @@ export async function loadFromCache<T>(key: string): Promise<T | null> {
 
     // Version check
     if (entry.version !== CACHE_VERSION) {
-      console.warn(`[LocalStorageCache] Version mismatch for ${key}, clearing`);
       localStorage.removeItem(buildKey(key));
       return null;
     }
@@ -103,8 +99,7 @@ export async function loadFromCache<T>(key: string): Promise<T | null> {
     }
 
     return entry.data as T;
-  } catch (error) {
-    console.error(`[LocalStorageCache] Failed to load ${key}:`, error);
+  } catch {
     return null;
   }
 }
