@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { sessionsApi, Session } from '@/api/console';
-import { Card, Button, Modal, ModalFooter } from '@/components/ui';
+import { Card, Button } from '@/components/ui';
 import {
   RefreshCw,
   ChevronLeft,
@@ -10,7 +11,6 @@ import {
   Clock,
   Hash,
 } from 'lucide-react';
-import { SessionTimeline } from '@/components/trace/SessionTimeline';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 
 function costFmt(usd: number): string {
@@ -27,7 +27,9 @@ function durationFmt(first: string, last: string): string {
 
 export function SessionsPage() {
   const [page, setPage] = useState(1);
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [modelFilter, setModelFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'error'>('all');
+  const navigate = useNavigate();
   const pageSize = 20;
 
   // Fetch sessions list
@@ -37,14 +39,16 @@ export function SessionsPage() {
     refetchInterval: 30000,
   });
 
-  // Fetch session detail when selected
-  const { data: detail, isLoading: detailLoading } = useQuery({
-    queryKey: ['session-detail', selectedSessionId],
-    queryFn: () => sessionsApi.get(selectedSessionId!),
-    enabled: !!selectedSessionId,
-  });
-
   const sessions = data?.data;
+
+  const filteredSessions = sessions?.filter((s: Session) => {
+    if (modelFilter && !s.models.some((m) => m.toLowerCase().includes(modelFilter.toLowerCase()))) {
+      return false;
+    }
+    if (statusFilter === 'success' && s.error_count > 0) return false;
+    if (statusFilter === 'error' && s.error_count === 0) return false;
+    return true;
+  });
 
   return (
     <div className="space-y-6">
@@ -67,6 +71,26 @@ export function SessionsPage() {
         </Button>
       </div>
 
+      {/* Filters */}
+      <div className="flex items-center gap-3">
+        <input
+          type="text"
+          placeholder="Filter by model..."
+          value={modelFilter}
+          onChange={(e) => setModelFilter(e.target.value)}
+          className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-3 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'success' | 'error')}
+          className="h-9 w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+        >
+          <option value="all">All Status</option>
+          <option value="success">Success Only</option>
+          <option value="error">Has Errors</option>
+        </select>
+      </div>
+
       {/* Sessions table */}
       <Card>
         {isLoading ? (
@@ -78,6 +102,12 @@ export function SessionsPage() {
             <MessageSquare className="mb-2 h-8 w-8" />
             <p>No sessions found</p>
             <p className="text-xs mt-1">Sessions appear when requests include an X-Session-Id header</p>
+          </div>
+        ) : !filteredSessions || filteredSessions.length === 0 ? (
+          <div className="flex h-48 flex-col items-center justify-center text-slate-400">
+            <MessageSquare className="mb-2 h-8 w-8" />
+            <p>No sessions match filters</p>
+            <p className="text-xs mt-1">Try adjusting the model or status filter</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -96,7 +126,7 @@ export function SessionsPage() {
                 </tr>
               </thead>
               <tbody>
-                {sessions.map((s: Session) => {
+                {filteredSessions.map((s: Session) => {
                   const successRate = s.request_count > 0
                     ? ((s.success_count / s.request_count) * 100).toFixed(0)
                     : '0';
@@ -105,7 +135,7 @@ export function SessionsPage() {
                     <tr
                       key={s.session_id}
                       className="border-b border-slate-50 transition-colors hover:bg-slate-50 cursor-pointer"
-                      onClick={() => setSelectedSessionId(s.session_id)}
+                      onClick={() => navigate(`/sessions/${s.session_id}`)}
                     >
                       <td className="px-4 py-3">
                         <span className="font-mono text-xs text-slate-700 truncate max-w-[180px] inline-block" title={s.session_id}>
@@ -209,58 +239,6 @@ export function SessionsPage() {
         )}
       </Card>
 
-      {/* Session detail modal */}
-      <Modal
-        isOpen={!!selectedSessionId}
-        onClose={() => setSelectedSessionId(null)}
-        title={`Session: ${selectedSessionId ? (selectedSessionId.length > 24 ? `${selectedSessionId.slice(0, 12)}...${selectedSessionId.slice(-8)}` : selectedSessionId) : ''}`}
-        size="xl"
-      >
-        {detailLoading ? (
-          <div className="flex h-48 items-center justify-center text-slate-400">
-            Loading session detail...
-          </div>
-        ) : detail ? (
-          <div className="space-y-4">
-            {/* Summary stats */}
-            <div className="grid grid-cols-4 gap-3">
-              <div className="rounded-lg bg-slate-50 p-3 text-center">
-                <p className="text-[10px] font-medium uppercase text-slate-400">Requests</p>
-                <p className="text-lg font-semibold text-slate-900">{detail.request_count}</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 text-center">
-                <p className="text-[10px] font-medium uppercase text-slate-400">Tokens</p>
-                <p className="text-lg font-semibold text-slate-900">
-                  {(detail.total_tokens_in + detail.total_tokens_out).toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 text-center">
-                <p className="text-[10px] font-medium uppercase text-slate-400">Cost</p>
-                <p className="text-lg font-semibold text-slate-900">{costFmt(detail.total_cost_usd)}</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 text-center">
-                <p className="text-[10px] font-medium uppercase text-slate-400">Success Rate</p>
-                <p className="text-lg font-semibold text-slate-900">
-                  {detail.request_count > 0
-                    ? `${((detail.success_count / detail.request_count) * 100).toFixed(0)}%`
-                    : '-'}
-                </p>
-              </div>
-            </div>
-
-            {/* Request timeline */}
-            <div>
-              <p className="mb-2 text-xs font-medium uppercase text-slate-500">Request Timeline</p>
-              <SessionTimeline requests={detail.requests} />
-            </div>
-          </div>
-        ) : null}
-        <ModalFooter>
-          <Button variant="secondary" onClick={() => setSelectedSessionId(null)}>
-            Close
-          </Button>
-        </ModalFooter>
-      </Modal>
     </div>
   );
 }

@@ -58,6 +58,9 @@ const LogsPage = lazy(() =>
 const SessionsPage = lazy(() =>
   import('@/pages/Sessions').then((m) => ({ default: m.SessionsPage }))
 );
+const SessionDetailPage = lazy(() =>
+  import('@/pages/SessionDetail').then((m) => ({ default: m.SessionDetailPage }))
+);
 const SettingsPage = lazy(() =>
   import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
 );
@@ -324,6 +327,14 @@ function App() {
           element={
             <Suspense fallback={<PageLoader />}>
               <SessionsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="sessions/:id"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <SessionDetailPage />
             </Suspense>
           }
         />
