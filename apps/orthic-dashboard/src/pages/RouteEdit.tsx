@@ -75,6 +75,7 @@ export function RouteEditPage() {
   const [deleteConfigConfirmOpen, setDeleteConfigConfirmOpen] = useState(false);
   const [selectedConfigId, setSelectedConfigId] = useState<string | null>(null);
   const [expandedConfigs, setExpandedConfigs] = useState<Set<string>>(new Set());
+  const [activateConfirmConfigId, setActivateConfirmConfigId] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRange>(() => createTimeRange('24h'));
 
   const dateRangeParams = getDateRangeParams(timeRange);
@@ -616,7 +617,7 @@ export function RouteEditPage() {
                         <Copy className="h-4 w-4" />
                       </button>
                       {!config.is_active && (
-                        <Button variant="secondary" size="sm" onClick={() => activateConfigMutation.mutate(config.id)} loading={activateConfigMutation.isPending}>
+                        <Button variant="secondary" size="sm" onClick={() => setActivateConfirmConfigId(config.id)} loading={activateConfigMutation.isPending}>
                           Activate
                         </Button>
                       )}
@@ -692,6 +693,21 @@ export function RouteEditPage() {
         confirmText="Delete"
         variant="danger"
         loading={deleteConfigMutation.isPending}
+      />
+
+      {/* Activate Config Confirmation */}
+      <ConfirmDialog
+        isOpen={!!activateConfirmConfigId}
+        onClose={() => setActivateConfirmConfigId(null)}
+        onConfirm={() => {
+          if (activateConfirmConfigId) activateConfigMutation.mutate(activateConfirmConfigId);
+          setActivateConfirmConfigId(null);
+        }}
+        title="Activate Configuration"
+        description="This will change the active configuration for live traffic routing. Are you sure?"
+        confirmText="Activate"
+        variant="warning"
+        loading={activateConfigMutation.isPending}
       />
     </div>
   );
