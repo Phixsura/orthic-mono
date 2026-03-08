@@ -2,7 +2,7 @@
  * DashboardList - List and manage custom dashboards
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
@@ -225,7 +225,7 @@ interface DashboardCardProps {
   onExport: () => void;
 }
 
-function DashboardCard({
+const DashboardCard = memo(function DashboardCard({
   dashboard,
   onClick,
   menuOpen,
@@ -348,4 +348,4 @@ function DashboardCard({
       )}
     </div>
   );
-}
+});

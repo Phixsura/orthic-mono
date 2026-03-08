@@ -582,7 +582,7 @@ export function UPlotChartWrapper({
         }}
       >
         {seriesValues.slice(0, 12).map((sv, idx) => (
-          <div key={idx} className="flex items-center justify-center min-h-0 min-w-0">
+          <div key={sv.name} className="flex items-center justify-center min-h-0 min-w-0">
             {renderGauge(sv.value, sv.name, sv.color, 100, 80, idx, sv.isEmpty)}
           </div>
         ))}
@@ -645,7 +645,7 @@ export function UPlotChartWrapper({
 
               return (
                 <tr
-                  key={i}
+                  key={row.series.name}
                   className={`
                     transition-colors duration-150 cursor-pointer
                     ${i % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-800/30'}

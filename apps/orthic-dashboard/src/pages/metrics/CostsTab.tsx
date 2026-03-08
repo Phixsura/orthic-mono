@@ -1258,8 +1258,8 @@ export function CostsTab({
                 <h4 className="text-sm font-semibold text-slate-700">{t('costs.cacheEffectByModel')}</h4>
               </div>
               <div className="space-y-3">
-                {cacheStats.by_model.map((m, idx) => (
-                  <div key={idx} className="flex items-center gap-4">
+                {cacheStats.by_model.map((m) => (
+                  <div key={m.model} className="flex items-center gap-4">
                     <div className="w-32 text-sm text-slate-700 truncate">{m.model}</div>
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
@@ -1332,7 +1332,7 @@ export function CostsTab({
                       <div key={day} className="flex items-center mb-0.5">
                         <div className="w-12 text-xs text-slate-500">{dayName}</div>
                         <div className="flex-1 flex gap-0.5">
-                          {dayData.map((h, i) => {
+                          {dayData.map((h) => {
                             const intensity = (h.cost - hourlyHeatmap.min_cost) / (hourlyHeatmap.max_cost - hourlyHeatmap.min_cost);
                             const bgColor = intensity < 0.2 ? 'bg-emerald-100' :
                               intensity < 0.4 ? 'bg-emerald-200' :
@@ -1340,7 +1340,7 @@ export function CostsTab({
                               intensity < 0.8 ? 'bg-orange-300' : 'bg-rose-400';
                             return (
                               <div
-                                key={i}
+                                key={h.hour}
                                 className={cn('flex-1 h-6 rounded-sm cursor-pointer hover:ring-2 hover:ring-indigo-400', bgColor)}
                                 title={`${dayName} ${h.hour}:00 - ${formatDollars(h.cost)}`}
                               />
@@ -1362,8 +1362,8 @@ export function CostsTab({
                   <h4 className="text-sm font-semibold text-slate-700">{t('costs.peakHours')}</h4>
                 </div>
                 <div className="space-y-2">
-                  {hourlyHeatmap.peak_hours.slice(0, 5).map((h, idx) => (
-                    <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+                  {hourlyHeatmap.peak_hours.slice(0, 5).map((h) => (
+                    <div key={`${h.dayName}-${h.hour}`} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
                       <span className="text-sm text-slate-700">{h.dayName} {h.hour}:00-{h.hour + 1}:00</span>
                       <span className="text-sm font-medium text-rose-600">{formatDollars(h.cost)}</span>
                     </div>
@@ -1376,8 +1376,8 @@ export function CostsTab({
                   <h4 className="text-sm font-semibold text-slate-700">{t('costs.offPeakHours')}</h4>
                 </div>
                 <div className="space-y-2">
-                  {hourlyHeatmap.low_hours.slice(0, 5).map((h, idx) => (
-                    <div key={idx} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
+                  {hourlyHeatmap.low_hours.slice(0, 5).map((h) => (
+                    <div key={`${h.dayName}-${h.hour}`} className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0">
                       <span className="text-sm text-slate-700">{h.dayName} {h.hour}:00-{h.hour + 1}:00</span>
                       <span className="text-sm font-medium text-emerald-600">{formatDollars(h.cost)}</span>
                     </div>
@@ -1528,10 +1528,10 @@ export function CostsTab({
               <div className="border-t border-slate-100 pt-4 mt-4">
                 <div className="text-xs text-slate-500 mb-3">{t('costs.teamBudgetUsage')}</div>
                 <div className="space-y-2">
-                  {budget.by_team.map((team, idx) => {
+                  {budget.by_team.map((team) => {
                     const pct = team.budget > 0 ? (team.spent / team.budget) * 100 : 0;
                     return (
-                      <div key={idx} className="flex items-center gap-3">
+                      <div key={team.team} className="flex items-center gap-3">
                         <div className="w-20 text-sm text-slate-700">{team.team}</div>
                         <div className="flex-1 bg-slate-100 rounded-full h-2">
                           <div
@@ -1578,9 +1578,9 @@ export function CostsTab({
               {t('costs.costAttributionDescription')}
             </div>
             <div className="space-y-3">
-              {costAnomalies.map((anomaly, idx) => (
+              {costAnomalies.map((anomaly) => (
                 <div
-                  key={idx}
+                  key={anomaly.time}
                   className={cn(
                     "rounded-xl border p-4",
                     anomaly.cost_change_pct > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'
@@ -1646,8 +1646,8 @@ export function CostsTab({
                   <AlertTriangle className="w-4 h-4" />
                   <span>{t('costs.needsAttention')}</span>
                 </div>
-                {dynamicSuggestions.filter(s => s.priority === 'high').map((s, idx) => (
-                  <div key={idx} className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+                {dynamicSuggestions.filter(s => s.priority === 'high').map((s) => (
+                  <div key={s.title} className="bg-rose-50 border border-rose-200 rounded-xl p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h4 className="text-sm font-semibold text-rose-800">{s.title}</h4>
@@ -1669,8 +1669,8 @@ export function CostsTab({
                   <Lightbulb className="w-4 h-4" />
                   <span>{t('costs.optimizationSuggestions')}</span>
                 </div>
-                {dynamicSuggestions.filter(s => s.priority === 'medium').map((s, idx) => (
-                  <div key={idx} className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                {dynamicSuggestions.filter(s => s.priority === 'medium').map((s) => (
+                  <div key={s.title} className="bg-amber-50 border border-amber-200 rounded-xl p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h4 className="text-sm font-semibold text-amber-800">{s.title}</h4>
@@ -1692,8 +1692,8 @@ export function CostsTab({
                   <Info className="w-4 h-4" />
                   <span>{t('costs.otherSuggestions')}</span>
                 </div>
-                {dynamicSuggestions.filter(s => s.priority === 'low').map((s, idx) => (
-                  <div key={idx} className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                {dynamicSuggestions.filter(s => s.priority === 'low').map((s) => (
+                  <div key={s.title} className="bg-slate-50 border border-slate-200 rounded-xl p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h4 className="text-sm font-semibold text-slate-700">{s.title}</h4>

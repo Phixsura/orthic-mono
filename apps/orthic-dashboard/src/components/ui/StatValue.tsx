@@ -370,8 +370,8 @@ export function StatValue({
             {/* Comparisons */}
             {comparisons && comparisons.length > 0 && (
               <div className="space-y-2 pt-3 border-t border-slate-100">
-                {comparisons.map((comp, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-sm">
+                {comparisons.map((comp) => (
+                  <div key={comp.label} className="flex items-center justify-between text-sm">
                     <span className="text-slate-500">{comp.label}</span>
                     <div className="flex items-center gap-2">
                       <span className="text-slate-700 tabular-nums">

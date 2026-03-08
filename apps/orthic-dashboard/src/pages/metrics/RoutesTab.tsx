@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   LineChart, Line, AreaChart, Area,
@@ -414,7 +414,7 @@ function TrendRouteSelector({
 }
 
 // Route Row Component (for the table)
-function RouteRow({
+const RouteRow = memo(function RouteRow({
   route,
   isExpanded,
   onToggleExpand,
@@ -598,8 +598,8 @@ function RouteRow({
                   {t('routes.detectedIssues')}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {route.anomaly_details.map((detail, idx) => (
-                    <span key={idx} className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded text-xs">
+                  {route.anomaly_details.map((detail) => (
+                    <span key={detail} className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded text-xs">
                       {detail}
                     </span>
                   ))}
@@ -611,7 +611,7 @@ function RouteRow({
       )}
     </>
   );
-}
+});
 
 // Route Detail Sidebar
 function RouteDetailSidebar({

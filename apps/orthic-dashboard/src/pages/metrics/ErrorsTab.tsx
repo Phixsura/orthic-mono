@@ -9,7 +9,7 @@
  * - Error trends and breakdown by type
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -258,7 +258,7 @@ function ChartCard({
   );
 }
 
-function ErrorCategoryCard({
+const ErrorCategoryCard = memo(function ErrorCategoryCard({
   category,
   loading = false,
 }: {
@@ -328,7 +328,7 @@ function ErrorCategoryCard({
       </div>
     </div>
   );
-}
+});
 
 // --- Main Component ---
 

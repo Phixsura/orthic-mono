@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChatLog } from '@/api/console';
 
@@ -173,7 +174,7 @@ export function TraceComparison({ logA, logB }: TraceComparisonProps) {
   );
 }
 
-function ComparisonRow({
+const ComparisonRow = memo(function ComparisonRow({
   label,
   a,
   b,
@@ -197,4 +198,4 @@ function ComparisonRow({
       </td>
     </tr>
   );
-}
+});
