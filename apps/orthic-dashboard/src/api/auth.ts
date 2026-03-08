@@ -1,6 +1,6 @@
 import { userApi } from './client';
 
-// 请求类型
+// Request types
 export interface LoginRequest {
   email: string;
   password: string;
@@ -31,7 +31,7 @@ export interface MfaVerifyRequest {
   code: string;
 }
 
-// 响应类型
+// Response types
 export interface User {
   id: string;
   email: string;
@@ -95,9 +95,9 @@ export interface CreateWorkspaceRequest {
   environment?: string;
 }
 
-// API 函数
+// API functions
 export const authApi = {
-  // 注册
+  // Register
   register: async (data: RegisterRequest) => {
     const response = await userApi.post<{ success: boolean; user_id: string; message: string }>(
       '/auth/register',
@@ -106,63 +106,63 @@ export const authApi = {
     return response.data;
   },
 
-  // 登录
+  // Login
   login: async (data: LoginRequest) => {
     const response = await userApi.post<AuthResponse | MfaRequiredResponse>('/auth/login', data);
     return response.data;
   },
 
-  // 登出
+  // Logout
   logout: async (allDevices = false) => {
     await userApi.post('/auth/logout', { all_devices: allDevices });
   },
 
-  // 刷新 token
+  // Refresh token
   refresh: async (data: RefreshTokenRequest) => {
     const response = await userApi.post<AuthResponse>('/auth/refresh', data);
     return response.data;
   },
 
-  // 请求密码重置
+  // Request password reset
   resetPassword: async (data: ResetPasswordRequest) => {
     await userApi.post('/auth/password/reset', data);
   },
 
-  // 确认密码重置
+  // Confirm password reset
   confirmResetPassword: async (data: ConfirmResetPasswordRequest) => {
     await userApi.post('/auth/password/reset/confirm', data);
   },
 
-  // 启用 MFA
+  // Enable MFA
   enableMfa: async () => {
     const response = await userApi.post<MfaSetupResponse>('/auth/mfa/enable');
     return response.data;
   },
 
-  // 禁用 MFA
+  // Disable MFA
   disableMfa: async (password: string) => {
     await userApi.post('/auth/mfa/disable', { password });
   },
 
-  // 验证 MFA
+  // Verify MFA
   verifyMfa: async (data: MfaVerifyRequest) => {
     const response = await userApi.post<AuthResponse>('/auth/mfa/verify', data);
     return response.data;
   },
 
-  // 获取当前用户
+  // Get current user
   getMe: async () => {
     const response = await userApi.get<User>('/users/me');
     return response.data;
   },
 
-  // 更新用户资料
+  // Update user profile
   updateMe: async (data: Partial<Pick<User, 'display_name' | 'avatar_url' | 'locale'>>) => {
     const response = await userApi.put<User>('/users/me', data);
     return response.data;
   },
 
-  // 修改密码
+  // Change password
   changePassword: async (currentPassword: string, newPassword: string) => {
     await userApi.put('/users/me/password', {
       current_password: currentPassword,
@@ -170,13 +170,13 @@ export const authApi = {
     });
   },
 
-  // 获取用户组织列表
+  // Get user organizations
   getOrganizations: async () => {
     const response = await userApi.get<Organization[]>('/organizations');
     return response.data;
   },
 
-  // 切换组织
+  // Switch organization
   switchOrganization: async (organizationId: string) => {
     const response = await userApi.post<AuthResponse>('/organizations/switch', {
       organization_id: organizationId,
@@ -184,13 +184,13 @@ export const authApi = {
     return response.data;
   },
 
-  // 获取用户的工作区列表
+  // Get user workspaces
   getWorkspaces: async () => {
     const response = await userApi.get<{ workspaces: Workspace[] }>('/workspaces');
     return response.data.workspaces;
   },
 
-  // 切换工作区
+  // Switch workspace
   switchWorkspace: async (workspaceId: string) => {
     const response = await userApi.post<SwitchWorkspaceResponse>('/workspaces/switch', {
       workspace_id: workspaceId,
@@ -198,7 +198,7 @@ export const authApi = {
     return response.data;
   },
 
-  // 创建工作区
+  // Create workspace
   createWorkspace: async (data: CreateWorkspaceRequest) => {
     const response = await userApi.post<Workspace>('/workspaces', data);
     return response.data;

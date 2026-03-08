@@ -159,30 +159,30 @@ export function UPlotChartWrapper({
 
   // For non-chart visualizations, show specialized renderers
   if (config.visualization === 'stat') {
-    // ========== 现代 Stat 卡片设计 ==========
-    // 基于 UI/UX Pro Max: KPI card with trend indicator, spark line, color coding
+    // ========== Modern Stat Card Design ==========
+    // Based on UI/UX Pro Max: KPI card with trend indicator, spark line, color coding
     const validValues = series[0]?.values.filter((v): v is number => v !== null && v !== undefined) || [];
     const latestValue = validValues.length > 0 ? validValues[validValues.length - 1] : 0;
     const showEmptyState = hasNoData || validValues.length === 0;
 
-    // 计算趋势（对比前一个值）
+    // Calculate trend (compare with previous value)
     const previousValue = validValues.length > 1 ? validValues[validValues.length - 2] : latestValue;
     const trend = latestValue - previousValue;
     const trendPercent = previousValue !== 0 ? ((trend / previousValue) * 100) : 0;
     const trendUp = trend > 0;
     const trendDown = trend < 0;
 
-    // 颜色编码（绿色=增长，红色=下降，灰色=持平）
+    // Color coding (green=growth, red=decline, gray=flat)
     const trendColor = trendUp ? '#22C55E' : trendDown ? '#EF4444' : '#6B7280';
     const trendBg = trendUp ? 'rgba(34, 197, 94, 0.1)' : trendDown ? 'rgba(239, 68, 68, 0.1)' : 'rgba(107, 114, 128, 0.1)';
 
-    // 生成迷你 sparkline 数据 - 均匀采样整个时间范围，最多 50 个点
+    // Generate mini sparkline data - evenly sample the full time range, up to 50 points
     const maxSparkPoints = 50;
     let sparklineData: number[] = [];
     if (validValues.length <= maxSparkPoints) {
       sparklineData = validValues;
     } else {
-      // 均匀采样
+      // Evenly sample
       const step = (validValues.length - 1) / (maxSparkPoints - 1);
       for (let i = 0; i < maxSparkPoints; i++) {
         const idx = Math.round(i * step);
@@ -195,7 +195,7 @@ export function UPlotChartWrapper({
 
     return (
       <div className="h-full w-full flex flex-col items-center justify-center p-4 relative overflow-hidden">
-        {/* 背景 Sparkline（淡化显示趋势） */}
+        {/* Background Sparkline (faded trend display) */}
         {!showEmptyState && sparklineData.length >= 2 && (
           <svg
             className="absolute inset-0 w-full h-full opacity-20"
@@ -208,7 +208,7 @@ export function UPlotChartWrapper({
                 <stop offset="100%" stopColor={trendColor} stopOpacity="0" />
               </linearGradient>
             </defs>
-            {/* 填充区域 */}
+            {/* Fill area */}
             <path
               d={`M 0 40 ${sparklineData.map((v, i) => {
                 const x = (i / (sparklineData.length - 1)) * 100;
@@ -217,7 +217,7 @@ export function UPlotChartWrapper({
               }).join(' ')} L 100 40 Z`}
               fill="url(#stat-spark-gradient)"
             />
-            {/* 线条 */}
+            {/* Line */}
             <path
               d={`M ${sparklineData.map((v, i) => {
                 const x = (i / (sparklineData.length - 1)) * 100;
@@ -233,7 +233,7 @@ export function UPlotChartWrapper({
           </svg>
         )}
 
-        {/* 主数值 - 大而突出 */}
+        {/* Main value - large and prominent */}
         <div
           className={`text-3xl sm:text-4xl md:text-5xl font-bold mb-2 truncate max-w-full z-10 ${showEmptyState ? 'opacity-40' : ''}`}
           style={{
@@ -245,12 +245,12 @@ export function UPlotChartWrapper({
           {showEmptyState ? '—' : formatNumber(latestValue)}
         </div>
 
-        {/* 标签 */}
+        {/* Label */}
         <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate max-w-full px-1 mb-2 z-10">
           {series[0]?.name || fallbackDisplayName || fallbackMetricName}
         </div>
 
-        {/* 趋势指示器 - 无数据时显示灰色占位 */}
+        {/* Trend indicator - show gray placeholder when no data */}
         {showEmptyState ? (
           <div className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium z-10 bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500">
             <span>{t('common.noData')}</span>
@@ -260,7 +260,7 @@ export function UPlotChartWrapper({
             className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium z-10"
             style={{ backgroundColor: trendBg, color: trendColor }}
           >
-            {/* 趋势箭头 */}
+            {/* Trend arrow */}
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               {trendUp ? (
                 <path d="M6 2L10 6H7V10H5V6H2L6 2Z" fill={trendColor} />
@@ -278,21 +278,21 @@ export function UPlotChartWrapper({
   }
 
   if (config.visualization === 'gauge') {
-    // ========== Grafana 风格 Gauge 实现 ==========
-    // 参考: /tmp/grafana-ref/packages/grafana-ui/src/components/Gauge/Gauge.tsx
+    // ========== Grafana-style Gauge Implementation ==========
+    // Reference: /tmp/grafana-ref/packages/grafana-ui/src/components/Gauge/Gauge.tsx
     //
-    // 核心设计（完全遵循 Grafana）：
-    // 1. 默认 min=0, max=100（GAUGE_DEFAULT_MINIMUM, GAUGE_DEFAULT_MAXIMUM）
-    // 2. showThresholdMarkers: true（默认显示阈值标记）
-    // 3. showThresholdLabels: false（默认不显示阈值标签）
-    // 4. 阈值在弧形外侧显示为彩色条带
-    // 5. 值弧在阈值标记内侧
+    // Core design (follows Grafana conventions):
+    // 1. Default min=0, max=100 (GAUGE_DEFAULT_MINIMUM, GAUGE_DEFAULT_MAXIMUM)
+    // 2. showThresholdMarkers: true (show threshold markers by default)
+    // 3. showThresholdLabels: false (hide threshold labels by default)
+    // 4. Thresholds displayed as colored bands on the outer arc
+    // 5. Value arc inside the threshold markers
 
-    // 检测是否为空数据状态
+    // Detect empty data state
     const gaugeHasNoData = hasNoData || series.length === 0;
 
-    // 提取每个 series 的最新值（Grafana 默认用 "last" / reduceOptions）
-    // 无数据时创建一个默认的空 gauge
+    // Extract the latest value from each series (Grafana defaults to "last" / reduceOptions)
+    // When no data, create a default empty gauge
     const seriesValues = gaugeHasNoData
       ? [{ name: fallbackDisplayName || fallbackMetricName, value: 0, color: undefined, isEmpty: true }]
       : series.map((s) => {
@@ -305,7 +305,7 @@ export function UPlotChartWrapper({
           };
         });
 
-    // 计算整个时间范围内所有数据点的 min/max（用于确定 Gauge 范围）
+    // Calculate min/max across all data points in the full time range (to determine Gauge range)
     let allTimeMin = Infinity;
     let allTimeMax = -Infinity;
     series.forEach((s) => {
@@ -315,31 +315,31 @@ export function UPlotChartWrapper({
         if (v > allTimeMax) allTimeMax = v;
       });
     });
-    // 如果没有数据，使用默认值
+    // If no data, use default values
     if (allTimeMin === Infinity) allTimeMin = 0;
     if (allTimeMax === -Infinity) allTimeMax = 100;
 
-    // 读取用户配置，如果没有配置则根据数据动态计算
+    // Read user config; if not configured, dynamically calculate from data
     const configuredMin = config.axis?.yAxisMin ? parseFloat(config.axis.yAxisMin) : NaN;
     const configuredMax = config.axis?.yAxisMax ? parseFloat(config.axis.yAxisMax) : NaN;
 
-    // min: 用户配置 > 0（如果数据都是正数）> 数据最小值
+    // min: user config > 0 (if all data is positive) > data minimum
     const minValue = !isNaN(configuredMin) ? configuredMin : (allTimeMin >= 0 ? 0 : allTimeMin);
-    // max: 用户配置 > 整个时间范围的最大值
+    // max: user config > full time range maximum
     const maxValue = !isNaN(configuredMax) ? configuredMax : allTimeMax;
     const range = maxValue - minValue;
 
-    // 现代渐变阈值配置（green→yellow→red）
-    // 基于 UI/UX Pro Max 推荐：Performance vs Target 使用 Red→Yellow→Green gradient
+    // Modern gradient threshold config (green->yellow->red)
+    // Based on UI/UX Pro Max: Performance vs Target uses Red->Yellow->Green gradient
     const thresholds = [
       { value: 0, color: '#22C55E' },    // Green (excellent)
       { value: 60, color: '#F59E0B' },   // Yellow/Amber (warning)
       { value: 85, color: '#EF4444' },   // Red (critical)
     ];
 
-    // 根据值获取阈值颜色（带渐变插值）
+    // Get threshold color based on value (with gradient interpolation)
     const getThresholdColor = (pct: number) => {
-      // 简单的阈值颜色
+      // Simple threshold color
       for (let i = thresholds.length - 1; i >= 0; i--) {
         if (pct >= thresholds[i].value) {
           return thresholds[i].color;
@@ -348,10 +348,10 @@ export function UPlotChartWrapper({
       return thresholds[0].color;
     };
 
-    // 获取渐变 ID（用于 SVG defs）
+    // Get gradient ID (for SVG defs)
     const gradientId = `gauge-gradient-${Math.random().toString(36).substr(2, 9)}`;
 
-    // 网格布局计算（Grafana 的 calculateGridDimensions）
+    // Grid layout calculation (Grafana's calculateGridDimensions)
     const calculateGrid = (count: number) => {
       if (count === 1) return { cols: 1, rows: 1 };
       if (count === 2) return { cols: 2, rows: 1 };
@@ -361,8 +361,8 @@ export function UPlotChartWrapper({
       return { cols: 4, rows: Math.ceil(count / 4) };
     };
 
-    // 单个 Gauge 渲染（现代设计风格）
-    // 基于 UI/UX Pro Max 推荐：渐变弧、辉光效果、现代指针
+    // Single Gauge rendering (modern design style)
+    // Based on UI/UX Pro Max: gradient arc, glow effects, modern needle
     const renderGauge = (
       value: number,
       label: string,
@@ -372,26 +372,26 @@ export function UPlotChartWrapper({
       index: number,
       isEmpty: boolean = false
     ) => {
-      // 计算百分比
+      // Calculate percentage
       const normalizedValue = range > 0 ? ((value - minValue) / range) * 100 : 0;
       const percentage = isEmpty ? 0 : Math.min(100, Math.max(0, normalizedValue));
       const displayValue = isEmpty ? '—' : formatNumber(value);
       const valueColor = isEmpty ? '#94A3B8' : getThresholdColor(percentage);
 
-      // Gauge 尺寸参数
+      // Gauge size parameters
       const cx = 50;
       const cy = 52;
-      const gaugeRadius = 38;                         // 主弧半径
-      const gaugeWidth = 6;                           // 弧线宽度（更细更现代）
-      const trackWidth = 4;                           // 背景轨道宽度
-      const tickRadius = gaugeRadius + 8;             // 刻度位置
+      const gaugeRadius = 38;                         // Main arc radius
+      const gaugeWidth = 6;                           // Arc width (thinner, more modern)
+      const trackWidth = 4;                           // Background track width
+      const tickRadius = gaugeRadius + 8;             // Tick mark position
 
-      // 唯一 ID 用于渐变和滤镜
+      // Unique ID for gradients and filters
       const uid = `gauge-${index}-${gradientId}`;
 
-      // SVG arc 辅助函数
+      // SVG arc helper function
       const percentToCoord = (pct: number, r: number) => {
-        // 从左到右 180 度弧
+        // 180-degree arc from left to right
         const angleDeg = 180 - (pct / 100) * 180;
         const angleRad = (angleDeg * Math.PI) / 180;
         return {
@@ -407,21 +407,21 @@ export function UPlotChartWrapper({
         return `M ${start.x} ${start.y} A ${r} ${r} 0 0 1 ${end.x} ${end.y}`;
       };
 
-      // 刻度标记（0, 25, 50, 75, 100）
+      // Tick marks (0, 25, 50, 75, 100)
       const tickMarks = [0, 25, 50, 75, 100];
 
       return (
         <svg viewBox="0 0 100 68" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
-          {/* SVG Definitions: 渐变和滤镜 */}
+          {/* SVG Definitions: gradients and filters */}
           <defs>
-            {/* 弧线渐变 (green → yellow → red) */}
+            {/* Arc gradient (green -> yellow -> red) */}
             <linearGradient id={`${uid}-arc-gradient`} x1="0%" y1="50%" x2="100%" y2="50%">
               <stop offset="0%" stopColor="#22C55E" />
               <stop offset="50%" stopColor="#F59E0B" />
               <stop offset="100%" stopColor="#EF4444" />
             </linearGradient>
 
-            {/* 发光滤镜 */}
+            {/* Glow filter */}
             <filter id={`${uid}-glow`} x="-50%" y="-50%" width="200%" height="200%">
               <feGaussianBlur stdDeviation="2" result="coloredBlur" />
               <feMerge>
@@ -430,13 +430,13 @@ export function UPlotChartWrapper({
               </feMerge>
             </filter>
 
-            {/* 指针阴影 */}
+            {/* Needle shadow */}
             <filter id={`${uid}-needle-shadow`} x="-50%" y="-50%" width="200%" height="200%">
               <feDropShadow dx="0" dy="1" stdDeviation="1" floodColor="#000" floodOpacity="0.3" />
             </filter>
           </defs>
 
-          {/* 背景轨道 - 深色底 */}
+          {/* Background track - dark base */}
           <path
             d={createArc(0, 100, gaugeRadius)}
             fill="none"
@@ -446,7 +446,7 @@ export function UPlotChartWrapper({
             strokeLinecap="round"
           />
 
-          {/* 渐变弧 - 完整的颜色参考带 */}
+          {/* Gradient arc - full color reference band */}
           <path
             d={createArc(0, 100, gaugeRadius)}
             fill="none"
@@ -456,7 +456,7 @@ export function UPlotChartWrapper({
             opacity={0.25}
           />
 
-          {/* 刻度标记 */}
+          {/* Tick marks */}
           {tickMarks.map((tick) => {
             const tickStart = percentToCoord(tick, gaugeRadius + 3);
             const tickEnd = percentToCoord(tick, tickRadius);
@@ -476,7 +476,7 @@ export function UPlotChartWrapper({
             );
           })}
 
-          {/* 值弧 - 当前值的进度（带发光）；空状态时不显示 */}
+          {/* Value arc - current value progress (with glow); hidden when empty */}
           {!isEmpty && percentage >= 0.1 && (
             <path
               d={createArc(0, percentage, gaugeRadius)}
@@ -488,9 +488,9 @@ export function UPlotChartWrapper({
             />
           )}
 
-          {/* 现代指针 - 使用 transform rotate 实现平滑动画；空状态时降低透明度 */}
+          {/* Modern needle - smooth animation via transform rotate; reduced opacity when empty */}
           {(() => {
-            // 计算指针旋转角度：从左 (180°) 到右 (0°)
+            // Calculate needle rotation angle: from left (180 deg) to right (0 deg)
             const needleAngle = 180 - (percentage / 100) * 180;
             const needleLength = gaugeRadius - 5;
 
@@ -504,12 +504,12 @@ export function UPlotChartWrapper({
                   opacity: isEmpty ? 0.3 : 1,
                 }}
               >
-                {/* 指针主体 - 水平向右指向，通过 transform 旋转 */}
+                {/* Needle body - points right horizontally, rotated via transform */}
                 <path
                   d={`M ${cx + needleLength} ${cy} L ${cx + 4} ${cy - 2.5} L ${cx + 4} ${cy + 2.5} Z`}
                   fill={valueColor}
                 />
-                {/* 中心圆盖 */}
+                {/* Center cap */}
                 <circle cx={cx} cy={cy} r={5} fill={valueColor} />
                 <circle cx={cx} cy={cy} r={3} fill="currentColor" className="text-slate-900 dark:text-slate-800" />
                 <circle cx={cx} cy={cy} r={1.5} fill={valueColor} opacity={0.8} />
@@ -517,7 +517,7 @@ export function UPlotChartWrapper({
             );
           })()}
 
-          {/* 数值显示 - 更大更突出 */}
+          {/* Value display - larger and more prominent */}
           <text
             x={cx}
             y={cy - 12}
@@ -534,7 +534,7 @@ export function UPlotChartWrapper({
             {displayValue}
           </text>
 
-          {/* 标签 */}
+          {/* Label */}
           <text
             x={cx}
             y={cy + 12}
@@ -546,7 +546,7 @@ export function UPlotChartWrapper({
             {isEmpty ? t('common.noData') : (label.length > 25 ? label.slice(0, 22) + '...' : label)}
           </text>
 
-          {/* Min/Max 标签 - 更清晰的位置 */}
+          {/* Min/Max labels - clearer positioning */}
           <text
             x={8}
             y={cy + 5}
@@ -596,8 +596,8 @@ export function UPlotChartWrapper({
   }
 
   if (config.visualization === 'table') {
-    // ========== 现代 Table 设计 ==========
-    // 基于 UI/UX Pro Max: Zebra stripes, hover effects, color-coded values, sparkline
+    // ========== Modern Table Design ==========
+    // Based on UI/UX Pro Max: Zebra stripes, hover effects, color-coded values, sparkline
     const tableData = series.map((s, i) => {
       const validValues = s.values.filter((v): v is number => v !== null && v !== undefined);
       const lastValue = validValues.length > 0 ? validValues[validValues.length - 1] : 0;
@@ -610,7 +610,7 @@ export function UPlotChartWrapper({
       return { series: s, index: i, lastValue, trend, trendPct, min, max, avg, sparkline: validValues.slice(-12) };
     });
 
-    // 找出最大值用于进度条
+    // Find max value for progress bar
     const maxValue = Math.max(...tableData.map(d => d.lastValue), 1);
 
     return (
@@ -751,11 +751,11 @@ export function UPlotChartWrapper({
   }
 
   if (config.visualization === 'pie') {
-    // ========== Premium Donut Chart 设计 ==========
-    // 基于 UI/UX Pro Max: Glassmorphism + Soft UI Evolution
-    // - 大尺寸填充面板
-    // - 渐变色彩 + 发光效果
-    // - 现代优雅的视觉层次
+    // ========== Premium Donut Chart Design ==========
+    // Based on UI/UX Pro Max: Glassmorphism + Soft UI Evolution
+    // - Full-size fill panel
+    // - Gradient colors + glow effects
+    // - Modern elegant visual hierarchy
     const seriesValues = series.map((s) => s.values.filter((v) => v !== null).pop() ?? 0);
     const total = seriesValues.reduce((sum, v) => sum + v, 0);
 
@@ -774,7 +774,7 @@ export function UPlotChartWrapper({
       .filter((item) => item.value > 0)
       .sort((a, b) => b.value - a.value);
 
-    // Premium 颜色调色板 - 更鲜艳的渐变色
+    // Premium color palette - more vibrant gradient colors
     const PREMIUM_COLORS = [
       { main: '#6366F1', glow: '#818CF8' }, // Indigo
       { main: '#22C55E', glow: '#4ADE80' }, // Green
@@ -794,16 +794,16 @@ export function UPlotChartWrapper({
       return PREMIUM_COLORS[idx % PREMIUM_COLORS.length];
     };
 
-    // 单一 slice 时使用完整圆环
+    // Use full ring for single slice
     const isSingleSlice = nonZeroSeries.length === 1;
 
-    // SVG 参数 - 使用更大的 viewBox 以容纳发光效果
+    // SVG parameters - larger viewBox to accommodate glow effects
     const cx = 60;
     const cy = 60;
     const outerRadius = 52;
     const innerRadius = 32;
 
-    // 创建 donut slice path
+    // Create donut slice path
     const createDonutSlice = (startAngle: number, endAngle: number, outerR: number, innerR: number) => {
       const startRad = ((startAngle - 90) * Math.PI) / 180;
       const endRad = ((endAngle - 90) * Math.PI) / 180;
@@ -823,12 +823,12 @@ export function UPlotChartWrapper({
       return `M ${x1} ${y1} A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4} ${y4} Z`;
     };
 
-    // 间隙角度
+    // Gap angle
     const gapAngle = nonZeroSeries.length > 1 ? 2 : 0;
 
     return (
       <div className="h-full w-full flex items-center justify-center p-2 overflow-hidden">
-        {/* 使用 CSS Grid 实现完美居中和响应式布局 - 始终显示 legend */}
+        {/* CSS Grid for perfect centering and responsive layout - always show legend */}
         <div
           className="grid items-center justify-items-center gap-4 w-full h-full"
           style={{
@@ -836,7 +836,7 @@ export function UPlotChartWrapper({
             maxWidth: '100%',
           }}
         >
-          {/* Donut Chart - 占据可用空间 */}
+          {/* Donut Chart - fills available space */}
           <div
             className="flex items-center justify-center w-full h-full"
             style={{ minWidth: 0, minHeight: 0 }}
@@ -848,17 +848,17 @@ export function UPlotChartWrapper({
               preserveAspectRatio="xMidYMid meet"
             >
               <defs>
-                {/* 为每个 slice 创建渐变和发光 */}
+                {/* Create gradient and glow for each slice */}
                 {nonZeroSeries.map((_, idx) => {
                   const colors = getColor(idx);
                   return (
                     <React.Fragment key={`defs-${idx}`}>
-                      {/* 径向渐变 */}
+                      {/* Linear gradient */}
                       <linearGradient id={`pie-gradient-${idx}`} x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor={colors.glow} />
                         <stop offset="100%" stopColor={colors.main} />
                       </linearGradient>
-                      {/* 发光滤镜 */}
+                      {/* Glow filter */}
                       <filter id={`pie-glow-${idx}`} x="-50%" y="-50%" width="200%" height="200%">
                         <feGaussianBlur stdDeviation="2" result="blur" />
                         <feFlood floodColor={colors.glow} floodOpacity="0.4" />
@@ -872,18 +872,18 @@ export function UPlotChartWrapper({
                   );
                 })}
 
-                {/* 内圆阴影 */}
+                {/* Inner circle shadow */}
                 <filter id="pie-inner-shadow" x="-50%" y="-50%" width="200%" height="200%">
                   <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#000" floodOpacity="0.15" />
                 </filter>
 
-                {/* 背景模糊效果 */}
+                {/* Background blur effect */}
                 <filter id="pie-bg-blur" x="-50%" y="-50%" width="200%" height="200%">
                   <feGaussianBlur stdDeviation="1" />
                 </filter>
               </defs>
 
-              {/* 外发光背景环 */}
+              {/* Outer glow background ring */}
               <circle
                 cx={cx}
                 cy={cy}
@@ -897,7 +897,7 @@ export function UPlotChartWrapper({
 
               {/* Donut slices */}
               {isSingleSlice ? (
-                // 单一 slice：完整圆环
+                // Single slice: full ring
                 <circle
                   cx={cx}
                   cy={cy}
@@ -912,7 +912,7 @@ export function UPlotChartWrapper({
                   }}
                 />
               ) : (
-                // 多个 slices
+                // Multiple slices
                 (() => {
                   let startAngle = 0;
                   const totalGapAngle = gapAngle * nonZeroSeries.length;
@@ -946,7 +946,7 @@ export function UPlotChartWrapper({
                 })()
               )}
 
-              {/* 中心圆 - Glassmorphism 效果 */}
+              {/* Center circle - Glassmorphism effect */}
               <circle
                 cx={cx}
                 cy={cy}
@@ -955,9 +955,9 @@ export function UPlotChartWrapper({
                 filter="url(#pie-inner-shadow)"
               />
 
-              {/* 中心内容 */}
+              {/* Center content */}
               <g>
-                {/* 总数值 - 大字体 */}
+                {/* Total value - large font */}
                 <text
                   x={cx}
                   y={cy - 3}
@@ -973,7 +973,7 @@ export function UPlotChartWrapper({
                 >
                   {formatNumber(total)}
                 </text>
-                {/* TOTAL 标签 */}
+                {/* TOTAL label */}
                 <text
                   x={cx}
                   y={cy + 10}
@@ -989,7 +989,7 @@ export function UPlotChartWrapper({
             </svg>
           </div>
 
-          {/* Legend - 右侧（始终显示）*/}
+          {/* Legend - right side (always visible) */}
           <div
             className="flex flex-col gap-2 py-2 overflow-y-auto"
             style={{ maxHeight: '200px', minWidth: '120px', maxWidth: '180px' }}
@@ -1002,7 +1002,7 @@ export function UPlotChartWrapper({
                   key={item.index}
                   className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all duration-200 hover:bg-ink-100/80 dark:hover:bg-ink-800/50"
                 >
-                  {/* 颜色指示器 - 圆形带发光 */}
+                  {/* Color indicator - circle with glow */}
                   <span
                     className="w-3 h-3 rounded-full flex-shrink-0"
                     style={{
@@ -1010,7 +1010,7 @@ export function UPlotChartWrapper({
                       boxShadow: `0 0 6px ${colors.glow}60`,
                     }}
                   />
-                  {/* 内容 */}
+                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div
                       className="text-sm text-ink-700 dark:text-ink-200 truncate font-medium"
