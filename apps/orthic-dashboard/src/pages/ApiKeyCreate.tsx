@@ -128,12 +128,14 @@ export function ApiKeyCreatePage() {
                 <button
                   onClick={() => setShowSecret(!showSecret)}
                   className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                  title={showSecret ? t('common.hide') : t('common.show')}
                 >
                   {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
                 <button
                   onClick={handleCopyKey}
                   className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                  title={t('common.copy')}
                 >
                   <Copy className="h-4 w-4" />
                 </button>
