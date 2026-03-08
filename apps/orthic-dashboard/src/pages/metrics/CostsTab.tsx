@@ -502,9 +502,8 @@ function CrossFilter({
                 )}
                 style={{
                   borderColor: isActive ? config.color : undefined,
-                  // @ts-expect-error CSS custom property for ring color
                   '--tw-ring-color': isActive ? config.color : undefined,
-                }}
+                } as React.CSSProperties}
               >
                 <Icon className="w-3.5 h-3.5" style={{ color: config.color }} />
                 <span>{t(config.labelKey)}</span>
@@ -762,13 +761,6 @@ function TrendModal({
   const first = trend[0];
   const change = first !== 0 ? ((current - first) / first) * 100 : 0;
   const isUp = current > first;
-
-  // Calculate stats for previous period (if available) - for future use
-  const _prevAvg = prevTrend ? prevTrend.reduce((a, b) => a + b, 0) / prevTrend.length : 0;
-  const prevTotal = prevTrend ? prevTrend.reduce((a, b) => a + b, 0) : 0;
-  const currentTotal = trend.reduce((a, b) => a + b, 0);
-  const _periodChange = prevTotal !== 0 ? ((currentTotal - prevTotal) / prevTotal) * 100 : 0;
-  void _prevAvg; void _periodChange; // Suppress unused warnings
 
   // Prepare chart data with dynamic labels (include prevTrend if showing comparison)
   const chartData = trend.map((value, idx) => ({

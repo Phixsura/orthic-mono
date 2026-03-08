@@ -327,13 +327,13 @@ export function LoginPage() {
 
           <p className="mt-8 text-center text-xs text-ink-400">
             {t('auth.agreeTerms')}{' '}
-            <a href="#" className="text-primary-500 hover:underline">
+            <span className="text-primary-500">
               {t('auth.termsOfService')}
-            </a>{' '}
+            </span>{' '}
             &{' '}
-            <a href="#" className="text-primary-500 hover:underline">
+            <span className="text-primary-500">
               {t('auth.privacyPolicy')}
-            </a>
+            </span>
           </p>
         </div>
       </div>

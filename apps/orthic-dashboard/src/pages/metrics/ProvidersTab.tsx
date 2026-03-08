@@ -323,9 +323,6 @@ export function ProvidersTab({
 }: ProvidersTabProps) {
   const { t } = useTranslation();
 
-  // Suppress unused variable warning
-  void _demoData;
-
   // Date range
   const dateRange = useMemo(
     () => getDateRange(timeRange, customStartDate, customEndDate),
