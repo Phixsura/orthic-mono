@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiKeysApi, ApiKey, CreateApiKeyRequest } from '@/api/console';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
@@ -7,6 +8,7 @@ import { formatDateTime, formatRelativeTime, copyToClipboard, maskApiKey } from 
 import toast from 'react-hot-toast';
 
 export function ApiKeysPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -32,10 +34,10 @@ export function ApiKeysPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setNewKeySecret(result.secret);
       setNewKeyName('');
-      toast.success('API key created successfully');
+      toast.success(t('apiKeys.createSuccess'));
     },
     onError: () => {
-      toast.error('Failed to create API key');
+      toast.error(t('apiKeys.createFailed'));
     },
   });
 
@@ -46,10 +48,10 @@ export function ApiKeysPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setDeleteConfirmOpen(false);
       setSelectedKey(null);
-      toast.success('API key deleted');
+      toast.success(t('apiKeys.deleteSuccess'));
     },
     onError: () => {
-      toast.error('Failed to delete API key');
+      toast.error(t('apiKeys.deleteFailed'));
     },
   });
 
@@ -61,7 +63,7 @@ export function ApiKeysPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
     },
     onError: () => {
-      toast.error('Failed to update API key status');
+      toast.error(t('apiKeys.updateStatusFailed'));
     },
   });
 
@@ -72,10 +74,10 @@ export function ApiKeysPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setNewKeySecret(result.secret);
       setRotateConfirmId(null);
-      toast.success('API key rotated successfully');
+      toast.success(t('apiKeys.rotateSuccess'));
     },
     onError: () => {
-      toast.error('Failed to rotate API key');
+      toast.error(t('apiKeys.rotateFailed'));
     },
   });
 
@@ -87,7 +89,7 @@ export function ApiKeysPage() {
   const handleCopyKey = async (key: string) => {
     const success = await copyToClipboard(key);
     if (success) {
-      toast.success('Copied to clipboard');
+      toast.success(t('apiKeys.copiedToClipboard'));
     }
   };
 
@@ -105,20 +107,20 @@ export function ApiKeysPage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search API keys..."
+            placeholder={t('apiKeys.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input pl-9"
           />
         </div>
         <Button onClick={() => setCreateModalOpen(true)} icon={<Plus className="h-4 w-4" />}>
-          Create API Key
+          {t('apiKeys.createApiKey')}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          Failed to load API keys. Please try again.
+          {t('apiKeys.loadFailed')}
         </div>
       )}
 
@@ -129,22 +131,22 @@ export function ApiKeysPage() {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800/50">
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Name
+                  {t('apiKeys.columnName')}
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Key
+                  {t('apiKeys.columnKey')}
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Status
+                  {t('apiKeys.columnStatus')}
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Last Used
+                  {t('apiKeys.columnLastUsed')}
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Created
+                  {t('apiKeys.columnCreated')}
                 </th>
                 <th className="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                  Actions
+                  {t('apiKeys.columnActions')}
                 </th>
               </tr>
             </thead>
@@ -194,11 +196,11 @@ export function ApiKeysPage() {
                     </td>
                     <td className="px-6 py-4">
                       <StatusBadge status={key.enabled ? 'active' : 'inactive'}>
-                        {key.enabled ? 'Active' : 'Inactive'}
+                        {key.enabled ? t('apiKeys.statusActive') : t('apiKeys.statusInactive')}
                       </StatusBadge>
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                      {key.last_used_at ? formatRelativeTime(key.last_used_at) : 'Never'}
+                      {key.last_used_at ? formatRelativeTime(key.last_used_at) : t('apiKeys.never')}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
                       {formatDateTime(key.created_at)}
@@ -208,14 +210,14 @@ export function ApiKeysPage() {
                         <button
                           onClick={() => toggleMutation.mutate({ id: key.id, enabled: !key.enabled })}
                           className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
-                          title={key.enabled ? 'Disable' : 'Enable'}
+                          title={key.enabled ? t('apiKeys.disable') : t('apiKeys.enable')}
                         >
                           {key.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
                         <button
                           onClick={() => setRotateConfirmId(key.id)}
                           className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
-                          title="Rotate key"
+                          title={t('apiKeys.rotateKey')}
                         >
                           <RotateCw className="h-4 w-4" />
                         </button>
@@ -225,7 +227,7 @@ export function ApiKeysPage() {
                             setDeleteConfirmOpen(true);
                           }}
                           className="rounded p-1.5 text-gray-400 hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-900/20"
-                          title="Delete"
+                          title={t('apiKeys.delete')}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -237,8 +239,8 @@ export function ApiKeysPage() {
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center">
                     <div className="text-gray-500 dark:text-gray-400">
-                      <p className="text-lg font-medium">No API keys found</p>
-                      <p className="mt-1 text-sm">Create your first API key to get started</p>
+                      <p className="text-lg font-medium">{t('apiKeys.noKeysFound')}</p>
+                      <p className="mt-1 text-sm">{t('apiKeys.createFirstKey')}</p>
                     </div>
                   </td>
                 </tr>
@@ -256,14 +258,14 @@ export function ApiKeysPage() {
           setNewKeySecret(null);
           setNewKeyName('');
         }}
-        title={newKeySecret ? 'API Key Created' : 'Create API Key'}
+        title={newKeySecret ? t('apiKeys.keyCreatedTitle') : t('apiKeys.createApiKey')}
         size="md"
       >
         {newKeySecret ? (
           <div className="space-y-4">
             <div className="rounded-lg bg-warning-50 p-4 dark:bg-warning-500/10">
               <p className="text-sm text-warning-700 dark:text-warning-400">
-                Make sure to copy your API key now. You won't be able to see it again!
+                {t('apiKeys.copyKeyWarning')}
               </p>
             </div>
             <div className="relative">
@@ -292,25 +294,25 @@ export function ApiKeysPage() {
                   setNewKeySecret(null);
                 }}
               >
-                Done
+                {t('apiKeys.done')}
               </Button>
             </ModalFooter>
           </div>
         ) : (
           <div className="space-y-4">
             <Input
-              label="Key Name"
-              placeholder="e.g., Production API Key"
+              label={t('apiKeys.keyNameLabel')}
+              placeholder={t('apiKeys.keyNamePlaceholder')}
               value={newKeyName}
               onChange={(e) => setNewKeyName(e.target.value)}
-              hint="A friendly name to identify this API key"
+              hint={t('apiKeys.keyNameHint')}
             />
             <ModalFooter>
               <Button variant="secondary" onClick={() => setCreateModalOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button onClick={handleCreate} loading={createMutation.isPending}>
-                Create Key
+                {t('apiKeys.createKey')}
               </Button>
             </ModalFooter>
           </div>
@@ -322,9 +324,9 @@ export function ApiKeysPage() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedKey && deleteMutation.mutate(selectedKey.id)}
-        title="Delete API Key"
-        description={`Are you sure you want to delete "${selectedKey?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
+        title={t('apiKeys.deleteApiKey')}
+        description={t('apiKeys.deleteConfirm', { name: selectedKey?.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />
@@ -336,9 +338,9 @@ export function ApiKeysPage() {
         onConfirm={() => {
           if (rotateConfirmId) rotateMutation.mutate(rotateConfirmId);
         }}
-        title="Rotate API Key"
-        description="This will immediately invalidate the current key. Any integrations using this key will stop working. Are you sure?"
-        confirmText="Rotate Key"
+        title={t('apiKeys.rotateApiKey')}
+        description={t('apiKeys.rotateConfirm')}
+        confirmText={t('apiKeys.rotateKeyButton')}
         variant="danger"
         loading={rotateMutation.isPending}
       />
