@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { apiKeysApi, routesApi, CreateApiKeyRequest } from '@/api/console';
 import { Button, Input } from '@/components/ui';
 import {
@@ -19,6 +20,7 @@ import { copyToClipboard, maskApiKey, cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 export function ApiKeyCreatePage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -49,10 +51,10 @@ export function ApiKeyCreatePage() {
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] });
       setCreatedKey(result.secret);
-      toast.success('API key created successfully');
+      toast.success(t('apiKeys.createSuccess'));
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create API key: ${error.message}`);
+      toast.error(`${t('apiKeys.createFailed')}: ${error.message}`);
     },
   });
 
@@ -63,7 +65,7 @@ export function ApiKeyCreatePage() {
 
   const handleSubmit = () => {
     if (!name.trim()) {
-      toast.error('Name is required');
+      toast.error(t('gateway.nameRequired'));
       return;
     }
 
@@ -86,7 +88,7 @@ export function ApiKeyCreatePage() {
   const handleCopyKey = async () => {
     if (createdKey) {
       const success = await copyToClipboard(createdKey);
-      if (success) toast.success('Copied to clipboard');
+      if (success) toast.success(t('apiKeys.copiedToClipboard'));
     }
   };
 
@@ -103,17 +105,17 @@ export function ApiKeyCreatePage() {
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
               <CheckCircle className="h-8 w-8 text-emerald-600" />
             </div>
-            <h1 className="mt-4 text-2xl font-bold text-slate-900">API Key Created</h1>
-            <p className="mt-2 text-slate-600">Your new API key has been created successfully</p>
+            <h1 className="mt-4 text-2xl font-bold text-slate-900">{t('apiKeys.keyCreatedTitle')}</h1>
+            <p className="mt-2 text-slate-600">{t('apiKeys.keyCreatedDesc')}</p>
           </div>
 
           <div className="mt-8 space-y-4">
             <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
               <Shield className="h-5 w-5 text-amber-600 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="text-sm font-medium text-amber-800">Save this key securely</p>
+                <p className="text-sm font-medium text-amber-800">{t('apiKeys.saveKeySecurely')}</p>
                 <p className="mt-0.5 text-sm text-amber-700">
-                  You won't be able to see this key again after leaving this page.
+                  {t('apiKeys.keyNotVisibleAgain')}
                 </p>
               </div>
             </div>
@@ -139,7 +141,7 @@ export function ApiKeyCreatePage() {
             </div>
 
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <h3 className="text-sm font-medium text-slate-700">Usage Example</h3>
+              <h3 className="text-sm font-medium text-slate-700">{t('apiKeys.usageExample')}</h3>
               <pre className="mt-2 overflow-x-auto rounded bg-slate-900 p-3 text-xs text-slate-100">
                 <code>{`curl https://api.orthic.io/v1/chat/completions \\
   -H "Authorization: Bearer ${showSecret ? createdKey : 'YOUR_API_KEY'}" \\
@@ -151,7 +153,7 @@ export function ApiKeyCreatePage() {
 
           <div className="mt-8 flex justify-center">
             <Button onClick={handleDone} icon={<CheckCircle className="h-4 w-4" />}>
-              Done
+              {t('apiKeys.done')}
             </Button>
           </div>
         </div>
@@ -170,8 +172,8 @@ export function ApiKeyCreatePage() {
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Create API Key</h1>
-          <p className="mt-1 text-sm text-slate-600">Generate a new API key for authentication</p>
+          <h1 className="text-2xl font-bold text-slate-900">{t('gateway.createApiKey')}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t('apiKeys.createDesc')}</p>
         </div>
       </div>
 
@@ -183,24 +185,24 @@ export function ApiKeyCreatePage() {
               <Key className="h-5 w-5 text-amber-600" />
             </div>
             <div>
-              <h2 className="font-semibold text-slate-900">Basic Information</h2>
-              <p className="text-sm text-slate-500">Name, description and expiration settings</p>
+              <h2 className="font-semibold text-slate-900">{t('gateway.basicInfo')}</h2>
+              <p className="text-sm text-slate-500">{t('gateway.basicInfoDesc')}</p>
             </div>
           </div>
 
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
-                label="Name"
-                placeholder="e.g., Production API Key"
+                label={t('gateway.keyName')}
+                placeholder={t('gateway.keyNamePlaceholder')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                hint="A descriptive name to identify this key"
+                hint={t('gateway.keyNameHint')}
                 required
               />
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Expires At <span className="text-slate-400">(optional)</span>
+                  {t('gateway.expiresAt')} <span className="text-slate-400">({t('common.optional')})</span>
                 </label>
                 <input
                   type="datetime-local"
@@ -208,17 +210,17 @@ export function ApiKeyCreatePage() {
                   onChange={(e) => setExpiresAt(e.target.value)}
                   className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
-                <p className="mt-1 text-xs text-slate-500">Leave empty for no expiration</p>
+                <p className="mt-1 text-xs text-slate-500">{t('gateway.expiresAtHint')}</p>
               </div>
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                Description <span className="text-slate-400">(optional)</span>
+                {t('gateway.description')} <span className="text-slate-400">({t('common.optional')})</span>
               </label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g., Used for production backend services"
+                placeholder={t('gateway.descriptionPlaceholder')}
                 rows={3}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none"
               />
@@ -233,37 +235,37 @@ export function ApiKeyCreatePage() {
               <Clock className="h-5 w-5 text-blue-600" />
             </div>
             <div>
-              <h2 className="font-semibold text-slate-900">Rate Limits</h2>
-              <p className="text-sm text-slate-500">Optional usage limits for this key</p>
+              <h2 className="font-semibold text-slate-900">{t('gateway.rateLimits')}</h2>
+              <p className="text-sm text-slate-500">{t('gateway.rateLimitsDesc')}</p>
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Input
-              label="RPM (Requests/min)"
+              label={t('gateway.rpmLimit')}
               type="number"
-              placeholder="e.g., 60"
+              placeholder={t('gateway.rpmPlaceholder')}
               value={rpmLimit}
               onChange={(e) => setRpmLimit(e.target.value)}
             />
             <Input
-              label="TPM (Tokens/min)"
+              label={t('gateway.tpmLimit')}
               type="number"
-              placeholder="e.g., 100000"
+              placeholder={t('gateway.tpmPlaceholder')}
               value={tpmLimit}
               onChange={(e) => setTpmLimit(e.target.value)}
             />
             <Input
-              label="RPD (Requests/day)"
+              label={t('gateway.rpdLimit')}
               type="number"
-              placeholder="e.g., 10000"
+              placeholder={t('gateway.rpdPlaceholder')}
               value={rpdLimit}
               onChange={(e) => setRpdLimit(e.target.value)}
             />
             <Input
-              label="TPD (Tokens/day)"
+              label={t('gateway.tpdLimit')}
               type="number"
-              placeholder="e.g., 10000000"
+              placeholder={t('gateway.tpdPlaceholder')}
               value={tpdLimit}
               onChange={(e) => setTpdLimit(e.target.value)}
             />
@@ -277,8 +279,8 @@ export function ApiKeyCreatePage() {
               <GitBranch className="h-5 w-5 text-indigo-600" />
             </div>
             <div>
-              <h2 className="font-semibold text-slate-900">Route Restrictions</h2>
-              <p className="text-sm text-slate-500">Limit which routes this key can access</p>
+              <h2 className="font-semibold text-slate-900">{t('gateway.routeRestrictions')}</h2>
+              <p className="text-sm text-slate-500">{t('gateway.routeRestrictionsDesc')}</p>
             </div>
           </div>
 
@@ -288,8 +290,8 @@ export function ApiKeyCreatePage() {
                 <Info className="h-4 w-4 text-slate-400" />
                 <span className="text-sm text-slate-500">
                   {selectedRoutes.length === 0
-                    ? 'No restrictions - key can access all routes'
-                    : `${selectedRoutes.length} route${selectedRoutes.length > 1 ? 's' : ''} selected`}
+                    ? t('gateway.noRouteRestrictions')
+                    : t('gateway.routesSelected', { count: selectedRoutes.length })}
                 </span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -327,7 +329,7 @@ export function ApiKeyCreatePage() {
                         route.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                       )}
                     >
-                      {route.enabled ? 'Active' : 'Disabled'}
+                      {route.enabled ? t('common.active') : t('common.disabled')}
                     </span>
                   </label>
                 ))}
@@ -336,8 +338,8 @@ export function ApiKeyCreatePage() {
           ) : (
             <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
               <GitBranch className="mx-auto h-8 w-8 text-slate-400" />
-              <p className="mt-2 text-sm text-slate-600">No routes available</p>
-              <p className="text-xs text-slate-500">Create routes first to restrict key access</p>
+              <p className="mt-2 text-sm text-slate-600">{t('gateway.noRoutesAvailable')}</p>
+              <p className="text-xs text-slate-500">{t('gateway.createRoutesFirst')}</p>
             </div>
           )}
         </div>
@@ -345,10 +347,10 @@ export function ApiKeyCreatePage() {
         {/* Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
           <Button type="button" variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="submit" loading={createMutation.isPending}>
-            Create API Key
+            {t('gateway.createApiKey')}
           </Button>
         </div>
       </form>
