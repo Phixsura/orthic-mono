@@ -82,25 +82,13 @@ export function UsersPage() {
   const [editRole, setEditRole] = useState<UserRole>('viewer');
 
   // Fetch users
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isFetching, error } = useQuery({
     queryKey: ['users', page, pageSize, debouncedSearch],
-    queryFn: async () => {
-      try {
-        return await usersApi.list({
-          page,
-          per_page: pageSize,
-          search: debouncedSearch || undefined,
-        });
-      } catch {
-        return {
-          data: [],
-          total: 0,
-          page: 1,
-          per_page: pageSize,
-          total_pages: 0,
-        };
-      }
-    },
+    queryFn: () => usersApi.list({
+      page,
+      per_page: pageSize,
+      search: debouncedSearch || undefined,
+    }),
   });
 
   // Invite mutation
@@ -240,6 +228,12 @@ export function UsersPage() {
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load users. Please try again.
+        </div>
+      )}
 
       {/* Users Table */}
       <Card padding="none">
