@@ -222,7 +222,7 @@ export function ExportDialog({ isOpen, onClose, dashboardId }: ExportDialogProps
                         <button
                           onClick={() => navigator.clipboard.writeText('orthic-prometheus')}
                           className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded"
-                          title="Copy"
+                          title={t('common.copy')}
                         >
                           <Copy className="w-4 h-4" />
                         </button>

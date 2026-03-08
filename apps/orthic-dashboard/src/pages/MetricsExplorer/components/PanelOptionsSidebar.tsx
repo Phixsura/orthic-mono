@@ -56,7 +56,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                 type="text"
                 value={config.title}
                 onChange={(e) => onConfigChange({ title: e.target.value })}
-                placeholder="Panel Title"
+                placeholder={t('metrics.panelTitlePlaceholder', 'Panel Title')}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
               />
             </div>
@@ -65,7 +65,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
               <textarea
                 value={config.description}
                 onChange={(e) => onConfigChange({ description: e.target.value })}
-                placeholder="Panel description..."
+                placeholder={t('metrics.panelDescriptionPlaceholder', 'Panel description...')}
                 rows={2}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 resize-none"
               />
@@ -223,7 +223,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                 type="text"
                 value={config.axis.yAxisLabel}
                 onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisLabel: e.target.value } })}
-                placeholder="Label..."
+                placeholder={t('metrics.labelPlaceholder', 'Label...')}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
               />
             </div>
@@ -281,7 +281,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                   type="text"
                   value={config.axis.yAxisMin}
                   onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisMin: e.target.value } })}
-                  placeholder="Auto"
+                  placeholder={t('common.auto', 'Auto')}
                   className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                 />
               </div>
@@ -291,7 +291,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                   type="text"
                   value={config.axis.yAxisMax}
                   onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisMax: e.target.value } })}
-                  placeholder="Auto"
+                  placeholder={t('common.auto', 'Auto')}
                   className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                 />
               </div>
