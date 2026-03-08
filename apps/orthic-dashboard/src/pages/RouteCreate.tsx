@@ -653,6 +653,11 @@ export function RouteCreatePage() {
   // ─────────────────────────────────────────────────────────────────────────
   // Handlers
   // ─────────────────────────────────────────────────────────────────────────
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!name.trim()) {
       toast.error('Route name is required');
@@ -775,6 +780,8 @@ export function RouteCreatePage() {
               <p className="mt-1 text-sm text-gray-500">Configure an LLM routing endpoint with full protocol support</p>
             </div>
           </div>
+
+          <form onSubmit={handleFormSubmit} className="space-y-4">
 
           {/* Basic Information */}
           <Card>
@@ -928,7 +935,7 @@ export function RouteCreatePage() {
                     {strategy === 'fallback' ? 'Fallback Chain' : strategy === 'smart' ? 'Candidate Models' : 'Targets'}
                   </label>
                   {strategy === 'weighted' && (
-                    <button onClick={distributeWeights} className="text-sm text-primary-600 hover:text-primary-700">
+                    <button type="button" onClick={distributeWeights} className="text-sm text-primary-600 hover:text-primary-700">
                       Distribute evenly
                     </button>
                   )}
@@ -996,6 +1003,7 @@ export function RouteCreatePage() {
                         </div>
                       )}
                       <button
+                        type="button"
                         onClick={() => removeTarget(target.id)}
                         disabled={targets.length === 1}
                         className="mt-1 rounded p-1 text-gray-400 hover:bg-error-50 hover:text-error-600 disabled:opacity-50 dark:hover:bg-error-900/20"
@@ -1012,7 +1020,7 @@ export function RouteCreatePage() {
                 ))}
 
                 {(strategy !== 'single' || targets.length === 0) && (
-                  <Button variant="secondary" onClick={addTarget} icon={<Plus className="h-4 w-4" />} className="w-full">
+                  <Button type="button" variant="secondary" onClick={addTarget} icon={<Plus className="h-4 w-4" />} className="w-full">
                     Add {strategy === 'fallback' ? 'Fallback' : strategy === 'smart' ? 'Candidate' : 'Target'}
                   </Button>
                 )}
@@ -1071,13 +1079,13 @@ export function RouteCreatePage() {
                           ))}
                         </select>
                       </div>
-                      <button onClick={() => removeIntent(intent.id)} disabled={semanticIntents.length === 1} className="mt-1 rounded p-1 text-gray-400 hover:text-error-600 disabled:opacity-50">
+                      <button type="button" onClick={() => removeIntent(intent.id)} disabled={semanticIntents.length === 1} className="mt-1 rounded p-1 text-gray-400 hover:text-error-600 disabled:opacity-50">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
                 ))}
-                <Button variant="secondary" onClick={addIntent} icon={<Plus className="h-4 w-4" />} className="w-full">
+                <Button type="button" variant="secondary" onClick={addIntent} icon={<Plus className="h-4 w-4" />} className="w-full">
                   Add Intent Rule
                 </Button>
               </div>
@@ -1409,9 +1417,10 @@ export function RouteCreatePage() {
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 border-t border-gray-200 pt-6 dark:border-gray-700">
-            <Button variant="secondary" onClick={() => navigate('/routes')}>Cancel</Button>
-            <Button onClick={handleSubmit} loading={createMutation.isPending}>Create Route</Button>
+            <Button type="button" variant="secondary" onClick={() => navigate('/routes')}>Cancel</Button>
+            <Button type="submit" loading={createMutation.isPending}>Create Route</Button>
           </div>
+          </form>
         </div>
 
         {/* Preview Panel - 2 columns */}

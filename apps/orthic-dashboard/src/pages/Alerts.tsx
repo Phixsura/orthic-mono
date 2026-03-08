@@ -215,6 +215,11 @@ export function AlertsPage() {
     setEditingRule(null);
   };
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     const threshold = parseFloat(formThreshold);
     if (!formName.trim() || !formThreshold || isNaN(threshold)) {
@@ -613,7 +618,7 @@ export function AlertsPage() {
         title={editingRule ? t('alerts.editRule') : t('alerts.createRule')}
         size="md"
       >
-        <div className="space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
           <Input
             label={t('alerts.ruleName')}
             placeholder={t('alerts.ruleNamePlaceholder')}
@@ -673,14 +678,14 @@ export function AlertsPage() {
           />
 
           <ModalFooter>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button type="button" variant="secondary" onClick={closeModal}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleSubmit} loading={saveMutation.isPending}>
+            <Button type="submit" loading={saveMutation.isPending}>
               {editingRule ? t('common.save') : t('common.create')}
             </Button>
           </ModalFooter>
-        </div>
+        </form>
       </Modal>
     </div>
   );

@@ -56,6 +56,11 @@ export function ApiKeyCreatePage() {
     },
   });
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!name.trim()) {
       toast.error('Name is required');
@@ -170,7 +175,7 @@ export function ApiKeyCreatePage() {
         </div>
       </div>
 
-      <div className="space-y-6">
+      <form onSubmit={handleFormSubmit} className="space-y-6">
         {/* Basic Information */}
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
@@ -339,14 +344,14 @@ export function ApiKeyCreatePage() {
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
-          <Button variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
+          <Button type="button" variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} loading={createMutation.isPending}>
+          <Button type="submit" loading={createMutation.isPending}>
             Create API Key
           </Button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

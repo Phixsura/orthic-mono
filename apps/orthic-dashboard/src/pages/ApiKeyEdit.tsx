@@ -88,6 +88,11 @@ export function ApiKeyEditPage() {
     },
   });
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!name.trim()) {
       toast.error(t('gateway.nameRequired'));
@@ -144,7 +149,7 @@ export function ApiKeyEditPage() {
         </div>
       </div>
 
-      <div className="space-y-6">
+      <form onSubmit={handleFormSubmit} className="space-y-6">
         {/* Key Info (read-only) */}
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex items-center gap-3">
@@ -329,18 +334,18 @@ export function ApiKeyEditPage() {
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
-          <Button variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
+          <Button type="button" variant="secondary" onClick={() => navigate('/gateway?tab=api-keys')}>
             {t('common.cancel')}
           </Button>
           <Button
-            onClick={handleSubmit}
+            type="submit"
             loading={updateMutation.isPending}
             icon={<Save className="h-4 w-4" />}
           >
             {t('common.save')}
           </Button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

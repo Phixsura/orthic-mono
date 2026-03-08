@@ -1527,6 +1527,11 @@ export function ProviderCreatePage() {
     }
   };
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!name.trim()) {
       toast.error('Name is required');
@@ -1629,7 +1634,7 @@ export function ProviderCreatePage() {
         </div>
       </div>
 
-      <div className="space-y-6">
+      <form onSubmit={handleFormSubmit} className="space-y-6">
         {/* Provider Type Selection */}
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
@@ -1658,6 +1663,7 @@ export function ProviderCreatePage() {
               {CATEGORIES.map((cat) => (
                 <button
                   key={cat.value}
+                  type="button"
                   onClick={() => setCategory(cat.value as ProviderCategory)}
                   className={cn(
                     'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -2042,6 +2048,7 @@ export function ProviderCreatePage() {
             <div className="space-y-4">
               <div className="flex items-center gap-4">
                 <Button
+                  type="button"
                   variant="secondary"
                   onClick={handleTestConnection}
                   disabled={!apiKey || testing}
@@ -2136,18 +2143,18 @@ export function ProviderCreatePage() {
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
-          <Button variant="secondary" onClick={() => navigate('/gateway?tab=providers')}>
+          <Button type="button" variant="secondary" onClick={() => navigate('/gateway?tab=providers')}>
             {t('common.cancel')}
           </Button>
           <Button
-            onClick={handleSubmit}
+            type="submit"
             loading={createMutation.isPending}
             disabled={!name || !providerType || (!apiKey && !['aws_bedrock', 'vertex_ai'].includes(providerType) && !(providerType === 'azure_openai' && providerConfig.auth_mode !== 'api_key'))}
           >
             {t('gateway.createProvider') || 'Create Provider'}
           </Button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

@@ -234,6 +234,11 @@ export function WebhooksPage() {
     setEditingWebhook(null);
   };
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!formName.trim() || !formUrl.trim() || formEvents.length === 0) {
       toast.error(t('webhooks.validationError'));
@@ -513,7 +518,7 @@ export function WebhooksPage() {
         title={editingWebhook ? t('webhooks.editWebhook') : t('webhooks.createWebhook')}
         size="lg"
       >
-        <div className="space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
           <Input
             label={t('webhooks.name')}
             placeholder={t('webhooks.namePlaceholder')}
@@ -538,6 +543,7 @@ export function WebhooksPage() {
               {WEBHOOK_EVENTS.map((event) => (
                 <button
                   key={event}
+                  type="button"
                   onClick={() => toggleEvent(event)}
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
                     formEvents.includes(event)
@@ -587,17 +593,17 @@ export function WebhooksPage() {
           </div>
 
           <ModalFooter>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button type="button" variant="secondary" onClick={closeModal}>
               {t('common.cancel')}
             </Button>
             <Button
-              onClick={handleSubmit}
+              type="submit"
               loading={createMutation.isPending || updateMutation.isPending}
             >
               {editingWebhook ? t('common.save') : t('common.create')}
             </Button>
           </ModalFooter>
-        </div>
+        </form>
       </Modal>
 
       {/* Delete Confirmation */}
