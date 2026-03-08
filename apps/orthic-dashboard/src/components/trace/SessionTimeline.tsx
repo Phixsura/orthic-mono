@@ -2,6 +2,7 @@ import type { ChatLog } from '@/api/console';
 import { RequestWaterfall } from './RequestWaterfall';
 import { PipelineWaterfall } from './PipelineWaterfall';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, CheckCircle, XCircle, Wrench } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 
@@ -72,6 +73,7 @@ function costFmt(usd: number | undefined | null): string {
 }
 
 export function SessionTimeline({ requests }: SessionTimelineProps) {
+  const { t } = useTranslation();
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
   if (!requests || requests.length === 0) return null;
@@ -136,14 +138,14 @@ export function SessionTimeline({ requests }: SessionTimelineProps) {
                     {toolCount > 0 && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-medium text-violet-700">
                         <Wrench className="h-2.5 w-2.5" />
-                        {toolCount} tool{toolCount > 1 ? 's' : ''}
+                        {t('trace.session.toolsUsedBadge', { num: toolCount })}
                       </span>
                     )}
                     <span className="text-[10px] text-slate-400">{formatDateTime(log.created_at)}</span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-3 text-[11px] text-slate-500">
-                    <span>{fmt(log.latency_ms)} latency</span>
-                    {log.tokens_total != null && <span>{log.tokens_total} tokens</span>}
+                    <span>{fmt(log.latency_ms)} {t('trace.session.latency')}</span>
+                    {log.tokens_total != null && <span>{log.tokens_total} {t('trace.session.tokens')}</span>}
                     {log.cost_usd != null && <span>{costFmt(log.cost_usd)}</span>}
                     {log.error_message && (
                       <span className="text-rose-500 truncate max-w-[200px]" title={log.error_message}>
@@ -165,7 +167,7 @@ export function SessionTimeline({ requests }: SessionTimelineProps) {
                 <RequestWaterfall log={log} />
                 {toolCount > 0 && (
                   <div>
-                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">Tools Used</p>
+                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">{t('trace.session.toolsUsed')}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {log.tools_used!.map((tool, tIdx) => (
                         <span
@@ -180,7 +182,7 @@ export function SessionTimeline({ requests }: SessionTimelineProps) {
                 )}
                 {log.prompt_content && (
                   <div>
-                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">Prompt</p>
+                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">{t('trace.session.prompt')}</p>
                     <pre className="max-h-32 overflow-auto rounded bg-white p-2 text-[11px] text-slate-600 border border-slate-100">
                       {log.prompt_content}
                     </pre>
@@ -188,7 +190,7 @@ export function SessionTimeline({ requests }: SessionTimelineProps) {
                 )}
                 {log.response_content && (
                   <div>
-                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">Response</p>
+                    <p className="text-[10px] font-medium uppercase text-slate-400 mb-1">{t('trace.session.response')}</p>
                     <pre className="max-h-32 overflow-auto rounded bg-white p-2 text-[11px] text-slate-600 border border-slate-100">
                       {log.response_content}
                     </pre>

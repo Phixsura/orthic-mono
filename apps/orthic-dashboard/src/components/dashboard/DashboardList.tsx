@@ -3,6 +3,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Plus,
   LayoutDashboard,
@@ -23,6 +24,7 @@ interface DashboardListProps {
 }
 
 export function DashboardList({ onSelectDashboard }: DashboardListProps) {
+  const { t } = useTranslation();
   const { dashboards, createDashboard, deleteDashboard, duplicateDashboard, importDashboard, exportDashboard } = useDashboardStore();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newDashboardTitle, setNewDashboardTitle] = useState('');
@@ -54,8 +56,8 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
   const handleDelete = useCallback((id: string) => {
     setConfirmDialog({
       isOpen: true,
-      title: 'Delete Dashboard',
-      message: 'Are you sure you want to delete this dashboard?',
+      title: t('dashboard.list.deleteDashboard'),
+      message: t('dashboard.list.deleteConfirm'),
       onConfirm: () => {
         deleteDashboard(id);
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
@@ -90,7 +92,7 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
         if (dashboard) {
           onSelectDashboard(dashboard.id);
         } else {
-          alert('Failed to import dashboard. Invalid format.');
+          alert(t('dashboard.list.importFailed'));
         }
       }
     };
@@ -102,9 +104,9 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Dashboards</h2>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{t('dashboard.list.dashboards')}</h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Create custom dashboards with metrics visualizations
+            {t('dashboard.list.subtitle')}
           </p>
         </div>
         <div className="flex gap-2">
@@ -113,14 +115,14 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
           >
             <Upload className="w-4 h-4" />
-            Import
+            {t('dashboard.list.import')}
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
           >
             <Plus className="w-4 h-4" />
-            New Dashboard
+            {t('dashboard.list.newDashboard')}
           </button>
         </div>
       </div>
@@ -130,17 +132,17 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
         <div className="flex flex-col items-center justify-center py-16 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
           <LayoutDashboard className="w-12 h-12 text-gray-400 mb-4" />
           <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-            No dashboards yet
+            {t('dashboard.list.noDashboards')}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-            Create your first custom dashboard to get started
+            {t('dashboard.list.createFirstDashboard')}
           </p>
           <button
             onClick={() => setShowCreateModal(true)}
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
           >
             <Plus className="w-4 h-4" />
-            Create Dashboard
+            {t('dashboard.list.createDashboard')}
           </button>
         </div>
       ) : (
@@ -165,13 +167,13 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 w-full max-w-md mx-4">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
-              Create New Dashboard
+              {t('dashboard.list.createNewDashboard')}
             </h3>
             <input
               type="text"
               value={newDashboardTitle}
               onChange={(e) => setNewDashboardTitle(e.target.value)}
-              placeholder="Dashboard title"
+              placeholder={t('dashboard.list.dashboardTitle')}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
               autoFocus
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
@@ -184,14 +186,14 @@ export function DashboardList({ onSelectDashboard }: DashboardListProps) {
                 }}
                 className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-600"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 onClick={handleCreate}
                 disabled={!newDashboardTitle.trim()}
                 className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Create
+                {t('common.create')}
               </button>
             </div>
           </div>
@@ -231,6 +233,7 @@ function DashboardCard({
   onDelete,
   onExport,
 }: DashboardCardProps) {
+  const { t } = useTranslation();
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleDateString(undefined, {
       month: 'short',
@@ -269,7 +272,7 @@ function DashboardCard({
         <div className="mt-4 flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
           <div className="flex items-center gap-1">
             <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>{(dashboard as any).elements?.filter((el: any) => el.type === 'panel').length || 0} panels</span>
+            <span>{t('dashboard.list.panelsNum', { num: (dashboard as any).elements?.filter((el: any) => el.type === 'panel').length || 0 })}</span>
           </div>
           <div className="flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
@@ -307,7 +310,7 @@ function DashboardCard({
             className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
           >
             <Edit2 className="w-4 h-4" />
-            Edit
+            {t('common.edit')}
           </button>
           <button
             onClick={(e) => {
@@ -317,7 +320,7 @@ function DashboardCard({
             className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
           >
             <Copy className="w-4 h-4" />
-            Duplicate
+            {t('dashboard.list.duplicate')}
           </button>
           <button
             onClick={(e) => {
@@ -327,7 +330,7 @@ function DashboardCard({
             className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
           >
             <Download className="w-4 h-4" />
-            Export
+            {t('common.export')}
           </button>
           <hr className="my-1 border-gray-200 dark:border-gray-700" />
           <button
@@ -338,7 +341,7 @@ function DashboardCard({
             className="w-full px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center gap-2"
           >
             <Trash2 className="w-4 h-4" />
-            Delete
+            {t('common.delete')}
           </button>
         </div>
       )}

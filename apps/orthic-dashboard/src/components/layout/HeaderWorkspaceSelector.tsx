@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
@@ -28,6 +29,7 @@ interface HeaderWorkspaceSelectorProps {
 }
 
 export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { workspaces, currentWorkspace, switchWorkspace, switchError, clearSwitchError } =
     useAuthStore();
@@ -106,7 +108,7 @@ export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorPr
         )}
       >
         {/* Workspace Label */}
-        <span className="text-sm text-slate-500">Workspace</span>
+        <span className="text-sm text-slate-500">{t('header.workspace')}</span>
         <span className="text-slate-600">/</span>
 
         {/* Current Workspace */}
@@ -117,14 +119,14 @@ export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorPr
             <Icon className="h-4 w-4 text-slate-400" />
           )}
           <span className="font-medium text-white">
-            {currentWorkspace?.name || 'Select Workspace'}
+            {currentWorkspace?.name || t('workspace.selectWorkspace')}
           </span>
         </div>
 
         {/* Status Badge */}
         <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           <Circle className="h-1.5 w-1.5 fill-current" />
-          Active
+          {t('common.active')}
         </div>
 
         {/* Chevron */}
@@ -142,7 +144,7 @@ export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorPr
           {/* Dropdown Header */}
           <div className="px-4 py-2 border-b border-white/5">
             <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Switch Workspace
+              {t('workspace.switchWorkspace')}
             </p>
           </div>
 
@@ -206,7 +208,7 @@ export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorPr
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-dashed border-white/10">
               <Plus className="h-4 w-4 text-purple-400" />
             </div>
-            <span className="font-medium text-purple-400">Create Workspace</span>
+            <span className="font-medium text-purple-400">{t('workspace.create')}</span>
           </button>
         </div>
       )}
@@ -222,7 +224,7 @@ export function HeaderWorkspaceSelector({ className }: HeaderWorkspaceSelectorPr
         <div className="fixed bottom-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl bg-rose-500/10 border border-rose-500/20 backdrop-blur-xl animate-slide-up">
           <AlertCircle className="h-5 w-5 text-rose-500 shrink-0" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-rose-400">Failed to switch workspace</p>
+            <p className="text-sm font-medium text-rose-400">{t('workspace.switchFailed')}</p>
             <p className="text-xs text-rose-500/80 mt-0.5">{switchError}</p>
           </div>
           <button

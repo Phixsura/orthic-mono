@@ -3,6 +3,7 @@
  */
 
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   X,
   LineChart,
@@ -22,45 +23,46 @@ interface AddPanelModalProps {
 
 interface PanelTypeOption {
   type: PanelType;
-  name: string;
-  description: string;
+  nameKey: string;
+  descriptionKey: string;
   icon: React.ReactNode;
 }
 
 const PANEL_TYPES: PanelTypeOption[] = [
   {
     type: 'timeseries',
-    name: 'Time Series',
-    description: 'Line, area, or bar chart over time',
+    nameKey: 'dashboard.addPanel.timeSeries',
+    descriptionKey: 'dashboard.addPanel.timeSeriesDesc',
     icon: <LineChart className="w-8 h-8" />,
   },
   {
     type: 'pie',
-    name: 'Pie Chart',
-    description: 'Distribution visualization',
+    nameKey: 'dashboard.addPanel.pieChart',
+    descriptionKey: 'dashboard.addPanel.pieChartDesc',
     icon: <PieChart className="w-8 h-8" />,
   },
   {
     type: 'gauge',
-    name: 'Gauge',
-    description: 'Single value with thresholds',
+    nameKey: 'dashboard.addPanel.gauge',
+    descriptionKey: 'dashboard.addPanel.gaugeDesc',
     icon: <Gauge className="w-8 h-8" />,
   },
   {
     type: 'stat',
-    name: 'Stat',
-    description: 'Big number with trend',
+    nameKey: 'dashboard.addPanel.stat',
+    descriptionKey: 'dashboard.addPanel.statDesc',
     icon: <Hash className="w-8 h-8" />,
   },
   {
     type: 'text',
-    name: 'Text',
-    description: 'Markdown text panel',
+    nameKey: 'dashboard.addPanel.text',
+    descriptionKey: 'dashboard.addPanel.textDesc',
     icon: <FileText className="w-8 h-8" />,
   },
 ];
 
 export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
+  const { t } = useTranslation();
   const [selectedType, setSelectedType] = useState<PanelType | null>(null);
   const [panelTitle, setPanelTitle] = useState('');
   const [step, setStep] = useState<'type' | 'title'>('type');
@@ -69,8 +71,8 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
     setSelectedType(type);
     setStep('title');
     // Set default title based on type
-    const typeInfo = PANEL_TYPES.find((t) => t.type === type);
-    setPanelTitle(`New ${typeInfo?.name || 'Panel'}`);
+    const typeInfo = PANEL_TYPES.find((pt) => pt.type === type);
+    setPanelTitle(t('dashboard.addPanel.newPanel', { type: typeInfo ? t(typeInfo.nameKey) : t('dashboard.addPanel.panel') }));
   };
 
   const handleCreate = () => {
@@ -106,10 +108,10 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
             </div>
             <div>
               <h3 className="text-lg font-semibold text-slate-900">
-                {step === 'type' ? 'Add Panel' : 'Panel Title'}
+                {step === 'type' ? t('dashboard.addPanel.addPanel') : t('dashboard.addPanel.panelTitle')}
               </h3>
               <p className="text-xs text-slate-500">
-                {step === 'type' ? 'Choose visualization type' : 'Give your panel a name'}
+                {step === 'type' ? t('dashboard.addPanel.chooseType') : t('dashboard.addPanel.giveName')}
               </p>
             </div>
           </div>
@@ -135,10 +137,10 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
                     {option.icon}
                   </div>
                   <span className="text-sm font-semibold text-slate-700 group-hover:text-indigo-700">
-                    {option.name}
+                    {t(option.nameKey)}
                   </span>
                   <span className="text-xs text-slate-500 text-center mt-1.5 leading-relaxed">
-                    {option.description}
+                    {t(option.descriptionKey)}
                   </span>
                 </button>
               ))}
@@ -146,13 +148,13 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
           ) : (
             <>
               <p className="text-sm text-slate-600 mb-4">
-                Enter a title for your <span className="font-medium text-indigo-600">{PANEL_TYPES.find((t) => t.type === selectedType)?.name}</span> panel
+                {t('dashboard.addPanel.enterTitle')} <span className="font-medium text-indigo-600">{PANEL_TYPES.find((pt) => pt.type === selectedType) ? t(PANEL_TYPES.find((pt) => pt.type === selectedType)!.nameKey) : ''}</span>
               </p>
               <input
                 type="text"
                 value={panelTitle}
                 onChange={(e) => setPanelTitle(e.target.value)}
-                placeholder="Panel title"
+                placeholder={t('dashboard.addPanel.panelTitlePlaceholder')}
                 className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-900 placeholder-slate-400 transition-all"
                 autoFocus
                 onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
@@ -169,14 +171,14 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
                 onClick={handleBack}
                 className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all"
               >
-                Back
+                {t('common.back')}
               </button>
               <button
                 onClick={handleCreate}
                 disabled={!panelTitle.trim()}
                 className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm hover:shadow disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               >
-                Add Panel
+                {t('dashboard.addPanel.addPanel')}
               </button>
             </>
           ) : (
@@ -185,7 +187,7 @@ export function AddPanelModal({ isOpen, onClose, onAdd }: AddPanelModalProps) {
                 onClick={handleClose}
                 className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
             </div>
           )}
