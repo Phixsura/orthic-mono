@@ -66,3 +66,25 @@ impl Handler<PipelineContext> for TokenizerHandler {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_handler_name() {
+        let handler = TokenizerHandler::default();
+        assert_eq!(handler.name(), "tokenizer");
+    }
+
+    #[test]
+    fn test_handler_not_required() {
+        let handler = TokenizerHandler::default();
+        assert!(!handler.required(), "TokenizerHandler should be non-required");
+    }
+
+    #[test]
+    fn test_default_max_tokens() {
+        assert_eq!(DEFAULT_MAX_TOKENS, 1024);
+    }
+}
