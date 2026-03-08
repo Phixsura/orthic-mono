@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 // ============================================
 
 interface ComparisonData {
-  label: string;        // e.g., "vs 昨日", "vs 上周"
+  label: string;        // e.g., "vs yesterday", "vs last week"
   value: number;
   percent: number;      // Change percentage
   direction: 'up' | 'down' | 'neutral';
@@ -34,7 +34,7 @@ interface StatValueProps {
   // Extra info
   peakValue?: number;
   peakTime?: string;
-  unit?: string;  // e.g., "请求", "tokens"
+  unit?: string;  // e.g., "requests", "tokens"
   // Loading
   loading?: boolean;
 }

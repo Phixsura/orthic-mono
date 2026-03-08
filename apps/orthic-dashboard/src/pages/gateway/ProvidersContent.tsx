@@ -129,7 +129,7 @@ export function ProvidersContent() {
       if (result.success) {
         toast.success(t('gateway.connectedFoundModels', { num: result.models?.length || 0 }));
       } else {
-        toast.error(result.error || 'Connection failed');
+        toast.error(result.error || t('gateway.connectionFailed'));
       }
     } catch {
       toast.error(t('gateway.connectionTestFailed'));

@@ -559,9 +559,9 @@ function createGradient(ctx: CanvasRenderingContext2D, color: string, plotHeight
   if (!Number.isFinite(plotHeight) || plotHeight <= 0) {
     return null;
   }
-  // ========== 现代 Area Chart 渐变设计 ==========
-  // 基于 UI/UX Pro Max: Smooth gradient with multiple stops for depth
-  // 参考: Line Chart fill = 20% opacity, smooth fade to transparent
+  // ========== Modern Area Chart Gradient Design ==========
+  // Based on UI/UX Pro Max: Smooth gradient with multiple stops for depth
+  // Reference: Line Chart fill = 20% opacity, smooth fade to transparent
   const gradient = ctx.createLinearGradient(0, 0, 0, plotHeight);
   gradient.addColorStop(0, color + '50');    // 31% opacity at top (line)
   gradient.addColorStop(0.15, color + '40'); // 25% opacity
