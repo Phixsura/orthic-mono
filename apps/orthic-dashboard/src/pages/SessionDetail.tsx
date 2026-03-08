@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { sessionsApi } from '@/api/console';
 import { Card } from '@/components/ui';
 import { Hash, Coins, Clock, Zap, CheckCircle, XCircle } from 'lucide-react';
@@ -12,6 +13,7 @@ function costFmt(usd: number): string {
 
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { t } = useTranslation();
 
   const { data: detail, isLoading, error } = useQuery({
     queryKey: ['session-detail', id],
@@ -37,10 +39,10 @@ export function SessionDetailPage() {
     return (
       <div className="space-y-4">
         <Link to="/sessions" className="text-sm text-indigo-600 hover:text-indigo-700">
-          &larr; Back to Sessions
+          &larr; {t('sessions.backToSessions')}
         </Link>
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-8 text-center text-rose-700">
-          Session not found or failed to load.
+          {t('sessions.notFoundOrFailed')}
         </div>
       </div>
     );
@@ -54,7 +56,7 @@ export function SessionDetailPage() {
     <div className="space-y-6">
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-sm">
-        <Link to="/sessions" className="text-indigo-600 hover:text-indigo-700">Sessions</Link>
+        <Link to="/sessions" className="text-indigo-600 hover:text-indigo-700">{t('sessions.title')}</Link>
         <span className="text-slate-400">/</span>
         <span className="font-mono text-slate-700 truncate max-w-xs" title={detail.session_id}>
           {detail.session_id.length > 24
@@ -68,14 +70,14 @@ export function SessionDetailPage() {
         <Card>
           <div className="text-center">
             <Hash className="mx-auto h-5 w-5 text-slate-400 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Requests</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statRequests')}</p>
             <p className="text-xl font-semibold text-slate-900">{detail.request_count}</p>
           </div>
         </Card>
         <Card>
           <div className="text-center">
             <Zap className="mx-auto h-5 w-5 text-slate-400 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Tokens</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statTokens')}</p>
             <p className="text-xl font-semibold text-slate-900">
               {(detail.total_tokens_in + detail.total_tokens_out).toLocaleString()}
             </p>
@@ -84,28 +86,28 @@ export function SessionDetailPage() {
         <Card>
           <div className="text-center">
             <Coins className="mx-auto h-5 w-5 text-slate-400 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Cost</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statCost')}</p>
             <p className="text-xl font-semibold text-slate-900">{costFmt(detail.total_cost_usd)}</p>
           </div>
         </Card>
         <Card>
           <div className="text-center">
             <CheckCircle className="mx-auto h-5 w-5 text-emerald-500 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Success</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statSuccess')}</p>
             <p className="text-xl font-semibold text-emerald-600">{detail.success_count}</p>
           </div>
         </Card>
         <Card>
           <div className="text-center">
             <XCircle className="mx-auto h-5 w-5 text-rose-500 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Errors</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statErrors')}</p>
             <p className="text-xl font-semibold text-rose-600">{detail.error_count}</p>
           </div>
         </Card>
         <Card>
           <div className="text-center">
             <Clock className="mx-auto h-5 w-5 text-slate-400 mb-1" />
-            <p className="text-[10px] font-medium uppercase text-slate-400">Success Rate</p>
+            <p className="text-[10px] font-medium uppercase text-slate-400">{t('sessions.statSuccessRate')}</p>
             <p className="text-xl font-semibold text-slate-900">{successRate}%</p>
           </div>
         </Card>
@@ -113,7 +115,7 @@ export function SessionDetailPage() {
 
       {/* Timeline */}
       <Card>
-        <h3 className="text-sm font-semibold text-slate-900 mb-4">Request Timeline</h3>
+        <h3 className="text-sm font-semibold text-slate-900 mb-4">{t('sessions.requestTimeline')}</h3>
         <SessionTimeline requests={detail.requests} />
       </Card>
 
@@ -123,7 +125,7 @@ export function SessionDetailPage() {
           to={`/logs?session_id=${detail.session_id}`}
           className="text-indigo-600 hover:text-indigo-700"
         >
-          View all logs for this session &rarr;
+          {t('sessions.viewAllLogs')} &rarr;
         </Link>
       </div>
     </div>
