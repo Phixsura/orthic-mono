@@ -40,11 +40,11 @@ interface FilterItem {
   name: string;
 }
 
-const DIMENSION_CONFIG: Record<FilterDimension, { label: string; icon: React.ElementType; color: string }> = {
-  route: { label: 'Route', icon: Network, color: '#10B981' },
-  provider: { label: 'Provider', icon: Server, color: '#6366F1' },
-  api_key: { label: 'API Key', icon: Key, color: '#F59E0B' },
-  model: { label: 'Model', icon: Cpu, color: '#8B5CF6' },
+const DIMENSION_CONFIG: Record<FilterDimension, { labelKey: string; icon: React.ElementType; color: string }> = {
+  route: { labelKey: 'metrics.route', icon: Network, color: '#10B981' },
+  provider: { labelKey: 'metrics.provider', icon: Server, color: '#6366F1' },
+  api_key: { labelKey: 'metrics.apiKey', icon: Key, color: '#F59E0B' },
+  model: { labelKey: 'metrics.model', icon: Cpu, color: '#8B5CF6' },
 };
 
 const MAX_FILTER_SELECTIONS = 3;
@@ -344,6 +344,7 @@ function Sparkline({
   height?: number;
   onClick?: () => void;
 }) {
+  const { t } = useTranslation();
   if (!data || data.length === 0) return null;
 
   const max = Math.max(...data);
@@ -377,7 +378,7 @@ function Sparkline({
         strokeLinejoin="round"
       />
       {onClick && (
-        <title>Click to view trend details</title>
+        <title>{t('costs.clickToViewTrend')}</title>
       )}
     </svg>
   );
@@ -506,7 +507,7 @@ function CrossFilter({
                 }}
               >
                 <Icon className="w-3.5 h-3.5" style={{ color: config.color }} />
-                <span>{config.label}</span>
+                <span>{t(config.labelKey)}</span>
                 <ChevronDown className={cn("w-3 h-3 transition-transform", isActive && "rotate-180")} />
               </button>
 
@@ -517,7 +518,7 @@ function CrossFilter({
                   <div className="p-2 border-b border-slate-100">
                     <input
                       type="text"
-                      placeholder={`${t('common.search')} ${config.label}...`}
+                      placeholder={`${t('common.search')} ${t(config.labelKey)}...`}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -643,7 +644,7 @@ function CrossFilterResults({
             <div key={breakdown.dimension} className="bg-white rounded-lg p-3 border border-slate-200">
               <div className="flex items-center gap-2 mb-3">
                 <Icon className="w-3.5 h-3.5" style={{ color: config.color }} />
-                <span className="text-xs font-medium text-slate-600">{config.label} {t('costs.distribution')}</span>
+                <span className="text-xs font-medium text-slate-600">{t(config.labelKey)} {t('costs.distribution')}</span>
               </div>
               <div className="space-y-2">
                 {breakdown.items.slice(0, 5).map((item, idx) => (
@@ -2022,14 +2023,14 @@ export function CostsTab({
             loading={loading}
           />
           <MetricCard
-            title="Input Tokens"
+            title={t('metrics.inputTokens')}
             value={formatCompactNumber(displayInputTokens)}
             subtitle={`${t('costs.share')} ${formatPercent(displayInputCostRatio)}`}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
-            title="Output Tokens"
+            title={t('metrics.outputTokens')}
             value={formatCompactNumber(displayOutputTokens)}
             subtitle={`${t('costs.share')} ${formatPercent(displayOutputCostRatio)}`}
             icon={Zap}

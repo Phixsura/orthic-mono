@@ -129,7 +129,9 @@
     "resetFailed": "重置密码失败，链接可能已过期。",
     "passwordResetComplete": "密码重置完成",
     "passwordResetCompleteDesc": "您的密码已成功重置。您现在可以使用新密码登录。",
-    "signInButton": "登录"
+    "signInButton": "登录",
+    "brandName": "Orthic AI",
+    "brandSubtitle": "企业级网关"
   },
   "time": {
     "15m": "15分",
@@ -444,6 +446,11 @@
     "versionConflict": "版本冲突 - 请重新加载",
     "unsavedChanges": "有未保存的更改",
     "saveFailed": "保存仪表盘失败，请重试。",
+    "configureAlert": "配置告警",
+    "condition": "条件",
+    "greaterThan": "大于 (>)",
+    "lessThan": "小于 (<)",
+    "saveAlert": "保存告警",
     "apiKeys": {
       "title": "API Key 指标",
       "description": "监控每个 API Key 的使用情况和性能",
@@ -715,7 +722,30 @@
     "copyPrefix": "复制前缀",
     "noApiKeysEmpty": "暂无 API Key",
     "createKeyToAuth": "创建 Key 以验证您的 API 请求",
-    "newApiKey": "新 API Key"
+    "newApiKey": "新 API Key",
+    "baseUrlRequired": "该提供商需要填写 Base URL",
+    "selectProviderRequired": "请选择一个提供商",
+    "requiredFields": "必填字段：{{fields}}",
+    "authRequired": "需要提供 API Key 或自定义请求头进行身份验证",
+    "providerNameHint": "用于标识此提供商的描述性名称",
+    "configuration": "配置",
+    "selectOption": "请选择...",
+    "baseUrlHint": "提供商 API 的基础 URL",
+    "advancedConfiguration": "高级配置",
+    "hide": "隐藏",
+    "show": "显示",
+    "useCustomHost": "使用自定义地址",
+    "customHostHint": "覆盖默认端点 URL。适用于代理、Azure OpenAI 或自托管服务。",
+    "customHeaders": "自定义请求头",
+    "addHeader": "添加请求头",
+    "customHeadersDesc": "添加自定义 HTTP 请求头用于身份验证或路由。适用于 Azure OpenAI（api-key 请求头）、企业网关或自定义认证方案。",
+    "headerNamePlaceholder": "请求头名称（如 api-key）",
+    "headerValuePlaceholder": "请求头值",
+    "noCustomHeaders": "暂无自定义请求头。点击\"添加请求头\"来添加。",
+    "availableModels": "可用模型（{{enabled}}/{{total}} 已启用）",
+    "deselectAll": "取消全选",
+    "selectAll": "全选",
+    "modelsSelectionHint": "选择要为此提供商启用的模型。禁用的模型将不可在路由中使用。"
   },
   "apiKeys": {
     "createSuccess": "API Key 创建成功",
@@ -1183,6 +1213,16 @@
     "trend": "趋势",
     "noMatchingRoutes": "没有匹配的路由",
     "noRouteData": "暂无路由数据",
+    "showingRoutes": "显示 {{shown}} / {{total}} 条路由",
+    "feature": {
+      "guardrails": "护栏",
+      "cache": "缓存",
+      "quota": "配额",
+      "prompt": "提示词",
+      "transform": "转换",
+      "logging": "日志",
+      "retry": "重试"
+    },
     "strategy": {
       "single": "单一目标",
       "failover": "故障转移",
@@ -1674,6 +1714,7 @@
     "periodDown": "环比下降",
     "anomaly": "异常项",
     "anomalies": "异常",
+    "clickToViewTrend": "点击查看趋势详情",
     "escOrClickToClose": "ESC 或点击外部关闭",
     "avgPerRequestCost": "平均单次成本",
     "actualUnitPrice": "实际单价",
@@ -1761,6 +1802,15 @@
     },
     "openrouter": {
       "description": "多模型聚合网关 (300+)"
+    },
+    "mistral": {
+      "description": "Mistral、Mixtral、Codestral"
+    },
+    "awsBedrock": {
+      "description": "Claude、Llama、Titan、Nova"
+    },
+    "cohere": {
+      "description": "Command、Embed、Rerank"
     },
     "azureOpenai": {
       "description": "Azure 托管 OpenAI 模型"
@@ -1945,6 +1995,7 @@
       "description": "高吞吐推理服务器"
     },
     "custom": {
+      "label": "自定义提供商",
       "description": "自定义 OpenAI 兼容 API"
     }
   },

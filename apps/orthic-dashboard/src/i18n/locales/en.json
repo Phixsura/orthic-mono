@@ -130,7 +130,9 @@
     "resetFailed": "Failed to reset password. The link may have expired.",
     "passwordResetComplete": "Password Reset Complete",
     "passwordResetCompleteDesc": "Your password has been successfully reset. You can now sign in with your new password.",
-    "signInButton": "Sign In"
+    "signInButton": "Sign In",
+    "brandName": "Orthic AI",
+    "brandSubtitle": "Enterprise Gateway"
   },
   "time": {
     "15m": "15m",
@@ -445,6 +447,11 @@
     "versionConflict": "Version conflict - Please reload",
     "unsavedChanges": "Unsaved changes",
     "saveFailed": "Failed to save dashboard. Please try again.",
+    "configureAlert": "Configure Alert",
+    "condition": "Condition",
+    "greaterThan": "Greater than (>)",
+    "lessThan": "Less than (<)",
+    "saveAlert": "Save Alert",
     "apiKeys": {
       "title": "API Key Metrics",
       "description": "Monitor usage and performance by API key",
@@ -883,7 +890,30 @@
     "copyPrefix": "Copy prefix",
     "noApiKeysEmpty": "No API keys",
     "createKeyToAuth": "Create a key to authenticate your API requests",
-    "newApiKey": "New API Key"
+    "newApiKey": "New API Key",
+    "baseUrlRequired": "Base URL is required for this provider",
+    "selectProviderRequired": "Please select a provider",
+    "requiredFields": "Required fields: {{fields}}",
+    "authRequired": "API key or custom headers are required for authentication",
+    "providerNameHint": "A descriptive name to identify this provider",
+    "configuration": "Configuration",
+    "selectOption": "Select...",
+    "baseUrlHint": "The base URL for the provider's API endpoint",
+    "advancedConfiguration": "Advanced Configuration",
+    "hide": "Hide",
+    "show": "Show",
+    "useCustomHost": "Use Custom Host",
+    "customHostHint": "Override the default endpoint URL. Useful for proxies, Azure OpenAI, or self-hosted services.",
+    "customHeaders": "Custom Headers",
+    "addHeader": "Add Header",
+    "customHeadersDesc": "Add custom HTTP headers for authentication or routing. Useful for Azure OpenAI (api-key header), enterprise gateways, or custom auth schemes.",
+    "headerNamePlaceholder": "Header name (e.g., api-key)",
+    "headerValuePlaceholder": "Header value",
+    "noCustomHeaders": "No custom headers configured. Click \"Add Header\" to add one.",
+    "availableModels": "Available Models ({{enabled}}/{{total}} enabled)",
+    "deselectAll": "Deselect All",
+    "selectAll": "Select All",
+    "modelsSelectionHint": "Select which models to enable for this provider. Disabled models won't be available in routes."
   },
   "apiKeys": {
     "createSuccess": "API key created successfully",
@@ -1351,6 +1381,16 @@
     "trend": "Trend",
     "noMatchingRoutes": "No matching routes",
     "noRouteData": "No route data yet",
+    "showingRoutes": "Showing {{shown}} of {{total}} routes",
+    "feature": {
+      "guardrails": "Guardrails",
+      "cache": "Cache",
+      "quota": "Quota",
+      "prompt": "Prompt",
+      "transform": "Transform",
+      "logging": "Logging",
+      "retry": "Retry"
+    },
     "strategy": {
       "single": "Single target",
       "failover": "Failover",
@@ -1676,6 +1716,7 @@
     "periodDown": "Period Over Period Down",
     "anomaly": "Anomaly",
     "anomalies": "anomalies",
+    "clickToViewTrend": "Click to view trend details",
     "escOrClickToClose": "ESC or click outside to close",
     "avgPerRequestCost": "Average per-request cost",
     "actualUnitPrice": "Actual unit price",
@@ -1763,6 +1804,15 @@
     },
     "openrouter": {
       "description": "Multi-model aggregation gateway (300+)"
+    },
+    "mistral": {
+      "description": "Mistral, Mixtral, Codestral"
+    },
+    "awsBedrock": {
+      "description": "Claude, Llama, Titan, Nova"
+    },
+    "cohere": {
+      "description": "Command, Embed, Rerank"
     },
     "azureOpenai": {
       "description": "Azure-hosted OpenAI models"
@@ -1947,6 +1997,7 @@
       "description": "High-throughput inference server"
     },
     "custom": {
+      "label": "Custom Provider",
       "description": "Custom OpenAI-compatible API"
     }
   },
