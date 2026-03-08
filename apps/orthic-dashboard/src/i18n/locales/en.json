@@ -2207,5 +2207,11 @@
       "prompt": "Prompt",
       "response": "Response"
     }
+  },
+  "errors": {
+    "unexpected": "An unexpected error occurred",
+    "forbidden": "You do not have permission to perform this action",
+    "tooManyRequests": "Too many requests. Please try again later.",
+    "serverError": "Server error. Please try again later."
   }
 }
