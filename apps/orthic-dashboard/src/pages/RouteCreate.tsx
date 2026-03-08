@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 
 // ============================================================================
 // Types
@@ -220,6 +221,7 @@ function Section({
 export function RouteCreatePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
 
   // ─────────────────────────────────────────────────────────────────────────
   // Basic Info State
@@ -1032,7 +1034,7 @@ export function RouteCreatePage() {
                     <div className="grid gap-2 sm:grid-cols-2">
                       <Input
                         label="Pattern (regex)"
-                        placeholder="e.g., 代码|编程|code"
+                        placeholder={t('routes.semanticPlaceholder')}
                         value={intent.pattern}
                         onChange={(e) => updateIntent(intent.id, 'pattern', e.target.value)}
                       />

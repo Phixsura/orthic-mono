@@ -9,6 +9,7 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { cn } from '@/lib/utils';
+import i18n from '@/i18n';
 
 // Custom styles to override uPlot defaults for Grafana-like appearance
 // The legend is positioned at the BOTTOM of the chart area, INSIDE the panel
@@ -478,7 +479,7 @@ function formatYear(ts: number): string {
   return `${date.getFullYear()}`;
 }
 
-// Full datetime format for tooltip: yyyy年MM月dd日 HH:mm:ss
+// Full datetime format for tooltip
 function formatFullDateTime(ts: number): string {
   const date = new Date(ts * 1000);
   const year = date.getFullYear();
@@ -487,7 +488,8 @@ function formatFullDateTime(ts: number): string {
   const hours = date.getHours().toString().padStart(2, '0');
   const minutes = date.getMinutes().toString().padStart(2, '0');
   const seconds = date.getSeconds().toString().padStart(2, '0');
-  return `${year}年${month}月${day}日 ${hours}:${minutes}:${seconds}`;
+  const datePart = i18n.t('common.dateFormat', { year, month, day });
+  return `${datePart} ${hours}:${minutes}:${seconds}`;
 }
 
 /**
@@ -616,7 +618,7 @@ function tooltipPlugin(): uPlot.Plugin {
       return;
     }
 
-    // Build tooltip content - show full datetime: yyyy年MM月dd日 hh:mm:ss
+    // Build tooltip content - show full datetime
     let html = `<div style="color: #9CA3AF; margin-bottom: 6px; font-weight: 500;">${formatFullDateTime(timestamp)}</div>`;
 
     for (let i = 1; i < u.series.length; i++) {

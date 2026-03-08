@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { TrendingUp, TrendingDown, Minus, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getDateLocale } from '@/i18n';
+import { useTranslation } from 'react-i18next';
 
 // ============================================
 // Types
@@ -272,6 +273,7 @@ export function StatValue({
   unit,
   loading = false,
 }: StatValueProps) {
+  const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState<'top' | 'bottom'>('bottom');
   const containerRef = useRef<HTMLSpanElement>(null);
@@ -400,7 +402,7 @@ export function StatValue({
             {peakValue !== undefined && (
               <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
                 <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span className="text-xs text-slate-500">峰值</span>
+                <span className="text-xs text-slate-500">{t('common.peak')}</span>
                 <span className="text-xs font-medium text-slate-700 tabular-nums">
                   {formatCompact(peakValue, format)}
                 </span>
@@ -413,7 +415,7 @@ export function StatValue({
             {/* Sparkline in Tooltip (larger) */}
             {sparkline && sparkline.values.length > 1 && (
               <div className="mt-3 pt-3 border-t border-slate-100">
-                <div className="text-xs text-slate-500 mb-2">趋势</div>
+                <div className="text-xs text-slate-500 mb-2">{t('common.trend')}</div>
                 <Sparkline
                   values={sparkline.values}
                   color={sparklineColor}
