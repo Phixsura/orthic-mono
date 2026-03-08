@@ -917,9 +917,6 @@ export function RoutesTab({
   isDemo?: boolean;
   demoData?: DemoMetrics;
 }) {
-  // These props are kept for future API integration
-  void _timeRange; void _includeSynthetic; void _customStartDate; void _customEndDate;
-
   const { t } = useTranslation();
 
   // State

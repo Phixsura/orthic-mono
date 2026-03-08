@@ -189,13 +189,13 @@ export function RegisterPage() {
                 />
                 <span className="text-sm text-gray-600 dark:text-gray-400">
                   {t('auth.agreeToTerms')}{' '}
-                  <a href="#" className="text-primary-600 hover:text-primary-700 dark:text-primary-400">
+                  <span className="text-primary-600 dark:text-primary-400">
                     {t('auth.termsOfService')}
-                  </a>{' '}
+                  </span>{' '}
                   {t('auth.and')}{' '}
-                  <a href="#" className="text-primary-600 hover:text-primary-700 dark:text-primary-400">
+                  <span className="text-primary-600 dark:text-primary-400">
                     {t('auth.privacyPolicy')}
-                  </a>
+                  </span>
                 </span>
               </label>
             </div>
