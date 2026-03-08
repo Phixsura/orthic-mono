@@ -123,28 +123,20 @@ export function AlertsPage() {
   });
 
   // Fetch alert rules
-  const { data: rulesData, isLoading: rulesLoading, refetch: refetchRules } = useQuery({
+  const { data: rulesData, isLoading: rulesLoading, error: rulesError, refetch: refetchRules } = useQuery({
     queryKey: ['alert-rules'],
     queryFn: async () => {
-      try {
-        const response = await consoleApi.get<AlertRuleListResponse>('/alerts/rules');
-        return response.data.items;
-      } catch {
-        return [] as AlertRule[];
-      }
+      const response = await consoleApi.get<AlertRuleListResponse>('/alerts/rules');
+      return response.data.items;
     },
   });
 
   // Fetch alert history
-  const { data: historyData, isLoading: historyLoading } = useQuery({
+  const { data: historyData, isLoading: historyLoading, error: historyError } = useQuery({
     queryKey: ['alert-history'],
     queryFn: async () => {
-      try {
-        const response = await consoleApi.get<AlertHistoryListResponse>('/alerts/history');
-        return response.data.items;
-      } catch {
-        return [] as AlertHistory[];
-      }
+      const response = await consoleApi.get<AlertHistoryListResponse>('/alerts/history');
+      return response.data.items;
     },
     enabled: activeTab === 'history',
   });
@@ -376,6 +368,12 @@ export function AlertsPage() {
           </div>
         )}
       </div>
+
+      {(rulesError || historyError) && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Failed to load alert data. Please try again.
+        </div>
+      )}
 
       {/* Configuration Tab */}
       {activeTab === 'configuration' && (
