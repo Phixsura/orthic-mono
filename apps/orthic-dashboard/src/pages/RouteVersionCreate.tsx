@@ -764,6 +764,11 @@ export function RouteVersionCreatePage() {
   // ─────────────────────────────────────────────────────────────────────────
   // Handlers
   // ─────────────────────────────────────────────────────────────────────────
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!['semantic'].includes(strategy)) {
       const validTargets = targets.filter((t) => t.provider_id && t.model);
@@ -896,6 +901,7 @@ export function RouteVersionCreatePage() {
             </div>
           </div>
 
+          <form onSubmit={handleFormSubmit} className="space-y-4">
           {/* Version Control */}
           <Card>
             <div className="p-4">
@@ -911,6 +917,7 @@ export function RouteVersionCreatePage() {
                   {(['patch', 'minor', 'major'] as const).map((bump) => (
                     <button
                       key={bump}
+                      type="button"
                       onClick={() => setVersionBump(bump)}
                       className={`px-4 py-2 text-sm font-medium transition-colors ${
                         versionBump === bump
@@ -984,7 +991,7 @@ export function RouteVersionCreatePage() {
                     {strategy === 'fallback' ? 'Fallback Chain' : strategy === 'smart' ? 'Candidate Models' : 'Targets'}
                   </label>
                   {strategy === 'weighted' && (
-                    <button onClick={distributeWeights} className="text-sm text-primary-600 hover:text-primary-700">
+                    <button type="button" onClick={distributeWeights} className="text-sm text-primary-600 hover:text-primary-700">
                       Distribute evenly
                     </button>
                   )}
@@ -1056,6 +1063,7 @@ export function RouteVersionCreatePage() {
                         </div>
                       )}
                       <button
+                        type="button"
                         onClick={() => removeTarget(target.id)}
                         disabled={targets.length === 1}
                         className="mt-1 rounded p-1 text-gray-400 hover:bg-error-50 hover:text-error-600 disabled:opacity-50 dark:hover:bg-error-900/20"
@@ -1072,7 +1080,7 @@ export function RouteVersionCreatePage() {
                 ))}
 
                 {(strategy !== 'single' || targets.length === 0) && (
-                  <Button variant="secondary" onClick={addTarget} icon={<Plus className="h-4 w-4" />} className="w-full">
+                  <Button type="button" variant="secondary" onClick={addTarget} icon={<Plus className="h-4 w-4" />} className="w-full">
                     Add {strategy === 'fallback' ? 'Fallback' : strategy === 'smart' ? 'Candidate' : 'Target'}
                   </Button>
                 )}
@@ -1134,13 +1142,13 @@ export function RouteVersionCreatePage() {
                           ))}
                         </select>
                       </div>
-                      <button onClick={() => removeIntent(intent.id)} disabled={semanticIntents.length === 1} className="mt-1 rounded p-1 text-gray-400 hover:text-error-600 disabled:opacity-50">
+                      <button type="button" onClick={() => removeIntent(intent.id)} disabled={semanticIntents.length === 1} className="mt-1 rounded p-1 text-gray-400 hover:text-error-600 disabled:opacity-50">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
                 ))}
-                <Button variant="secondary" onClick={addIntent} icon={<Plus className="h-4 w-4" />} className="w-full">
+                <Button type="button" variant="secondary" onClick={addIntent} icon={<Plus className="h-4 w-4" />} className="w-full">
                   Add Intent Rule
                 </Button>
               </div>
@@ -1321,11 +1329,12 @@ export function RouteVersionCreatePage() {
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 border-t border-gray-200 pt-6 dark:border-gray-700">
-            <Button variant="secondary" onClick={() => navigate(`/gateway/routes/${routeId}`)}>Cancel</Button>
-            <Button onClick={handleSubmit} loading={createMutation.isPending}>
+            <Button type="button" variant="secondary" onClick={() => navigate(`/gateway/routes/${routeId}`)}>Cancel</Button>
+            <Button type="submit" loading={createMutation.isPending}>
               Save Configuration
             </Button>
           </div>
+          </form>
         </div>
 
         {/* Preview Panel - 2 columns */}
