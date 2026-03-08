@@ -72,12 +72,12 @@ interface AlertHistoryListResponse {
 
 // Metric options for alert configuration
 const ALERT_METRICS = [
-  { value: 'cost.daily', label: 'Daily Cost' },
-  { value: 'cost.monthly', label: 'Monthly Cost' },
-  { value: 'requests.rate', label: 'Request Rate' },
-  { value: 'errors.rate', label: 'Error Rate' },
-  { value: 'latency.p95', label: 'P95 Latency' },
-  { value: 'tokens.daily', label: 'Daily Tokens' },
+  { value: 'cost.daily', labelKey: 'alerts.metricDailyCost' },
+  { value: 'cost.monthly', labelKey: 'alerts.metricMonthlyCost' },
+  { value: 'requests.rate', labelKey: 'alerts.metricRequestRate' },
+  { value: 'errors.rate', labelKey: 'alerts.metricErrorRate' },
+  { value: 'latency.p95', labelKey: 'alerts.metricP95Latency' },
+  { value: 'tokens.daily', labelKey: 'alerts.metricDailyTokens' },
 ];
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -174,7 +174,7 @@ export function AlertsPage() {
       toast.success(t('alerts.ruleDeleted'));
     },
     onError: () => {
-      toast.error('Failed to delete alert rule');
+      toast.error(t('alerts.deleteFailed'));
     },
   });
 
@@ -186,7 +186,7 @@ export function AlertsPage() {
       queryClient.invalidateQueries({ queryKey: ['alert-rules'] });
     },
     onError: () => {
-      toast.error('Failed to update alert rule status');
+      toast.error(t('alerts.toggleFailed'));
     },
   });
 
@@ -382,7 +382,7 @@ export function AlertsPage() {
 
       {(rulesError || historyError) && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          Failed to load alert data. Please try again.
+          {t('alerts.loadFailed')}
         </div>
       )}
 
@@ -425,7 +425,7 @@ export function AlertsPage() {
                         </StatusBadge>
                       </div>
                       <p className="mt-0.5 text-sm text-slate-500">
-                        {ALERT_METRICS.find((m) => m.value === rule.metric)?.label || rule.metric}{' '}
+                        {(() => { const m = ALERT_METRICS.find((m) => m.value === rule.metric); return m ? t(m.labelKey) : rule.metric; })()}{' '}
                         {CONDITION_LABELS[rule.condition]} {rule.threshold}
                         {rule.webhook_url && (
                           <span className="ml-2 text-indigo-500">{t('alerts.webhookConfigured')}</span>
@@ -566,7 +566,7 @@ export function AlertsPage() {
                                 : 'pending'
                           }
                         >
-                          {entry.status}
+                          {t(`alerts.status_${entry.status}`, entry.status)}
                         </StatusBadge>
                       </td>
                     </tr>
@@ -638,7 +638,7 @@ export function AlertsPage() {
             >
               {ALERT_METRICS.map((m) => (
                 <option key={m.value} value={m.value}>
-                  {m.label}
+                  {t(m.labelKey)}
                 </option>
               ))}
             </select>

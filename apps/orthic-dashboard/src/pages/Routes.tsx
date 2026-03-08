@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,13 +16,13 @@ import { Plus, Trash2, Edit2, Search, Settings2, Play, Tag, Zap } from 'lucide-r
 import { formatDateTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
-const STRATEGY_OPTIONS: { value: RoutingStrategy; label: string; description: string }[] = [
-  { value: 'single', label: 'Single', description: 'Route to a single provider/model' },
-  { value: 'fallback', label: 'Fallback', description: 'Try providers in order until one succeeds' },
-  { value: 'weighted', label: 'Weighted', description: 'Distribute traffic by weight' },
-  { value: 'round_robin', label: 'Round Robin', description: 'Distribute evenly across providers' },
-  { value: 'semantic', label: 'Semantic', description: 'Route based on request content' },
-  { value: 'smart', label: 'Smart', description: 'AI-powered routing decisions' },
+const STRATEGY_OPTIONS: { value: RoutingStrategy; labelKey: string; descKey: string }[] = [
+  { value: 'single', labelKey: 'routes.strategySingle', descKey: 'routes.strategySingleDesc' },
+  { value: 'fallback', labelKey: 'routes.strategyFallback', descKey: 'routes.strategyFallbackDesc' },
+  { value: 'weighted', labelKey: 'routes.strategyWeighted', descKey: 'routes.strategyWeightedDesc' },
+  { value: 'round_robin', labelKey: 'routes.strategyRoundRobin', descKey: 'routes.strategyRoundRobinDesc' },
+  { value: 'semantic', labelKey: 'routes.strategySemantic', descKey: 'routes.strategySemanticDesc' },
+  { value: 'smart', labelKey: 'routes.strategySmart', descKey: 'routes.strategySmartDesc' },
 ];
 
 // Default YAML template for single strategy
@@ -44,6 +45,7 @@ interface ConfigFormData {
 }
 
 export function RoutesPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -92,10 +94,10 @@ export function RoutesPage() {
       setEditModalOpen(false);
       setSelectedRoute(null);
       resetForms();
-      toast.success('Route updated successfully');
+      toast.success(t('routes.routeUpdated'));
     },
     onError: (error: Error) => {
-      toast.error(`Failed to update route: ${error.message}`);
+      toast.error(t('routes.updateFailed', { message: error.message }));
     },
   });
 
@@ -106,10 +108,10 @@ export function RoutesPage() {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       setDeleteConfirmOpen(false);
       setSelectedRoute(null);
-      toast.success('Route deleted');
+      toast.success(t('routes.routeDeleted'));
     },
     onError: () => {
-      toast.error('Failed to delete route');
+      toast.error(t('routes.deleteFailed'));
     },
   });
 
@@ -120,7 +122,7 @@ export function RoutesPage() {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
     },
     onError: () => {
-      toast.error('Failed to update route status');
+      toast.error(t('routes.toggleFailed'));
     },
   });
 
@@ -133,10 +135,10 @@ export function RoutesPage() {
       queryClient.invalidateQueries({ queryKey: ['route', selectedRouteDetail?.id] });
       setConfigModalOpen(false);
       resetConfigForm();
-      toast.success('Configuration created');
+      toast.success(t('routes.configCreated'));
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create config: ${error.message}`);
+      toast.error(t('routes.configCreateFailed', { message: error.message }));
     },
   });
 
@@ -148,10 +150,10 @@ export function RoutesPage() {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       queryClient.invalidateQueries({ queryKey: ['route', selectedRouteDetail?.id] });
       setActivateConfirmConfig(null);
-      toast.success('Configuration activated');
+      toast.success(t('routes.configActivated'));
     },
     onError: () => {
-      toast.error('Failed to activate configuration');
+      toast.error(t('routes.configActivateFailed'));
     },
   });
 
@@ -186,7 +188,7 @@ export function RoutesPage() {
       setSelectedRouteDetail(detail);
       setConfigModalOpen(true);
     } catch {
-      toast.error('Failed to load route configurations');
+      toast.error(t('routes.configLoadFailed'));
     }
   };
 
@@ -219,7 +221,7 @@ export function RoutesPage() {
   const getProviderName = (providerId: string | null) => {
     if (!providerId || !providersData?.data) return 'Unknown';
     const provider = providersData.data.find((p) => p.id === providerId);
-    return provider?.name || providerId.substring(0, 8) + '...';
+    return provider?.name || `${providerId.substring(0, 8)}...`;
   };
 
   const filteredRoutes = data?.data?.filter((route) =>
@@ -234,20 +236,20 @@ export function RoutesPage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search routes..."
+            placeholder={t('routes.searchRoutes')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input pl-9"
           />
         </div>
         <Button onClick={() => navigate('/routes/create')} icon={<Plus className="h-4 w-4" />}>
-          Create Route
+          {t('routes.createRoute')}
         </Button>
       </div>
 
       {(routesError || providersError) && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          Failed to load routes. Please try again.
+          {t('routes.loadFailed')}
         </div>
       )}
 
@@ -273,7 +275,7 @@ export function RoutesPage() {
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-gray-900 dark:text-white truncate">{route.name}</h3>
                     <StatusBadge status={route.enabled ? 'active' : 'inactive'}>
-                      {route.enabled ? 'Active' : 'Inactive'}
+                      {route.enabled ? t('common.active') : t('common.inactive')}
                     </StatusBadge>
                   </div>
 
@@ -298,7 +300,7 @@ export function RoutesPage() {
                     )}
                   </div>
 
-                  <p className="mt-2 text-xs text-gray-400">Created {formatDateTime(route.created_at)}</p>
+                  <p className="mt-2 text-xs text-gray-400">{t('routes.created')} {formatDateTime(route.created_at)}</p>
                 </div>
               </div>
 
@@ -309,14 +311,14 @@ export function RoutesPage() {
                   className="flex items-center gap-1 text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400"
                 >
                   <Settings2 className="h-4 w-4" />
-                  Configs
+                  {t('routes.configs')}
                 </button>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => toggleMutation.mutate({ id: route.id, enabled: !route.enabled })}
                     className="text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
                   >
-                    {route.enabled ? 'Disable' : 'Enable'}
+                    {route.enabled ? t('common.disable') : t('common.enable')}
                   </button>
                   <button
                     onClick={() => handleEdit(route)}
@@ -344,12 +346,12 @@ export function RoutesPage() {
             <div className="mx-auto h-12 w-12 rounded-xl bg-gray-100 p-3 dark:bg-gray-800">
               <Zap className="h-6 w-6 text-gray-400" />
             </div>
-            <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">No routes yet</h3>
+            <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">{t('routes.noRoutes')}</h3>
             <p className="mt-2 text-sm text-gray-500">
-              Create a route to start directing requests to your providers
+              {t('routes.noRoutesDesc')}
             </p>
             <Button className="mt-4" onClick={() => navigate('/routes/create')}>
-              Create Your First Route
+              {t('routes.createFirstRoute')}
             </Button>
           </div>
         </Card>
@@ -363,26 +365,26 @@ export function RoutesPage() {
           setSelectedRoute(null);
           resetForms();
         }}
-        title="Edit Route"
+        title={t('routes.editRoute')}
         size="lg"
       >
         <div className="space-y-6">
           {/* Basic Info */}
           <div className="space-y-4">
-            <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Basic Information</h4>
+            <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.basicInfo')}</h4>
             <Input
-              label="Route Name"
-              placeholder="e.g., Production GPT-4"
+              label={t('routes.routeNameLabel')}
+              placeholder={t('routes.routeNamePlaceholder')}
               value={routeForm.name}
               onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
-              hint="A friendly name to identify this route"
+              hint={t('routes.routeNameHint')}
             />
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Description
+                {t('routes.description')}
               </label>
               <textarea
-                placeholder="Optional description..."
+                placeholder={t('routes.descriptionPlaceholder')}
                 value={routeForm.description}
                 onChange={(e) => setRouteForm({ ...routeForm, description: e.target.value })}
                 className="input min-h-[80px]"
@@ -394,7 +396,7 @@ export function RoutesPage() {
           {!editModalOpen && (
             <div className="space-y-4 border-t border-gray-200 pt-6 dark:border-gray-700">
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Initial Configuration</h4>
+                <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.initialConfig')}</h4>
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -402,7 +404,7 @@ export function RoutesPage() {
                     onChange={(e) => setIncludeInitialConfig(e.target.checked)}
                     className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                   />
-                  <span className="text-sm text-gray-600 dark:text-gray-400">Include config</span>
+                  <span className="text-sm text-gray-600 dark:text-gray-400">{t('routes.includeConfig')}</span>
                 </label>
               </div>
 
@@ -410,14 +412,14 @@ export function RoutesPage() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <Input
-                      label="Tag"
-                      placeholder="e.g., latest, v1.0, canary"
+                      label={t('routes.tag')}
+                      placeholder={t('routes.tagPlaceholder')}
                       value={configForm.tag}
                       onChange={(e) => setConfigForm({ ...configForm, tag: e.target.value })}
                     />
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                        Strategy
+                        {t('routes.strategyLabel')}
                       </label>
                       <select
                         value={configForm.strategy}
@@ -428,7 +430,7 @@ export function RoutesPage() {
                       >
                         {STRATEGY_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {t(opt.labelKey)}
                           </option>
                         ))}
                       </select>
@@ -437,7 +439,7 @@ export function RoutesPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                      Configuration (YAML)
+                      {t('routes.configYaml')}
                     </label>
                     <textarea
                       value={configForm.config_yaml}
@@ -450,7 +452,7 @@ export function RoutesPage() {
       weight: 100"
                     />
                     <p className="mt-1 text-xs text-gray-500">
-                      Define routing targets and configuration in YAML format
+                      {t('routes.configYamlHint')}
                     </p>
                   </div>
                 </div>
@@ -466,13 +468,13 @@ export function RoutesPage() {
                 resetForms();
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={handleUpdateRoute}
               loading={updateMutation.isPending}
             >
-              Save Changes
+              {t('routes.saveChanges')}
             </Button>
           </ModalFooter>
         </div>
@@ -486,7 +488,7 @@ export function RoutesPage() {
           setSelectedRouteDetail(null);
           resetConfigForm();
         }}
-        title={`Configurations: ${selectedRouteDetail?.name}`}
+        title={`${t('routes.configurations')}: ${selectedRouteDetail?.name}`}
         size="lg"
       >
         {selectedRouteDetail && (
@@ -497,7 +499,7 @@ export function RoutesPage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Play className="h-4 w-4 text-primary-600" />
-                    <span className="font-medium text-primary-700 dark:text-primary-400">Active</span>
+                    <span className="font-medium text-primary-700 dark:text-primary-400">{t('common.active')}</span>
                     <span className="rounded bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-800 dark:text-primary-300">
                       {selectedRouteDetail.active_config.tag}
                     </span>
@@ -516,9 +518,9 @@ export function RoutesPage() {
 
             {/* All Configs */}
             <div className="space-y-3">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">All Configurations</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.allConfigurations')}</h4>
               {selectedRouteDetail.configs.length === 0 ? (
-                <p className="text-sm text-gray-500">No configurations yet</p>
+                <p className="text-sm text-gray-500">{t('routes.noConfigurations')}</p>
               ) : (
                 <div className="space-y-2">
                   {selectedRouteDetail.configs.map((config) => (
@@ -537,7 +539,7 @@ export function RoutesPage() {
                           <span className="text-sm text-gray-500">{config.strategy}</span>
                           {config.is_active && (
                             <span className="rounded-full bg-success-100 px-2 py-0.5 text-xs text-success-700 dark:bg-success-900/30 dark:text-success-400">
-                              Active
+                              {t('common.active')}
                             </span>
                           )}
                         </div>
@@ -552,7 +554,7 @@ export function RoutesPage() {
                               })
                             }
                           >
-                            Activate
+                            {t('routes.activate')}
                           </Button>
                         )}
                       </div>
@@ -569,17 +571,17 @@ export function RoutesPage() {
 
             {/* Add New Config */}
             <div className="space-y-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">Add New Configuration</h4>
+              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.addNewConfig')}</h4>
               <div className="grid grid-cols-2 gap-4">
                 <Input
-                  label="Tag"
-                  placeholder="e.g., canary, v2.0"
+                  label={t('routes.tag')}
+                  placeholder={t('routes.tagPlaceholderAlt')}
                   value={configForm.tag}
                   onChange={(e) => setConfigForm({ ...configForm, tag: e.target.value })}
                 />
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Strategy
+                    {t('routes.strategyLabel')}
                   </label>
                   <select
                     value={configForm.strategy}
@@ -590,7 +592,7 @@ export function RoutesPage() {
                   >
                     {STRATEGY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label} - {opt.description}
+                        {t(opt.labelKey)} - {t(opt.descKey)}
                       </option>
                     ))}
                   </select>
@@ -598,7 +600,7 @@ export function RoutesPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Configuration (YAML)
+                  {t('routes.configYaml')}
                 </label>
                 <textarea
                   value={configForm.config_yaml}
@@ -611,7 +613,7 @@ export function RoutesPage() {
                 loading={createConfigMutation.isPending}
                 icon={<Plus className="h-4 w-4" />}
               >
-                Add Configuration
+                {t('routes.addConfiguration')}
               </Button>
             </div>
           </div>
@@ -623,9 +625,9 @@ export function RoutesPage() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedRoute && deleteMutation.mutate(selectedRoute.id)}
-        title="Delete Route"
-        description={`Are you sure you want to delete "${selectedRoute?.name}"? This will also delete all configurations. This action cannot be undone.`}
-        confirmText="Delete"
+        title={t('routes.deleteRoute')}
+        description={t('routes.deleteRouteConfirm', { name: selectedRoute?.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />
@@ -637,9 +639,9 @@ export function RoutesPage() {
         onConfirm={() => {
           if (activateConfirmConfig) activateConfigMutation.mutate(activateConfirmConfig);
         }}
-        title="Activate Configuration"
-        description="This will change the active configuration for live traffic routing. Are you sure?"
-        confirmText="Activate"
+        title={t('routes.activateConfig')}
+        description={t('routes.activateConfigConfirm')}
+        confirmText={t('routes.activate')}
         variant="warning"
         loading={activateConfigMutation.isPending}
       />
