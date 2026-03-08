@@ -46,7 +46,8 @@
     "send": "发送",
     "moreOptions": "更多选项",
     "expand": "展开",
-    "collapse": "收起"
+    "collapse": "收起",
+    "auto": "自动"
   },
   "filters": {
     "dashboardFilters": "仪表盘筛选",
@@ -1658,6 +1659,8 @@
       "giveName": "为面板命名",
       "enterTitle": "输入标题：",
       "panelTitlePlaceholder": "面板标题",
+      "panelDescriptionPlaceholder": "面板描述...",
+      "labelPlaceholder": "标签...",
       "newPanel": "新建{{type}}",
       "panel": "面板",
       "timeSeries": "时间序列",

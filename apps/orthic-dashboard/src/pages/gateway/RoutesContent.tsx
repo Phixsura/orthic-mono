@@ -563,7 +563,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
         onConfirm={() => selectedRoute && deleteMutation.mutate(selectedRoute.id)}
         title={t('routes.deleteRoute')}
         description={t('routes.deleteRouteConfirm', { name: selectedRoute?.name || '' })}
-        confirmText="Delete"
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />

@@ -46,7 +46,8 @@
     "send": "Send",
     "moreOptions": "More options",
     "expand": "Expand",
-    "collapse": "Collapse"
+    "collapse": "Collapse",
+    "auto": "Auto"
   },
   "filters": {
     "dashboardFilters": "Dashboard filters",
@@ -766,7 +767,9 @@
       "chooseType": "Choose visualization type",
       "giveName": "Give your panel a name",
       "enterTitle": "Enter a title for your",
-      "panelTitlePlaceholder": "Panel title",
+      "panelTitlePlaceholder": "Panel Title",
+      "panelDescriptionPlaceholder": "Panel description...",
+      "labelPlaceholder": "Label...",
       "newPanel": "New {{type}}",
       "panel": "Panel",
       "timeSeries": "Time Series",
