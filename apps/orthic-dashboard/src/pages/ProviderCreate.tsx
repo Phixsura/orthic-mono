@@ -542,134 +542,136 @@ interface ConfigField {
   options?: { value: string; label: string }[];
 }
 
-// Provider-specific config schemas
-const PROVIDER_CONFIGS: Record<string, ConfigField[]> = {
-  openai: [
-    {
-      name: 'project_id',
-      label: 'Project ID',
-      type: 'text',
-      required: false,
-      placeholder: 'proj-xxx (optional)',
-      hint: 'OpenAI Project ID for usage tracking',
-    },
-    {
-      name: 'organization_id',
-      label: 'Organization ID',
-      type: 'text',
-      required: false,
-      placeholder: 'org-xxx (optional)',
-      hint: 'OpenAI Organization ID',
-    },
-  ],
-  azure_openai: [
-    {
-      name: 'auth_mode',
-      label: 'Authentication Mode',
-      type: 'select',
-      required: true,
-      options: [
-        { value: 'api_key', label: 'API Key' },
-        { value: 'managed_identity', label: 'Managed Identity' },
-        { value: 'entra', label: 'Azure Entra (AAD)' },
-      ],
-    },
-    {
-      name: 'resource_name',
-      label: 'Resource Name',
-      type: 'text',
-      required: true,
-      placeholder: 'my-openai-resource',
-      hint: 'Azure OpenAI resource name (not the full URL)',
-    },
-    {
-      name: 'deployment_name',
-      label: 'Deployment Name',
-      type: 'text',
-      required: true,
-      placeholder: 'gpt-4o-deployment',
-      hint: 'The deployment name configured in Azure',
-    },
-    {
-      name: 'api_version',
-      label: 'API Version',
-      type: 'text',
-      required: true,
-      placeholder: '2024-02-15-preview',
-      hint: 'Azure OpenAI API version',
-    },
-  ],
-  aws_bedrock: [
-    {
-      name: 'access_key_id',
-      label: 'Access Key ID',
-      type: 'text',
-      required: true,
-      placeholder: 'AKIAIOSFODNN7EXAMPLE',
-      hint: 'AWS IAM Access Key ID',
-    },
-    {
-      name: 'secret_access_key',
-      label: 'Secret Access Key',
-      type: 'password',
-      required: true,
-      placeholder: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
-      hint: 'AWS IAM Secret Access Key',
-    },
-    {
-      name: 'region',
-      label: 'AWS Region',
-      type: 'text',
-      required: true,
-      placeholder: 'us-east-1',
-      hint: 'AWS region where Bedrock is enabled',
-    },
-    {
-      name: 'session_token',
-      label: 'Session Token',
-      type: 'password',
-      required: false,
-      placeholder: 'Optional for temporary credentials',
-      hint: 'AWS Session Token (for temporary credentials)',
-    },
-  ],
-  vertex_ai: [
-    {
-      name: 'auth_type',
-      label: 'Authentication Type',
-      type: 'select',
-      required: true,
-      options: [
-        { value: 'service_account', label: 'Service Account JSON' },
-        { value: 'adc', label: 'Application Default Credentials' },
-      ],
-    },
-    {
-      name: 'project_id',
-      label: 'GCP Project ID',
-      type: 'text',
-      required: true,
-      placeholder: 'my-gcp-project',
-      hint: 'Google Cloud Project ID',
-    },
-    {
-      name: 'region',
-      label: 'Region',
-      type: 'text',
-      required: true,
-      placeholder: 'us-central1',
-      hint: 'Vertex AI region',
-    },
-    {
-      name: 'service_account_json',
-      label: 'Service Account JSON',
-      type: 'password',
-      required: false,
-      placeholder: 'Paste service account JSON content',
-      hint: 'Service account JSON key content (required if using Service Account auth)',
-    },
-  ],
-};
+// Provider-specific config schemas - function to support i18n
+function getProviderConfigs(t: (key: string) => string): Record<string, ConfigField[]> {
+  return {
+    openai: [
+      {
+        name: 'project_id',
+        label: t('providerCreate.config.projectId'),
+        type: 'text',
+        required: false,
+        placeholder: t('providerCreate.config.projectIdPlaceholder'),
+        hint: t('providerCreate.config.projectIdHint'),
+      },
+      {
+        name: 'organization_id',
+        label: t('providerCreate.config.organizationId'),
+        type: 'text',
+        required: false,
+        placeholder: t('providerCreate.config.organizationIdPlaceholder'),
+        hint: t('providerCreate.config.organizationIdHint'),
+      },
+    ],
+    azure_openai: [
+      {
+        name: 'auth_mode',
+        label: t('providerCreate.config.authMode'),
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'api_key', label: t('providerCreate.config.authModeApiKey') },
+          { value: 'managed_identity', label: t('providerCreate.config.authModeManagedIdentity') },
+          { value: 'entra', label: t('providerCreate.config.authModeEntra') },
+        ],
+      },
+      {
+        name: 'resource_name',
+        label: t('providerCreate.config.resourceName'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.resourceNamePlaceholder'),
+        hint: t('providerCreate.config.resourceNameHint'),
+      },
+      {
+        name: 'deployment_name',
+        label: t('providerCreate.config.deploymentName'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.deploymentNamePlaceholder'),
+        hint: t('providerCreate.config.deploymentNameHint'),
+      },
+      {
+        name: 'api_version',
+        label: t('providerCreate.config.apiVersion'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.apiVersionPlaceholder'),
+        hint: t('providerCreate.config.apiVersionHint'),
+      },
+    ],
+    aws_bedrock: [
+      {
+        name: 'access_key_id',
+        label: t('providerCreate.config.accessKeyId'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.accessKeyIdPlaceholder'),
+        hint: t('providerCreate.config.accessKeyIdHint'),
+      },
+      {
+        name: 'secret_access_key',
+        label: t('providerCreate.config.secretAccessKey'),
+        type: 'password',
+        required: true,
+        placeholder: t('providerCreate.config.secretAccessKeyPlaceholder'),
+        hint: t('providerCreate.config.secretAccessKeyHint'),
+      },
+      {
+        name: 'region',
+        label: t('providerCreate.config.awsRegion'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.awsRegionPlaceholder'),
+        hint: t('providerCreate.config.awsRegionHint'),
+      },
+      {
+        name: 'session_token',
+        label: t('providerCreate.config.sessionToken'),
+        type: 'password',
+        required: false,
+        placeholder: t('providerCreate.config.sessionTokenPlaceholder'),
+        hint: t('providerCreate.config.sessionTokenHint'),
+      },
+    ],
+    vertex_ai: [
+      {
+        name: 'auth_type',
+        label: t('providerCreate.config.authType'),
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'service_account', label: t('providerCreate.config.authTypeServiceAccount') },
+          { value: 'adc', label: t('providerCreate.config.authTypeAdc') },
+        ],
+      },
+      {
+        name: 'project_id',
+        label: t('providerCreate.config.gcpProjectId'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.gcpProjectIdPlaceholder'),
+        hint: t('providerCreate.config.gcpProjectIdHint'),
+      },
+      {
+        name: 'region',
+        label: t('providerCreate.config.region'),
+        type: 'text',
+        required: true,
+        placeholder: t('providerCreate.config.regionPlaceholder'),
+        hint: t('providerCreate.config.regionHint'),
+      },
+      {
+        name: 'service_account_json',
+        label: t('providerCreate.config.serviceAccountJson'),
+        type: 'password',
+        required: false,
+        placeholder: t('providerCreate.config.serviceAccountJsonPlaceholder'),
+        hint: t('providerCreate.config.serviceAccountJsonHint'),
+      },
+    ],
+  };
+}
 
 const PROVIDER_TYPES: ProviderType[] = [
   // ===== Popular =====
@@ -1408,7 +1410,8 @@ export function ProviderCreatePage() {
   const [selectAllModels, setSelectAllModels] = useState(true);
 
   const selectedProvider = PROVIDER_TYPES.find((p) => p.value === providerType);
-  const providerConfigFields = PROVIDER_CONFIGS[providerType] || [];
+  const providerConfigs = getProviderConfigs(t);
+  const providerConfigFields = providerConfigs[providerType] || [];
 
   // Helper to update provider config field
   const updateProviderConfig = (fieldName: string, value: string) => {
