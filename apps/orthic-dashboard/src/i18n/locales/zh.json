@@ -1096,7 +1096,8 @@
     "deleteFailed": "删除 Webhook 失败",
     "deleteConfirm": "确定要删除此 Webhook 吗？此操作无法撤销。",
     "validationError": "请填写所有必填字段并选择至少一个事件。",
-    "loadFailed": "加载 Webhook 失败，请重试。"
+    "loadFailed": "加载 Webhook 失败，请重试。",
+    "updateStatusFailed": "更新 Webhook 状态失败"
   },
   "auditLog": {
     "title": "审计日志",
@@ -1198,7 +1199,8 @@
     "roleUpdated": "用户角色更新成功",
     "roleUpdateFailed": "用户角色更新失败",
     "statusUpdated": "用户状态更新成功",
-    "statusUpdateFailed": "用户状态更新失败"
+    "statusUpdateFailed": "用户状态更新失败",
+    "loadFailed": "加载用户失败，请重试。"
   },
   "routes": {
     "healthy": "健康",
