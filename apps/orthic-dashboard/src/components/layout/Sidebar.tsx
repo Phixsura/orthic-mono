@@ -138,7 +138,7 @@ export function Sidebar() {
           {/* User Info */}
           <div className="flex-1 min-w-0">
             <p className="text-sm text-slate-900 font-medium truncate">
-              {user?.display_name || 'User'}
+              {user?.display_name || t('common.user')}
             </p>
             <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>

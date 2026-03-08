@@ -38,7 +38,31 @@
     "enable": "Enable",
     "disable": "Disable",
     "close": "Close",
-    "retry": "Retry"
+    "retry": "Retry",
+    "user": "User"
+  },
+  "filters": {
+    "dashboardFilters": "Dashboard filters",
+    "numSelected": "{{num}} selected",
+    "clearFilter": "Clear {{label}} filter",
+    "searchLabel": "Search {{label}}",
+    "searchPlaceholder": "Search {{label}}...",
+    "labelOptions": "{{label}} options",
+    "noOptionsFound": "No options found",
+    "route": "Route",
+    "allRoutes": "All Routes",
+    "apiKey": "API Key",
+    "allKeys": "All Keys",
+    "provider": "Provider",
+    "allProviders": "All Providers",
+    "model": "Model",
+    "allModels": "All Models",
+    "status": "Status",
+    "allStatus": "All Status",
+    "resetAll": "Reset all filters",
+    "refreshOff": "Off",
+    "refreshNow": "Refresh now",
+    "refreshIntervalOptions": "Refresh interval options"
   },
   "errorBoundary": {
     "title": "Something went wrong",
