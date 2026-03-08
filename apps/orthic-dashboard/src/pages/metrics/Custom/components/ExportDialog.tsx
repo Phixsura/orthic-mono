@@ -104,8 +104,10 @@ export function ExportDialog({ isOpen, onClose, dashboardId }: ExportDialogProps
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-gray-200 dark:border-gray-700 px-4">
+        <div role="tablist" className="flex border-b border-gray-200 dark:border-gray-700 px-4">
           <button
+            role="tab"
+            aria-selected={activeTab === 'export'}
             onClick={() => setActiveTab('export')}
             className={cn(
               'flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors',
@@ -118,6 +120,8 @@ export function ExportDialog({ isOpen, onClose, dashboardId }: ExportDialogProps
             {t('metrics.jsonExport', 'JSON Export')}
           </button>
           <button
+            role="tab"
+            aria-selected={activeTab === 'guide'}
             onClick={() => setActiveTab('guide')}
             className={cn(
               'flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors',
@@ -132,7 +136,7 @@ export function ExportDialog({ isOpen, onClose, dashboardId }: ExportDialogProps
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-auto p-4">
+        <div role="tabpanel" className="flex-1 overflow-auto p-4">
           {activeTab === 'export' ? (
             <div className="space-y-4">
               <p className="text-sm text-gray-600 dark:text-gray-400">

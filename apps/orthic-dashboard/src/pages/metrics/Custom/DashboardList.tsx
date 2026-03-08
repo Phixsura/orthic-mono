@@ -288,7 +288,7 @@ export function DashboardList() {
                 <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
                   <span className="flex items-center gap-1">
                     <LayoutDashboard className="w-3 h-3" />
-                    {(dashboard as any).elements?.filter((el: any) => el.type === 'panel').length || 0} panels
+                    {dashboard.elements.filter((el) => el.type === 'panel').length} panels
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3" />
@@ -357,7 +357,7 @@ export function DashboardList() {
                   </td>
                   <td className="px-4 py-4 text-center">
                     <span className="text-sm text-gray-600 dark:text-gray-300">
-                      {(dashboard as any).elements?.filter((el: any) => el.type === 'panel').length || 0}
+                      {dashboard.elements.filter((el) => el.type === 'panel').length}
                     </span>
                   </td>
                   <td className="px-4 py-4">

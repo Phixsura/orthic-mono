@@ -308,10 +308,11 @@ export function SyntheticTrafficPage() {
               {scenarios.map((scenario) => {
                 const selected = selectedScenarios.find((s) => s.scenario_id === scenario.id);
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={scenario.id}
                     className={cn(
-                      'flex items-center gap-4 p-4 rounded-xl border-2 transition-all cursor-pointer',
+                      'flex items-center gap-4 p-4 rounded-xl border-2 transition-all cursor-pointer text-left w-full',
                       selected
                         ? 'border-indigo-500 bg-indigo-50'
                         : 'border-slate-200 bg-white hover:border-slate-300'
@@ -370,7 +371,7 @@ export function SyntheticTrafficPage() {
                         />
                       </div>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
