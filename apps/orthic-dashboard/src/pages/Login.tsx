@@ -52,9 +52,8 @@ export function LoginPage() {
       const authResponse = response as AuthResponse;
       setAuth(authResponse);
 
-      // Fetch organizations after login
-      const orgs = await authApi.getOrganizations();
-      useAuthStore.getState().setOrganizations(orgs);
+      // Load user, orgs, and workspaces
+      await useAuthStore.getState().initialize();
 
       toast.success(t('auth.loginSuccess'));
       navigate('/');
@@ -73,9 +72,7 @@ export function LoginPage() {
     try {
       const response = await authApi.verifyMfa({ mfa_token: mfaToken, code: mfaCode });
       setAuth(response);
-
-      const orgs = await authApi.getOrganizations();
-      useAuthStore.getState().setOrganizations(orgs);
+      await useAuthStore.getState().initialize();
 
       toast.success(t('auth.loginSuccess'));
       navigate('/');
