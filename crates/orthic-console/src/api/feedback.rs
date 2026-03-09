@@ -6,6 +6,8 @@
 //! - GET /api/feedback/:request_id - Get feedback for a specific request
 //! - DELETE /api/feedback/:request_id - Delete feedback
 //! - GET /api/feedback/stats - Get feedback statistics
+//!
+//! Note: These are API-only endpoints not currently used by the dashboard UI.
 
 use crate::dto::feedback::{
     FeedbackListResponse, FeedbackResponse, FeedbackStatsParams, FeedbackSummaryResponse,

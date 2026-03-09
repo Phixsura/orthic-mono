@@ -8,6 +8,9 @@
 //! - DELETE /providers/:id/keys/:key_id        - Delete a key
 //! - POST   /providers/:id/keys/:key_id/rotate - Rotate a key
 //! - PATCH  /providers/:id/key-selection       - Update key selection mode
+//!
+//! Note: The key-selection PATCH endpoint is API-only and not currently used
+//! by the dashboard UI.
 
 use axum::{
     extract::{Path, State},

@@ -9,6 +9,9 @@
 //! - POST /webhooks/:id/test - Test webhook
 //! - GET /webhooks/:id/deliveries - List deliveries
 //! - GET /webhooks/:id/deliveries/:delivery_id - Get delivery
+//!
+//! Note: The delivery listing/detail endpoints are API-only and not currently
+//! used by the dashboard UI.
 
 use axum::{
     extract::{Path, Query, State},
