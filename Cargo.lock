@@ -3025,7 +3025,6 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "http 1.4.0",
- "orthic-telemetry",
  "serde",
  "serde_json",
  "thiserror 2.0.17",
@@ -3036,9 +3035,7 @@ dependencies = [
 name = "orthic-console"
 version = "0.1.0"
 dependencies = [
- "aes-gcm",
  "anyhow",
- "argon2",
  "async-trait",
  "axum 0.8.7",
  "base64 0.22.1",
@@ -3090,7 +3087,6 @@ dependencies = [
  "dashmap",
  "figment",
  "futures",
- "futures-util",
  "hex",
  "hmac",
  "http 1.4.0",
@@ -3187,7 +3183,6 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "serde_yaml",
  "sha2",
  "sqlx",
  "thiserror 2.0.17",
