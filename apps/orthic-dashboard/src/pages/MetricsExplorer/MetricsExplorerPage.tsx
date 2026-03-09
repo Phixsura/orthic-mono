@@ -639,7 +639,7 @@ export function MetricsExplorerPage() {
                   <option value="">{t('metrics.topLevel', 'Top level')}</option>
                   {availableRows.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {row.type === 'row' ? row.title : 'Row'}
+                      {row.type === 'row' ? row.title : t('metrics.row')}
                     </option>
                   ))}
                 </select>

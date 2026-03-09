@@ -325,7 +325,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                     onClick={() => onConfigChange({ axis: { ...config.axis, yAxisScale: scale } })}
                     className={`flex-1 px-2 py-1.5 text-xs rounded ${config.axis.yAxisScale === scale ? 'bg-primary-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                   >
-                    {scale === 'linear' ? 'Linear' : scale === 'log2' ? 'Log₂' : 'Log₁₀'}
+                    {scale === 'linear' ? t('metrics.scaleLinear') : scale === 'log2' ? t('metrics.scaleLog2') : t('metrics.scaleLog10')}
                   </button>
                 ))}
               </div>

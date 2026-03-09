@@ -56,12 +56,13 @@ const DEFAULT_TIME_RANGE: TimeRangeValue = {
   label: 'Last 1 hour',
 };
 
-const refreshOptions = [
-  { value: 0, label: 'Off' },
-  { value: 30, label: '30s' },
-  { value: 60, label: '1m' },
-  { value: 300, label: '5m' },
-];
+const REFRESH_VALUES = [0, 30, 60, 300] as const;
+const REFRESH_LABEL_KEYS: Record<number, string> = {
+  0: 'metrics.refreshOff',
+  30: 'metrics.refresh30s',
+  60: 'metrics.refresh1m',
+  300: 'metrics.refresh5m',
+};
 
 export function DashboardViewGrid() {
   const { t } = useTranslation();
@@ -474,27 +475,27 @@ export function DashboardViewGrid() {
                 className="flex items-center gap-1.5 px-2 py-1 text-sm bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 transition-colors"
               >
                 <RefreshCw className={cn('w-3.5 h-3.5', refreshInterval > 0 ? 'text-emerald-500' : 'text-slate-400')} />
-                <span>{refreshOptions.find((o) => o.value === refreshInterval)?.label || 'Off'}</span>
+                <span>{t(REFRESH_LABEL_KEYS[refreshInterval] || 'metrics.refreshOff')}</span>
               </button>
               {showRefreshDropdown && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowRefreshDropdown(false)} />
                   <div className="absolute right-0 top-full mt-2 z-20 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 min-w-[120px] animate-in fade-in slide-in-from-top-2 duration-200">
-                    {refreshOptions.map((option) => (
+                    {REFRESH_VALUES.map((value) => (
                       <button
-                        key={option.value}
+                        key={value}
                         onClick={() => {
-                          setRefreshInterval(option.value);
+                          setRefreshInterval(value);
                           setShowRefreshDropdown(false);
                         }}
                         className={cn(
                           'w-full px-4 py-2.5 text-left text-sm transition-colors',
-                          refreshInterval === option.value
+                          refreshInterval === value
                             ? 'text-indigo-600 bg-indigo-50 font-medium'
                             : 'text-slate-700 hover:bg-slate-50'
                         )}
                       >
-                        {option.label}
+                        {t(REFRESH_LABEL_KEYS[value])}
                       </button>
                     ))}
                   </div>

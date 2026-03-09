@@ -338,7 +338,7 @@ function TrendRouteSelector({
               }}
             >
               {r.route_name}
-              <button onClick={() => onToggleRoute(r.route_id)} className="hover:opacity-70">
+              <button onClick={() => onToggleRoute(r.route_id)} className="hover:opacity-70" aria-label={t('routes.remove')}>
                 <X className="w-3 h-3" />
               </button>
             </span>

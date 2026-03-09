@@ -138,7 +138,10 @@ export function ProjectList() {
                       {menuOpen === project.id && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setMenuOpen(null); }} />
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]">
+                          <div
+                            className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]"
+                            onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(null); }}
+                          >
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -176,7 +179,7 @@ export function ProjectList() {
                   )}
                   <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
                     <span>
-                      {dashboardCount} {dashboardCount === 1 ? 'dashboard' : 'dashboards'}
+                      {t('metrics.dashboardCount', { count: dashboardCount })}
                     </span>
                     <span>
                       {new Date(project.updatedAt).toLocaleDateString()}

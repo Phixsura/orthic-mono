@@ -51,12 +51,13 @@ const DEFAULT_TIME_RANGE: TimeRangeValue = {
 };
 
 // Refresh interval options
-const refreshOptions = [
-  { value: 0, label: 'Off' },
-  { value: 30, label: '30s' },
-  { value: 60, label: '1m' },
-  { value: 300, label: '5m' },
-];
+const REFRESH_VALUES = [0, 30, 60, 300] as const;
+const REFRESH_LABEL_KEYS: Record<number, string> = {
+  0: 'metrics.refreshOff',
+  30: 'metrics.refresh30s',
+  60: 'metrics.refresh1m',
+  300: 'metrics.refresh5m',
+};
 
 export function DashboardView() {
   const { t } = useTranslation();
@@ -539,27 +540,27 @@ export function DashboardView() {
               className="flex items-center gap-2 px-3 py-1.5 text-sm bg-slate-700 border border-slate-600 rounded text-slate-200 hover:bg-slate-600 hover:border-slate-500 transition-colors"
             >
               <RefreshCw className="w-4 h-4 text-slate-400" />
-              <span>{refreshOptions.find((o) => o.value === refreshInterval)?.label || 'Off'}</span>
+              <span>{t(REFRESH_LABEL_KEYS[refreshInterval] || 'metrics.refreshOff')}</span>
             </button>
             {showRefreshDropdown && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setShowRefreshDropdown(false)} />
                 <div className="absolute right-0 top-full mt-1 z-20 bg-slate-800 border border-slate-600 rounded-lg shadow-lg py-1 min-w-[100px]">
-                  {refreshOptions.map((option) => (
+                  {REFRESH_VALUES.map((value) => (
                     <button
-                      key={option.value}
+                      key={value}
                       onClick={() => {
-                        setRefreshInterval(option.value);
+                        setRefreshInterval(value);
                         setShowRefreshDropdown(false);
                       }}
                       className={cn(
                         'w-full px-4 py-2 text-left text-sm hover:bg-slate-700',
-                        refreshInterval === option.value
+                        refreshInterval === value
                           ? 'text-indigo-400 font-medium'
                           : 'text-slate-200'
                       )}
                     >
-                      {option.label}
+                      {t(REFRESH_LABEL_KEYS[value])}
                     </button>
                   ))}
                 </div>
