@@ -15,6 +15,7 @@ export type InviteUserRequest = components['schemas']['InviteUserRequest'];
 export type InviteUserResponse = components['schemas']['InviteUserResponse'];
 export type UpdateUserRoleRequest = components['schemas']['UpdateUserRoleRequest'];
 export type UpdateUserStatusRequest = components['schemas']['UpdateUserStatusRequest'];
+export type UserActionResponse = components['schemas']['UserActionResponse'];
 
 // Backend response format for user list
 interface UserListResponse {
@@ -42,12 +43,12 @@ export const usersApi = {
   },
 
   updateRole: async (id: string, data: UpdateUserRoleRequest) => {
-    const response = await consoleApi.patch<UserItem>(`/users/${id}/role`, data);
+    const response = await consoleApi.patch<UserActionResponse>(`/users/${id}/role`, data);
     return response.data;
   },
 
   updateStatus: async (id: string, data: UpdateUserStatusRequest) => {
-    const response = await consoleApi.patch<UserItem>(`/users/${id}/status`, data);
+    const response = await consoleApi.patch<UserActionResponse>(`/users/${id}/status`, data);
     return response.data;
   },
 };

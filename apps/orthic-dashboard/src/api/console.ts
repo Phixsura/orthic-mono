@@ -6,6 +6,32 @@ import { consoleApi, PaginatedResponse, PaginationParams } from './client';
 // DO NOT hand-write types that exist in the OpenAPI schema.
 import type { components } from './types/console';
 
+// ==================== Pagination Helpers ====================
+
+/** Backend response shape for limit/offset paginated endpoints. */
+interface OffsetPaginationResponse<T> {
+  data: T[];
+  pagination: { total: number; limit: number; offset: number; has_more: boolean };
+}
+
+/**
+ * Convert a backend limit/offset paginated response to the frontend
+ * page-based PaginatedResponse format used by all list views.
+ */
+function toPagePagination<T>(
+  response: OffsetPaginationResponse<T>,
+  page: number,
+  per_page: number,
+): PaginatedResponse<T> {
+  return {
+    data: response.data,
+    total: response.pagination.total,
+    page,
+    per_page,
+    total_pages: Math.ceil(response.pagination.total / per_page),
+  };
+}
+
 // ==================== API Keys ====================
 export type ApiKey = components['schemas']['ApiKeyResponse'];
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest'];
@@ -47,7 +73,7 @@ export const apiKeysApi = {
   },
 
   rotate: async (id: string) => {
-    const response = await consoleApi.post<{ secret: string }>(`/keys/${id}/rotate`);
+    const response = await consoleApi.post<CreateApiKeyResponse>(`/keys/${id}/rotate`);
     return response.data;
   },
 };
@@ -66,6 +92,11 @@ interface ProviderListResponse {
   per_page: number;
   total_pages: number;
 }
+
+// Hand-written: ModelInfo, TestConnection*, ListModels*, ProviderModel, RefreshModels*
+// are not in the generated OpenAPI schema. These endpoints use inline response types
+// in the backend and are not annotated with utoipa DTOs. Keep hand-written until the
+// backend adds proper DTOs and regenerates the schema.
 
 export interface ModelInfo {
   id: string;
@@ -90,7 +121,6 @@ export interface ListModelsResponse {
   models: ModelInfo[];
 }
 
-// Persisted provider model (from database)
 export interface ProviderModel {
   id: string;
   provider_id: string;
@@ -194,6 +224,7 @@ export type RouteConfig = components['schemas']['RouteConfigResponse'];
 export type CreateRouteConfigRequest = components['schemas']['CreateRouteConfigRequest'];
 export type CreateRouteRequest = components['schemas']['CreateRouteRequest'];
 export type UpdateRouteRequest = components['schemas']['UpdateRouteRequest'];
+export type RouteResponse = components['schemas']['RouteResponse'];
 
 // RouteWithConfigs is a frontend-flattened view of the backend's nested response.
 // The backend returns {route: RouteResponse, configs: RouteConfigResponse[]},
@@ -248,7 +279,7 @@ export const routesApi = {
   },
 
   update: async (id: string, data: UpdateRouteRequest) => {
-    const response = await consoleApi.patch<RouteWithConfigs>(`/routes/${id}`, data);
+    const response = await consoleApi.patch<RouteResponse>(`/routes/${id}`, data);
     return response.data;
   },
 
@@ -677,39 +708,23 @@ export const usageApi = {
 // ==================== Chat Logs ====================
 export type ChatLog = components['schemas']['ChatLogResponse'];
 
-// Backend chat logs pagination response (limit/offset style).
-interface ChatLogsPaginationResponse {
-  data: ChatLog[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const chatLogsApi = {
   list: async (
     params?: PaginationParams & {
       api_key_id?: string;
       route_id?: string;
       status?: string;
-      start_date?: string;
-      end_date?: string;
+      start_time?: string;
+      end_time?: string;
       session_id?: string;
       trace_id?: string;
     }
   ): Promise<PaginatedResponse<ChatLog>> => {
-    // Convert page/per_page to limit/offset for backend
     const { page = 1, per_page = 20, ...rest } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<ChatLogsPaginationResponse>('/chat-logs', {
-      params: { limit, offset, ...rest },
+    const response = await consoleApi.get<OffsetPaginationResponse<ChatLog>>('/chat-logs', {
+      params: { limit: per_page, offset: (page - 1) * per_page, ...rest },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (id: string) => {
@@ -719,6 +734,9 @@ export const chatLogsApi = {
 };
 
 // ==================== Sessions ====================
+// Hand-written: Session and SessionDetail are not in the generated OpenAPI schema.
+// The /chat-logs/sessions endpoints return aggregated views built in the handler,
+// not via utoipa-annotated DTOs. Keep hand-written until the backend adds DTOs.
 
 export interface Session {
   session_id: string;
@@ -745,29 +763,15 @@ export interface SessionDetail {
   requests: ChatLog[];
 }
 
-interface SessionsPaginationResponse {
-  data: Session[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const sessionsApi = {
   list: async (
     params?: PaginationParams
   ): Promise<PaginatedResponse<Session>> => {
     const { page = 1, per_page = 20 } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<SessionsPaginationResponse>('/chat-logs/sessions', {
-      params: { limit, offset },
+    const response = await consoleApi.get<OffsetPaginationResponse<Session>>('/chat-logs/sessions', {
+      params: { limit: per_page, offset: (page - 1) * per_page },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (sessionId: string): Promise<SessionDetail> => {
@@ -777,6 +781,9 @@ export const sessionsApi = {
 };
 
 // ==================== Audit Logs ====================
+// Hand-written: AuditLogEntry is not in the generated OpenAPI schema.
+// The /audit-logs endpoints return rows directly from the database query,
+// not via utoipa-annotated DTOs. Keep hand-written until the backend adds a DTO.
 
 export interface AuditLogEntry {
   id: number;
@@ -793,11 +800,6 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-interface AuditLogsPaginationResponse {
-  data: AuditLogEntry[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const auditLogsApi = {
   list: async (
     params?: PaginationParams & {
@@ -809,19 +811,10 @@ export const auditLogsApi = {
     }
   ): Promise<PaginatedResponse<AuditLogEntry>> => {
     const { page = 1, per_page = 20, ...rest } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<AuditLogsPaginationResponse>('/audit-logs', {
-      params: { limit, offset, ...rest },
+    const response = await consoleApi.get<OffsetPaginationResponse<AuditLogEntry>>('/audit-logs', {
+      params: { limit: per_page, offset: (page - 1) * per_page, ...rest },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (id: number) => {

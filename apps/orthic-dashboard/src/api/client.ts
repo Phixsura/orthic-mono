@@ -58,12 +58,12 @@ function createClient(baseURL: string): AxiosInstance {
   // Response interceptor - unified error handling
   client.interceptors.response.use(
     (response) => response,
-    async (error: AxiosError<{ error?: string; message?: string; detail?: string }>) => {
+    async (error: AxiosError<{ error?: { code: number; message: string }; message?: string }>) => {
       const status = error.response?.status;
+      const errorData = error.response?.data;
       const errorMessage =
-        error.response?.data?.error ||
-        error.response?.data?.message ||
-        error.response?.data?.detail ||
+        (typeof errorData?.error === 'object' ? errorData.error.message : errorData?.error) ||
+        errorData?.message ||
         error.message ||
         i18n.t('errors.unexpected');
 
@@ -135,10 +135,10 @@ export const consoleApi = createClient(CONSOLE_API_URL);
 
 // Type definitions
 export interface ApiError {
-  error: string;
-  message?: string;
-  detail?: string;
-  code?: string;
+  error: {
+    code: number;
+    message: string;
+  };
 }
 
 export interface PaginatedResponse<T> {
