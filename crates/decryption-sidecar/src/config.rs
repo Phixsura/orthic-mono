@@ -142,26 +142,26 @@ impl SidecarConfig {
             errors.push("server.max_concurrent must be greater than 0".into());
         }
 
-        // Validate encryption key is available when using env source
-        if self.encryption.key_source == "env" {
-            if std::env::var(&self.encryption.key_env_var).is_err() {
-                errors.push(format!(
-                    "encryption.key_source is 'env' but {} is not set",
-                    self.encryption.key_env_var
-                ));
-            }
-        } else if self.encryption.key_source == "file" {
-            if self.encryption.key_file_path.is_none() {
-                errors.push(
-                    "encryption.key_source is 'file' but key_file_path is not set".into(),
-                );
-            }
-        } else if self.encryption.key_source == "aws_kms" {
-            if self.encryption.kms_key_arn.is_none() {
-                errors.push(
-                    "encryption.key_source is 'aws_kms' but kms_key_arn is not set".into(),
-                );
-            }
+        // Validate encryption key is available for the configured source
+        if self.encryption.key_source == "env"
+            && std::env::var(&self.encryption.key_env_var).is_err()
+        {
+            errors.push(format!(
+                "encryption.key_source is 'env' but {} is not set",
+                self.encryption.key_env_var
+            ));
+        } else if self.encryption.key_source == "file"
+            && self.encryption.key_file_path.is_none()
+        {
+            errors.push(
+                "encryption.key_source is 'file' but key_file_path is not set".into(),
+            );
+        } else if self.encryption.key_source == "aws_kms"
+            && self.encryption.kms_key_arn.is_none()
+        {
+            errors.push(
+                "encryption.key_source is 'aws_kms' but kms_key_arn is not set".into(),
+            );
         }
 
         if errors.is_empty() {
