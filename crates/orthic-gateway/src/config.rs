@@ -426,11 +426,11 @@ pub struct SignatureConfig {
 }
 
 fn default_timestamp_tolerance() -> u64 {
-    300 // 5 minutes
+    300 // 5 min — reject replayed requests older than this
 }
 
 fn default_nonce_ttl() -> u64 {
-    600 // 10 minutes
+    600 // 10 min — must exceed tolerance to catch all replays
 }
 
 impl Default for SignatureConfig {
@@ -561,11 +561,11 @@ pub struct TimeoutConfig {
 }
 
 fn default_connect_timeout() -> u64 {
-    10000 // 10 seconds
+    10000 // 10s — TCP connect to LLM provider
 }
 
 fn default_request_timeout() -> u64 {
-    120000 // 2 minutes for slow LLM responses
+    120000 // 2 min — includes streaming; long-context LLM calls can take 60s+
 }
 
 impl Default for TimeoutConfig {
