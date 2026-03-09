@@ -7,9 +7,6 @@ export type { InputProps, TextareaProps, SelectProps } from './Input';
 export { Card, CardHeader } from './Card';
 export type { CardProps } from './Card';
 
-export { GlassCard, GlassCardHeader } from './GlassCard';
-export type { GlassCardProps } from './GlassCard';
-
 export { Badge, StatusBadge } from './Badge';
 export type { BadgeProps, StatusBadgeProps } from './Badge';
 

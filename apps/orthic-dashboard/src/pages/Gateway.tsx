@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -66,17 +66,17 @@ export function GatewayPage() {
     queryFn: () => routesApi.list(),
   });
 
-  const counts = {
+  const counts = useMemo(() => ({
     'api-keys': keysData?.data?.length ?? 0,
     'providers': providersData?.data?.length ?? 0,
     'routes': routesData?.data?.length ?? 0,
-  };
+  }), [keysData?.data?.length, providersData?.data?.length, routesData?.data?.length]);
 
-  const activeCounts = {
+  const activeCounts = useMemo(() => ({
     'api-keys': keysData?.data?.filter(k => k.enabled).length ?? 0,
     'providers': providersData?.data?.filter(p => p.enabled).length ?? 0,
     'routes': routesData?.data?.filter(r => r.enabled).length ?? 0,
-  };
+  }), [keysData?.data, providersData?.data, routesData?.data]);
 
   const handleTabChange = (tabId: TabId) => {
     setActiveTab(tabId);
@@ -89,9 +89,9 @@ export function GatewayPage() {
     }
   }, [tabParam]);
 
-  const handleNavigateToRouteCreate = () => {
+  const handleNavigateToRouteCreate = useCallback(() => {
     navigate('/gateway/routes/create');
-  };
+  }, [navigate]);
 
   const activeTabData = tabs.find(t => t.id === activeTab)!;
 

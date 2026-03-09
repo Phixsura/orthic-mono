@@ -277,9 +277,12 @@ export function useDashboardPanelsData(
     return { queries };
   }, [panels, timeRange, step, globalFilters]);
 
+  // Memoize panel IDs to prevent queryKey instability from new array references
+  const panelIds = useMemo(() => panels.map((p) => p.id), [panels]);
+
   // Execute batch query
   const queryResult = useQuery({
-    queryKey: ['dashboard-panels-data', panels.map((p) => p.id), timeRange, step, globalFilters],
+    queryKey: ['dashboard-panels-data', panelIds, timeRange, step, globalFilters],
     queryFn: async (): Promise<BatchMetricsQueryResponse> => {
       if (batchRequest.queries.length === 0) {
         return { results: [], meta: { total_queries: 0, successful: 0, failed: 0, total_duration_ms: 0 } };
