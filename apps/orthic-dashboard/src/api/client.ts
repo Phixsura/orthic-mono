@@ -27,6 +27,12 @@ const CONSOLE_API_URL =
   import.meta.env.VITE_CONSOLE_API_URL ||
   '/api/admin';
 
+// Module-scope refresh lock
+let refreshPromise: Promise<boolean> | null = null;
+
+// Auth endpoints that should NOT trigger refresh
+const AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/register', '/auth/forgot-password'];
+
 // Create axios instance
 function createClient(baseURL: string): AxiosInstance {
   const client = axios.create({
@@ -61,10 +67,35 @@ function createClient(baseURL: string): AxiosInstance {
         error.message ||
         i18n.t('errors.unexpected');
 
-      // 401 - Unauthorized, clear token and redirect to login
+      // 401 - Attempt token refresh before logging out
       if (status === 401) {
+        const originalRequest = error.config;
+        // Don't retry auth endpoints
+        if (originalRequest && AUTH_PATHS.some(p => originalRequest.url?.includes(p))) {
+          return Promise.reject(error);
+        }
+
+        // Attempt token refresh (with lock to prevent concurrent refreshes)
+        if (!refreshPromise) {
+          refreshPromise = useAuthStore.getState().refreshAuth().finally(() => {
+            refreshPromise = null;
+          });
+        }
+
+        try {
+          const success = await refreshPromise;
+          if (success && originalRequest) {
+            // Retry with new token
+            const newToken = useAuthStore.getState().accessToken;
+            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            return axios(originalRequest);
+          }
+        } catch {
+          // Refresh failed
+        }
+
+        // Refresh failed or no config to retry
         useAuthStore.getState().logout();
-        // Don't show toast, let route guard handle it
         return Promise.reject(error);
       }
 
