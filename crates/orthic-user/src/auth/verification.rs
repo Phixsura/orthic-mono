@@ -56,18 +56,16 @@ impl Default for EmailVerificationConfig {
 impl EmailVerificationConfig {
     /// Create config with custom base URL.
     ///
-    /// # Panics
-    /// Panics if the base_url is not a valid URL.
-    pub fn with_base_url(base_url: impl Into<String>) -> Self {
+    /// Returns an error if the base_url is not a valid URL.
+    pub fn with_base_url(base_url: impl Into<String>) -> Result<Self, String> {
         let base_url = base_url.into();
         // Validate URL at construction time
-        if url::Url::parse(&base_url).is_err() {
-            panic!("Invalid base URL: {}", base_url);
-        }
-        Self {
+        url::Url::parse(&base_url)
+            .map_err(|e| format!("Invalid base URL '{}': {}", base_url, e))?;
+        Ok(Self {
             base_url,
             ..Default::default()
-        }
+        })
     }
 
     /// Build verification link from token.
@@ -314,14 +312,14 @@ mod tests {
 
     #[test]
     fn test_email_verification_config_with_base_url() {
-        let config = EmailVerificationConfig::with_base_url("https://app.example.com");
+        let config = EmailVerificationConfig::with_base_url("https://app.example.com").unwrap();
         assert_eq!(config.base_url, "https://app.example.com");
         assert_eq!(config.token_ttl.num_hours(), 24);
     }
 
     #[test]
     fn test_build_verification_link() {
-        let config = EmailVerificationConfig::with_base_url("https://app.example.com");
+        let config = EmailVerificationConfig::with_base_url("https://app.example.com").unwrap();
         let link = config.build_verification_link("abc123");
         assert_eq!(link, "https://app.example.com/verify-email?token=abc123");
     }
