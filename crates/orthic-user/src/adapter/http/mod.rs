@@ -22,6 +22,7 @@ pub mod metrics;
 pub mod middleware;
 mod openapi;
 mod organizations;
+pub mod rate_limit;
 mod sso;
 mod users;
 mod workspaces;

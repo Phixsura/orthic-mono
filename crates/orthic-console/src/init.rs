@@ -14,6 +14,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 #[cfg(feature = "openapi")]
 use crate::api::openapi_routes;
@@ -186,6 +187,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     // If specific origins are configured, use them; otherwise allow any origin (dev default)
     let cors_origins = &state.config.cors.origins;
     let cors = if cors_origins.is_empty() {
+        if state.config.env != "development" {
+            tracing::warn!("CORS: no origins configured, allowing all origins. Set cors.origins in production!");
+        }
         CorsLayer::new().allow_origin(Any)
     } else {
         let origins: Vec<HeaderValue> = cors_origins
@@ -214,6 +218,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         // Apply CORS layer
         .layer(cors)
+        // Security headers
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("x-content-type-options"),
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("x-frame-options"),
+            HeaderValue::from_static("deny"),
+        ))
         // Apply request logging middleware to all routes (outermost layer)
         .layer(middleware::from_fn(request_logging_middleware));
 

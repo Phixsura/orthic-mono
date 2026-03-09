@@ -36,7 +36,7 @@ async-trait.workspace = true
 # HTTP framework
 axum = { version = "0.8", features = ["macros"] }
 tower = { version = "0.5", features = ["timeout", "limit"] }
-tower-http = { version = "0.6", features = ["cors", "trace", "request-id"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "set-header"] }
 http.workspace = true
 http-body-util.workspace = true
 
