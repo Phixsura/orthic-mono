@@ -6,14 +6,11 @@
 use bytes::Bytes;
 use dashmap::DashMap;
 use http_body_util::Full;
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
 use orthic_telemetry::{debug_, error_, info_};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::HttpsConnector;
-type HttpClient = Client<HttpsConnector, Full<Bytes>>;
+use crate::http_client::{build_https_client, HttpClient};
 
 /// Alert severity levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,19 +65,7 @@ impl AlertNotifier {
 
     /// Try to create a new alert notifier, returning an error if TLS setup fails.
     pub fn try_new() -> Result<Self, String> {
-        let mut http_connector = HttpConnector::new();
-        http_connector.enforce_http(false);
-        http_connector.set_connect_timeout(Some(Duration::from_secs(5)));
-
-        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .map_err(|e| format!("failed to load TLS root certificates: {}", e))?
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .wrap_connector(http_connector);
-
-        let client = Client::builder(TokioExecutor::new()).build(https_connector);
+        let client = build_https_client()?;
 
         Ok(Self {
             cooldowns: DashMap::new(),

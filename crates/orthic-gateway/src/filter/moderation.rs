@@ -10,8 +10,6 @@
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
 use orthic_telemetry::{debug_, error_};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -19,8 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
-use crate::HttpsConnector;
-type HttpClient = Client<HttpsConnector, Full<Bytes>>;
+use crate::http_client::{build_https_client, HttpClient};
 
 /// OpenAI Moderation API endpoint.
 const OPENAI_MODERATION_URL: &str = "https://api.openai.com/v1/moderations";
@@ -234,19 +231,7 @@ pub struct OpenAIModerator {
 impl OpenAIModerator {
     /// Create a new moderator with the given API key.
     pub fn new(api_key: impl Into<String>) -> Self {
-        let mut http_connector = HttpConnector::new();
-        http_connector.enforce_http(false);
-        http_connector.set_connect_timeout(Some(Duration::from_secs(5)));
-
-        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .expect("native roots")
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .wrap_connector(http_connector);
-
-        let client = Client::builder(TokioExecutor::new()).build(https_connector);
+        let client = build_https_client().expect("native roots");
 
         Self {
             client: Arc::new(client),
