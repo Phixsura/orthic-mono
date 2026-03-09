@@ -76,12 +76,7 @@ regex = "1"
 # Tracing
 tracing.workspace = true
 
-# Password hashing (for API key generation)
-argon2 = "0.5"
 rand = "0.8"
-
-# Encryption (for provider API keys)
-aes-gcm = "0.10"
 base64 = "0.22"
 secrecy = "0.10"
 
