@@ -211,102 +211,124 @@ impl GatewayCache {
         let mut shutdown_rx = self.shutdown_tx.subscribe();
 
         tokio::spawn(async move {
-            let client = match Client::open(redis_url.as_str()) {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::error!("failed to open redis for subscriber: {}", e);
-                    return;
-                }
-            };
+            let mut backoff = Duration::from_secs(1);
+            let max_backoff = Duration::from_secs(30);
 
-            let mut pubsub = match client.get_async_pubsub().await {
-                Ok(p) => p,
-                Err(e) => {
-                    tracing::error!("failed to get pubsub connection: {}", e);
-                    return;
-                }
-            };
-
-            if let Err(e) = pubsub
-                .subscribe(redis_keys::cache::INVALIDATION_CHANNEL)
-                .await
-            {
-                tracing::error!("failed to subscribe to invalidation channel: {}", e);
-                return;
-            }
-
-            tracing::info!("cache invalidation subscriber started");
-
-            let mut stream = pubsub.into_on_message();
             loop {
-                tokio::select! {
-                    msg = stream.next() => {
-                        match msg {
-                            Some(msg) => {
-                                let payload: String = match msg.get_payload() {
-                                    Ok(p) => p,
-                                    Err(_) => continue,
-                                };
+                // Attempt to connect and subscribe
+                let pubsub_result = async {
+                    let client = Client::open(redis_url.as_str())
+                        .map_err(|e| format!("failed to open redis: {}", e))?;
+                    let mut pubsub = client
+                        .get_async_pubsub()
+                        .await
+                        .map_err(|e| format!("failed to get pubsub connection: {}", e))?;
+                    pubsub
+                        .subscribe(redis_keys::cache::INVALIDATION_CHANNEL)
+                        .await
+                        .map_err(|e| format!("failed to subscribe: {}", e))?;
+                    Ok::<_, String>(pubsub)
+                }
+                .await;
 
-                                if let Some(invalidation) = InvalidationMessage::from_redis_message(&payload) {
-                                    invalidations_received.fetch_add(1, Ordering::Relaxed);
-                                    match invalidation {
-                                        InvalidationMessage::Provider(id) => {
-                                            providers.invalidate(&id).await;
-                                            tracing::debug!("invalidated provider cache: {}", id);
-                                        }
-                                        InvalidationMessage::ApiKey(hash) => {
-                                            api_keys.invalidate(&hash).await;
-                                            tracing::debug!("invalidated api_key cache");
-                                        }
-                                        InvalidationMessage::Route(key) => {
-                                            // Prefix-based invalidation: key is "workspace_id:route_name"
-                                            // but cache keys are "workspace_id:route_name:tag".
-                                            // Invalidate all entries matching this prefix.
-                                            let prefix = format!("{}:", key);
-                                            routes.invalidate(&key).await; // exact match (if any)
-                                            routes.run_pending_tasks().await;
-                                            // Collect keys to invalidate (avoid borrow issues)
-                                            let to_invalidate: Vec<String> = routes
-                                                .iter()
-                                                .filter_map(|(k, _)| {
-                                                    if k.starts_with(&prefix) {
-                                                        Some((*k).clone())
-                                                    } else {
-                                                        None
+                match pubsub_result {
+                    Ok(pubsub) => {
+                        backoff = Duration::from_secs(1);
+                        tracing::info!("cache invalidation subscriber started");
+
+                        let mut stream = pubsub.into_on_message();
+                        loop {
+                            tokio::select! {
+                                msg = stream.next() => {
+                                    match msg {
+                                        Some(msg) => {
+                                            let payload: String = match msg.get_payload() {
+                                                Ok(p) => p,
+                                                Err(_) => continue,
+                                            };
+
+                                            if let Some(invalidation) = InvalidationMessage::from_redis_message(&payload) {
+                                                invalidations_received.fetch_add(1, Ordering::Relaxed);
+                                                match invalidation {
+                                                    InvalidationMessage::Provider(id) => {
+                                                        providers.invalidate(&id).await;
+                                                        tracing::debug!("invalidated provider cache: {}", id);
                                                     }
-                                                })
-                                                .collect();
-                                            let count = to_invalidate.len();
-                                            for k in &to_invalidate {
-                                                routes.invalidate(k).await;
+                                                    InvalidationMessage::ApiKey(hash) => {
+                                                        api_keys.invalidate(&hash).await;
+                                                        tracing::debug!("invalidated api_key cache");
+                                                    }
+                                                    InvalidationMessage::Route(key) => {
+                                                        // Prefix-based invalidation: key is "workspace_id:route_name"
+                                                        // but cache keys are "workspace_id:route_name:tag".
+                                                        // Invalidate all entries matching this prefix.
+                                                        let prefix = format!("{}:", key);
+                                                        routes.invalidate(&key).await; // exact match (if any)
+                                                        routes.run_pending_tasks().await;
+                                                        // Collect keys to invalidate (avoid borrow issues)
+                                                        let to_invalidate: Vec<String> = routes
+                                                            .iter()
+                                                            .filter_map(|(k, _)| {
+                                                                if k.starts_with(&prefix) {
+                                                                    Some((*k).clone())
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            })
+                                                            .collect();
+                                                        let count = to_invalidate.len();
+                                                        for k in &to_invalidate {
+                                                            routes.invalidate(k).await;
+                                                        }
+                                                        tracing::debug!(
+                                                            key = %key,
+                                                            tags_invalidated = count,
+                                                            "invalidated route cache"
+                                                        );
+                                                    }
+                                                    InvalidationMessage::All => {
+                                                        providers.invalidate_all();
+                                                        api_keys.invalidate_all();
+                                                        routes.invalidate_all();
+                                                        tracing::info!("invalidated all caches");
+                                                    }
+                                                }
                                             }
-                                            tracing::debug!(
-                                                key = %key,
-                                                tags_invalidated = count,
-                                                "invalidated route cache"
-                                            );
                                         }
-                                        InvalidationMessage::All => {
-                                            providers.invalidate_all();
-                                            api_keys.invalidate_all();
-                                            routes.invalidate_all();
-                                            tracing::info!("invalidated all caches");
+                                        None => {
+                                            tracing::warn!(
+                                                backoff_secs = backoff.as_secs(),
+                                                "pubsub stream ended, reconnecting"
+                                            );
+                                            break; // Break inner loop to reconnect
                                         }
                                     }
                                 }
-                            }
-                            None => {
-                                tracing::warn!("pubsub stream ended");
-                                break;
+                                _ = shutdown_rx.recv() => {
+                                    tracing::info!("cache invalidation subscriber shutting down");
+                                    return; // Exit entire task
+                                }
                             }
                         }
                     }
-                    _ = shutdown_rx.recv() => {
-                        tracing::info!("cache invalidation subscriber shutting down");
-                        break;
+                    Err(e) => {
+                        tracing::warn!(
+                            error = %e,
+                            backoff_secs = backoff.as_secs(),
+                            "pubsub connection failed, retrying"
+                        );
                     }
                 }
+
+                // Wait before reconnecting, but check for shutdown during wait
+                tokio::select! {
+                    _ = tokio::time::sleep(backoff) => {}
+                    _ = shutdown_rx.recv() => {
+                        tracing::info!("cache invalidation subscriber shutting down");
+                        return; // Exit entire task
+                    }
+                }
+                backoff = (backoff * 2).min(max_backoff);
             }
         });
     }
