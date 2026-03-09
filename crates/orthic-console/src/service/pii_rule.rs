@@ -161,7 +161,9 @@ impl PiiRuleService {
         let rule = self.store.get(id).await?;
 
         // Trigger reload notification
-        let _ = self.reload_rules().await;
+        if let Err(e) = self.reload_rules().await {
+            tracing::warn!(error = %e, "failed to reload PII rules after update");
+        }
 
         Ok(PiiRuleInfo::from(rule))
     }
@@ -220,7 +222,9 @@ impl PiiRuleService {
         let rule = self.store.get(id).await?;
 
         // Trigger reload notification
-        let _ = self.reload_rules().await;
+        if let Err(e) = self.reload_rules().await {
+            tracing::warn!(error = %e, "failed to reload PII rules after update");
+        }
 
         Ok(PiiRuleInfo::from(rule))
     }
@@ -233,7 +237,9 @@ impl PiiRuleService {
         self.store.delete(id).await?;
 
         // Trigger reload notification
-        let _ = self.reload_rules().await;
+        if let Err(e) = self.reload_rules().await {
+            tracing::warn!(error = %e, "failed to reload PII rules after update");
+        }
 
         Ok(())
     }

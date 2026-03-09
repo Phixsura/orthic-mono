@@ -172,16 +172,16 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
       setSelectedRoute(null);
       toast.success(t('routes.routeDeleted'));
     },
-    onError: () => {
-      toast.error(t('routes.deleteFailed'));
+    onError: (err: Error) => {
+      toast.error(t('routes.deleteFailed') + ': ' + err.message);
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => routesApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routes'] }),
-    onError: () => {
-      toast.error(t('routes.toggleFailed'));
+    onError: (err: Error) => {
+      toast.error(t('routes.toggleFailed') + ': ' + err.message);
     },
   });
 

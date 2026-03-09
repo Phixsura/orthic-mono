@@ -352,7 +352,8 @@ export function LogsPage() {
                 <div className="mt-2 space-y-1.5">
                   {Object.entries(selectedLog.pipeline_timing).map(([phase, ms]) => {
                     const totalLatency = selectedLog.latency_ms || 1;
-                    const pct = Math.min(100, ((ms as number) / totalLatency) * 100);
+                    const numMs = typeof ms === 'number' ? ms : 0;
+                    const pct = Math.min(100, (numMs / totalLatency) * 100);
                     const label = phase.replace(/_ms$/, '').replace(/_/g, ' ');
                     return (
                       <div key={phase} className="flex items-center gap-3">
@@ -363,7 +364,7 @@ export function LogsPage() {
                             style={{ width: `${Math.max(2, pct)}%` }}
                           />
                         </div>
-                        <span className="w-14 text-right text-xs font-mono text-slate-600">{ms as number}ms</span>
+                        <span className="w-14 text-right text-xs font-mono text-slate-600">{numMs}ms</span>
                       </div>
                     );
                   })}
