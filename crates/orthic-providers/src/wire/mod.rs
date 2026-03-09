@@ -19,6 +19,7 @@
 pub mod stream;
 
 use crate::types::*;
+use orthic_telemetry::debug_;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -535,6 +536,7 @@ pub fn to_openai_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serde_j
         obj.remove("previous_response_id");
         obj.remove("store");
         obj.remove("thinking");
+        obj.remove("conversion_policy");
     }
 
     // Convert internal ToolUse/ToolResult blocks back to OpenAI format.
@@ -1478,6 +1480,14 @@ pub fn to_responses_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
 }
 
 /// Build Responses API input items from messages.
+///
+/// Each ContentBlock within a message becomes a separate input item. This means
+/// a single UniversalMessage with multiple text blocks produces multiple
+/// `{"type":"message"}` items. This is intentional for tool-use round-trips
+/// (ToolUse -> function_call, ToolResult -> function_call_output), but can
+/// fragment plain conversation context. A full fix would require grouping
+/// adjacent text blocks from the same message into a single input item, which
+/// needs significant restructuring of the item generation logic.
 fn build_responses_input(messages: &[UniversalMessage]) -> Value {
     let items: Vec<Value> = messages
         .iter()
@@ -2489,7 +2499,10 @@ pub fn to_anthropic_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
         .collect();
     body.insert("messages".into(), Value::Array(messages));
 
-    // max_tokens (required by Anthropic API)
+    // max_tokens (required by Anthropic API).
+    // Default 4096 here differs from the credit check's DEFAULT_MAX_TOKENS (1024).
+    // Anthropic requires max_tokens, so we default higher to avoid truncating
+    // responses. The billing pre-check uses a conservative 1024 estimate.
     let max_tokens = req.max_tokens.unwrap_or(4096);
     body.insert("max_tokens".into(), Value::from(max_tokens));
 
@@ -2565,8 +2578,14 @@ pub fn to_anthropic_request_body(req: &UniversalRequest) -> Result<Vec<u8>, serd
     }
 
     // Note: Anthropic has no native response_format or seed support.
-    // These are silently omitted (Graceful policy); users needing JSON output
+    // These are omitted (Graceful policy); users needing JSON output
     // from Anthropic should use system prompt instructions.
+    if req.response_format.is_some() {
+        debug_!("anthropic: response_format not supported, omitting from request");
+    }
+    if req.seed.is_some() {
+        debug_!("anthropic: seed not supported, omitting from request");
+    }
 
     // Merge provider_params
     let mut body_value = Value::Object(body);
@@ -2973,7 +2992,10 @@ fn content_block_to_gemini_part(
                 "data": data,
             }
         })),
-        ContentBlock::Image { .. } => None,
+        ContentBlock::Image { .. } => {
+            debug_!("gemini: dropping URL-based image (only base64 inlineData supported)");
+            None
+        }
         ContentBlock::Audio {
             source: AudioSource::Base64 { data, media_type },
             format,
@@ -3009,7 +3031,7 @@ fn content_block_to_gemini_part(
         ContentBlock::Document { .. } => None,
         ContentBlock::Thinking { thinking, .. } => {
             if !thinking.is_empty() {
-                Some(serde_json::json!({"text": thinking}))
+                Some(serde_json::json!({"text": thinking, "thought": true}))
             } else {
                 None
             }
