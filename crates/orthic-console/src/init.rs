@@ -6,6 +6,7 @@
 //! - JWT validator initialization
 //! - Router building
 
+use axum::extract::DefaultBodyLimit;
 use axum::{middleware, Router};
 use http::header::{self, HeaderValue};
 use http::Method;
@@ -209,6 +210,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(health_routes())
         .merge(protected_routes)
         .with_state(state)
+        // Apply explicit 2MB request body size limit
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         // Apply CORS layer
         .layer(cors)
         // Apply request logging middleware to all routes (outermost layer)
