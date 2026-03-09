@@ -169,31 +169,30 @@ impl InputGuardrailHandler {
             // External detector (database-driven)
             let all_matches = detector.detect_pii(content).await;
             // Filter by configured types if specified
-            if config_types.is_none_or(|v| v.is_empty()) {
-                all_matches
-            } else {
-                all_matches
+            match config_types {
+                Some(types) if !types.is_empty() => all_matches
                     .into_iter()
                     .filter(|m| {
-                        config_types
-                            .unwrap()
+                        types
                             .iter()
                             .any(|t| matches_pii_type(t, &m.rule_name))
                     })
-                    .collect()
+                    .collect(),
+                _ => all_matches,
             }
         } else {
             // Built-in SimplePiiDetector based on config types
-            let types = if config_types.is_none_or(|v| v.is_empty()) {
-                // Default to common types
-                vec![
-                    PiiType::Email,
-                    PiiType::Phone,
-                    PiiType::CreditCard,
-                    PiiType::Ssn,
-                ]
-            } else {
-                config_types.unwrap().clone()
+            let types = match config_types {
+                Some(types) if !types.is_empty() => types.clone(),
+                _ => {
+                    // Default to common types
+                    vec![
+                        PiiType::Email,
+                        PiiType::Phone,
+                        PiiType::CreditCard,
+                        PiiType::Ssn,
+                    ]
+                }
             };
             let simple_detector = SimplePiiDetector::new(types);
             simple_detector.detect(content)
