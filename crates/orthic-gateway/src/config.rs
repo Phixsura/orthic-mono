@@ -684,6 +684,73 @@ impl Default for FilterConfig {
     }
 }
 
+impl Config {
+    /// Validate all configuration sections.
+    ///
+    /// Call at startup to catch configuration errors early.
+    pub fn validate(&self) -> Result<(), String> {
+        let mut errors: Vec<String> = Vec::new();
+
+        // Server
+        if self.server.port == 0 {
+            errors.push("server.port must be greater than 0".into());
+        }
+        if self.server.host.is_empty() {
+            errors.push("server.host is required".into());
+        }
+
+        // Database
+        if self.database.url.is_empty() {
+            errors.push("database.url is required".into());
+        } else if !self.database.url.starts_with("postgres://")
+            && !self.database.url.starts_with("postgresql://")
+        {
+            errors.push("database.url must start with postgres:// or postgresql://".into());
+        }
+        if self.database.max_connections == 0 {
+            errors.push("database.max_connections must be greater than 0".into());
+        }
+        if self.database.min_connections > self.database.max_connections {
+            errors.push("database.min_connections must not exceed max_connections".into());
+        }
+
+        // Redis
+        if self.redis.url.is_empty() {
+            errors.push("redis.url is required".into());
+        } else if !self.redis.url.starts_with("redis://")
+            && !self.redis.url.starts_with("rediss://")
+        {
+            errors.push("redis.url must start with redis:// or rediss://".into());
+        }
+
+        // Encryption
+        if !self.encryption.enabled {
+            errors.push("encryption.enabled must be true".into());
+        }
+
+        // Timeouts
+        if self.http_client.timeout.connect_ms == 0 {
+            errors.push("http_client.timeout.connect_ms must be greater than 0".into());
+        }
+        if self.http_client.timeout.request_ms == 0 {
+            errors.push("http_client.timeout.request_ms must be greater than 0".into());
+        }
+
+        // Tracing
+        if self.tracing.enabled
+            && !(0.0..=1.0).contains(&self.tracing.sample_rate)
+        {
+            errors.push("tracing.sample_rate must be between 0.0 and 1.0".into());
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
+}
+
 /// Configuration error type.
 pub type ConfigError = Box<dyn std::error::Error + Send + Sync>;
 
