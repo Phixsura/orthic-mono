@@ -517,6 +517,11 @@ export function TimeRangePicker({
   const [dropdownPosition, setDropdownPosition] = useState<{ top: number; right: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => {
+    return () => clearTimeout(confirmTimerRef.current);
+  }, []);
 
   // Calculate dropdown position when opening
   useEffect(() => {
@@ -563,6 +568,7 @@ export function TimeRangePicker({
 
   // Initialize absolute inputs
   useEffect(() => {
+    let focusTimer: ReturnType<typeof setTimeout>;
     if (isOpen) {
       if (value.type === 'absolute') {
         setAbsoluteFrom(value.from);
@@ -574,8 +580,9 @@ export function TimeRangePicker({
         setAbsoluteTo(toDate.toISOString().slice(0, 16));
       }
       // Focus search input when opening
-      setTimeout(() => searchInputRef.current?.focus(), 100);
+      focusTimer = setTimeout(() => searchInputRef.current?.focus(), 100);
     }
+    return () => clearTimeout(focusTimer);
   }, [isOpen, value]);
 
   // Detect if a time expression is absolute (date format) or relative (now-based)
@@ -588,7 +595,8 @@ export function TimeRangePicker({
   const handleApplyExpression = useCallback(
     (parsed: { from: string; to: string; label?: string }) => {
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       // Detect type: only 'absolute' if BOTH from and to are absolute dates
       const fromIsAbsolute = isAbsoluteExpression(parsed.from);
@@ -648,7 +656,8 @@ export function TimeRangePicker({
     (range: QuickRange) => {
       // Show confirmation animation
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       // Save to recent
       saveRecentRange(range);
@@ -676,7 +685,8 @@ export function TimeRangePicker({
   const handleApplyAbsolute = () => {
     if (absoluteFrom && absoluteTo) {
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       onChange({
         type: 'absolute',
