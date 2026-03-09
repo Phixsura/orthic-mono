@@ -1328,7 +1328,8 @@
     "deleteConfirm": "Are you sure you want to delete this webhook? This action cannot be undone.",
     "validationError": "Please fill in all required fields and select at least one event.",
     "loadFailed": "Failed to load webhooks. Please try again.",
-    "updateStatusFailed": "Failed to update webhook status"
+    "updateStatusFailed": "Failed to update webhook status",
+    "invalidUrl": "Please enter a valid URL (e.g., https://example.com/webhook)"
   },
   "auditLog": {
     "title": "Audit Log",
@@ -2262,7 +2263,9 @@
     "discoverModels": "Discover Models",
     "dangerZone": "Danger Zone",
     "deleteThisProvider": "Delete this provider",
-    "deleteWarning": "This action cannot be undone. Routes using this provider will stop working."
+    "deleteWarning": "This action cannot be undone. Routes using this provider will stop working.",
+    "nameRequired": "Provider name is required",
+    "apiKeyRequired": "API key is required"
   },
   "trace": {
     "handlerTiming": "Handler Timing",
