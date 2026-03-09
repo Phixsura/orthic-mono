@@ -66,9 +66,13 @@ impl ProviderRegistry {
             return Ok(p.clone());
         }
 
-        // Try prefix match (e.g., "gpt-4" -> "openai")
-        for (_name, provider) in &self.providers {
-            if model.starts_with(_name) {
+        // Try prefix match (e.g., "gpt-4" -> "openai").
+        // Sort by name length descending for deterministic longest-prefix-first matching.
+        let mut entries: Vec<_> = self.providers.iter().collect();
+        entries.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+
+        for (name, provider) in entries {
+            if model.starts_with(name.as_str()) {
                 return Ok(provider.clone());
             }
         }

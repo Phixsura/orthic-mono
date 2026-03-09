@@ -251,13 +251,20 @@ impl SseLineBuffer {
 }
 
 /// Generate a short pseudo-unique ID.
+/// Combines timestamp with an atomic counter to avoid collisions
+/// when multiple IDs are generated within the same nanosecond.
 fn uuid_short() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::SystemTime;
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
     let ts = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    format!("{:x}", ts & 0xFFFFFFFFFFFF)
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("{:x}{:04x}", ts & 0xFFFFFFFFFFFF, seq & 0xFFFF)
 }
 
 /// Format a named SSE event: `event: {name}\ndata: {json}\n\n`
