@@ -90,30 +90,32 @@ function convertToPanelConfig(panel: Panel): PanelConfig {
   let yAxisUnit: YAxisUnit = 'none';
 
   if (panel.type === 'timeseries') {
-    const tsOptions = panel.options as { type: 'timeseries'; options: any };
+    const tsOpts = panel.options.options as Record<string, unknown>;
     // Area chart is now 'line' with fill opacity - no separate 'area' type
-    if (tsOptions.options?.style === 'bars') visualization = 'bar';
+    if (tsOpts?.style === 'bars') visualization = 'bar';
     else visualization = 'line';
 
     // Extract legend config from options
-    if (tsOptions.options) {
-      legendVisible = tsOptions.options.showLegend ?? true;
-      legendPosition = tsOptions.options.legendPosition ?? 'bottom';
-      legendMode = tsOptions.options.legendMode ?? 'list';
-      if (tsOptions.options.legendValues) {
+    if (tsOpts) {
+      const opts = tsOpts;
+      legendVisible = (opts.showLegend as boolean) ?? true;
+      legendPosition = (opts.legendPosition as 'bottom' | 'right') ?? 'bottom';
+      legendMode = (opts.legendMode as 'list' | 'table') ?? 'list';
+      const lv = opts.legendValues as Record<string, unknown> | undefined;
+      if (lv) {
         legendValues = {
-          min: tsOptions.options.legendValues.min ?? false,
-          max: tsOptions.options.legendValues.max ?? false,
-          avg: tsOptions.options.legendValues.avg ?? false,
-          current: tsOptions.options.legendValues.current ?? false,
-          total: tsOptions.options.legendValues.total ?? false,
+          min: (lv.min as boolean) ?? false,
+          max: (lv.max as boolean) ?? false,
+          avg: (lv.avg as boolean) ?? false,
+          current: (lv.current as boolean) ?? false,
+          total: (lv.total as boolean) ?? false,
         };
       }
-      fillOpacity = Math.round((tsOptions.options.fill ?? 0.1) * 100);
-      lineWidth = tsOptions.options.lineWidth ?? 2;
-      pointSize = tsOptions.options.pointSize ?? 0;
-      yAxisLabel = tsOptions.options.yAxisLabel ?? '';
-      yAxisUnit = (tsOptions.options.yAxisUnit ?? 'none') as YAxisUnit;
+      fillOpacity = Math.round((Number(opts.fill ?? 0.1)) * 100);
+      lineWidth = (opts.lineWidth as number) ?? 2;
+      pointSize = (opts.pointSize as number) ?? 0;
+      yAxisLabel = (opts.yAxisLabel as string) ?? '';
+      yAxisUnit = (opts.yAxisUnit as YAxisUnit) ?? 'none';
     }
   } else if (panel.type === 'stat') {
     visualization = 'stat';
@@ -121,35 +123,39 @@ function convertToPanelConfig(panel: Panel): PanelConfig {
     visualization = 'gauge';
   } else if (panel.type === 'pie') {
     visualization = 'pie';
-    const pieOptions = panel.options as { type: 'pie'; options: any };
-    if (pieOptions.options) {
-      legendVisible = pieOptions.options.showLegend ?? true;
-      legendPosition = pieOptions.options.legendPosition ?? 'bottom';
-      legendMode = pieOptions.options.legendMode ?? 'list';
-      if (pieOptions.options.legendValues) {
+    const pieOpts = panel.options.options as Record<string, unknown>;
+    if (pieOpts) {
+      const opts = pieOpts;
+      legendVisible = (opts.showLegend as boolean) ?? true;
+      legendPosition = (opts.legendPosition as 'bottom' | 'right') ?? 'bottom';
+      legendMode = (opts.legendMode as 'list' | 'table') ?? 'list';
+      const lv = opts.legendValues as Record<string, unknown> | undefined;
+      if (lv) {
         legendValues = {
-          min: pieOptions.options.legendValues.min ?? false,
-          max: pieOptions.options.legendValues.max ?? false,
-          avg: pieOptions.options.legendValues.avg ?? false,
-          current: pieOptions.options.legendValues.current ?? false,
-          total: pieOptions.options.legendValues.total ?? false,
+          min: (lv.min as boolean) ?? false,
+          max: (lv.max as boolean) ?? false,
+          avg: (lv.avg as boolean) ?? false,
+          current: (lv.current as boolean) ?? false,
+          total: (lv.total as boolean) ?? false,
         };
       }
     }
   } else if (panel.type === 'table') {
     visualization = 'table';
-    const tableOptions = panel.options as { type: 'table'; options: any };
-    if (tableOptions.options) {
-      legendVisible = tableOptions.options.showLegend ?? true;
-      legendPosition = tableOptions.options.legendPosition ?? 'bottom';
-      legendMode = tableOptions.options.legendMode ?? 'list';
-      if (tableOptions.options.legendValues) {
+    const tableOpts = panel.options.options as Record<string, unknown>;
+    if (tableOpts) {
+      const opts = tableOpts;
+      legendVisible = (opts.showLegend as boolean) ?? true;
+      legendPosition = (opts.legendPosition as 'bottom' | 'right') ?? 'bottom';
+      legendMode = (opts.legendMode as 'list' | 'table') ?? 'list';
+      const lv = opts.legendValues as Record<string, unknown> | undefined;
+      if (lv) {
         legendValues = {
-          min: tableOptions.options.legendValues.min ?? false,
-          max: tableOptions.options.legendValues.max ?? false,
-          avg: tableOptions.options.legendValues.avg ?? false,
-          current: tableOptions.options.legendValues.current ?? false,
-          total: tableOptions.options.legendValues.total ?? false,
+          min: (lv.min as boolean) ?? false,
+          max: (lv.max as boolean) ?? false,
+          avg: (lv.avg as boolean) ?? false,
+          current: (lv.current as boolean) ?? false,
+          total: (lv.total as boolean) ?? false,
         };
       }
     }

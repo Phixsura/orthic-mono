@@ -111,7 +111,8 @@ export function AlertsPage() {
       try {
         const response = await consoleApi.get<BudgetStatus>('/billing/budget');
         return response.data;
-      } catch {
+      } catch (err) {
+        console.warn('Failed to fetch budget status, using defaults', err);
         return {
           daily_limit: 100_000_000,
           daily_used: 0,
