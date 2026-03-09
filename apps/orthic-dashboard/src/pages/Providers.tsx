@@ -779,6 +779,14 @@ export function ProvidersPage() {
                   };
                   updateMutation.mutate({ id: selectedProvider.id, data: updateData });
                 } else {
+                  if (!formData.name?.trim()) {
+                    toast.error(t('providers.nameRequired'));
+                    return;
+                  }
+                  if (!formData.api_key?.trim()) {
+                    toast.error(t('providers.apiKeyRequired'));
+                    return;
+                  }
                   createMutation.mutate(formData);
                 }
               }}

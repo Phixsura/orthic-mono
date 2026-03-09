@@ -196,6 +196,10 @@ export function RoutesPage() {
 
   const handleUpdateRoute = () => {
     if (!selectedRoute) return;
+    if (!routeForm.name.trim()) {
+      toast.error(t('routes.nameRequired'));
+      return;
+    }
 
     const request: UpdateRouteRequest = {
       name: routeForm.name,

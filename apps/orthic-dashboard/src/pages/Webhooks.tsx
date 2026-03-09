@@ -244,6 +244,12 @@ export function WebhooksPage() {
       toast.error(t('webhooks.validationError'));
       return;
     }
+    try {
+      new URL(formUrl);
+    } catch {
+      toast.error(t('webhooks.invalidUrl'));
+      return;
+    }
     if (editingWebhook) {
       updateMutation.mutate({
         id: editingWebhook.id,
