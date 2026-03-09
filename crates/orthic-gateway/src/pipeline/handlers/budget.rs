@@ -98,8 +98,30 @@ impl BudgetHandler {
         let daily_key = redis_keys::budget::daily(workspace_id, &day_bucket);
         let monthly_key = redis_keys::budget::monthly(workspace_id, &month_bucket);
 
-        let daily_used: i64 = conn.get(&daily_key).await.unwrap_or(0);
-        let monthly_used: i64 = conn.get(&monthly_key).await.unwrap_or(0);
+        let daily_used: i64 = match conn.get(&daily_key).await {
+            Ok(v) => v,
+            Err(e) => {
+                warn_!(
+                    workspace_id = %workspace_id,
+                    key = %daily_key,
+                    error = %e,
+                    "Redis GET failed for daily budget, defaulting to 0"
+                );
+                0
+            }
+        };
+        let monthly_used: i64 = match conn.get(&monthly_key).await {
+            Ok(v) => v,
+            Err(e) => {
+                warn_!(
+                    workspace_id = %workspace_id,
+                    key = %monthly_key,
+                    error = %e,
+                    "Redis GET failed for monthly budget, defaulting to 0"
+                );
+                0
+            }
+        };
 
         // Convert USD to micro_cents for comparison (1 USD = 1,000,000 micro_cents)
         // Use round() to avoid floating point precision issues (e.g., 0.1 * 1e6 = 99999.99...)
@@ -235,10 +257,17 @@ impl BudgetHandler {
         let channels = alert_config.channels.clone().unwrap_or_default();
 
         // Fire-and-forget notification (don't block pipeline)
+        let workspace_id = workspace_id.to_string();
+        let alert_type = alert_type.to_string();
         tokio::spawn(async move {
             notifier
                 .notify(&event, webhook_url.as_deref(), &channels, cooldown)
                 .await;
+            debug_!(
+                workspace_id = %workspace_id,
+                alert_type = %alert_type,
+                "budget alert notification dispatched"
+            );
         });
     }
 
@@ -253,8 +282,30 @@ impl BudgetHandler {
         let daily_key = redis_keys::budget::daily(workspace_id, &day_bucket);
         let monthly_key = redis_keys::budget::monthly(workspace_id, &month_bucket);
 
-        let daily: i64 = conn.get(&daily_key).await.unwrap_or(0);
-        let monthly: i64 = conn.get(&monthly_key).await.unwrap_or(0);
+        let daily: i64 = match conn.get(&daily_key).await {
+            Ok(v) => v,
+            Err(e) => {
+                warn_!(
+                    workspace_id = %workspace_id,
+                    key = %daily_key,
+                    error = %e,
+                    "Redis GET failed for daily budget usage, defaulting to 0"
+                );
+                0
+            }
+        };
+        let monthly: i64 = match conn.get(&monthly_key).await {
+            Ok(v) => v,
+            Err(e) => {
+                warn_!(
+                    workspace_id = %workspace_id,
+                    key = %monthly_key,
+                    error = %e,
+                    "Redis GET failed for monthly budget usage, defaulting to 0"
+                );
+                0
+            }
+        };
 
         Ok((daily, monthly))
     }

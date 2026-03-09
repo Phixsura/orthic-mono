@@ -40,9 +40,14 @@ impl Handler<PipelineContext> for UsageHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        debug_!(logid = %ctx.logid, "usage handler started");
+
         let auth = match ctx.auth() {
             Some(a) => a,
-            None => return Ok(()), // No auth context, skip recording
+            None => {
+                debug_!(logid = %ctx.logid, "no auth context, skipping usage recording");
+                return Ok(());
+            }
         };
 
         let route_id = ctx

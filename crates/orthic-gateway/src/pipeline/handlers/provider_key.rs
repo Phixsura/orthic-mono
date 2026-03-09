@@ -36,7 +36,7 @@ impl Handler<PipelineContext> for ProviderKeyHandler {
         let auth = match ctx.auth() {
             Some(auth) => auth,
             None => {
-                // No auth context, skip key selection
+                debug_!(logid = %ctx.logid, "no auth context, skipping provider key selection");
                 return Ok(());
             }
         };

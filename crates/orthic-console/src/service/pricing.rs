@@ -7,6 +7,7 @@
 
 use chrono::{DateTime, Utc};
 use orthic_common::{OrthicError, RegionConfig};
+use orthic_telemetry::warn_;
 use orthic_storage::models::gateway::{
     ModelPricing, ModelPricingChangeset, PricingSource, PricingSyncHistory,
 };
@@ -253,9 +254,12 @@ impl PricingService {
         };
 
         // Record sync history
-        let _ = self
+        if let Err(e) = self
             .record_sync_history(&result, "static_file", None, started_at)
-            .await;
+            .await
+        {
+            warn_!(error = %e, "failed to record pricing sync history");
+        }
 
         Ok(result)
     }

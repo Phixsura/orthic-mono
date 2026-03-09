@@ -751,10 +751,17 @@ impl QuotaChecker {
 
     /// Rollback RPM counter for provider key on request failure.
     pub async fn rollback_provider_key_request(&self, key_id: &str) {
-        let _ = self
+        if let Err(e) = self
             .counter
             .rollback_request(EntityType::ProviderKey, key_id)
-            .await;
+            .await
+        {
+            warn_!(
+                key_id = %key_id,
+                error = %e,
+                "failed to rollback provider key request counter"
+            );
+        }
     }
 
     /// Check if retry is allowed for provider key based on RPM limit.

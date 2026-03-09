@@ -87,17 +87,34 @@ impl Handler<PipelineContext> for LiabilityHandler {
                 ))
             }
             LiabilityAction::Flag => {
+                debug_!(
+                    logid = %ctx.logid,
+                    count = matches.len(),
+                    "liability risk flagged"
+                );
                 ctx.insert("liability_flagged", true);
                 Ok(())
             }
             LiabilityAction::InjectDisclaimer => {
+                debug_!(
+                    logid = %ctx.logid,
+                    count = matches.len(),
+                    "liability risk detected, injecting disclaimer"
+                );
                 let disclaimer = config
                     .disclaimer_template
                     .unwrap_or_else(|| default_disclaimer(&matches));
                 ctx.insert("liability_disclaimer", disclaimer);
                 Ok(())
             }
-            LiabilityAction::LogOnly => Ok(()),
+            LiabilityAction::LogOnly => {
+                debug_!(
+                    logid = %ctx.logid,
+                    count = matches.len(),
+                    "liability risk detected, log only"
+                );
+                Ok(())
+            }
         }
     }
 
