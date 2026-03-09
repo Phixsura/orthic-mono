@@ -231,8 +231,17 @@ export function UsersPage() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {t('users.loadFailed')}
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('users.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
         </div>
       )}
 
