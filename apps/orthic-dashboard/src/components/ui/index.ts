@@ -15,10 +15,3 @@ export type { BadgeProps, StatusBadgeProps } from './Badge';
 
 export { Modal, ModalFooter, ConfirmDialog } from './Modal';
 export type { ModalProps, ModalFooterProps, ConfirmDialogProps } from './Modal';
-
-// ThemePalette removed - using fixed Aurora Dark theme
-
-export { SortToggle, SortToggleCompact } from './SortToggle';
-export type { SortToggleProps, SortOrder } from './SortToggle';
-
-export { StatValue, CompactNumber } from './StatValue';
