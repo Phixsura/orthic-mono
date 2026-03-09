@@ -356,7 +356,7 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
                         Ok(
                             orthic_providers::wire::stream::convert_responses_sse_to_openai(
                                 &complete, &model,
@@ -516,7 +516,7 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
                         Ok(
                             orthic_providers::wire::stream::convert_gemini_sse_to_openai(
                                 &complete, &model,
@@ -690,7 +690,7 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
+                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
                         Ok(
                             orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
                                 &complete, &model,
