@@ -18,4 +18,4 @@ mod redis;
 
 pub use backend::{CacheBackend, CachedResponse, TieredCache, TieredCacheStats};
 pub use handlers::{CacheLookupHandler, CacheStoreHandler};
-pub use redis::{create_redis_cache, RedisCache};
+pub use redis::RedisCache;
