@@ -167,7 +167,7 @@ export function LoginPage() {
 
           {/* Error Message */}
           {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 border border-error-100">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 border border-error-100">
               {error}
             </div>
           )}

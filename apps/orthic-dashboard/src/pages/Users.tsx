@@ -207,6 +207,7 @@ export function UsersPage() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              aria-label={t('common.search')}
               placeholder={t('users.search')}
               value={search}
               onChange={handleSearchChange}
@@ -230,7 +231,7 @@ export function UsersPage() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {t('users.loadFailed')}
         </div>
       )}

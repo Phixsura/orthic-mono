@@ -109,7 +109,7 @@ export function RegisterPage() {
         <Card>
           {/* Error Message */}
           {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">
               <AlertCircle className="h-4 w-4 flex-shrink-0" />
               {error}
             </div>
