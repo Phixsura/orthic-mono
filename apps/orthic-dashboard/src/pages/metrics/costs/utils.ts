@@ -1,4 +1,4 @@
-import React from 'react';
+import type { ElementType } from 'react';
 import { Network, Server, Key, Cpu } from 'lucide-react';
 import { getTimezone, getDateLocale } from '@/i18n';
 
@@ -37,7 +37,7 @@ export interface TrendModalData {
   timeRange: TimeRange;
 }
 
-export const DIMENSION_CONFIG: Record<FilterDimension, { labelKey: string; icon: React.ElementType; color: string }> = {
+export const DIMENSION_CONFIG: Record<FilterDimension, { labelKey: string; icon: ElementType; color: string }> = {
   route: { labelKey: 'metrics.route', icon: Network, color: '#10B981' },
   provider: { labelKey: 'metrics.provider', icon: Server, color: '#6366F1' },
   api_key: { labelKey: 'metrics.apiKey', icon: Key, color: '#F59E0B' },

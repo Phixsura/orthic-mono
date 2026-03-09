@@ -156,6 +156,10 @@ export function ModalFooter({ children, className }: ModalFooterProps) {
   );
 }
 
+// TODO: Duplication - This ConfirmDialog (Modal-based, simpler) overlaps with the
+// standalone @/components/ConfirmDialog (portal-based, more features).
+// Consider consolidating into a single implementation.
+
 // Confirm Dialog
 export interface ConfirmDialogProps {
   isOpen: boolean;

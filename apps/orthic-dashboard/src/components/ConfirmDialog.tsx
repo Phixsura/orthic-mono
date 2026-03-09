@@ -1,3 +1,7 @@
+// TODO: Duplication - This standalone ConfirmDialog (portal-based, 179 lines) overlaps
+// with the simpler ConfirmDialog exported from @/components/ui/Modal.
+// Consider consolidating into a single implementation.
+
 /**
  * ConfirmDialog - A styled confirmation dialog to replace browser's native confirm()
  *

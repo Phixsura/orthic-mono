@@ -171,6 +171,18 @@ function ChartCard({
   );
 }
 
+// Stable dot renderer for anomaly highlighting on charts
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function renderAnomalyDot(props: any) {
+  const { cx, cy, payload, index } = props;
+  if (payload.isAnomaly) {
+    return (
+      <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
+    );
+  }
+  return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
+}
+
 // --- Main Component ---
 
 export function OverviewTab({
@@ -188,7 +200,7 @@ export function OverviewTab({
     () => getDateRange(timeRange, customStartDate, customEndDate),
     [timeRange, customStartDate, customEndDate]
   );
-  const bucketSize = getBucketSize(timeRange);
+  const bucketSize = useMemo(() => getBucketSize(timeRange), [timeRange]);
   const queryParams = { include_synthetic: includeSynthetic, ...dateRange };
 
   // --- Data Fetching ---
@@ -285,6 +297,12 @@ export function OverviewTab({
   // Find anomalies in cost rate
   const costAnomalies = costRateData.filter(d => d.isAnomaly);
 
+  // Pre-compute success rate data to avoid inline .map() in JSX
+  const successRateChartData = useMemo(
+    () => requestTrendData.map(d => ({ ...d, successRate: d.total > 0 ? (d.success / d.total) * 100 : 100 })),
+    [requestTrendData]
+  );
+
   const loading = overviewLoading && !isDemo;
   const chartLoading = timeseriesLoading && !isDemo;
 
@@ -338,7 +356,7 @@ export function OverviewTab({
         <div className="grid grid-cols-1 gap-6 mb-6">
           <ChartCard title={t('overview.successRateSla')} subtitle={`${t('overview.current')}: ${formatPercent(successRate)}`} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={requestTrendData.map(d => ({ ...d, successRate: d.total > 0 ? (d.success / d.total) * 100 : 100 }))} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <LineChart data={successRateChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} domain={[90, 100]} />
@@ -498,15 +516,7 @@ export function OverviewTab({
                   dataKey="cost"
                   stroke={COLORS.success}
                   strokeWidth={2}
-                  dot={(props) => {
-                    const { cx, cy, payload, index } = props;
-                    if (payload.isAnomaly) {
-                      return (
-                        <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
-                      );
-                    }
-                    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
-                  }}
+                  dot={renderAnomalyDot}
                   activeDot={{ r: 4, fill: COLORS.success, stroke: '#fff', strokeWidth: 2 }}
                 />
               </LineChart>
@@ -550,15 +560,7 @@ export function OverviewTab({
                   dataKey="changeRate"
                   stroke={COLORS.warning}
                   strokeWidth={2}
-                  dot={(props) => {
-                    const { cx, cy, payload, index } = props;
-                    if (payload.isAnomaly) {
-                      return (
-                        <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
-                      );
-                    }
-                    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
-                  }}
+                  dot={renderAnomalyDot}
                   activeDot={{ r: 4, fill: COLORS.warning, stroke: '#fff', strokeWidth: 2 }}
                 />
               </LineChart>
