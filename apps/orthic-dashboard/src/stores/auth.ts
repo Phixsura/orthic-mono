@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { authApi, User, Organization, Workspace, AuthResponse, CreateWorkspaceRequest } from '@/api/auth';
+import { useDashboardStore } from '@/stores/dashboard';
 
 interface AuthState {
   // State
@@ -159,6 +160,8 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: false,
           switchError: null,
         });
+        // Reset other stores to prevent stale data on next login
+        useDashboardStore.getState().reset();
       },
 
       // Refresh auth token

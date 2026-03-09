@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
@@ -9,14 +9,20 @@ import toast from 'react-hot-toast';
 
 type SettingsTab = 'profile' | 'security' | 'organization';
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved profile changes.
 export function SettingsPage() {
   const { t } = useTranslation();
   const { user, currentOrganization } = useAuthStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
-  // Profile form state
+  // Profile form state - reset when user data changes (e.g., navigating away and back)
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [email] = useState(user?.email || '');
+
+  useEffect(() => {
+    setDisplayName(user?.display_name || '');
+  }, [user?.display_name]);
 
   // Password form state
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -116,6 +122,7 @@ export function SettingsPage() {
               <Button
                 onClick={() => updateProfileMutation.mutate({ display_name: displayName })}
                 loading={updateProfileMutation.isPending}
+                disabled={displayName === (user?.display_name || '')}
               >
                 {t('common.save')}
               </Button>

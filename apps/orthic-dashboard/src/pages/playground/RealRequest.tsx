@@ -114,6 +114,20 @@ export function RealRequestPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Clean up copy timeout and abort in-flight requests on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   // Current session
   const currentSession = sessions.find(s => s.id === currentSessionId);
@@ -184,7 +198,10 @@ export function RealRequestPage() {
     const success = await copyToClipboard(content);
     if (success) {
       setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 2000);
     }
   };
 
@@ -255,6 +272,13 @@ export function RealRequestPage() {
 
     const startTime = performance.now();
 
+    // Abort any previous in-flight request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     try {
       if (stream) {
         // Streaming request
@@ -281,6 +305,7 @@ export function RealRequestPage() {
             top_p: topP,
             stream: true,
           }),
+          signal: abortController.signal,
         });
 
         if (!response.ok) {
@@ -357,6 +382,7 @@ export function RealRequestPage() {
             top_p: topP,
             stream: false,
           }),
+          signal: abortController.signal,
         });
 
         const latency_ms = Math.round(performance.now() - startTime);
@@ -384,6 +410,10 @@ export function RealRequestPage() {
         addMessage(assistantMessage);
       }
     } catch (error) {
+      // Ignore abort errors (component unmount or new request)
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       const latency_ms = Math.round(performance.now() - startTime);
 

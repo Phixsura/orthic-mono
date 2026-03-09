@@ -159,6 +159,8 @@ const parseConfigYaml = (yaml: string): {
 // Main Component
 // ============================================================================
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved version configuration.
 export function RouteVersionCreatePage() {
   const { id: routeId } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
