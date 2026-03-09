@@ -15,10 +15,14 @@ import { useRealtimeMetricsOverview } from '@/hooks/useRealtimeMetrics';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
 import { getTimezone, getDateLocale } from '@/i18n';
+import {
+  type TimeRange,
+  getDateRange, getBucketSize,
+  formatCompactNumber, microCentsToDollars, formatDollars, formatLatency, formatXAxisTime,
+  COLORS, tooltipStyle,
+} from './costs/utils';
 
 // --- Types ---
-
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 
 interface OverviewTabProps {
   timeRange: TimeRange;
@@ -29,94 +33,10 @@ interface OverviewTabProps {
   demoData?: DemoMetrics;
 }
 
-// --- Utility Functions ---
-
-function getDateRange(timeRange: TimeRange, customStart?: Date, customEnd?: Date): { start_date: string; end_date: string } {
-  if (timeRange === 'custom' && customStart && customEnd) {
-    return { start_date: customStart.toISOString(), end_date: customEnd.toISOString() };
-  }
-  const end = new Date();
-  const start = new Date();
-  switch (timeRange) {
-    case '15m': start.setMinutes(start.getMinutes() - 15); break;
-    case '1h': start.setHours(start.getHours() - 1); break;
-    case '6h': start.setHours(start.getHours() - 6); break;
-    case '24h': start.setHours(start.getHours() - 24); break;
-    case '7d': start.setDate(start.getDate() - 7); break;
-    case '30d': start.setDate(start.getDate() - 30); break;
-  }
-  return { start_date: start.toISOString(), end_date: end.toISOString() };
-}
-
-function getBucketSize(timeRange: TimeRange): 'hour' | 'day' | 'week' {
-  switch (timeRange) {
-    case '15m': case '1h': case '6h': case '24h': return 'hour';
-    case '7d': return 'day';
-    case '30d': return 'week';
-    default: return 'day';
-  }
-}
-
-function formatCompactNumber(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
-}
-
-function microCentsToDollars(microCents: number): number {
-  return microCents / 100_000_000;
-}
-
-function formatDollars(dollars: number): string {
-  if (dollars >= 1000) return `$${(dollars / 1000).toFixed(2)}K`;
-  if (dollars >= 1) return `$${dollars.toFixed(2)}`;
-  if (dollars >= 0.01) return `$${dollars.toFixed(4)}`;
-  return `$${dollars.toFixed(6)}`;
-}
-
-function formatLatency(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—';
-  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
-  return `${Math.round(ms)}ms`;
-}
-
+// OverviewTab uses 2 decimal places for percent display
 function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
-
-// Format time for X-axis
-function formatXAxisTime(value: string, timeRange: TimeRange): string {
-  const date = new Date(value);
-  if (isNaN(date.getTime())) return '';
-  if (['15m', '1h', '6h', '24h'].includes(timeRange)) {
-    return date.toLocaleTimeString(getDateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimezone() });
-  }
-  return date.toLocaleDateString(getDateLocale(), { month: 'numeric', day: 'numeric', timeZone: getTimezone() });
-}
-
-// --- Constants ---
-
-const COLORS = {
-  primary: '#6366F1',
-  success: '#10B981',
-  error: '#EF4444',
-  warning: '#F59E0B',
-  info: '#3B82F6',
-  purple: '#8B5CF6',
-  pink: '#EC4899',
-  cyan: '#06B6D4',
-  slate: '#64748B',
-};
-
-const tooltipStyle = {
-  backgroundColor: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-  fontSize: '12px',
-  padding: '8px 12px',
-};
 
 // --- Sub Components ---
 
