@@ -64,6 +64,13 @@ impl ModelMetrics {
         }
     }
 
+    /// Take a point-in-time snapshot of this model's metrics.
+    ///
+    /// Note: Each field is loaded with a separate Relaxed atomic load, so the
+    /// snapshot may reflect values from slightly different points in time
+    /// (e.g., success_count from before an update and failure_count from after).
+    /// This approximation is acceptable for routing heuristics where exact
+    /// consistency is not required.
     fn snapshot(&self) -> MetricsSnapshot {
         let success = self.success_count.load(Ordering::Relaxed);
         let failure = self.failure_count.load(Ordering::Relaxed);
@@ -82,16 +89,27 @@ impl ModelMetrics {
         }
     }
 
-    /// Update EMA for a u64 atomic. Uses relaxed ordering (eventual consistency is fine).
+    /// Update EMA for a u64 atomic using a compare-and-swap loop.
+    ///
+    /// CAS loop prevents lost updates when multiple threads record metrics
+    /// concurrently (e.g., parallel requests completing at the same time).
+    /// Relaxed ordering is sufficient: EMA is a heuristic and brief
+    /// inconsistency is acceptable for routing decisions.
     fn update_ema(atomic: &AtomicU64, new_value: u64) {
-        let old = atomic.load(Ordering::Relaxed);
-        let updated = if old == 0 {
-            new_value
-        } else {
-            let ema = (1.0 - EMA_ALPHA) * (old as f64) + EMA_ALPHA * (new_value as f64);
-            ema as u64
-        };
-        atomic.store(updated, Ordering::Relaxed);
+        loop {
+            let current = atomic.load(Ordering::Relaxed);
+            let updated = if current == 0 {
+                new_value
+            } else {
+                let ema = (1.0 - EMA_ALPHA) * (current as f64) + EMA_ALPHA * (new_value as f64);
+                ema as u64
+            };
+            match atomic.compare_exchange_weak(current, updated, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(_) => continue,
+            }
+        }
     }
 }
 

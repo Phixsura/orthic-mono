@@ -14,6 +14,11 @@ pub use orthic_route_protocol::RoutingTarget;
 /// Per-route round-robin counters.
 ///
 /// Maps route_id -> counter for isolated round-robin sequencing per route.
+///
+/// NOTE: This map grows unboundedly as new route_ids are encountered and entries
+/// are never evicted. Each entry is small (String key + AtomicUsize), so this is
+/// acceptable for typical deployments with a bounded number of routes. If route
+/// IDs are dynamic or user-generated, consider adding periodic eviction.
 static ROUND_ROBIN_COUNTERS: LazyLock<dashmap::DashMap<String, AtomicUsize>> =
     LazyLock::new(dashmap::DashMap::new);
 

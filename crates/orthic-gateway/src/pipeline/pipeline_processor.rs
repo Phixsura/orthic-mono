@@ -624,6 +624,17 @@ impl PipelineProcessor {
                     return Some(Ok(()));
                 }
                 Err(e) => {
+                    // Rollback the fallback provider's quota. The fallback_ctx
+                    // holds the correct auth for the fallback provider, so
+                    // rollback targets the right quota counters.
+                    if let Some(fb_auth) = fallback_ctx.auth() {
+                        self.quota_checker.rollback_request(fb_auth).await;
+                        let fb_client_ip: Option<String> = fallback_ctx.get("client_ip");
+                        self.quota_checker
+                            .rollback_request_policy(fb_auth, fb_client_ip.as_deref())
+                            .await;
+                    }
+
                     // CRITICAL-003 fix: Accumulate estimated tokens from failed attempt
                     total_estimated_input += fallback_ctx.estimated_input_tokens();
                     total_estimated_output += fallback_ctx.estimated_output_tokens();
@@ -836,6 +847,15 @@ impl PipelineProcessor {
     }
 
     /// Handle error: rollback quota and record failure via DAG pipeline.
+    ///
+    /// LIMITATION: After fallback, `ctx.auth()` still returns the *original*
+    /// provider's auth (OnceLock is immutable). Quota rollback therefore acts
+    /// on the original provider, not the fallback provider. This is acceptable
+    /// because:
+    /// - On fallback *success*, the original provider's quota was already
+    ///   consumed (the request was rate-limited), so rollback is correct.
+    /// - On fallback *failure*, each failed fallback attempt's quota is rolled
+    ///   back inline in `fallback()` before trying the next target.
     pub async fn on_error(&self, ctx: &PipelineContext, error_code: &str) {
         // Rollback quota
         if let Some(auth) = ctx.auth() {
