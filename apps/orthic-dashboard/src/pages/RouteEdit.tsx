@@ -60,6 +60,8 @@ const COMMON_TAGS = ['production', 'staging', 'internal', 'customer-facing', 'en
 // Main Component
 // ============================================================================
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved route edits.
 export function RouteEditPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();

@@ -79,12 +79,18 @@ export function SessionsPage() {
           type="text"
           placeholder={t('sessions.filterByModel')}
           value={modelFilter}
-          onChange={(e) => setModelFilter(e.target.value)}
+          onChange={(e) => {
+            setModelFilter(e.target.value);
+            setPage(1);
+          }}
           className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-3 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
         />
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'success' | 'error')}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | 'success' | 'error');
+            setPage(1);
+          }}
           className="h-9 w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
         >
           <option value="all">{t('sessions.allStatus')}</option>

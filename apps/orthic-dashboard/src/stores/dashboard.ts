@@ -70,6 +70,9 @@ interface DashboardState {
   error: string | null;
   lastFetchedDashboardId: string | null; // Track last fetched dashboard to avoid re-fetch
 
+  // Reset all state to initial values (called on logout)
+  reset: () => void;
+
   // Computed (via getters)
   getCurrentDashboard: () => Dashboard | ProjectDashboard | null;
   getCurrentProject: () => Project | null;
@@ -387,6 +390,20 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
   isLoading: false,
   error: null,
   lastFetchedDashboardId: null,
+
+  // Reset all state to initial values
+  reset: () => {
+    set({
+      projects: [],
+      dashboards: [],
+      currentDashboardId: null,
+      currentProjectId: null,
+      isEditing: false,
+      isLoading: false,
+      error: null,
+      lastFetchedDashboardId: null,
+    });
+  },
 
   // Computed
   getCurrentDashboard: () => {

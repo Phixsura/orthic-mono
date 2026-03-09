@@ -48,6 +48,8 @@ const COMMON_TAGS = ['production', 'staging', 'internal', 'customer-facing', 'en
 // Main Component
 // ============================================================================
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved route configuration.
 export function RouteCreatePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();

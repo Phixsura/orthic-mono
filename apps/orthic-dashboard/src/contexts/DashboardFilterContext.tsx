@@ -390,11 +390,13 @@ export function DashboardFilterProvider({
     }
   }, [filters, persistToUrl, searchParams, setSearchParams]);
 
-  // Auto-refresh timer
+  // Auto-refresh timer - pauses when page is hidden (Page Visibility API)
   useEffect(() => {
     if (filters.refreshInterval > 0) {
       const interval = setInterval(() => {
-        setRefreshCounter((c) => c + 1);
+        if (!document.hidden) {
+          setRefreshCounter((c) => c + 1);
+        }
       }, filters.refreshInterval * 1000);
       return () => clearInterval(interval);
     }
