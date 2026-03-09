@@ -398,15 +398,6 @@ impl Store {
         Ok(result.rows_affected())
     }
 
-    /// Delete all models for a provider (for re-sync or provider deletion).
-    pub async fn delete_provider_models(&self, provider_id: &str) -> Result<u64, StorageError> {
-        let result = sqlx::query("DELETE FROM provider_models WHERE provider_id = $1")
-            .bind(provider_id)
-            .execute(&self.pool)
-            .await?;
-        Ok(result.rows_affected())
-    }
-
     // ========================================================
     // API Key operations
     // ========================================================
@@ -864,22 +855,6 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(())
-    }
-
-    /// Reset provider key monthly costs (for cron job).
-    pub async fn reset_provider_key_costs(&self) -> Result<u64, StorageError> {
-        let result = sqlx::query(
-            r#"
-            UPDATE provider_keys
-            SET current_cost_usd = 0,
-                cost_reset_at = NOW(),
-                updated_at = NOW()
-            WHERE cost_reset_at IS NULL OR cost_reset_at < date_trunc('month', NOW())
-            "#,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected())
     }
 
     /// Delete a provider key.

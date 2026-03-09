@@ -625,20 +625,6 @@ struct OpenAIModel {
     owned_by: Option<String>,
 }
 
-/// Anthropic /models response format.
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-struct AnthropicModelsResponse {
-    data: Vec<AnthropicModel>,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Deserialize)]
-struct AnthropicModel {
-    id: String,
-    display_name: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
