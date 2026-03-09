@@ -7,6 +7,7 @@
 //! - Decryption only happens at request time
 
 use serde::Deserialize;
+use std::fmt;
 
 /// DEK (Data Encryption Key) strategy.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -37,7 +38,7 @@ pub enum MasterKeySource {
 /// Uses AES-256-GCM encryption with:
 /// - Master key from config or file
 /// - Optional DEK per organization for multi-tenant isolation
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 pub struct EncryptionConfig {
     /// Enable API key encryption.
     #[serde(default)]
@@ -57,6 +58,21 @@ pub struct EncryptionConfig {
     /// Used when master_key_source = file.
     #[serde(default)]
     pub master_key_file: Option<String>,
+}
+
+impl fmt::Debug for EncryptionConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EncryptionConfig")
+            .field("enabled", &self.enabled)
+            .field("dek_strategy", &self.dek_strategy)
+            .field("master_key_source", &self.master_key_source)
+            .field(
+                "master_key",
+                &self.master_key.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("master_key_file", &self.master_key_file)
+            .finish()
+    }
 }
 
 impl EncryptionConfig {

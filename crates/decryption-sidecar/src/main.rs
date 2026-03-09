@@ -37,7 +37,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // SECURITY: Apply process hardening BEFORE loading any sensitive data
     // This sets PR_SET_DUMPABLE=0 to prevent memory/environ dumps
     if let Err(e) = harden_process() {
-        // In production, we should fail if hardening fails
+        let is_production = std::env::var("SIDECAR_ENV")
+            .or_else(|_| std::env::var("ORTHIC_ENV"))
+            .unwrap_or_default()
+            == "production";
+        if is_production {
+            eprintln!("FATAL: Process hardening failed in production: {}", e);
+            return Err(e.into());
+        }
         eprintln!("SECURITY WARNING: Process hardening failed: {}", e);
         // Continue anyway for development, but log prominently
     }
