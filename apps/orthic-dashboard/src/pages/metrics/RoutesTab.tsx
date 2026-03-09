@@ -14,10 +14,13 @@ import {
 } from 'lucide-react';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
 import { formatNumber } from '@/lib/utils';
+import {
+  type TimeRange,
+  formatPercent, microCentsToDollars, formatLatency,
+} from './costs/utils';
 
 // --- Types ---
 
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 type ChartType = 'requests' | 'success_rate' | 'latency' | 'cost';
 type SortField = 'name' | 'requests' | 'success_rate' | 'latency' | 'cost' | 'health';
 type SortOrder = 'asc' | 'desc';
@@ -64,20 +67,7 @@ const CHART_COLORS = {
 
 // --- Utility Functions ---
 
-function formatLatency(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—';
-  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
-  return `${Math.round(ms)}ms`;
-}
-
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
-function microCentsToDollars(microCents: number): number {
-  return microCents / 100_000_000;
-}
-
+// Routes tab uses different thresholds for dollar formatting
 function formatDollars(dollars: number): string {
   if (dollars >= 10000) return `$${(dollars / 1000).toFixed(1)}K`;
   if (dollars >= 1000) return `$${(dollars / 1000).toFixed(2)}K`;

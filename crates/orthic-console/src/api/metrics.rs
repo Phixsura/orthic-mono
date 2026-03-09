@@ -281,6 +281,20 @@ pub struct PromQLQueryRequest {
     pub step: Option<String>,
 }
 
+// ==================== VictoriaMetrics Helpers ====================
+
+fn vm_not_configured() -> ConsoleError {
+    ConsoleError::internal("VictoriaMetrics not configured")
+}
+
+fn vm_request_err(e: impl std::fmt::Display) -> ConsoleError {
+    ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e))
+}
+
+fn vm_response_err(e: impl std::fmt::Display) -> ConsoleError {
+    ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e))
+}
+
 // ==================== VictoriaMetrics Response Types ====================
 
 #[derive(Debug, Deserialize)]
@@ -361,7 +375,7 @@ async fn query_metrics(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     let response = execute_query(vm_url, &req).await?;
 
@@ -382,7 +396,7 @@ async fn batch_query_metrics(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     let mut results = Vec::with_capacity(req.queries.len());
     let mut successful = 0;
@@ -440,7 +454,7 @@ async fn query_range_metrics(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     // Force step to be set for range queries
     let mut req = req;
@@ -473,7 +487,7 @@ async fn list_labels(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     let client = Client::new();
     let mut url = format!("{}/api/v1/labels", vm_url);
@@ -483,14 +497,12 @@ async fn list_labels(
     }
 
     let response =
-        client.get(&url).send().await.map_err(|e| {
-            ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e))
-        })?;
+        client.get(&url).send().await.map_err(vm_request_err)?;
 
     let vm_response: VmLabelsResponse = response
         .json()
         .await
-        .map_err(|e| ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e)))?;
+        .map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -520,7 +532,7 @@ async fn list_label_values(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     let client = Client::new();
     let mut url = format!("{}/api/v1/label/{}/values", vm_url, label_name);
@@ -530,14 +542,12 @@ async fn list_label_values(
     }
 
     let response =
-        client.get(&url).send().await.map_err(|e| {
-            ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e))
-        })?;
+        client.get(&url).send().await.map_err(vm_request_err)?;
 
     let vm_response: VmLabelsResponse = response
         .json()
         .await
-        .map_err(|e| ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e)))?;
+        .map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -642,12 +652,12 @@ async fn execute_query(
         .query(&params)
         .send()
         .await
-        .map_err(|e| ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e)))?;
+        .map_err(vm_request_err)?;
 
     let vm_response: VmQueryResponse = response
         .json()
         .await
-        .map_err(|e| ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e)))?;
+        .map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -734,7 +744,7 @@ async fn query_promql(
         .config
         .victoriametrics
         .url()
-        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+        .ok_or_else(vm_not_configured)?;
 
     let client = Client::new();
     let is_range_query = req.step.is_some();
@@ -764,12 +774,12 @@ async fn query_promql(
         .query(&params)
         .send()
         .await
-        .map_err(|e| ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e)))?;
+        .map_err(vm_request_err)?;
 
     let vm_response: VmQueryResponse = response
         .json()
         .await
-        .map_err(|e| ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e)))?;
+        .map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
