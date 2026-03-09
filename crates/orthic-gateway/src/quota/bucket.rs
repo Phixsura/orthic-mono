@@ -68,7 +68,14 @@ impl BucketConfig {
     ///
     /// - rate = rpm / 60 (tokens per second)
     /// - capacity = rpm / 6 (allows ~10 second burst)
+    /// - When rpm is 0, capacity is also 0 (blocks all requests)
     pub fn from_rpm(rpm: i32) -> Self {
+        if rpm == 0 {
+            return Self {
+                rate: 0.0,
+                capacity: 0.0,
+            };
+        }
         Self {
             rate: rpm as f64 / 60.0,
             capacity: (rpm as f64 / 6.0).max(1.0),
@@ -79,7 +86,14 @@ impl BucketConfig {
     ///
     /// - rate = tpm / 60 (tokens per second)
     /// - capacity = tpm / 6 (allows ~10 second burst)
+    /// - When tpm is 0, capacity is also 0 (blocks all tokens)
     pub fn from_tpm(tpm: i32) -> Self {
+        if tpm == 0 {
+            return Self {
+                rate: 0.0,
+                capacity: 0.0,
+            };
+        }
         Self {
             rate: tpm as f64 / 60.0,
             capacity: (tpm as f64 / 6.0).max(1.0),
@@ -228,7 +242,7 @@ mod tests {
     fn test_bucket_config_from_rpm_zero() {
         let config = BucketConfig::from_rpm(0);
         assert!((config.rate - 0.0).abs() < 0.01);
-        assert!((config.capacity - 1.0).abs() < 0.01); // min capacity is 1
+        assert!((config.capacity - 0.0).abs() < 0.01); // RPM=0 means no requests allowed
     }
 
     #[test]

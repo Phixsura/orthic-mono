@@ -13,6 +13,11 @@ use orthic_common::{redis_keys, ErrorCode, OrthicError};
 use orthic_telemetry::{debug_, warn_};
 use redis::aio::ConnectionManager;
 use redis::{AsyncCommands, Script};
+use std::time::Duration;
+
+/// Timeout for individual Redis commands. Fail-closed: if Redis is slow,
+/// quota checks fail rather than allowing unlimited requests through.
+const REDIS_COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Lua script for atomic check-then-increment.
 /// This prevents rejected requests from being counted against the quota.
@@ -24,6 +29,28 @@ local increment = tonumber(ARGV[2])
 local expire = tonumber(ARGV[3])
 
 if current >= limit then
+    return {current, 0}
+end
+
+local new_val = redis.call('INCRBY', KEYS[1], increment)
+if expire > 0 and new_val == increment then
+    redis.call('EXPIRE', KEYS[1], expire)
+end
+
+return {new_val, 1}
+"#;
+
+/// Lua script for atomic check-then-increment for token/request counters.
+/// Checks if adding `increment` would exceed the limit BEFORE incrementing.
+/// Sets TTL only on first write (when new_val == increment).
+/// Returns: [new_value, was_allowed (1 or 0)]
+const CHECK_AND_INCREMENT_TOKENS_SCRIPT: &str = r#"
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+local limit = tonumber(ARGV[1])
+local increment = tonumber(ARGV[2])
+local expire = tonumber(ARGV[3])
+
+if current + increment > limit then
     return {current, 0}
 end
 
@@ -154,14 +181,18 @@ impl QuotaCounter {
         // Use Lua script for atomic check-then-increment
         // This prevents rejected requests from being counted against quota
         let script = Script::new(CHECK_AND_INCREMENT_SCRIPT);
-        let result: (i64, i64) = script
-            .key(&minute_key)
-            .arg(limit) // ARGV[1]: limit
-            .arg(1) // ARGV[2]: increment amount
-            .arg(120) // ARGV[3]: expire time (2 minutes)
-            .invoke_async(&mut conn)
-            .await
-            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+        let result: (i64, i64) = tokio::time::timeout(
+            REDIS_COMMAND_TIMEOUT,
+            script
+                .key(&minute_key)
+                .arg(limit) // ARGV[1]: limit
+                .arg(1) // ARGV[2]: increment amount
+                .arg(120) // ARGV[3]: expire time (2 minutes)
+                .invoke_async(&mut conn),
+        )
+        .await
+        .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (quota check)"))?
+        .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
         let (current, allowed) = result;
 
@@ -201,24 +232,28 @@ impl QuotaCounter {
 
         let now = self.now_in_timezone();
         let mut conn = self.redis.clone();
+        let script = Script::new(CHECK_AND_INCREMENT_TOKENS_SCRIPT);
 
-        // TPM check
+        // TPM check (atomic check-then-increment)
         if let Some(tpm_limit) = limits.tpm {
             let bucket = now.format("%Y%m%d%H%M").to_string();
             let minute_key = redis_keys::quota::tpm(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn
-                .incr(&minute_key, tokens as i64)
-                .await
-                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            if current == tokens as i64 {
-                let _: () = conn
-                    .expire(&minute_key, 120)
-                    .await
-                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            }
+            let result: (i64, i64) = tokio::time::timeout(
+                REDIS_COMMAND_TIMEOUT,
+                script
+                    .key(&minute_key)
+                    .arg(tpm_limit as i64) // limit
+                    .arg(tokens as i64)    // increment
+                    .arg(120)              // expire time
+                    .invoke_async(&mut conn),
+            )
+            .await
+            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (tpm check)"))?
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
-            if current > tpm_limit as i64 {
+            let (current, allowed) = result;
+            if allowed == 0 {
                 warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = tpm_limit, "TPM limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
@@ -227,24 +262,26 @@ impl QuotaCounter {
             }
         }
 
-        // RPD check
+        // RPD check (atomic check-then-increment)
         if let Some(rpd_limit) = limits.rpd {
             let bucket = now.format("%Y%m%d").to_string();
             let day_key = redis_keys::quota::rpd(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn
-                .incr(&day_key, 1)
-                .await
-                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            if current == 1 {
-                // Expire at end of day + 1 hour buffer
-                let _: () = conn
-                    .expire(&day_key, 90000)
-                    .await
-                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            }
+            let result: (i64, i64) = tokio::time::timeout(
+                REDIS_COMMAND_TIMEOUT,
+                script
+                    .key(&day_key)
+                    .arg(rpd_limit as i64) // limit
+                    .arg(1)                // increment (1 request)
+                    .arg(90000)            // expire time (25 hours)
+                    .invoke_async(&mut conn),
+            )
+            .await
+            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (rpd check)"))?
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
-            if current > rpd_limit as i64 {
+            let (current, allowed) = result;
+            if allowed == 0 {
                 warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = rpd_limit, "RPD limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
@@ -253,23 +290,26 @@ impl QuotaCounter {
             }
         }
 
-        // TPD check
+        // TPD check (atomic check-then-increment)
         if let Some(tpd_limit) = limits.tpd {
             let bucket = now.format("%Y%m%d").to_string();
             let day_key = redis_keys::quota::tpd(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn
-                .incr(&day_key, tokens as i64)
-                .await
-                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            if current == tokens as i64 {
-                let _: () = conn
-                    .expire(&day_key, 90000)
-                    .await
-                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            }
+            let result: (i64, i64) = tokio::time::timeout(
+                REDIS_COMMAND_TIMEOUT,
+                script
+                    .key(&day_key)
+                    .arg(tpd_limit)        // limit
+                    .arg(tokens as i64)    // increment
+                    .arg(90000)            // expire time (25 hours)
+                    .invoke_async(&mut conn),
+            )
+            .await
+            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (tpd check)"))?
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
-            if current > tpd_limit {
+            let (current, allowed) = result;
+            if allowed == 0 {
                 warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = tpd_limit, "TPD limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
@@ -278,25 +318,27 @@ impl QuotaCounter {
             }
         }
 
-        // Monthly TPM check
+        // Monthly TPM check (atomic check-then-increment)
         if let Some(monthly_limit) = limits.tpm_monthly {
             let bucket = now.format("%Y%m").to_string();
             let month_key =
                 redis_keys::quota::tpm_monthly(entity_type.as_str(), entity_id, &bucket);
 
-            let current: i64 = conn
-                .incr(&month_key, tokens as i64)
-                .await
-                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            if current == tokens as i64 {
-                // Expire after 35 days
-                let _: () = conn
-                    .expire(&month_key, 3024000)
-                    .await
-                    .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-            }
+            let result: (i64, i64) = tokio::time::timeout(
+                REDIS_COMMAND_TIMEOUT,
+                script
+                    .key(&month_key)
+                    .arg(monthly_limit)    // limit
+                    .arg(tokens as i64)    // increment
+                    .arg(3024000)          // expire time (35 days)
+                    .invoke_async(&mut conn),
+            )
+            .await
+            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (monthly check)"))?
+            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
-            if current > monthly_limit {
+            let (current, allowed) = result;
+            if allowed == 0 {
                 warn_!(entity_type = ?entity_type, entity_id = %entity_id, current = current, limit = monthly_limit, "Monthly token limit exceeded");
                 return Err(OrthicError::new(
                     ErrorCode::QUOTA_EXCEEDED,
@@ -323,9 +365,11 @@ impl QuotaCounter {
         let minute_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &bucket);
 
         let mut conn = self.redis.clone();
-        let _: () = conn
-            .decr(&minute_key, 1)
+        let _: () = tokio::time::timeout(REDIS_COMMAND_TIMEOUT, conn.decr(&minute_key, 1))
             .await
+            .map_err(|_| {
+                OrthicError::new(ErrorCode::CACHE, "redis command timed out (rollback)")
+            })?
             .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
         Ok(())
     }
@@ -348,7 +392,11 @@ impl QuotaCounter {
         let minute_key = redis_keys::quota::rpm(entity_type.as_str(), entity_id, &bucket);
 
         let mut conn = self.redis.clone();
-        let current: i64 = conn.get(&minute_key).await.unwrap_or(0);
+        let current: i64 =
+            match tokio::time::timeout(REDIS_COMMAND_TIMEOUT, conn.get(&minute_key)).await {
+                Ok(Ok(val)) => val,
+                _ => return false, // Fail-closed: deny retry on timeout or error
+            };
 
         // Allow retry if current count is below limit
         current < limit
