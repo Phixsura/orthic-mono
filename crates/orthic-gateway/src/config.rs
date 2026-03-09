@@ -724,6 +724,18 @@ impl Config {
             errors.push("encryption.enabled must be true".into());
         }
 
+        // Reject known dev encryption key in production
+        if self.env == "production" {
+            const DEV_KEY: &str = "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=";
+            if let Some(ref key) = self.encryption.master_key {
+                if key == DEV_KEY {
+                    errors.push(
+                        "encryption.master_key is the default dev key - generate a new key for production".into(),
+                    );
+                }
+            }
+        }
+
         // Timeouts
         if self.http_client.timeout.connect_ms == 0 {
             errors.push("http_client.timeout.connect_ms must be greater than 0".into());

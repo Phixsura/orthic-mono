@@ -132,7 +132,7 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
 async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
     use orthic_telemetry::info_;
 
-    info_!(database_url = %config.database.url, "connecting to database");
+    info_!(database_url = %orthic_common::mask_db_password(&config.database.url), "connecting to database");
 
     let pool = PgPoolOptions::new()
         .max_connections(config.database.max_connections)
@@ -187,6 +187,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     // If specific origins are configured, use them; otherwise allow any origin (dev default)
     let cors_origins = &state.config.cors.origins;
     let cors = if cors_origins.is_empty() {
+        if state.config.env == "production" {
+            tracing::error!("CORS: no origins configured in production - refusing to start with allow_origin(Any)");
+            panic!("cors.origins must be configured in production");
+        }
         if state.config.env != "development" {
             tracing::warn!("CORS: no origins configured, allowing all origins. Set cors.origins in production!");
         }

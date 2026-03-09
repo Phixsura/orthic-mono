@@ -51,6 +51,7 @@ use crate::auth::{JwtService, LoginService, MfaService, PasswordResetService, Se
 use crate::service::{AuthFlowService, ProfileService, SessionManagementService};
 use crate::store::{MfaTokenStore, OrganizationStore, SessionStore, UserStore};
 use orthic_storage::{EncryptionService, WorkspaceStore};
+use sqlx::PgPool;
 
 /// Application state shared across all routes.
 ///
@@ -103,6 +104,15 @@ pub struct AppState {
     /// Encryption service for sensitive data (SSO secrets, etc.).
     /// None if encryption is disabled.
     pub encryption: Option<Arc<EncryptionService>>,
+
+    /// Database connection pool (for health checks).
+    pub pool: PgPool,
+
+    /// Environment name (e.g., "production", "development").
+    pub env: String,
+
+    /// Allowed CORS origins.
+    pub cors_origins: Vec<String>,
 }
 
 impl AppState {
@@ -120,6 +130,9 @@ impl AppState {
         mfa_service: Arc<MfaService>,
         reset_service: Arc<PasswordResetService>,
         encryption: Option<Arc<EncryptionService>>,
+        pool: PgPool,
+        env: String,
+        cors_origins: Vec<String>,
     ) -> Self {
         // Create derived services
         let profile_service = Arc::new(ProfileService::new(user_store.clone()));
@@ -151,6 +164,9 @@ impl AppState {
             session_mgmt_service,
             auth_flow_service,
             encryption,
+            pool,
+            env,
+            cors_origins,
         }
     }
 }
@@ -193,16 +209,32 @@ pub fn build_router(state: AppState) -> Router {
     // Public routes with optional auth (injects claims if token present)
     // Nested under /api/iam for unified gateway routing
     let public_routes = Router::new()
-        .nest("/api/iam/auth", auth_routes(state))
+        .nest("/api/iam/auth", auth_routes(state.clone()))
         .layer(axum_middleware::from_fn_with_state(
             jwt_service,
             auth_middleware,
         ));
 
     // CORS layer - expose X-Log-Id header for request tracing
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods([
+    // Use configured origins when available; fall back to Any only in development
+    let cors = if state.cors_origins.is_empty() {
+        if state.env == "production" {
+            tracing::error!("CORS: no origins configured in production - refusing to start with allow_origin(Any)");
+            panic!("cors_origins must be configured in production");
+        }
+        if state.env != "development" {
+            tracing::warn!("CORS: no origins configured, allowing all origins. Set cors_origins in production!");
+        }
+        CorsLayer::new().allow_origin(Any)
+    } else {
+        let origins: Vec<http::HeaderValue> = state
+            .cors_origins
+            .iter()
+            .filter_map(|o| o.parse().ok())
+            .collect();
+        CorsLayer::new().allow_origin(origins)
+    }
+    .allow_methods([
             Method::GET,
             Method::POST,
             Method::PUT,
@@ -214,7 +246,7 @@ pub fn build_router(state: AppState) -> Router {
         .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
     Router::new()
-        .merge(health_routes())
+        .merge(health_routes(state))
         .merge(metrics_routes())
         .merge(openapi_routes())
         .merge(public_routes)

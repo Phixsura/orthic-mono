@@ -207,7 +207,7 @@ pub enum JwtAlgorithm {
 ///
 /// Note: orthic-console only verifies tokens, it does not issue them.
 /// Token issuance is handled by orthic-user.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct JwtConfig {
     /// Validation algorithm: hs256 or rs256.
     #[serde(default)]
@@ -245,6 +245,18 @@ impl Default for JwtConfig {
             issuer: default_jwt_issuer(),
             audience: default_jwt_audience(),
         }
+    }
+}
+
+impl std::fmt::Debug for JwtConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JwtConfig")
+            .field("algorithm", &self.algorithm)
+            .field("secret", &self.secret.as_ref().map(|_| "[REDACTED]"))
+            .field("public_key_path", &self.public_key_path)
+            .field("issuer", &self.issuer)
+            .field("audience", &self.audience)
+            .finish()
     }
 }
 
@@ -441,14 +453,35 @@ impl Config {
         }
 
         // Environment-specific validations
+        if self.env == "production" {
+            if !self.encryption.enabled {
+                errors.push("encryption.enabled must be true in production".into());
+            }
+
+            // Reject known dev encryption key in production
+            const DEV_KEY: &str = "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=";
+            if let Some(ref key) = self.encryption.master_key {
+                if key == DEV_KEY {
+                    errors.push(
+                        "encryption.master_key is the default dev key - generate a new key for production".into(),
+                    );
+                }
+            }
+        }
+
         if self.env == "production" && self.jwt.algorithm == JwtAlgorithm::Hs256 {
             if let Some(ref secret) = self.jwt.secret {
                 let weak_secrets = [
                     "changeme",
+                    "change-me",
                     "secret",
                     "password",
                     "your-secret-here",
+                    "your-jwt-secret",
                     "development",
+                    "dev-secret",
+                    "dev-only",
+                    "localdevelopment",
                 ];
                 let secret_lower = secret.to_lowercase();
                 for weak in &weak_secrets {

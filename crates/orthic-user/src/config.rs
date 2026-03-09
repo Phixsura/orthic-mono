@@ -134,7 +134,7 @@ pub enum JwtAlgorithm {
 }
 
 /// JWT configuration for user authentication.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct JwtConfig {
     /// Signing algorithm: hs256 or rs256.
     #[serde(default)]
@@ -219,6 +219,21 @@ impl Default for SessionConfig {
             max_sessions_per_user: default_max_sessions(),
             ttl_secs: default_session_ttl(),
         }
+    }
+}
+
+impl std::fmt::Debug for JwtConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JwtConfig")
+            .field("algorithm", &self.algorithm)
+            .field("secret", &self.secret.as_ref().map(|_| "[REDACTED]"))
+            .field("private_key_path", &self.private_key_path)
+            .field("public_key_path", &self.public_key_path)
+            .field("issuer", &self.issuer)
+            .field("audience", &self.audience)
+            .field("access_token_ttl_secs", &self.access_token_ttl_secs)
+            .field("refresh_token_ttl_secs", &self.refresh_token_ttl_secs)
+            .finish()
     }
 }
 
@@ -358,10 +373,15 @@ impl Config {
                     // Check for weak/default secrets in production
                     let weak_secrets = [
                         "changeme",
+                        "change-me",
                         "secret",
                         "password",
                         "your-secret-here",
                         "your-jwt-secret",
+                        "development",
+                        "dev-secret",
+                        "dev-only",
+                        "localdevelopment",
                     ];
                     let secret_lower = secret.to_lowercase();
                     for weak in &weak_secrets {

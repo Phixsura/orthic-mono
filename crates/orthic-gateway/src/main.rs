@@ -12,7 +12,7 @@
 //! Requires PostgreSQL and Redis for auth/quota/billing functionality.
 
 use orthic_gateway::{
-    config::{Config, RateLimitAlgorithm},
+    config::{Config, FilterAction, RateLimitAlgorithm},
     quota::QuotaChecker,
     sidecar::{OptionalSidecar, SidecarClient},
     ChatLogRetention, GatewayServer, GatewayService,
@@ -110,6 +110,23 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
         e
     })?;
     info_!("configuration validated successfully");
+
+    // Warn about permissive security defaults in production
+    if config.env == "production" {
+        if matches!(
+            config.filter.pii.action,
+            FilterAction::LogOnly | FilterAction::Disabled
+        ) {
+            warn_!(
+                action = ?config.filter.pii.action,
+                "PII filter is not blocking in production - consider setting filter.pii.action to 'block' or 'mask'"
+            );
+        }
+        if !config.signature.enabled {
+            warn_!("signature verification is disabled in production - consider enabling signature.enabled");
+        }
+    }
+
     let db_url = &config.database.url;
     let redis_url = &config.redis.url;
 
@@ -121,7 +138,7 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
     let pool = orthic_storage::create_pool(Some(db_url))
         .await
         .map_err(|e| {
-            error_!(error = %e, url = %db_url, "failed to connect to database");
+            error_!(error = %e, url = %orthic_common::mask_db_password(db_url), "failed to connect to database");
             format!(
                 "database connection failed: {} - ensure PostgreSQL is running",
                 e
