@@ -29,7 +29,7 @@
 use decryption_sidecar::{
     harden_process, platform_security_info, start_server, verify_hardening, SidecarConfig,
 };
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
 #[tokio::main]
@@ -62,8 +62,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         info!("Security hardening verified");
     }
 
-    // Load configuration
+    // Load and validate configuration
     let config = SidecarConfig::load()?;
+    config.validate().map_err(|e| {
+        error!(error = %e, "configuration validation failed");
+        e
+    })?;
 
     info!(
         listen_addr = %config.server.listen_addr,

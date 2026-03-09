@@ -105,36 +105,13 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
     // Phase 1: Configuration Validation
     // ============================================================
     info_!("validating configuration...");
-
-    // Database configuration validation
-    let db_url = &config.database.url;
-    if db_url.is_empty() {
-        error_!("database.url is required");
-        return Err("database.url is required - Gateway cannot start without PostgreSQL".into());
-    }
-    if !db_url.starts_with("postgres://") && !db_url.starts_with("postgresql://") {
-        error_!("invalid database URL format");
-        return Err("database.url must start with postgres:// or postgresql://".into());
-    }
-
-    // Redis configuration validation
-    let redis_url = &config.redis.url;
-    if redis_url.is_empty() {
-        error_!("redis.url is required");
-        return Err("redis.url is required - Gateway cannot start without Redis".into());
-    }
-    if !redis_url.starts_with("redis://") && !redis_url.starts_with("rediss://") {
-        error_!("invalid Redis URL format");
-        return Err("redis.url must start with redis:// or rediss://".into());
-    }
-
-    // Encryption validation
-    if !config.encryption.enabled {
-        error_!("encryption must be enabled in production");
-        return Err("encryption.enabled must be true - API key encryption is mandatory".into());
-    }
-
+    config.validate().map_err(|e| {
+        error_!(error = %e, "configuration validation failed");
+        e
+    })?;
     info_!("configuration validated successfully");
+    let db_url = &config.database.url;
+    let redis_url = &config.redis.url;
 
     // ============================================================
     // Phase 2: Database Connection
