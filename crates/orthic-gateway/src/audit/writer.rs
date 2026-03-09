@@ -30,8 +30,14 @@ const AUDIT_CHANNEL_CAPACITY: usize = 10_000;
 /// entry breaks the chain for all subsequent entries.
 pub struct DatabaseWriter {
     sender: mpsc::Sender<AuditEvent>,
+    /// Stored to keep the background task alive; read by `is_running()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     writer_handle: Option<tokio::task::JoinHandle<()>>,
+    /// Arc-shared with writer_task; read by `written_count()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     written_count: Arc<AtomicU64>,
+    /// Arc-shared with writer_task; read by `failed_count()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     failed_count: Arc<AtomicU64>,
     dropped_count: AtomicU64,
 }
@@ -64,7 +70,7 @@ impl DatabaseWriter {
     }
 
     /// Check if the writer task is still running.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn is_running(&self) -> bool {
         self.writer_handle
             .as_ref()
@@ -270,19 +276,19 @@ impl DatabaseWriter {
     }
 
     /// Get count of successfully written events.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn written_count(&self) -> u64 {
         self.written_count.load(Ordering::Relaxed)
     }
 
     /// Get count of failed writes.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn failed_count(&self) -> u64 {
         self.failed_count.load(Ordering::Relaxed)
     }
 
     /// Get count of dropped events due to channel backpressure.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn dropped_count(&self) -> u64 {
         self.dropped_count.load(Ordering::Relaxed)
     }

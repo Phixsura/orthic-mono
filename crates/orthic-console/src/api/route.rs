@@ -221,9 +221,10 @@ async fn create_route_config(
 /// Path parameters for config operations.
 #[derive(serde::Deserialize)]
 struct ConfigPathParams {
-    /// Route ID (used for path hierarchy, not directly accessed).
-    #[allow(dead_code)]
-    id: String,
+    /// Route ID extracted from URL path but not used for lookup since
+    /// config_id is globally unique. Kept for URL structure consistency.
+    #[serde(rename = "id")]
+    _id: String,
     config_id: String,
 }
 

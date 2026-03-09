@@ -189,8 +189,12 @@ impl MetricRegistry {
         }
     }
 
-    /// Create registry with all known orthic_gateway metrics (43 total)
-    /// Synced with docs/design/metrics-dashboard-v2.md
+    /// Create registry with all known orthic_gateway metrics (43 total).
+    ///
+    /// Synced with docs/design/metrics-dashboard-v2.md.
+    /// Organized into 8 sections: Core, Token, Cost, API Key, Provider,
+    /// Quota, Security, and System metrics. Each section uses the
+    /// `register_metrics!` macro to declare counters, gauges, and histograms.
     pub fn from_catalog() -> Self {
         let mut registry = Self::new();
 
