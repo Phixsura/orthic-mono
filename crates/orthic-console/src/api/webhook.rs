@@ -12,6 +12,8 @@
 
 use axum::{
     extract::{Path, Query, State},
+    http::StatusCode,
+    response::IntoResponse,
     routing::{delete, get, patch, post},
     Extension, Json, Router,
 };
@@ -22,8 +24,8 @@ use crate::dto::{
     ListWebhooksParams, TestWebhookResponse, UpdateWebhookRequest, WebhookListResponse,
     WebhookResponse, WebhookWithSecretResponse,
 };
-use crate::error::ConsoleResult;
-use crate::middleware::{FallbackWorkspaceId, UserContext};
+use crate::error::{ConsoleError, ConsoleResult};
+use crate::middleware::{FallbackWorkspaceId, StrictWorkspaceId, UserContext};
 use crate::service::{
     CreateWebhookParams, ListDeliveriesQuery, ListWebhooksQuery, UpdateWebhookParams,
 };
@@ -51,6 +53,25 @@ async fn create_webhook(
     Extension(user): Extension<UserContext>,
     Json(req): Json<CreateWebhookRequest>,
 ) -> ConsoleResult<Json<WebhookWithSecretResponse>> {
+    if req.name.trim().is_empty() {
+        return Err(ConsoleError::validation_error("webhook name is required"));
+    }
+    if req.url.trim().is_empty() {
+        return Err(ConsoleError::validation_error("webhook URL is required"));
+    }
+    if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
+        return Err(ConsoleError::validation_error(
+            "webhook URL must start with http:// or https://",
+        ));
+    }
+    if let Some(timeout) = req.timeout_seconds {
+        if timeout <= 0 {
+            return Err(ConsoleError::validation_error(
+                "timeout_seconds must be greater than 0",
+            ));
+        }
+    }
+
     let service = state.webhook_service.clone();
 
     let params = CreateWebhookParams {
@@ -77,8 +98,8 @@ async fn create_webhook(
 ///
 /// List webhooks.
 async fn list_webhooks(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
     Query(params): Query<ListWebhooksParams>,
 ) -> ConsoleResult<Json<WebhookListResponse>> {
     let service = state.webhook_service.clone();
@@ -89,7 +110,7 @@ async fn list_webhooks(
         per_page: params.per_page,
     };
 
-    let result = service.list_webhooks(&user.user_id, query).await?;
+    let result = service.list_webhooks(&workspace_id, query).await?;
 
     Ok(Json(WebhookListResponse::from(result)))
 }
@@ -141,10 +162,10 @@ async fn delete_webhook(
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
-) -> ConsoleResult<()> {
+) -> ConsoleResult<impl IntoResponse> {
     let service = state.webhook_service.clone();
     service.delete_webhook(&user.user_id, &id).await?;
-    Ok(())
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// POST /webhooks/:id/test

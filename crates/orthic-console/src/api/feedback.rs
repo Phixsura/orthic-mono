@@ -11,6 +11,7 @@ use crate::dto::feedback::{
     FeedbackListResponse, FeedbackResponse, FeedbackStatsParams, FeedbackSummaryResponse,
     ListFeedbackParams, SubmitFeedbackRequest,
 };
+use crate::error::ConsoleError;
 use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::service::{FeedbackStatsQuery, ListFeedbackQuery, SubmitFeedbackParams};
 use crate::AppState;
@@ -99,7 +100,7 @@ async fn get_feedback(
 
     match service.get_feedback(&request_id, &workspace_id).await {
         Ok(Some(feedback)) => Json(FeedbackResponse::from(feedback)).into_response(),
-        Ok(None) => axum::http::StatusCode::NOT_FOUND.into_response(),
+        Ok(None) => ConsoleError::not_found("feedback").into_response(),
         Err(e) => e.into_response(),
     }
 }
@@ -118,7 +119,7 @@ async fn delete_feedback(
         .await
     {
         Ok(true) => axum::http::StatusCode::NO_CONTENT.into_response(),
-        Ok(false) => axum::http::StatusCode::NOT_FOUND.into_response(),
+        Ok(false) => ConsoleError::not_found("feedback").into_response(),
         Err(e) => e.into_response(),
     }
 }
