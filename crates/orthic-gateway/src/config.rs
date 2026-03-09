@@ -129,26 +129,22 @@ pub struct SidecarConfigYaml {
 }
 
 fn default_sidecar_enabled() -> bool {
-    // Check for direct environment variable first
-    std::env::var("SIDECAR_ENABLED")
-        .or_else(|_| std::env::var("ORTHIC_SIDECAR__ENABLED"))
+    std::env::var("ORTHIC_SIDECAR__ENABLED")
         .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
         .unwrap_or(false)
 }
 
 fn default_sidecar_address() -> String {
-    // Check for direct environment variable first
-    std::env::var("SIDECAR_ADDRESS")
-        .or_else(|_| std::env::var("ORTHIC_SIDECAR__ADDRESS"))
+    std::env::var("ORTHIC_SIDECAR__ADDRESS")
         .unwrap_or_else(|_| "unix:///var/run/decryption-sidecar.sock".to_string())
 }
 
 fn default_sidecar_connect_timeout() -> u64 {
-    5000 // 5 seconds
+    5000 // 5s — fast-fail if sidecar is not reachable
 }
 
 fn default_sidecar_request_timeout() -> u64 {
-    10000 // 10 seconds
+    10000 // 10s — single AES-GCM decrypt should be sub-millisecond
 }
 
 fn default_sidecar_health_check() -> bool {

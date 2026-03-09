@@ -59,13 +59,6 @@ export interface StartSyntheticRequest {
   api_key_id?: string;
 }
 
-export interface UpdateSyntheticRequest {
-  requests_per_minute?: number;
-  scenarios?: ScenarioConfig[];
-  route_id?: string;
-  api_key_id?: string;
-}
-
 export interface TestSyntheticRequest {
   scenario_id: string;
   overrides?: ScenarioOverrides;
@@ -98,12 +91,6 @@ export const syntheticApi = {
     return response.data;
   },
 
-  /** Get current synthetic traffic config */
-  getConfig: async () => {
-    const response = await consoleApi.get<SyntheticConfig>('/synthetic/config');
-    return response.data;
-  },
-
   /** List available scenario templates */
   listScenarios: async (systemOnly?: boolean) => {
     const params = systemOnly !== undefined ? { system_only: systemOnly } : undefined;
@@ -123,27 +110,10 @@ export const syntheticApi = {
     return response.data;
   },
 
-  /** Update synthetic traffic config */
-  update: async (data: UpdateSyntheticRequest) => {
-    const response = await consoleApi.put<SyntheticConfig>('/synthetic/config', data);
-    return response.data;
-  },
-
   /** Send a single test request */
   test: async (data: TestSyntheticRequest) => {
     const response = await consoleApi.post<TestSyntheticResponse>('/synthetic/test', data);
     return response.data;
   },
 
-  /** Enable synthetic traffic feature */
-  enable: async () => {
-    const response = await consoleApi.post<SyntheticActionResponse>('/synthetic/enable');
-    return response.data;
-  },
-
-  /** Disable synthetic traffic feature */
-  disable: async () => {
-    const response = await consoleApi.post<SyntheticActionResponse>('/synthetic/disable');
-    return response.data;
-  },
 };
