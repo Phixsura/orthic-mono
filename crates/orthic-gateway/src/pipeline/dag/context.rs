@@ -75,7 +75,7 @@ pub struct PipelineContext {
     extensions: DashMap<&'static str, Arc<dyn Any + Send + Sync>>,
 }
 
-// Manual Clone implementation since DashMap doesn't derive Clone automatically
+// Manual Clone implementation since DashMap doesn't derive Clone automatically.
 //
 // ARCH (ARCH-H001 fix): Document clone cost and optimization notes
 //
@@ -84,7 +84,12 @@ pub struct PipelineContext {
 // - OnceLock fields clone the inner value (String, RouteAuthContext)
 // - Extensions are Arc-wrapped, so we only increment ref counts
 //
-// For most requests with 0-5 extensions, this takes < 1μs.
+// For most requests with 0-5 extensions, this takes < 1 microsecond.
+//
+// SAFETY: Clone is only called from `clone_for_fallback()` (and tests), which
+// runs after pipeline execution returns. At that point, no concurrent writers
+// exist for the source context, so the Relaxed loads in clone see consistent
+// values. Do not call clone on a context that has concurrent writers.
 impl Clone for PipelineContext {
     fn clone(&self) -> Self {
         // ARCH (ARCH-H001): Shallow clone of Arc-wrapped extensions
@@ -239,8 +244,9 @@ impl PipelineContext {
     }
 
     /// Get token counts as tuple.
-    /// SECURITY (HIGH-006 fix): Uses SeqCst to ensure both values are
-    /// from the same update, preventing inconsistent reads.
+    /// SECURITY (HIGH-006 fix): Uses SeqCst for individual loads.
+    /// Note: Two separate loads are not atomic as a pair, but safe
+    /// due to pipeline phase ordering (writer completes before reader).
     pub fn tokens(&self) -> (i32, i32) {
         (
             self.input_tokens.load(Ordering::SeqCst),
@@ -273,8 +279,9 @@ impl PipelineContext {
     }
 
     /// Get cost as tuple (provider_cost, service_fee).
-    /// SECURITY (HIGH-006 fix): Uses SeqCst to ensure both values are
-    /// from the same update, preventing billing calculation errors.
+    /// SECURITY (HIGH-006 fix): Uses SeqCst for individual loads.
+    /// Note: Two separate loads are not atomic as a pair, but safe
+    /// due to pipeline phase ordering (writer completes before reader).
     pub fn cost(&self) -> (i64, i64) {
         (
             self.provider_cost.load(Ordering::SeqCst),
@@ -317,10 +324,16 @@ impl PipelineContext {
 
     /// Set authentication context (write-once).
     /// Also sets is_byok based on provider source.
+    ///
+    /// Ordering: `auth` (OnceLock) must be set before `is_byok` (AtomicBool).
+    /// Readers call `ctx.auth()` first and only read `is_byok` if auth is Some,
+    /// so `auth` must be visible before `is_byok` to avoid observing a stale
+    /// `is_byok` value without the corresponding auth context.
     pub fn set_auth(&self, auth: RouteAuthContext) -> bool {
         let is_byok = auth.provider.source == "byok";
+        let ok = self.auth.set(auth).is_ok();
         self.is_byok.store(is_byok, Ordering::Relaxed);
-        self.auth.set(auth).is_ok()
+        ok
     }
 
     /// Set chat request (write-once).
@@ -336,9 +349,12 @@ impl PipelineContext {
     /// Set token counts (atomic).
     /// Negative values are clamped to 0 to prevent billing manipulation.
     ///
-    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering to ensure paired values
-    /// are visible atomically to concurrent readers, preventing billing
-    /// calculation errors from seeing inconsistent input/output pairs.
+    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering for individual stores.
+    /// Note: Two separate atomic stores are NOT atomic as a pair -- a concurrent
+    /// reader could observe (new input, old output). Safe due to pipeline phase
+    /// ordering: the writer (TokenizerHandler) completes before readers
+    /// (BillingHandler, UsageHandler) begin. Not atomic as a pair under
+    /// concurrent access.
     pub fn set_tokens(&self, input: i32, output: i32) {
         // SECURITY (HIGH-003 fix): Log negative token attempts as suspicious
         // This could indicate a bug or attempted billing manipulation
@@ -352,7 +368,6 @@ impl PipelineContext {
         }
 
         // SECURITY: Prevent negative token injection that could cause refunds
-        // Use SeqCst to ensure both values are visible together
         self.input_tokens.store(input.max(0), Ordering::SeqCst);
         self.output_tokens.store(output.max(0), Ordering::SeqCst);
     }
@@ -360,10 +375,12 @@ impl PipelineContext {
     /// Set estimated tokens (atomic).
     /// Negative values are clamped to 0 to prevent billing manipulation.
     ///
-    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering for consistency.
+    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering for individual stores.
+    /// Note: Two separate atomic stores are NOT atomic as a pair. Safe due to
+    /// pipeline phase ordering: writer completes before reader begins. Not
+    /// atomic as a pair under concurrent access.
     pub fn set_estimated_tokens(&self, input: i32, output: i32) {
         // SECURITY: Prevent negative token injection
-        // Use SeqCst to ensure both values are visible together
         self.estimated_input_tokens
             .store(input.max(0), Ordering::SeqCst);
         self.estimated_output_tokens
@@ -373,9 +390,11 @@ impl PipelineContext {
     /// Set billing info (atomic).
     /// Negative values are clamped to 0 to prevent billing manipulation.
     ///
-    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering to ensure provider_cost
-    /// and service_fee are visible atomically, preventing billing calculation
-    /// errors from seeing inconsistent (new cost, old fee) pairs.
+    /// SECURITY (HIGH-006 fix): Uses SeqCst ordering for individual stores.
+    /// Note: Two separate atomic stores are NOT atomic as a pair -- a concurrent
+    /// reader could observe (new cost, old fee). Safe due to pipeline phase
+    /// ordering: writer completes before reader begins. Not atomic as a pair
+    /// under concurrent access.
     pub fn set_cost(&self, provider_cost: i64, service_fee: i64) {
         // SECURITY (HIGH-003 fix): Log negative cost attempts as suspicious
         if provider_cost < 0 || service_fee < 0 {
@@ -388,7 +407,6 @@ impl PipelineContext {
         }
 
         // SECURITY: Prevent negative cost injection
-        // Use SeqCst to ensure both values are visible together
         self.provider_cost
             .store(provider_cost.max(0), Ordering::SeqCst);
         self.service_fee.store(service_fee.max(0), Ordering::SeqCst);
@@ -407,11 +425,20 @@ impl PipelineContext {
     }
 
     /// Mark that fallback was used.
-    /// Sets original_route_id and updates auth with new context.
+    /// Sets original_route_id and updates is_byok for the new provider.
+    ///
+    /// IMPORTANT: `ctx.auth()` will continue to return the *original* provider's
+    /// auth context after this call because `auth` is an OnceLock (write-once).
+    /// Only `is_byok` is updated to reflect the fallback provider. Callers that
+    /// need the actual fallback provider must check extensions:
+    /// - `"actual_provider_id"` - fallback provider ID
+    /// - `"actual_provider_type"` - fallback provider type
+    /// - `"actual_model"` - fallback model name
+    ///
+    /// Prefer `clone_for_fallback()` for new code, which creates a fresh context
+    /// with the correct auth.
     pub fn set_fallback(&self, original_route_id: &str, new_auth: RouteAuthContext) {
         let _ = self.original_route_id.set(original_route_id.to_string());
-        // Note: Cannot update auth if already set (OnceLock limitation)
-        // For fallback, we update is_byok atomically
         self.is_byok
             .store(new_auth.provider.source == "byok", Ordering::Relaxed);
     }

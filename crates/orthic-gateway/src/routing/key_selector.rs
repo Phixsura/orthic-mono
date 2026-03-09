@@ -19,6 +19,11 @@ use std::sync::Arc;
 pub struct ProviderKeySelector {
     store: Store,
     /// Round-robin counter per provider (provider_id -> counter).
+    ///
+    /// NOTE: This map grows unboundedly as new provider_ids are encountered and
+    /// entries are never evicted. Each entry is small (String key + AtomicUsize),
+    /// so this is acceptable for typical deployments with a bounded number of
+    /// providers. If provider IDs are dynamic, consider adding periodic eviction.
     round_robin_counters: Arc<dashmap::DashMap<String, AtomicUsize>>,
 }
 
@@ -85,6 +90,13 @@ impl ProviderKeySelector {
     /// Tries keys in preference order until one passes quota checks.
     /// For Fallback mode, tries keys by priority.
     /// For other modes, tries the preferred key first, then falls back to others.
+    ///
+    /// NOTE: There is a brief TOCTOU window between fetching the key list from
+    /// the database and checking quota. Keys could be added, removed, or have
+    /// their health/cost updated during this window. This is acceptable because:
+    /// - Key changes are infrequent (admin operations, not per-request)
+    /// - The worst case is selecting a just-disabled key, which will fail at
+    ///   the provider and trigger fallback/retry
     pub async fn select_with_quota(
         &self,
         provider_id: &str,
