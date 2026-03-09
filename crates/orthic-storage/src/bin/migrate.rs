@@ -218,10 +218,7 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     let name = parts[0].trim_matches('"').trim_matches('\'').to_string();
 
     // Validate column name - must start with letter or underscore
-    let first_char = match name.chars().next() {
-        Some(c) => c,
-        None => return None,
-    };
+    let first_char = name.chars().next()?;
     if !first_char.is_alphabetic() && first_char != '_' {
         return None;
     }
