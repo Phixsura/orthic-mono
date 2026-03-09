@@ -6,6 +6,9 @@
 //! - GET /api/chat-logs/:logid - Get single chat log by logid
 //! - GET /api/chat-logs/logid/:logid - Get single chat log by logid (workspace-scoped)
 //! - GET /api/chat-logs/routes/:route_id/logs - List logs for route (workspace-scoped)
+//!
+//! Note: The stats, logid/:logid, and routes/:route_id/logs sub-endpoints are API-only
+//! and not currently used by the dashboard UI.
 
 use crate::dto::chat_log::{
     ChatLogResponse, ChatLogStatsEntry, ChatLogsStatsResponse, ListChatLogsParams,

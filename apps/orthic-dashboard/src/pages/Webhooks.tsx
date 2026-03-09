@@ -20,60 +20,16 @@ import {
 } from 'lucide-react';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import type { components } from '@/api/types/console';
 
-// ==================== Types ====================
+// ==================== Types (from generated OpenAPI schema) ====================
 
-interface WebhookItem {
-  id: string;
-  workspace_id: string;
-  name: string;
-  url: string;
-  secret?: string;
-  events: string[];
-  enabled: boolean;
-  retry_count: number;
-  timeout_seconds: number;
-  headers?: Record<string, unknown> | null;
-  last_triggered_at: string | null;
-  last_success_at: string | null;
-  last_failure_at: string | null;
-  failure_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-interface WebhookListResponse {
-  items: WebhookItem[];
-  total: number;
-  page: number;
-  per_page: number;
-  total_pages: number;
-}
-
-interface CreateWebhookRequest {
-  name: string;
-  url: string;
-  events: string[];
-  secret?: string;
-  retry_count?: number;
-  timeout_seconds?: number;
-}
-
-interface UpdateWebhookRequest {
-  name?: string;
-  url?: string;
-  events?: string[];
-  enabled?: boolean;
-  retry_count?: number;
-  timeout_seconds?: number;
-}
-
-interface TestWebhookResponse {
-  success: boolean;
-  status_code: number | null;
-  response_time_ms: number;
-  error_message: string | null;
-}
+type WebhookItem = components['schemas']['WebhookResponse'];
+type WebhookListResponse = components['schemas']['WebhookListResponse'];
+type CreateWebhookRequest = components['schemas']['CreateWebhookRequest'];
+type UpdateWebhookRequest = components['schemas']['UpdateWebhookRequest'];
+type TestWebhookResponse = components['schemas']['TestWebhookResponse'];
+type WebhookWithSecretResponse = components['schemas']['WebhookWithSecretResponse'];
 
 // Available webhook event types
 const WEBHOOK_EVENTS = [
@@ -99,7 +55,9 @@ const webhooksApi = {
     return response.data;
   },
   create: async (data: CreateWebhookRequest) => {
-    const response = await consoleApi.post<WebhookItem>('/webhooks', data);
+    // Create returns WebhookWithSecretResponse (lacks failure_count, last_triggered_at, etc.).
+    // We rely on query invalidation to refetch the full WebhookResponse list after creation.
+    const response = await consoleApi.post<WebhookWithSecretResponse>('/webhooks', data);
     return response.data;
   },
   update: async (id: string, data: UpdateWebhookRequest) => {
