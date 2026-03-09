@@ -73,6 +73,7 @@ impl PricingService {
               AND enabled = true
               AND (effective_until IS NULL OR effective_until > NOW())
             ORDER BY model_id
+            LIMIT 5000
             "#,
         )
         .bind(provider_type)
@@ -93,6 +94,7 @@ impl PricingService {
               AND enabled = true
               AND (effective_until IS NULL OR effective_until > NOW())
             ORDER BY provider_type, model_id
+            LIMIT 5000
             "#,
         )
         .bind(&self.region.code)

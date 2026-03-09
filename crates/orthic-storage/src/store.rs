@@ -1,6 +1,15 @@
 //! PostgreSQL-backed storage for providers, endpoints, routes, and API keys.
 
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
+
+/// Escape special characters in LIKE pattern input.
+/// Prevents user input containing `%` or `_` from being interpreted as wildcards.
+fn escape_like_pattern(input: &str) -> String {
+    input
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
 use crate::models::{
     AlertHistoryEntry, AlertRule, AlertRuleChangeset, ApiKey, ApiKeyChangeset, ApiKeyWithSecret,
     ByokMonthlyUsage, CustomDashboard, CustomDashboardChangeset, DashboardProject,
@@ -13,6 +22,20 @@ use crate::models::{
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
+
+/// Helper struct for dashboard project with count query.
+#[derive(sqlx::FromRow)]
+struct DashboardProjectWithCount {
+    id: String,
+    workspace_id: String,
+    organization_id: String,
+    name: String,
+    description: Option<String>,
+    creator_id: String,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    dashboard_count: i64,
+}
 
 /// Storage operations for providers, routes, and API keys.
 #[derive(Clone)]
@@ -64,6 +87,7 @@ impl Store {
                     FROM model_providers
                     WHERE enabled = true
                     ORDER BY name
+                    LIMIT 500
                     "#,
                 )
                 .fetch_all(&self.pool)
@@ -272,6 +296,7 @@ impl Store {
                 FROM provider_models
                 WHERE provider_id = $1 AND enabled = true
                 ORDER BY model_id
+                LIMIT 1000
                 "#,
             )
             .bind(provider_id)
@@ -286,6 +311,7 @@ impl Store {
                 FROM provider_models
                 WHERE provider_id = $1
                 ORDER BY model_id
+                LIMIT 1000
                 "#,
             )
             .bind(provider_id)
@@ -500,6 +526,67 @@ impl Store {
         Ok(())
     }
 
+    /// Atomically create a new API key and revoke the old one in a single transaction.
+    /// If either operation fails, both are rolled back.
+    pub async fn rotate_api_key(
+        &self,
+        old_key_id: &str,
+        k: ApiKeyChangeset,
+    ) -> Result<ApiKeyWithSecret, StorageError> {
+        let id = gen_id(IdPrefix::ApiKey);
+        let secret = gen_api_key();
+        let hash = hash_key(&secret);
+        let prefix = key_prefix(&secret);
+
+        let mut tx = self.pool.begin().await?;
+
+        // 1. Create new key
+        let key = sqlx::query_as::<_, ApiKey>(
+            r#"
+            INSERT INTO api_keys
+                (id, workspace_id, organization_id, key_hash, key_prefix, name,
+                 allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                 expires_at, metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
+                      allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                      enabled, expires_at, last_used_at, metadata, creator_id,
+                      created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&k.workspace_id)
+        .bind(&k.organization_id)
+        .bind(&hash)
+        .bind(&prefix)
+        .bind(&k.name)
+        .bind(&k.allowed_route_ids)
+        .bind(k.rpm_limit)
+        .bind(k.tpm_limit)
+        .bind(k.rpd_limit)
+        .bind(k.tpd_limit)
+        .bind(k.expires_at)
+        .bind(&k.metadata)
+        .bind(&k.creator_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        // 2. Revoke old key
+        let result =
+            sqlx::query("UPDATE api_keys SET enabled = false, updated_at = NOW() WHERE id = $1")
+                .bind(old_key_id)
+                .execute(&mut *tx)
+                .await?;
+
+        if result.rows_affected() == 0 {
+            tx.rollback().await?;
+            return Err(StorageError::NotFound(format!("api_key: {old_key_id}")));
+        }
+
+        tx.commit().await?;
+        Ok(ApiKeyWithSecret { key, secret })
+    }
+
     pub async fn update_api_key_last_used(&self, id: &str) -> Result<(), StorageError> {
         sqlx::query("UPDATE api_keys SET last_used_at = NOW() WHERE id = $1")
             .bind(id)
@@ -555,6 +642,7 @@ impl Store {
     ) -> Result<(Vec<ApiKey>, i64), StorageError> {
         let per_page = per_page.min(500);
         let offset = (page.saturating_sub(1)) * per_page;
+        let escaped_name = name_contains.map(escape_like_pattern);
 
         let count: i64 = sqlx::query_scalar(
             r#"
@@ -562,12 +650,12 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .fetch_one(&self.pool)
         .await?;
 
@@ -580,14 +668,14 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT $4 OFFSET $5
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .bind(per_page)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -616,6 +704,7 @@ impl Store {
             FROM provider_keys
             WHERE provider_id = $1
             ORDER BY priority, weight DESC
+            LIMIT 500
             "#,
         )
         .bind(provider_id)
@@ -1183,6 +1272,7 @@ impl Store {
     ) -> Result<(Vec<RouteWithDefaultConfig>, i64), StorageError> {
         let per_page = per_page.min(500);
         let offset = (page.saturating_sub(1)) * per_page;
+        let escaped_name = name_contains.map(escape_like_pattern);
 
         let count: i64 = sqlx::query_scalar(
             r#"
@@ -1190,12 +1280,12 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .fetch_one(&self.pool)
         .await?;
 
@@ -1207,14 +1297,14 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             ORDER BY name
             LIMIT $4 OFFSET $5
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .bind(per_page)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -1339,6 +1429,7 @@ impl Store {
             FROM route_configs
             WHERE route_id = $1
             ORDER BY tag
+            LIMIT 100
             "#,
         )
         .bind(route_id)
@@ -1886,6 +1977,47 @@ impl Store {
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
+    }
+
+    /// List dashboard projects with dashboard counts using a single query.
+    pub async fn list_dashboard_projects_with_counts(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<(DashboardProject, i64)>, StorageError> {
+        let rows: Vec<DashboardProjectWithCount> = sqlx::query_as(
+            r#"
+            SELECT p.id, p.workspace_id, p.organization_id, p.name, p.description,
+                   p.creator_id, p.created_at, p.updated_at,
+                   COUNT(d.id) as dashboard_count
+            FROM dashboard_projects p
+            LEFT JOIN custom_dashboards d ON d.project_id = p.id
+            WHERE p.workspace_id = $1
+            GROUP BY p.id, p.workspace_id, p.organization_id, p.name, p.description,
+                     p.creator_id, p.created_at, p.updated_at
+            ORDER BY p.name
+            LIMIT 500
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let project = DashboardProject {
+                    id: r.id,
+                    workspace_id: r.workspace_id,
+                    organization_id: r.organization_id,
+                    name: r.name,
+                    description: r.description,
+                    creator_id: r.creator_id,
+                    created_at: r.created_at,
+                    updated_at: r.updated_at,
+                };
+                (project, r.dashboard_count)
+            })
+            .collect())
     }
 
     /// Get a dashboard project by ID, scoped to workspace.

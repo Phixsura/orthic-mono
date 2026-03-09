@@ -125,7 +125,7 @@ impl Handler<PipelineContext> for UsageHandler {
                     None
                 })
                 .total_cost(if provider_cost > 0 || service_fee > 0 {
-                    Some(provider_cost + service_fee)
+                    Some(provider_cost.saturating_add(service_fee))
                 } else {
                     None
                 });

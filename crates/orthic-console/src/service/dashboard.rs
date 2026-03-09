@@ -128,18 +128,10 @@ impl DashboardService {
         &self,
         workspace_id: &str,
     ) -> ConsoleResult<Vec<(DashboardProject, i64)>> {
-        let projects = self.store.list_dashboard_projects(workspace_id).await?;
-        let mut result = Vec::with_capacity(projects.len());
-
-        for project in projects {
-            let dashboards = self
-                .store
-                .list_dashboards(workspace_id, Some(&project.id))
-                .await?;
-            result.push((project, dashboards.len() as i64));
-        }
-
-        Ok(result)
+        self.store
+            .list_dashboard_projects_with_counts(workspace_id)
+            .await
+            .map_err(ConsoleError::from)
     }
 
     /// Get a dashboard project by ID, scoped to workspace.

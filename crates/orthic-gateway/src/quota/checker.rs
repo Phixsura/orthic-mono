@@ -206,7 +206,7 @@ impl QuotaChecker {
         input_tokens: i32,
         output_tokens: i32,
     ) -> Result<(), OrthicError> {
-        let total_tokens = input_tokens + output_tokens;
+        let total_tokens = input_tokens.saturating_add(output_tokens);
 
         // Record API Key token usage
         let api_key_limits = QuotaLimits {
@@ -502,7 +502,7 @@ impl QuotaChecker {
             None => return Ok(()), // No policy configured
         };
 
-        let total_tokens = input_tokens + output_tokens;
+        let total_tokens = input_tokens.saturating_add(output_tokens);
 
         // Record at Workspace level
         if let Some(workspace_config) = &policy.workspace {

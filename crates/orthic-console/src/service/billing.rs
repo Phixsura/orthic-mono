@@ -261,36 +261,22 @@ impl BillingService {
         query: TransactionQuery,
     ) -> ConsoleResult<PaginatedTransactions> {
         let (page, per_page) = normalize_pagination(query.page, query.per_page);
+        let offset = (page.saturating_sub(1)) * per_page;
 
-        // Get all transactions (we'll filter and paginate in memory for now)
-        // In production, this should use SQL pagination
-        let limit = 1000; // Max transactions to fetch
-        let all_txns = self
+        let (rows, total) = self
             .billing_store
-            .get_transactions(workspace_id, limit, 0)
+            .get_transactions_filtered(
+                workspace_id,
+                query.txn_type.as_deref(),
+                query.start_date,
+                query.end_date,
+                per_page,
+                offset,
+            )
             .await?;
 
-        // Apply filters
-        let filtered: Vec<TransactionInfo> = all_txns
+        let items: Vec<TransactionInfo> = rows
             .into_iter()
-            .filter(|t| {
-                if let Some(ref txn_type) = query.txn_type {
-                    if &t.txn_type != txn_type {
-                        return false;
-                    }
-                }
-                if let Some(start) = query.start_date {
-                    if t.created_at < start {
-                        return false;
-                    }
-                }
-                if let Some(end) = query.end_date {
-                    if t.created_at > end {
-                        return false;
-                    }
-                }
-                true
-            })
             .map(|t| TransactionInfo {
                 id: t.id,
                 account_id: t.account_id,
@@ -303,22 +289,13 @@ impl BillingService {
             })
             .collect();
 
-        let total = filtered.len() as i64;
-
-        let start = ((page - 1) * per_page) as usize;
-        let items: Vec<TransactionInfo> = filtered
-            .into_iter()
-            .skip(start)
-            .take(per_page as usize)
-            .collect();
-
         Ok(Paginated::new(items, total, page, per_page))
     }
 
     /// Get invoices (monthly billing statements).
     ///
     /// Note: This implementation generates invoices on-the-fly from usage data.
-    /// In production, invoices should be pre-generated and stored.
+    /// Uses a single GROUP BY query instead of N+1 per-month queries.
     pub async fn get_invoices(
         &self,
         workspace_id: &str,
@@ -327,14 +304,37 @@ impl BillingService {
         let page = query.page.unwrap_or(1).max(1);
         let per_page = query.per_page.unwrap_or(12).min(24);
 
-        // Generate invoices for the past 12 months
         let now = Utc::now();
         let target_year = query.year.unwrap_or(now.year());
 
+        // Compute year range for batch query
+        let year_start = chrono::NaiveDate::from_ymd_opt(target_year, 1, 1)
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc));
+        let year_end = chrono::NaiveDate::from_ymd_opt(target_year + 1, 1, 1)
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc));
+
+        let (year_start, year_end) = match (year_start, year_end) {
+            (Some(s), Some(e)) => (s, e),
+            _ => return Ok(Paginated::new(vec![], 0, page, per_page)),
+        };
+
+        // Single GROUP BY query for all months
+        let monthly_summaries = self
+            .billing_store
+            .get_monthly_usage_summaries(workspace_id, year_start, year_end)
+            .await?;
+
+        // Build a lookup map: month -> summary
+        let summary_map: std::collections::HashMap<u32, _> = monthly_summaries
+            .into_iter()
+            .map(|s| (s.month_start.month(), s))
+            .collect();
+
         let mut invoices = Vec::new();
 
-        // Generate monthly invoices for the target year
-        for month in 1..=12 {
+        for month in 1..=12u32 {
             let period_start = chrono::NaiveDate::from_ymd_opt(target_year, month, 1)
                 .and_then(|d| d.and_hms_opt(0, 0, 0))
                 .map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc));
@@ -348,25 +348,16 @@ impl BillingService {
             .map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc));
 
             if let (Some(start), Some(end)) = (period_start, period_end) {
-                // Skip future months
                 if start > now {
                     continue;
                 }
 
-                // Get usage summary for this period
-                let summary = self
-                    .billing_store
-                    .get_usage_summary(workspace_id, start, end)
-                    .await?;
-
-                // Determine status based on time
                 let status = if end <= now {
                     "issued".to_string()
                 } else {
                     "draft".to_string()
                 };
 
-                // Apply status filter
                 if let Some(ref filter_status) = query.status {
                     if &status != filter_status {
                         continue;
@@ -375,23 +366,30 @@ impl BillingService {
 
                 let invoice_id = format!("inv_{}_{:02}", target_year, month);
 
+                // Look up pre-fetched summary data
+                let (total_cost, total_service_fee, request_count, total_input_tokens, total_output_tokens) =
+                    if let Some(s) = summary_map.get(&month) {
+                        (s.total_cost, s.total_service_fee, s.request_count, s.total_input_tokens, s.total_output_tokens)
+                    } else {
+                        (0, 0, 0, 0, 0)
+                    };
+
                 invoices.push(InvoiceSummary {
                     id: invoice_id,
                     workspace_id: workspace_id.to_string(),
                     period_start: start,
                     period_end: end,
-                    total_cost: summary.total_cost,
-                    total_service_fee: summary.total_service_fee,
-                    request_count: summary.request_count,
-                    total_input_tokens: summary.total_input_tokens,
-                    total_output_tokens: summary.total_output_tokens,
+                    total_cost,
+                    total_service_fee,
+                    request_count,
+                    total_input_tokens,
+                    total_output_tokens,
                     status,
                     created_at: end,
                 });
             }
         }
 
-        // Sort by period_start descending (newest first)
         invoices.sort_by(|a, b| b.period_start.cmp(&a.period_start));
 
         let total = invoices.len() as i64;

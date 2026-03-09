@@ -718,6 +718,7 @@ impl ChatLogStore {
             FROM chat_logs
             WHERE session_id = $1 AND organization_id = $2
             ORDER BY created_at ASC
+            LIMIT 1000
             "#,
         )
         .bind(session_id)

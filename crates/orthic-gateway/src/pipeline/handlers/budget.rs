@@ -151,25 +151,29 @@ impl BudgetHandler {
         let daily_key = redis_keys::budget::daily(workspace_id, &day_bucket);
         let monthly_key = redis_keys::budget::monthly(workspace_id, &month_bucket);
 
-        // Increment daily (expire at end of day + buffer: 25 hours)
-        let _: i64 = conn
+        // Increment daily; only set TTL when key is first created
+        let daily_val: i64 = conn
             .incr(&daily_key, cost_micro_cents)
             .await
             .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-        let _: () = conn
-            .expire(&daily_key, 90000) // 25 hours
-            .await
-            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+        if daily_val == cost_micro_cents {
+            let _: () = conn
+                .expire(&daily_key, 90000) // 25 hours
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+        }
 
-        // Increment monthly (expire at end of month + buffer: 32 days)
-        let _: i64 = conn
+        // Increment monthly; only set TTL when key is first created
+        let monthly_val: i64 = conn
             .incr(&monthly_key, cost_micro_cents)
             .await
             .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
-        let _: () = conn
-            .expire(&monthly_key, 2764800) // 32 days
-            .await
-            .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+        if monthly_val == cost_micro_cents {
+            let _: () = conn
+                .expire(&monthly_key, 2764800) // 32 days
+                .await
+                .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
+        }
 
         debug_!(
             workspace_id = %workspace_id,
