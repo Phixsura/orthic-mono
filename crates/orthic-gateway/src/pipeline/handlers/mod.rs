@@ -38,8 +38,8 @@ pub use auth::{AuthHandler, RouteAuthContext};
 pub use billing::BillingHandler;
 pub use budget::{BudgetHandler, BudgetStatus};
 pub use cache::{
-    redis_backend, CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache,
-    TieredCache, TieredCacheStats,
+    CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache, TieredCache,
+    TieredCacheStats,
 };
 pub use credit::CreditHandler;
 pub use guardrails::{

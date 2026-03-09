@@ -13,27 +13,3 @@ pub use region::RegionConfig;
 
 /// Result type using OrthicError.
 pub type Result<T> = std::result::Result<T, OrthicError>;
-
-/// Request context passed through the pipeline.
-#[derive(Debug, Clone)]
-pub struct Context {
-    pub logid: Id,
-    pub tenant_id: Option<String>,
-    pub user_id: Option<String>,
-}
-
-impl Context {
-    pub fn new() -> Self {
-        Self {
-            logid: Id::new(),
-            tenant_id: None,
-            user_id: None,
-        }
-    }
-}
-
-impl Default for Context {
-    fn default() -> Self {
-        Self::new()
-    }
-}
