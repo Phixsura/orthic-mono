@@ -42,6 +42,10 @@ pub mod sidecar;
 pub mod tools;
 pub mod utils;
 
+/// Shared HTTPS connector type used across gateway modules.
+pub(crate) type HttpsConnector =
+    hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>;
+
 pub use config::{load_from_args, Config, SidecarConfigYaml};
 pub use error::OrthicError;
 pub use feedback::FeedbackHandler;

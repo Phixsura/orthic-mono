@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Maximum size for error response bodies (64 KB).

@@ -7,7 +7,7 @@ use super::executor::{self, ToolExecutionResult};
 use super::injection;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::client::legacy::Client;
 use orthic_route_protocol::BuiltinToolConfig;
 use orthic_telemetry::{debug_, warn_};
 use serde::Deserialize;
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Execute a built-in tool call.
