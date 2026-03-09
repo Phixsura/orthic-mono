@@ -166,6 +166,9 @@ impl Store {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
+        if ids.len() > 500 {
+            return Err(StorageError::Invalid("batch size exceeds 500".into()));
+        }
 
         sqlx::query_as::<_, Provider>(
             r#"
@@ -383,6 +386,9 @@ impl Store {
         model_ids: &[String],
         enabled: bool,
     ) -> Result<u64, StorageError> {
+        if model_ids.len() > 500 {
+            return Err(StorageError::Invalid("batch size exceeds 500".into()));
+        }
         let result = sqlx::query(
             r#"
             UPDATE provider_models
@@ -412,6 +418,7 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
             ORDER BY created_at DESC
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1131,6 +1138,7 @@ impl Store {
             FROM routes
             WHERE workspace_id = $1 AND enabled = true
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1152,6 +1160,7 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1578,6 +1587,7 @@ impl Store {
                     FROM synthetic_scenarios
                     WHERE is_system = $1
                     ORDER BY name
+                    LIMIT 100
                     "#,
                 )
                 .bind(sys)
@@ -1590,6 +1600,7 @@ impl Store {
                     SELECT id, name, description, scenario_type, config, is_system, created_at
                     FROM synthetic_scenarios
                     ORDER BY is_system DESC, name
+                    LIMIT 100
                     "#,
                 )
                 .fetch_all(&self.pool)
@@ -1648,6 +1659,7 @@ impl Store {
                    requests_sent, stats, created_at, updated_at
             FROM synthetic_traffic_config
             WHERE enabled = true
+            LIMIT 100
             "#,
         )
         .fetch_all(&self.pool)
@@ -1843,6 +1855,7 @@ impl Store {
                    requests_sent, stats, created_at, updated_at
             FROM synthetic_traffic_config
             WHERE is_running = true AND enabled = true
+            LIMIT 100
             "#,
         )
         .fetch_all(&self.pool)
@@ -1866,6 +1879,7 @@ impl Store {
             FROM dashboard_projects
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1985,6 +1999,7 @@ impl Store {
                     FROM custom_dashboards
                     WHERE workspace_id = $1 AND project_id = $2
                     ORDER BY title
+                    LIMIT 500
                     "#,
             )
             .bind(workspace_id)
@@ -1999,6 +2014,7 @@ impl Store {
                     FROM custom_dashboards
                     WHERE workspace_id = $1
                     ORDER BY title
+                    LIMIT 500
                     "#,
             )
             .bind(workspace_id)
