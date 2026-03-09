@@ -6,7 +6,7 @@
 use bytes::Bytes;
 use dashmap::DashMap;
 use http_body_util::Full;
-use orthic_telemetry::{debug_, error_, info_};
+use orthic_telemetry::{debug_, error_, info_, warn_};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -220,22 +220,29 @@ impl AlertNotifier {
 
         // Send to primary webhook
         if let Some(url) = webhook_url {
-            let _ = self.send_webhook(url, event).await;
+            if let Err(e) = self.send_webhook(url, event).await {
+                warn_!(error = %e, url = %url, "failed to send primary webhook alert");
+            }
         }
 
         // Send to configured channels
         for channel in channels {
             match channel {
                 orthic_route_protocol::AlertChannel::Webhook { url } => {
-                    let _ = self.send_webhook(url, event).await;
+                    if let Err(e) = self.send_webhook(url, event).await {
+                        warn_!(error = %e, url = %url, "failed to send channel webhook alert");
+                    }
                 }
                 orthic_route_protocol::AlertChannel::Slack {
                     webhook_url,
                     channel,
                 } => {
-                    let _ = self
+                    if let Err(e) = self
                         .send_slack(webhook_url, channel.as_deref(), event)
-                        .await;
+                        .await
+                    {
+                        warn_!(error = %e, url = %webhook_url, "failed to send slack alert");
+                    }
                 }
             }
         }

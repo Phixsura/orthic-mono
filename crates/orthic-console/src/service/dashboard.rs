@@ -10,7 +10,7 @@ use orthic_storage::{
     CustomDashboard, CustomDashboardChangeset, DashboardProject, DashboardProjectChangeset,
     DashboardVersion, Store,
 };
-use orthic_telemetry::{debug_, info_};
+use orthic_telemetry::{debug_, info_, warn_};
 
 use crate::error::{ConsoleError, ConsoleResult};
 
@@ -703,7 +703,7 @@ impl DashboardService {
             .map_err(ConsoleError::from)?;
 
         // Create a version snapshot for this restore operation
-        let _ = self
+        if let Err(e) = self
             .store
             .create_dashboard_version(
                 dashboard_id,
@@ -712,7 +712,15 @@ impl DashboardService {
                 Some(format!("Restored from version {}", version)),
                 restored_by,
             )
-            .await;
+            .await
+        {
+            warn_!(
+                dashboard_id = %dashboard_id,
+                version = version,
+                error = %e,
+                "failed to create dashboard version snapshot on restore"
+            );
+        }
 
         info_!(
             dashboard_id = %dashboard_id,
@@ -738,7 +746,7 @@ impl DashboardService {
 
         // Then create a version snapshot
         if let Some(user_id) = updated_by {
-            let _ = self
+            if let Err(e) = self
                 .store
                 .create_dashboard_version(
                     id,
@@ -747,7 +755,15 @@ impl DashboardService {
                     commit_message,
                     &user_id,
                 )
-                .await;
+                .await
+            {
+                warn_!(
+                    dashboard_id = %id,
+                    version = dashboard.version,
+                    error = %e,
+                    "failed to create dashboard version snapshot on update"
+                );
+            }
         }
 
         Ok(dashboard)

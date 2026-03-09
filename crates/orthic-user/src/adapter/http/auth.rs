@@ -362,7 +362,7 @@ async fn password_reset_request_handler(
     State(state): State<AppState>,
     Json(request): Json<PasswordResetRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    info_!(email = %request.email, "Password reset requested");
+    debug_!(email = %request.email, "Password reset requested");
 
     // Intentionally ignore: same response regardless of success/failure
     // to prevent user enumeration attacks.

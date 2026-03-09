@@ -30,6 +30,8 @@ impl Handler<PipelineContext> for TokenizerHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        debug_!(logid = %ctx.logid, "tokenizer handler started");
+
         let request = ctx
             .request()
             .ok_or_else(|| OrthicError::internal("request not set"))?;

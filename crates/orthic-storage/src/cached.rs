@@ -244,7 +244,13 @@ impl GatewayCache {
                                         Some(msg) => {
                                             let payload: String = match msg.get_payload() {
                                                 Ok(p) => p,
-                                                Err(_) => continue,
+                                                Err(e) => {
+                                                    tracing::warn!(
+                                                        error = %e,
+                                                        "failed to deserialize pubsub message payload"
+                                                    );
+                                                    continue;
+                                                }
                                             };
 
                                             if let Some(invalidation) = InvalidationMessage::from_redis_message(&payload) {

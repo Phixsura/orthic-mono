@@ -692,7 +692,9 @@ impl AuditService {
                     }));
 
                     // Send alert (best effort)
-                    let _ = self.alert_handler.handle(&alert).await;
+                    if let Err(e) = self.alert_handler.handle(&alert).await {
+                        warn_!(error = %e, user_id = %user_id, alert_type = ?AlertType::NewIpLogin, "Failed to send security alert");
+                    }
                     alerts.push(alert);
                 }
             }
@@ -715,7 +717,9 @@ impl AuditService {
                     }));
 
                     // Send alert (best effort)
-                    let _ = self.alert_handler.handle(&alert).await;
+                    if let Err(e) = self.alert_handler.handle(&alert).await {
+                        warn_!(error = %e, user_id = %user_id, alert_type = ?AlertType::NewDeviceLogin, "Failed to send security alert");
+                    }
                     alerts.push(alert);
                 }
             }

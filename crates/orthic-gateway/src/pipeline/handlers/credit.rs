@@ -4,7 +4,7 @@ use crate::pipeline::dag::{Handler, OrthicError, PipelineContext};
 use async_trait::async_trait;
 use orthic_common::ErrorCode;
 use orthic_storage::BillingStore;
-use orthic_telemetry::debug_;
+use orthic_telemetry::{debug_, warn_};
 
 /// Handler for credit balance checking (Platform mode).
 pub struct CreditHandler {
@@ -76,6 +76,12 @@ impl Handler<PipelineContext> for CreditHandler {
             .map_err(|e| OrthicError::internal(format!("Balance check failed: {}", e)))?;
 
         if !has_credits {
+            warn_!(
+                logid = %ctx.logid,
+                workspace_id = %workspace_id,
+                estimated_cost = estimated_cost,
+                "insufficient credits, rejecting request"
+            );
             return Err(OrthicError::new(
                 ErrorCode::INSUFFICIENT_CREDITS,
                 "Insufficient credits",
