@@ -31,6 +31,7 @@ impl WebhookStore {
             FROM webhooks
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
