@@ -326,57 +326,6 @@ impl PiiDetector {
         format!("{}{}{}", first, "*".repeat(mask_len), last)
     }
 
-    /// Spawn a Redis subscriber for hot reload.
-    #[cfg(feature = "redis-reload")]
-    pub fn spawn_reload_listener(
-        self: Arc<Self>,
-        redis_client: redis::Client,
-    ) -> tokio::task::JoinHandle<()> {
-        const CHANNEL: &str = "pii:reload";
-
-        tokio::spawn(async move {
-            loop {
-                match Self::run_subscriber(&self, &redis_client, CHANNEL).await {
-                    Ok(()) => {
-                        info_!("PII reload subscriber exited");
-                        break;
-                    }
-                    Err(e) => {
-                        error_!("PII reload subscriber error: {}, reconnecting...", e);
-                        tokio::time::sleep(Duration::from_secs(5)).await;
-                    }
-                }
-            }
-        })
-    }
-
-    #[cfg(feature = "redis-reload")]
-    async fn run_subscriber(
-        detector: &Arc<Self>,
-        redis_client: &redis::Client,
-        channel: &str,
-    ) -> Result<(), redis::RedisError> {
-        use futures_util::StreamExt;
-
-        let mut pubsub = redis_client.get_async_pubsub().await?;
-        pubsub.subscribe(channel).await?;
-
-        info_!("Subscribed to Redis channel: {}", channel);
-
-        let mut stream = pubsub.on_message();
-        while let Some(msg) = stream.next().await {
-            let payload: String = msg.get_payload().unwrap_or_default();
-            info_!("Received PII reload signal: {}", payload);
-
-            match detector.reload().await {
-                Ok(()) => info_!("PII rules reloaded successfully"),
-                Err(e) => error_!("Failed to reload PII rules: {:?}", e),
-            }
-        }
-
-        Ok(())
-    }
-
     /// Spawn a polling-based reload task.
     pub fn spawn_polling_reload(
         self: Arc<Self>,
