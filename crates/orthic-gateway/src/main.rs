@@ -206,10 +206,14 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
         None
     };
 
+    // Shutdown signal for background tasks
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+
     // Start chat log retention cleanup (runs daily)
     let chat_log_store = ChatLogStore::new(pool.clone());
     let retention = ChatLogRetention::with_defaults(chat_log_store);
-    let _retention_handle = retention.spawn(std::time::Duration::from_secs(86400)); // 24 hours
+    let _retention_handle =
+        retention.spawn(std::time::Duration::from_secs(86400), shutdown_rx.clone()); // 24 hours
     info_!(retention_days = 7, "chat log retention task started");
 
     // Encryption is required
@@ -238,7 +242,7 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
         }
 
         // Spawn background health monitor for dynamic fallback/recovery
-        let _health_monitor = client.spawn_health_monitor();
+        let _health_monitor = client.spawn_health_monitor(shutdown_rx.clone());
 
         OptionalSidecar::with_arc_client(client)
     } else {
@@ -260,6 +264,10 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
 
     info_!(addr = %addr, "orthic-gateway starting");
     server.run().await?;
+
+    // Signal background tasks to shut down
+    let _ = shutdown_tx.send(true);
+    info_!("orthic-gateway shutdown complete");
     Ok(())
 }
 

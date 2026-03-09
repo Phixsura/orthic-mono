@@ -19,6 +19,10 @@ const DEFAULT_TTL: Duration = Duration::from_secs(300);
 /// Cleanup interval: 30 seconds.
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(30);
 
+/// Maximum number of concurrent contexts to prevent unbounded memory growth.
+/// At ~10KB per PipelineContext, 100K entries = ~1GB max memory.
+const MAX_CAPACITY: usize = 100_000;
+
 /// Entry with TTL tracking based on last access time.
 struct Entry {
     /// Stored context (owned, cloned on retrieval).
@@ -92,7 +96,8 @@ impl ContextStore {
     /// Start the background cleanup task.
     ///
     /// Should be called once after creating the store.
-    pub fn start_cleanup_task(self: &Arc<Self>) {
+    /// Returns the JoinHandle so the caller can await it on shutdown.
+    pub fn start_cleanup_task(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         let store = Arc::clone(self);
 
         tokio::spawn(async move {
@@ -118,11 +123,22 @@ impl ContextStore {
                     }
                 }
             }
-        });
+        })
     }
 
     /// Store a context (resets TTL if key exists).
+    ///
+    /// If the store is at capacity, the insert is rejected and a warning is logged.
+    /// Entries are cleaned up by TTL, so this only triggers under extreme load.
     pub fn insert(&self, logid: impl Into<String>, ctx: PipelineContext) {
+        if self.entries.len() >= MAX_CAPACITY {
+            orthic_telemetry::warn_!(
+                capacity = MAX_CAPACITY,
+                active = self.entries.len(),
+                "context store at capacity, rejecting insert"
+            );
+            return;
+        }
         self.entries.insert(logid.into(), Entry::new(ctx));
         self.inserts.fetch_add(1, Ordering::Relaxed);
     }

@@ -117,13 +117,17 @@ impl SidecarClient {
         }
     }
 
-    /// Spawn a background health monitoring task.
+    /// Spawn a background health monitoring task with shutdown support.
     ///
     /// This task periodically checks sidecar health and manages the connection:
     /// - When healthy: performs health checks at `health_check_interval`
     /// - When unhealthy: attempts reconnection at `reconnect_interval`
     /// - Automatically switches between sidecar and legacy mode based on health
-    pub fn spawn_health_monitor(self: &Arc<Self>) -> JoinHandle<()> {
+    /// - Stops when the shutdown receiver signals
+    pub fn spawn_health_monitor(
+        self: &Arc<Self>,
+        mut shutdown: tokio::sync::watch::Receiver<bool>,
+    ) -> JoinHandle<()> {
         let client = Arc::clone(self);
 
         tokio::spawn(async move {
@@ -142,7 +146,13 @@ impl SidecarClient {
                     client.config.reconnect_interval
                 };
 
-                tokio::time::sleep(interval).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(interval) => {}
+                    _ = shutdown.changed() => {
+                        info_!(address = %client.config.address, "sidecar health monitor shutting down");
+                        return;
+                    }
+                }
 
                 if is_healthy {
                     // Perform health check
