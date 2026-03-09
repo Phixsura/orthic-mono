@@ -4,6 +4,7 @@ import i18n from '@/i18n';
 
 interface Props {
   children: ReactNode;
+  fullScreen?: boolean;
 }
 
 interface State {
@@ -28,7 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-64 flex-col items-center justify-center gap-4 text-center">
+        <div className={`flex ${this.props.fullScreen ? 'h-screen' : 'h-64'} flex-col items-center justify-center gap-4 text-center`}>
           <AlertCircle className="h-10 w-10 text-red-400" />
           <div>
             <h3 className="text-lg font-medium text-slate-900">
@@ -45,6 +46,12 @@ export class ErrorBoundary extends Component<Props, State> {
             <RefreshCw className="h-4 w-4" />
             {i18n.t('common.tryAgain')}
           </button>
+          <a
+            href="/"
+            className="text-sm text-slate-500 hover:text-indigo-600"
+          >
+            {i18n.t('errorBoundary.goHome')}
+          </a>
         </div>
       );
     }

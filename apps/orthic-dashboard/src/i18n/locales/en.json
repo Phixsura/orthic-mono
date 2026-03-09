@@ -74,7 +74,8 @@
   },
   "errorBoundary": {
     "title": "Something went wrong",
-    "defaultMessage": "An unexpected error occurred."
+    "defaultMessage": "An unexpected error occurred.",
+    "goHome": "Go to Dashboard"
   },
   "nav": {
     "overview": "Overview",
