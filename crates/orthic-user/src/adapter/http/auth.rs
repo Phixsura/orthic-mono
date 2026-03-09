@@ -7,12 +7,13 @@
 //! - Password reset (`POST /auth/password/reset`, `POST /auth/password/reset/confirm`)
 //! - MFA (`POST /auth/mfa/verify`, `POST /auth/mfa/enable`, `POST /auth/mfa/disable`)
 
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{extract::State, middleware, routing::post, Json, Router};
 use orthic_telemetry::{debug_, error_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use super::error::ApiError;
 use super::extract::{AuthUser, ClientIp, UserAgent};
+use super::rate_limit::{rate_limit_middleware, AuthRateLimiter};
 use super::AppState;
 use crate::auth::{
     LoginRequest as InternalLoginRequest, LoginResponse as InternalLoginResponse,
@@ -602,6 +603,9 @@ async fn register_handler(
 
 /// Build auth routes.
 pub fn auth_routes(state: AppState) -> Router {
+    // 20 requests per minute per IP for auth endpoints
+    let limiter = AuthRateLimiter::new(20, 60);
+
     Router::new()
         .route("/register", post(register_handler))
         .route("/login", post(login_handler))
@@ -615,6 +619,7 @@ pub fn auth_routes(state: AppState) -> Router {
         .route("/mfa/verify", post(mfa_verify_handler))
         .route("/mfa/enable", post(mfa_enable_handler))
         .route("/mfa/disable", post(mfa_disable_handler))
+        .layer(middleware::from_fn_with_state(limiter, rate_limit_middleware))
         .with_state(state)
 }
 

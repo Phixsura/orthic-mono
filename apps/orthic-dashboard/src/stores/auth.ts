@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { authApi, User, Organization, Workspace, AuthResponse, CreateWorkspaceRequest } from '@/api/auth';
 
 interface AuthState {
@@ -231,6 +231,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'orthic-auth',
+      storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,
