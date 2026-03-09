@@ -125,7 +125,7 @@ export const syntheticApi = {
 
   /** Update synthetic traffic config */
   update: async (data: UpdateSyntheticRequest) => {
-    const response = await consoleApi.patch<SyntheticConfig>('/synthetic/config', data);
+    const response = await consoleApi.put<SyntheticConfig>('/synthetic/config', data);
     return response.data;
   },
 

@@ -272,7 +272,7 @@ export const routesApi = {
   },
 
   activateConfig: async (routeId: string, configId: string) => {
-    const response = await consoleApi.post<RouteConfig>(`/routes/${routeId}/configs/${configId}/activate`);
+    const response = await consoleApi.post<RouteConfig>(`/routes/${routeId}/configs/${configId}/promote`);
     return response.data;
   },
 };
