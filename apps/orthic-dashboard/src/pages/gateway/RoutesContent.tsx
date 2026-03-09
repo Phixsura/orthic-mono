@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { routesApi, usageApi, Route, RouteUsage } from '@/api/console';
@@ -128,6 +128,171 @@ function getRouteFeatures(route: Route): FeatureBadge[] {
   return features;
 }
 
+interface RouteCardProps {
+  route: Route;
+  usage: RouteUsage | undefined;
+  onToggle: (id: string, enabled: boolean) => void;
+  onDelete: (route: Route) => void;
+  onNavigate: (route: Route) => void;
+}
+
+const RouteCard = memo(function RouteCard({ route, usage, onToggle, onDelete, onNavigate }: RouteCardProps) {
+  const { t } = useTranslation();
+  const features = getRouteFeatures(route);
+  const strategyConfig = route.strategy ? STRATEGY_CONFIG[route.strategy] : null;
+
+  return (
+    <div
+      onClick={() => onNavigate(route)}
+      className="group flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-slate-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
+    >
+      <div className="flex items-start gap-4 flex-1">
+        {/* Icon */}
+        <div className={cn(
+          'flex h-12 w-12 items-center justify-center rounded-xl',
+          route.enabled
+            ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
+            : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
+        )}>
+          <GitBranch className="h-6 w-6" />
+        </div>
+
+        {/* Main Info */}
+        <div className="min-w-0 flex-1">
+          {/* Row 1: Name + Status + Strategy */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-slate-900 dark:text-white">{route.name}</h3>
+            <span className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+              route.enabled
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+            )}>
+              {route.enabled ? (
+                <>
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {t('common.active')}
+                </>
+              ) : (
+                t('common.disabled')
+              )}
+            </span>
+            {strategyConfig && (
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
+                  strategyConfig.color
+                )}
+                title={t(strategyConfig.descriptionKey)}
+              >
+                {t(strategyConfig.labelKey)}
+              </span>
+            )}
+          </div>
+
+          {/* Row 2: Model + Features + Created */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {route.primary_model && (
+              <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
+                <Zap className="h-3.5 w-3.5 text-purple-500" />
+                <code className="font-mono text-xs">{route.primary_model}</code>
+              </span>
+            )}
+            {/* Feature badges */}
+            {features.length > 0 && (
+              <div className="flex items-center gap-1">
+                {features.map((feature) => (
+                  <span
+                    key={feature.key}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
+                      feature.color
+                    )}
+                    title={t(feature.labelKey)}
+                  >
+                    {feature.icon}
+                    <span className="hidden sm:inline">{t(feature.labelKey)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="text-slate-400 dark:text-slate-500">
+              {formatRelativeTime(route.created_at)}
+            </span>
+          </div>
+
+          {/* Row 3: Tags */}
+          {route.tags && route.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Tag className="h-3 w-3 text-slate-400" />
+              {route.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Row 4: Usage Stats (24h) */}
+          {usage && usage.request_count > 0 && (
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-0.5 dark:bg-blue-900/30">
+                <Activity className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                  {formatNumber(usage.request_count)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-md bg-purple-50 px-2 py-0.5 dark:bg-purple-900/30">
+                <Zap className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+                <span className="text-xs font-medium text-purple-700 dark:text-purple-400">
+                  {formatNumber(usage.total_tokens)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-md bg-green-50 px-2 py-0.5 dark:bg-green-900/30">
+                <DollarSign className="h-3 w-3 text-green-600 dark:text-green-400" />
+                <span className="text-xs font-medium text-green-700 dark:text-green-400">
+                  {usage.total_cost_formatted}
+                </span>
+              </div>
+              {usage.avg_latency_ms && (
+                <div className="flex items-center gap-1.5 rounded-md bg-orange-50 px-2 py-0.5 dark:bg-orange-900/30">
+                  <Clock className="h-3 w-3 text-orange-600 dark:text-orange-400" />
+                  <span className="text-xs font-medium text-orange-700 dark:text-orange-400">
+                    {Math.round(usage.avg_latency_ms)}ms
+                  </span>
+                </div>
+              )}
+              <span className="text-xs text-slate-400">{t('time.24h')}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            onClick={() => onToggle(route.id, !route.enabled)}
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors dark:hover:bg-slate-800"
+            title={route.enabled ? t('common.disable') : t('common.enable')}
+          >
+            {route.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={() => onDelete(route)}
+            className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors dark:hover:bg-red-900/20"
+            title={t('common.delete')}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+          <ChevronRight className="h-5 w-5 text-slate-300 transition-colors group-hover:text-slate-500" />
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -185,9 +350,18 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
     },
   });
 
-  const handleNavigateToDetail = (route: Route) => {
+  const handleNavigateToDetail = useCallback((route: Route) => {
     navigate(`/gateway/routes/${route.id}`);
-  };
+  }, [navigate]);
+
+  const handleToggle = useCallback((id: string, enabled: boolean) => {
+    toggleMutation.mutate({ id, enabled });
+  }, [toggleMutation]);
+
+  const handleDeleteRequest = useCallback((route: Route) => {
+    setSelectedRoute(route);
+    setDeleteConfirmOpen(true);
+  }, []);
 
   // Collect all unique tags and strategies from routes
   const { allTags, allStrategies } = useMemo(() => {
@@ -382,166 +556,16 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
         </div>
       ) : filteredRoutes.length > 0 ? (
         <div className="space-y-3">
-          {filteredRoutes.map((route) => {
-            const usage = usageByRouteId.get(route.id);
-            const features = getRouteFeatures(route);
-            const strategyConfig = route.strategy ? STRATEGY_CONFIG[route.strategy] : null;
-
-            return (
-              <div
-                key={route.id}
-                onClick={() => handleNavigateToDetail(route)}
-                className="group flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-slate-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
-              >
-                <div className="flex items-start gap-4 flex-1">
-                  {/* Icon */}
-                  <div className={cn(
-                    'flex h-12 w-12 items-center justify-center rounded-xl',
-                    route.enabled
-                      ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
-                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
-                  )}>
-                    <GitBranch className="h-6 w-6" />
-                  </div>
-
-                  {/* Main Info */}
-                  <div className="min-w-0 flex-1">
-                    {/* Row 1: Name + Status + Strategy */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-slate-900 dark:text-white">{route.name}</h3>
-                      <span className={cn(
-                        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-                        route.enabled
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                      )}>
-                        {route.enabled ? (
-                          <>
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            {t('common.active')}
-                          </>
-                        ) : (
-                          t('common.disabled')
-                        )}
-                      </span>
-                      {strategyConfig && (
-                        <span
-                          className={cn(
-                            'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
-                            strategyConfig.color
-                          )}
-                          title={t(strategyConfig.descriptionKey)}
-                        >
-                          {t(strategyConfig.labelKey)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Row 2: Model + Features + Created */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      {route.primary_model && (
-                        <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                          <Zap className="h-3.5 w-3.5 text-purple-500" />
-                          <code className="font-mono text-xs">{route.primary_model}</code>
-                        </span>
-                      )}
-                      {/* Feature badges */}
-                      {features.length > 0 && (
-                        <div className="flex items-center gap-1">
-                          {features.map((feature) => (
-                            <span
-                              key={feature.key}
-                              className={cn(
-                                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
-                                feature.color
-                              )}
-                              title={t(feature.labelKey)}
-                            >
-                              {feature.icon}
-                              <span className="hidden sm:inline">{t(feature.labelKey)}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <span className="text-slate-400 dark:text-slate-500">
-                        {formatRelativeTime(route.created_at)}
-                      </span>
-                    </div>
-
-                    {/* Row 3: Tags */}
-                    {route.tags && route.tags.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <Tag className="h-3 w-3 text-slate-400" />
-                        {route.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Row 4: Usage Stats (24h) */}
-                    {usage && usage.request_count > 0 && (
-                      <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-0.5 dark:bg-blue-900/30">
-                          <Activity className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                          <span className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                            {formatNumber(usage.request_count)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md bg-purple-50 px-2 py-0.5 dark:bg-purple-900/30">
-                          <Zap className="h-3 w-3 text-purple-600 dark:text-purple-400" />
-                          <span className="text-xs font-medium text-purple-700 dark:text-purple-400">
-                            {formatNumber(usage.total_tokens)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md bg-green-50 px-2 py-0.5 dark:bg-green-900/30">
-                          <DollarSign className="h-3 w-3 text-green-600 dark:text-green-400" />
-                          <span className="text-xs font-medium text-green-700 dark:text-green-400">
-                            {usage.total_cost_formatted}
-                          </span>
-                        </div>
-                        {usage.avg_latency_ms && (
-                          <div className="flex items-center gap-1.5 rounded-md bg-orange-50 px-2 py-0.5 dark:bg-orange-900/30">
-                            <Clock className="h-3 w-3 text-orange-600 dark:text-orange-400" />
-                            <span className="text-xs font-medium text-orange-700 dark:text-orange-400">
-                              {Math.round(usage.avg_latency_ms)}ms
-                            </span>
-                          </div>
-                        )}
-                        <span className="text-xs text-slate-400">{t('time.24h')}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => toggleMutation.mutate({ id: route.id, enabled: !route.enabled })}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors dark:hover:bg-slate-800"
-                      title={route.enabled ? t('common.disable') : t('common.enable')}
-                    >
-                      {route.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedRoute(route);
-                        setDeleteConfirmOpen(true);
-                      }}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors dark:hover:bg-red-900/20"
-                      title={t('common.delete')}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                    <ChevronRight className="h-5 w-5 text-slate-300 transition-colors group-hover:text-slate-500" />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredRoutes.map((route) => (
+            <RouteCard
+              key={route.id}
+              route={route}
+              usage={usageByRouteId.get(route.id)}
+              onToggle={handleToggle}
+              onDelete={handleDeleteRequest}
+              onNavigate={handleNavigateToDetail}
+            />
+          ))}
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 py-16">

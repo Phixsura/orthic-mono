@@ -18,11 +18,19 @@ import {
 } from 'lucide-react';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 
+const ACTION_ICON_KEYWORDS: [string, typeof Globe][] = [
+  ['login', Shield],
+  ['auth', Shield],
+  ['key', Key],
+  ['user', User],
+  ['settings', Settings],
+  ['config', Settings],
+];
+
 function getActionIcon(action: string) {
-  if (action.includes('login') || action.includes('auth')) return Shield;
-  if (action.includes('key')) return Key;
-  if (action.includes('user')) return User;
-  if (action.includes('settings') || action.includes('config')) return Settings;
+  for (const [keyword, icon] of ACTION_ICON_KEYWORDS) {
+    if (action.includes(keyword)) return icon;
+  }
   return Globe;
 }
 
