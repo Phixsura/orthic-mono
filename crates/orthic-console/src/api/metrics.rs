@@ -36,6 +36,7 @@ pub fn metrics_routes() -> Router<Arc<AppState>> {
         .route("/metrics/query_range", post(query_range_metrics))
         .route("/metrics/labels", get(list_labels))
         .route("/metrics/label/{label_name}/values", get(list_label_values))
+        .route("/metrics/promql", post(query_promql))
 }
 
 // ==================== Registry Types ====================
@@ -268,6 +269,16 @@ pub struct BatchMetricsMeta {
     pub successful: usize,
     pub failed: usize,
     pub total_duration_ms: u64,
+}
+
+/// Raw PromQL query request
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PromQLQueryRequest {
+    pub query: String,
+    pub time_range: TimeRange,
+    #[serde(default)]
+    pub step: Option<String>,
 }
 
 // ==================== VictoriaMetrics Response Types ====================
@@ -710,4 +721,117 @@ async fn execute_query(
         result,
         series,
     })
+}
+
+/// Execute a raw PromQL query against VictoriaMetrics
+async fn query_promql(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PromQLQueryRequest>,
+) -> Result<Json<MetricsQueryResponse>, ConsoleError> {
+    let start = Instant::now();
+
+    let vm_url = state
+        .config
+        .victoriametrics
+        .url()
+        .ok_or_else(|| ConsoleError::internal("VictoriaMetrics not configured"))?;
+
+    let client = Client::new();
+    let is_range_query = req.step.is_some();
+
+    let (endpoint, params) = if let Some(step) = req.step.as_ref() {
+        (
+            format!("{}/api/v1/query_range", vm_url),
+            vec![
+                ("query", req.query.clone()),
+                ("start", req.time_range.start.clone()),
+                ("end", req.time_range.end.clone()),
+                ("step", step.clone()),
+            ],
+        )
+    } else {
+        (
+            format!("{}/api/v1/query", vm_url),
+            vec![
+                ("query", req.query.clone()),
+                ("time", req.time_range.end.clone()),
+            ],
+        )
+    };
+
+    let response = client
+        .get(&endpoint)
+        .query(&params)
+        .send()
+        .await
+        .map_err(|e| ConsoleError::internal(format!("VictoriaMetrics request failed: {}", e)))?;
+
+    let vm_response: VmQueryResponse = response
+        .json()
+        .await
+        .map_err(|e| ConsoleError::internal(format!("Invalid VictoriaMetrics response: {}", e)))?;
+
+    if vm_response.status != "success" {
+        return Err(ConsoleError::internal(
+            vm_response
+                .error
+                .unwrap_or_else(|| "Unknown error".to_string()),
+        ));
+    }
+
+    let data = vm_response
+        .data
+        .ok_or_else(|| ConsoleError::internal("No data in response"))?;
+
+    let (result, series) = if is_range_query {
+        let series: Vec<MetricSeries> = data
+            .result
+            .into_iter()
+            .map(|r| MetricSeries {
+                labels: r.metric,
+                values: r
+                    .values
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(ts, val)| {
+                        let value = val.parse::<f64>().unwrap_or(0.0);
+                        ((ts * 1000.0) as i64, value)
+                    })
+                    .collect(),
+            })
+            .collect();
+        (None, Some(series))
+    } else {
+        let result: Vec<MetricResult> = data
+            .result
+            .into_iter()
+            .map(|r| {
+                let value = r
+                    .value
+                    .map(|(_, v)| v.parse::<f64>().unwrap_or(0.0))
+                    .unwrap_or(0.0);
+                MetricResult {
+                    labels: r.metric,
+                    value,
+                }
+            })
+            .collect();
+        (Some(result), None)
+    };
+
+    let duration_ms = start.elapsed().as_millis() as u64;
+
+    Ok(Json(MetricsQueryResponse {
+        meta: QueryMeta {
+            metric: req.query.clone(),
+            aggregation: "raw".to_string(),
+            group_by: vec![],
+            time_range: req.time_range,
+            step: req.step,
+            executed_at: chrono::Utc::now().to_rfc3339(),
+            duration_ms,
+        },
+        result,
+        series,
+    }))
 }
