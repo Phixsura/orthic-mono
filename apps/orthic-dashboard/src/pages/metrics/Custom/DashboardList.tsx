@@ -228,7 +228,10 @@ export function DashboardList() {
                     {menuOpen === dashboard.id && (
                       <>
                         <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setMenuOpen(null); }} />
-                        <div className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[140px]">
+                        <div
+                          className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[140px]"
+                          onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(null); }}
+                        >
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -288,7 +291,7 @@ export function DashboardList() {
                 <div className="flex items-center justify-between text-xs text-gray-400 dark:text-gray-500">
                   <span className="flex items-center gap-1">
                     <LayoutDashboard className="w-3 h-3" />
-                    {dashboard.elements.filter((el) => el.type === 'panel').length} panels
+                    {t('metrics.panelCount', { count: dashboard.elements.filter((el) => el.type === 'panel').length })}
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3" />
@@ -379,7 +382,10 @@ export function DashboardList() {
                       {menuOpen === dashboard.id && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setMenuOpen(null); }} />
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[140px]">
+                          <div
+                            className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[140px]"
+                            onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(null); }}
+                          >
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();

@@ -1,5 +1,6 @@
 import { useEffect, Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/auth';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { Layout } from '@/components/layout';
@@ -91,6 +92,7 @@ function PageLoader() {
 
 // Protected route wrapper
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
   const { isAuthenticated, isLoading } = useAuthStore();
 
   if (isLoading) {
@@ -98,7 +100,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600" />
-          <p className="mt-4 text-gray-500 dark:text-gray-400">Loading...</p>
+          <p className="mt-4 text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
         </div>
       </div>
     );

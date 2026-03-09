@@ -47,7 +47,9 @@
     "moreOptions": "更多选项",
     "expand": "展开",
     "collapse": "收起",
-    "auto": "自动"
+    "auto": "自动",
+    "processing": "处理中...",
+    "remove": "移除"
   },
   "filters": {
     "dashboardFilters": "仪表盘筛选",
@@ -459,6 +461,17 @@
     "max": "最大值",
     "decimals": "小数位数",
     "scale": "比例",
+    "scaleLinear": "线性",
+    "scaleLog2": "Log\u2082",
+    "scaleLog10": "Log\u2081\u2080",
+    "refreshOff": "关闭",
+    "refresh30s": "30秒",
+    "refresh1m": "1分钟",
+    "refresh5m": "5分钟",
+    "dashboardCount_one": "{{count}} 个仪表盘",
+    "dashboardCount_other": "{{count}} 个仪表盘",
+    "panelCount_one": "{{count}} 个面板",
+    "panelCount_other": "{{count}} 个面板",
     "customDashboards": "自定义仪表盘",
     "builtInDashboards": "内置仪表盘",
     "createProject": "创建项目",
@@ -1289,6 +1302,7 @@
     "noMatchingRoutes": "没有匹配的路由",
     "noRouteData": "暂无路由数据",
     "showingRoutes": "显示 {{shown}} / {{total}} 条路由",
+    "remove": "移除路由",
     "feature": {
       "guardrails": "护栏",
       "cache": "缓存",

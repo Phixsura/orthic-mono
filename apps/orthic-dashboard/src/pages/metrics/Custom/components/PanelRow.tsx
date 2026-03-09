@@ -212,7 +212,7 @@ export function PanelRow({
 
         {/* Panel count */}
         <span className="text-xs text-gray-500 dark:text-gray-400">
-          {panels.length} {panels.length === 1 ? 'panel' : 'panels'}
+          {t('metrics.panelCount', { count: panels.length })}
         </span>
 
         {/* Menu */}
@@ -235,7 +235,10 @@ export function PanelRow({
                   setMenuOpen(false);
                 }}
               />
-              <div className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]">
+              <div
+                className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]"
+                onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}
+              >
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

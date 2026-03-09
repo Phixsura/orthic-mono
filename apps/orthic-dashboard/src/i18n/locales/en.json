@@ -47,7 +47,9 @@
     "moreOptions": "More options",
     "expand": "Expand",
     "collapse": "Collapse",
-    "auto": "Auto"
+    "auto": "Auto",
+    "processing": "Processing...",
+    "remove": "Remove"
   },
   "filters": {
     "dashboardFilters": "Dashboard filters",
@@ -459,6 +461,17 @@
     "max": "Max",
     "decimals": "Decimals",
     "scale": "Scale",
+    "scaleLinear": "Linear",
+    "scaleLog2": "Log\u2082",
+    "scaleLog10": "Log\u2081\u2080",
+    "refreshOff": "Off",
+    "refresh30s": "30s",
+    "refresh1m": "1m",
+    "refresh5m": "5m",
+    "dashboardCount_one": "{{count}} dashboard",
+    "dashboardCount_other": "{{count}} dashboards",
+    "panelCount_one": "{{count}} panel",
+    "panelCount_other": "{{count}} panels",
     "customDashboards": "Custom Dashboards",
     "builtInDashboards": "Built-in Dashboards",
     "createProject": "Create Project",
@@ -1481,6 +1494,7 @@
     "noMatchingRoutes": "No matching routes",
     "noRouteData": "No route data yet",
     "showingRoutes": "Showing {{shown}} of {{total}} routes",
+    "remove": "Remove route",
     "feature": {
       "guardrails": "Guardrails",
       "cache": "Cache",
