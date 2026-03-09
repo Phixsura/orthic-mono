@@ -59,6 +59,27 @@ struct ErrorResponse<'a> {
     error: &'a str,
 }
 
+/// CORS preflight response for OPTIONS requests.
+/// Returns 204 No Content with permissive CORS headers so browser clients
+/// can make cross-origin API calls.
+pub fn cors_preflight() -> Response<BoxBody> {
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header("Access-Control-Allow-Origin", "*")
+        .header(
+            "Access-Control-Allow-Methods",
+            "GET, POST, PUT, DELETE, OPTIONS",
+        )
+        .header(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, X-Orthic-Version, X-Orthic-Session-Id, \
+             X-Orthic-Signature, X-Orthic-Nonce, X-Orthic-Timestamp",
+        )
+        .header("Access-Control-Max-Age", "86400")
+        .body(empty())
+        .expect("static cors_preflight response is valid")
+}
+
 pub fn error(status: StatusCode, msg: &str) -> Response<BoxBody> {
     // Use serde_json to properly escape the message and prevent JSON injection
     let body = serde_json::to_string(&ErrorResponse { error: msg })
