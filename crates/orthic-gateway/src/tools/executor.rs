@@ -6,8 +6,6 @@
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
 use orthic_providers::{ContentBlock, ToolResultContent};
 use orthic_route_protocol::{ToolConfig, ToolEndpoint};
 use orthic_telemetry::{debug_, warn_};
@@ -18,8 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
-use crate::HttpsConnector;
-type HttpClient = Client<HttpsConnector, Full<Bytes>>;
+use crate::http_client::{build_https_client, HttpClient};
 
 /// Extracted tool call info from a ContentBlock::ToolUse.
 #[derive(Debug, Clone)]
@@ -64,19 +61,8 @@ pub struct ToolExecutor {
 impl ToolExecutor {
     /// Create a new ToolExecutor with a default HTTPS client.
     pub fn new() -> Self {
-        let mut http_connector = HttpConnector::new();
-        http_connector.enforce_http(false);
-        http_connector.set_connect_timeout(Some(Duration::from_secs(5)));
-
-        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .expect("failed to load native TLS roots for tool executor")
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .wrap_connector(http_connector);
-
-        let client = Client::builder(TokioExecutor::new()).build(https_connector);
+        let client =
+            build_https_client().expect("failed to load native TLS roots for tool executor");
 
         Self {
             client: Arc::new(client),

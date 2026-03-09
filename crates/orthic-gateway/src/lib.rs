@@ -30,6 +30,7 @@ pub mod filter;
 pub mod forwarder;
 pub mod gateway;
 pub mod hooks;
+pub(crate) mod http_client;
 pub mod internal;
 #[cfg(feature = "openapi")]
 pub mod openapi;

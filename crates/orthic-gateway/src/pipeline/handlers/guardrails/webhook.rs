@@ -1,20 +1,16 @@
 //! Webhook client for custom guardrail validation.
 
+use crate::http_client::{build_https_client, HttpClient};
 use crate::routing::CustomGuardrail;
 use crate::utils::validate_external_url;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
 use orthic_telemetry::debug_;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
-
-use crate::HttpsConnector;
-type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Internal webhook configuration built from CustomGuardrail.
 #[derive(Debug, Clone)]
@@ -111,21 +107,8 @@ impl WebhookClient {
 
     /// Try to create a new webhook client, returning an error if TLS setup fails.
     pub fn try_new() -> Result<Self, WebhookError> {
-        let mut http_connector = HttpConnector::new();
-        http_connector.enforce_http(false);
-        http_connector.set_connect_timeout(Some(Duration::from_secs(5)));
-
-        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .map_err(|e| {
-                WebhookError::Config(format!("failed to load TLS root certificates: {}", e))
-            })?
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .wrap_connector(http_connector);
-
-        let client = Client::builder(TokioExecutor::new()).build(https_connector);
+        let client =
+            build_https_client().map_err(|e| WebhookError::Config(e))?;
 
         Ok(Self {
             client: Arc::new(client),
