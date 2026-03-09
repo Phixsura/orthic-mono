@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Extracted tool call info from a ContentBlock::ToolUse.

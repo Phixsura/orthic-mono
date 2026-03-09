@@ -12,14 +12,14 @@ use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use orthic_telemetry::debug_;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Responses API native provider.

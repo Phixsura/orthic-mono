@@ -12,7 +12,7 @@ use orthic_telemetry::{debug_, error_, info_};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Alert severity levels.
