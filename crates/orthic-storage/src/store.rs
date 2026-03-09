@@ -23,6 +23,13 @@ use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 
+/// Column list for Provider SELECT/RETURNING queries.
+/// Shared across all provider queries to keep the column set in sync.
+const PROVIDER_COLUMNS: &str = "id, workspace_id, organization_id, name, provider_type, mode, \
+    base_url, api_key_encrypted, api_key_nonce, \
+    custom_headers_encrypted, custom_headers_nonce, source, \
+    enabled, metadata, key_selection_mode, creator_id, created_at, updated_at";
+
 /// Helper struct for dashboard project with count query.
 #[derive(sqlx::FromRow)]
 struct DashboardProjectWithCount {
@@ -63,15 +70,11 @@ impl Store {
         let rows = match workspace_id {
             Some(ws_id) => {
                 sqlx::query_as::<_, Provider>(
-                    r#"
-                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                           base_url, api_key_encrypted, api_key_nonce,
-                           custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-                    FROM model_providers
-                    WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true
-                    ORDER BY name
-                    "#,
+                    &format!(
+                        "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                         WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true \
+                         ORDER BY name"
+                    ),
                 )
                 .bind(ws_id)
                 .fetch_all(&self.pool)
@@ -79,16 +82,10 @@ impl Store {
             }
             None => {
                 sqlx::query_as::<_, Provider>(
-                    r#"
-                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                           base_url, api_key_encrypted, api_key_nonce,
-                           custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-                    FROM model_providers
-                    WHERE enabled = true
-                    ORDER BY name
-                    LIMIT 500
-                    "#,
+                    &format!(
+                        "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                         WHERE enabled = true ORDER BY name LIMIT 500"
+                    ),
                 )
                 .fetch_all(&self.pool)
                 .await?
@@ -136,19 +133,14 @@ impl Store {
 
         // Data query with pagination
         let rows = sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE (workspace_id = $1 OR source = 'platform')
-              AND ($2::text IS NULL OR source = $2)
-              AND ($3::text IS NULL OR provider_type = $3)
-              AND ($4::bool IS NULL OR enabled = $4)
-            ORDER BY name
-            LIMIT $5 OFFSET $6
-            "#,
+            &format!(
+                "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                 WHERE (workspace_id = $1 OR source = 'platform') \
+                 AND ($2::text IS NULL OR source = $2) \
+                 AND ($3::text IS NULL OR provider_type = $3) \
+                 AND ($4::bool IS NULL OR enabled = $4) \
+                 ORDER BY name LIMIT $5 OFFSET $6"
+            ),
         )
         .bind(workspace_id)
         .bind(source)
@@ -164,14 +156,7 @@ impl Store {
 
     pub async fn get_provider(&self, id: &str) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE id = $1
-            "#,
+            &format!("SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = $1"),
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -195,14 +180,7 @@ impl Store {
         }
 
         sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE id = ANY($1)
-            "#,
+            &format!("SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = ANY($1)"),
         )
         .bind(ids)
         .fetch_all(&self.pool)
@@ -234,18 +212,15 @@ impl Store {
     pub async fn create_provider(&self, p: ProviderChangeset) -> Result<Provider, StorageError> {
         let id = gen_id(IdPrefix::Provider);
         sqlx::query_as::<_, Provider>(
-            r#"
-            INSERT INTO model_providers
-                (id, workspace_id, organization_id, name, provider_type, mode,
-                 base_url, api_key_encrypted, api_key_nonce,
-                 custom_headers_encrypted, custom_headers_nonce, source,
-                 metadata, creator_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
+            &format!(
+                "INSERT INTO model_providers \
+                 (id, workspace_id, organization_id, name, provider_type, mode, \
+                  base_url, api_key_encrypted, api_key_nonce, \
+                  custom_headers_encrypted, custom_headers_nonce, source, \
+                  metadata, creator_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+                 RETURNING {PROVIDER_COLUMNS}"
+            ),
         )
         .bind(&id)
         .bind(&p.workspace_id)
@@ -1105,21 +1080,18 @@ impl Store {
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
-            r#"
-            UPDATE model_providers
-            SET name = COALESCE($2, name),
-                api_key_encrypted = COALESCE($3, api_key_encrypted),
-                api_key_nonce = COALESCE($4, api_key_nonce),
-                custom_headers_encrypted = COALESCE($5, custom_headers_encrypted),
-                custom_headers_nonce = COALESCE($6, custom_headers_nonce),
-                enabled = COALESCE($7, enabled),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
+            &format!(
+                "UPDATE model_providers \
+                 SET name = COALESCE($2, name), \
+                     api_key_encrypted = COALESCE($3, api_key_encrypted), \
+                     api_key_nonce = COALESCE($4, api_key_nonce), \
+                     custom_headers_encrypted = COALESCE($5, custom_headers_encrypted), \
+                     custom_headers_nonce = COALESCE($6, custom_headers_nonce), \
+                     enabled = COALESCE($7, enabled), \
+                     updated_at = NOW() \
+                 WHERE id = $1 \
+                 RETURNING {PROVIDER_COLUMNS}"
+            ),
         )
         .bind(id)
         .bind(name)
@@ -1140,18 +1112,15 @@ impl Store {
         changeset: ProviderChangeset,
     ) -> Result<Provider, StorageError> {
         sqlx::query_as::<_, Provider>(
-            r#"
-            UPDATE model_providers
-            SET name = COALESCE($2, name),
-                enabled = COALESCE($3, enabled),
-                key_selection_mode = COALESCE($4, key_selection_mode),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
+            &format!(
+                "UPDATE model_providers \
+                 SET name = COALESCE($2, name), \
+                     enabled = COALESCE($3, enabled), \
+                     key_selection_mode = COALESCE($4, key_selection_mode), \
+                     updated_at = NOW() \
+                 WHERE id = $1 \
+                 RETURNING {PROVIDER_COLUMNS}"
+            ),
         )
         .bind(id)
         .bind(&changeset.name)
@@ -1166,6 +1135,9 @@ impl Store {
     // API Key update
     // ========================================================
 
+    // TODO: Refactor to accept ApiKeyChangeset for consistency with other update methods
+    // (e.g., update_provider_with_changeset). Currently uses positional Option args which
+    // don't scale as new fields are added (rpd_limit, tpd_limit are already missing).
     pub async fn update_api_key(
         &self,
         id: &str,

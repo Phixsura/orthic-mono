@@ -52,9 +52,6 @@ pub struct TieredCache {
     memory: MokaCache<String, CachedResponse>,
     /// L2: Redis cache
     redis: Arc<dyn CacheBackend>,
-    /// Default TTL for memory cache (shorter than Redis)
-    #[allow(dead_code)]
-    memory_ttl: Duration,
 }
 
 impl TieredCache {
@@ -70,11 +67,7 @@ impl TieredCache {
             .time_to_live(Self::DEFAULT_MEMORY_TTL)
             .build();
 
-        Self {
-            memory,
-            redis,
-            memory_ttl: Self::DEFAULT_MEMORY_TTL,
-        }
+        Self { memory, redis }
     }
 
     /// Create with custom memory capacity and TTL.
@@ -88,11 +81,7 @@ impl TieredCache {
             .time_to_live(memory_ttl)
             .build();
 
-        Self {
-            memory,
-            redis,
-            memory_ttl,
-        }
+        Self { memory, redis }
     }
 
     /// Get cache statistics for monitoring.
@@ -162,9 +151,6 @@ pub struct CacheStoreConfig {
     pub max_ttl_secs: u32,
     /// Default TTL in seconds (Helicone: 7 days)
     pub default_ttl_secs: u32,
-    /// Maximum retry attempts
-    #[allow(dead_code)]
-    pub max_retries: u32,
 }
 
 impl Default for CacheStoreConfig {
@@ -172,7 +158,6 @@ impl Default for CacheStoreConfig {
         Self {
             max_ttl_secs: 60 * 60 * 24 * 365,   // 365 days
             default_ttl_secs: 60 * 60 * 24 * 7, // 7 days
-            max_retries: 3,
         }
     }
 }

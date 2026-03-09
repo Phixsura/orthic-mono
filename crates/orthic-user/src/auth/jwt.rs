@@ -10,7 +10,6 @@ use jsonwebtoken::{
 };
 use orthic_telemetry::{debug_, warn_};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 use crate::error::AuthError;
 
@@ -449,10 +448,6 @@ pub struct RefreshTokenInfo {
     pub family: String,
     pub jti: String,
 }
-
-/// Shared JWT service handle.
-#[allow(dead_code)]
-pub type SharedJwtService = Arc<JwtService>;
 
 #[cfg(test)]
 mod tests {

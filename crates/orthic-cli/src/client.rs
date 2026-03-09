@@ -49,22 +49,4 @@ impl ApiClient {
         resp.json().await.context("failed to parse response")
     }
 
-    #[allow(dead_code)]
-    pub async fn get_text(&self, path: &str) -> Result<String> {
-        let url = format!("{}{}", self.base_url, path);
-        let resp = self
-            .client
-            .get(&url)
-            .send()
-            .await
-            .with_context(|| format!("failed to connect to {}", url))?;
-
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            anyhow::bail!("API error ({}): {}", status, body);
-        }
-
-        resp.text().await.context("failed to read response")
-    }
 }
