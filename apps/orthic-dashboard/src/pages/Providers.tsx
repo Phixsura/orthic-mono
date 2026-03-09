@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { providersApi, Provider, CreateProviderRequest, UpdateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Server, Filter, X, ChevronLeft, ChevronRight, List, Loader2, CheckCircle, XCircle, Zap, Check, Square, CheckSquare } from 'lucide-react';
+import { Plus, Trash2, Edit2, Search, Eye, EyeOff, Server, Filter, X, ChevronLeft, ChevronRight, List, Loader2, CheckCircle, XCircle, Zap, Check, Square, CheckSquare, AlertCircle } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -96,7 +96,7 @@ export function ProvidersPage() {
 
   // Fetch providers - use primitive values in queryKey for proper change detection
   // The backend extracts workspace_id from JWT token, so we only need isAuthenticated
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: [
       'providers',
       filters.source,
@@ -430,8 +430,17 @@ export function ProvidersPage() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {t('providers.loadFailed')}
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('providers.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
         </div>
       )}
 

@@ -12,7 +12,7 @@ import {
   providersApi,
 } from '@/api/console';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Trash2, Edit2, Search, Settings2, Play, Tag, Zap } from 'lucide-react';
+import { Plus, Trash2, Edit2, Search, Settings2, Play, Tag, Zap, AlertCircle } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -73,7 +73,7 @@ export function RoutesPage() {
   const [includeInitialConfig, setIncludeInitialConfig] = useState(true);
 
   // Fetch routes
-  const { data, isLoading, error: routesError } = useQuery({
+  const { data, isLoading, error: routesError, refetch } = useQuery({
     queryKey: ['routes'],
     queryFn: () => routesApi.list(),
   });
@@ -253,8 +253,17 @@ export function RoutesPage() {
       </div>
 
       {(routesError || providersError) && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {t('routes.loadFailed')}
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('routes.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
         </div>
       )}
 

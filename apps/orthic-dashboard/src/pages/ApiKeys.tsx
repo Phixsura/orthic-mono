@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiKeysApi, ApiKey, CreateApiKeyRequest } from '@/api/console';
 import { Card, Button, Input, StatusBadge, Modal, ModalFooter, ConfirmDialog } from '@/components/ui';
-import { Plus, Copy, Trash2, RotateCw, Eye, EyeOff, Search } from 'lucide-react';
+import { Plus, Copy, Trash2, RotateCw, Eye, EyeOff, Search, AlertCircle } from 'lucide-react';
 import { formatDateTime, formatRelativeTime, copyToClipboard, maskApiKey } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -22,7 +22,7 @@ export function ApiKeysPage() {
   const [newKeyName, setNewKeyName] = useState('');
 
   // Fetch API keys
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['api-keys'],
     queryFn: () => apiKeysApi.list(),
   });
@@ -120,8 +120,17 @@ export function ApiKeysPage() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {t('apiKeys.loadFailed')}
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('apiKeys.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
         </div>
       )}
 
