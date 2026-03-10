@@ -461,7 +461,7 @@ impl Store {
                 (id, workspace_id, organization_id, key_hash, key_prefix, name,
                  allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                  expires_at, metadata, creator_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
                       allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                       enabled, expires_at, last_used_at, metadata, creator_id,
@@ -522,7 +522,7 @@ impl Store {
                 (id, workspace_id, organization_id, key_hash, key_prefix, name,
                  allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                  expires_at, metadata, creator_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
                       allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                       enabled, expires_at, last_used_at, metadata, creator_id,

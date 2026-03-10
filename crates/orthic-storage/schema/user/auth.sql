@@ -72,7 +72,7 @@ CREATE TABLE auth_audit_logs (
     id VARCHAR(64) PRIMARY KEY,                     -- aal_xxx
     event_type VARCHAR(64) NOT NULL,                -- login_success, login_failed, etc.
     user_id VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,
-    organization_id VARCHAR(32) REFERENCES organizations(id) ON DELETE SET NULL,
+    organization_id VARCHAR(64) REFERENCES organizations(id) ON DELETE SET NULL,
     details JSONB DEFAULT '{}',
     ip_address VARCHAR(45),
     user_agent TEXT,
@@ -89,7 +89,7 @@ CREATE INDEX idx_auth_audit_created ON auth_audit_logs(created_at);
 -- ============================================================
 CREATE TABLE organization_invitations (
     id VARCHAR(64) PRIMARY KEY,                     -- inv_xxx
-    organization_id VARCHAR(32) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     code VARCHAR(64) NOT NULL UNIQUE,               -- Secure random code
     role VARCHAR(32) NOT NULL DEFAULT 'member',
     email VARCHAR(255),                              -- Optional: restrict to email

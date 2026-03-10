@@ -20,6 +20,7 @@ CREATE TABLE model_providers (
     custom_headers_encrypted TEXT,                -- Encrypted custom headers JSON
     custom_headers_nonce TEXT,                    -- Nonce for custom headers
     source VARCHAR(32) NOT NULL DEFAULT 'byok',   -- byok, platform
+    key_selection_mode VARCHAR(20) DEFAULT 'weighted', -- weighted, round_robin, random, fallback, least_cost
     enabled BOOLEAN NOT NULL DEFAULT true,
     metadata JSONB,
     -- Creator tracking

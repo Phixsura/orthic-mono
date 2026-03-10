@@ -1266,7 +1266,7 @@ async fn test_switch_organization_not_member() {
         .unwrap();
 
     // Non-member cannot switch to this org
-    let result = service.switch_organization("usr_002", &org.id).await;
+    let result = service.switch_organization("usr_002", &org.id, None).await;
     assert!(matches!(result, Err(UserError::MemberNotFound { .. })));
 }
 
@@ -1282,7 +1282,7 @@ async fn test_switch_organization_no_jwt_service() {
         .unwrap();
 
     // Without JWT service configured, switch should fail
-    let result = service.switch_organization("usr_001", &org.id).await;
+    let result = service.switch_organization("usr_001", &org.id, None).await;
     assert!(matches!(result, Err(UserError::Internal(_))));
 }
 

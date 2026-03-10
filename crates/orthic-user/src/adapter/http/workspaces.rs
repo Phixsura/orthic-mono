@@ -326,7 +326,7 @@ async fn create_workspace_handler(
     let member_changeset = WorkspaceMemberChangeset::new()
         .workspace_id(&workspace.id)
         .user_id(&claims.sub)
-        .role_id("role_owner");
+        .role_id("role_ws_owner");
 
     state
         .workspace_store

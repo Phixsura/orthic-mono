@@ -641,11 +641,12 @@ impl OrganizationHandler {
     pub async fn switch_organization(
         &self,
         user_id: &str,
+        session_id: Option<&str>,
         request: SwitchOrganizationRequest,
     ) -> Result<SwitchOrganizationResponse, UserError> {
         let token = self
             .service
-            .switch_organization(user_id, &request.organization_id)
+            .switch_organization(user_id, &request.organization_id, session_id)
             .await?;
 
         let org = self

@@ -1,6 +1,14 @@
 -- Synthetic Traffic Configuration
 -- For metrics validation and testing without real LLM traffic
 
+-- ID generator for synthetic tables
+CREATE OR REPLACE FUNCTION gen_id(prefix TEXT)
+RETURNS VARCHAR(32) AS $$
+BEGIN
+    RETURN prefix || '_' || encode(gen_random_bytes(12), 'hex');
+END;
+$$ LANGUAGE plpgsql;
+
 -- Scenario templates (predefined test scenarios)
 CREATE TABLE IF NOT EXISTS synthetic_scenarios (
     id VARCHAR(32) PRIMARY KEY DEFAULT gen_id('scn'),
@@ -17,7 +25,7 @@ CREATE TABLE IF NOT EXISTS synthetic_scenarios (
     config JSONB NOT NULL,
 
     -- System-defined scenarios cannot be deleted
-    is_system BOOLEAN DEFAULT false,
+    is_system BOOLEAN NOT NULL DEFAULT false,
 
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -28,10 +36,10 @@ CREATE TABLE IF NOT EXISTS synthetic_traffic_config (
     workspace_id VARCHAR(64) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
 
     -- Control
-    enabled BOOLEAN DEFAULT false,
+    enabled BOOLEAN NOT NULL DEFAULT false,
 
     -- Traffic rate
-    requests_per_minute INTEGER DEFAULT 10 CHECK (requests_per_minute >= 1 AND requests_per_minute <= 1000),
+    requests_per_minute INTEGER NOT NULL DEFAULT 10 CHECK (requests_per_minute >= 1 AND requests_per_minute <= 1000),
 
     -- Scenario configuration (JSON Array)
     -- [{"scenario_id": "scn_xxx", "weight": 0.5, "overrides": null}, ...]
@@ -42,10 +50,10 @@ CREATE TABLE IF NOT EXISTS synthetic_traffic_config (
     api_key_id VARCHAR(32) REFERENCES api_keys(id) ON DELETE SET NULL,
 
     -- Runtime state
-    is_running BOOLEAN DEFAULT false,
+    is_running BOOLEAN NOT NULL DEFAULT false,
     started_at TIMESTAMPTZ,
     stopped_at TIMESTAMPTZ,
-    requests_sent BIGINT DEFAULT 0,
+    requests_sent BIGINT NOT NULL DEFAULT 0,
 
     -- Statistics (updated periodically)
     stats JSONB DEFAULT '{}',
@@ -110,7 +118,7 @@ VALUES (
     'prv_mock_internal',
     'Mock Provider',
     'mock',
-    'openai',
+    'compatible',
     'internal://mock',
     'platform',
     true,

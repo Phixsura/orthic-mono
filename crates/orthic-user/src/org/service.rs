@@ -674,6 +674,7 @@ impl OrganizationService {
         &self,
         user_id: &str,
         org_id: &str,
+        session_id: Option<&str>,
     ) -> Result<String, UserError> {
         debug_!(user_id = %user_id, org_id = %org_id, "Switching organization");
         // Verify user is a member
@@ -720,6 +721,7 @@ impl OrganizationService {
                 org_id,
                 workspace_id.as_deref(),
                 role.as_deref(),
+                session_id,
             )
             .map_err(|e| UserError::Internal(e.to_string()))?;
 
