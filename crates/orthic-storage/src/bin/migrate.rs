@@ -23,7 +23,8 @@ use std::time::Duration;
 /// user/ must run before shared/ because organization_members references roles.
 const SCHEMA_DIRS: &[&str] = &["user", "shared", "gateway"];
 
-/// Parsed column definition
+/// Parsed column definition (used in tests for schema parsing verification)
+#[cfg(test)]
 #[derive(Debug, Clone)]
 struct ColumnDef {
     name: String,
@@ -32,7 +33,8 @@ struct ColumnDef {
     default: Option<String>,
 }
 
-/// Parsed table definition
+/// Parsed table definition (used in tests for schema parsing verification)
+#[cfg(test)]
 #[derive(Debug)]
 struct TableDef {
     name: String,
@@ -125,6 +127,7 @@ fn strip_comments(sql: &str) -> String {
 }
 
 /// Parse a CREATE TABLE statement to extract table name and columns
+#[cfg(test)]
 fn parse_create_table(sql: &str) -> Vec<TableDef> {
     // First strip all comments
     let clean_sql = strip_comments(sql);
@@ -192,6 +195,7 @@ fn parse_create_table(sql: &str) -> Vec<TableDef> {
 }
 
 /// Parse column definitions from CREATE TABLE body
+#[cfg(test)]
 fn parse_columns(columns_str: &str) -> Vec<ColumnDef> {
     let mut columns = Vec::new();
 
@@ -228,6 +232,7 @@ fn parse_columns(columns_str: &str) -> Vec<ColumnDef> {
 }
 
 /// Parse a single column definition
+#[cfg(test)]
 fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     let col_str = col_str.trim();
     if col_str.is_empty() {
@@ -401,45 +406,8 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     })
 }
 
-/// Get existing columns for a table from the database
-async fn get_table_columns(pool: &PgPool, table_name: &str) -> anyhow::Result<HashSet<String>> {
-    let rows = sqlx::query(
-        r#"
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1
-        "#,
-    )
-    .bind(table_name)
-    .fetch_all(pool)
-    .await?;
-
-    let columns: HashSet<String> = rows
-        .iter()
-        .map(|r| r.get::<String, _>("column_name"))
-        .collect();
-
-    Ok(columns)
-}
-
-/// Check if a table exists in the database
-async fn table_exists(pool: &PgPool, table_name: &str) -> anyhow::Result<bool> {
-    let row = sqlx::query(
-        r#"
-        SELECT EXISTS (
-            SELECT FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_name = $1
-        ) as exists
-        "#,
-    )
-    .bind(table_name)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(row.get::<bool, _>("exists"))
-}
-
 /// Generate ALTER TABLE statement to add a column
+#[cfg(test)]
 fn generate_add_column(table_name: &str, col: &ColumnDef) -> String {
     let mut sql = format!(
         r#"ALTER TABLE "{}" ADD COLUMN IF NOT EXISTS "{}" {}"#,
@@ -694,7 +662,7 @@ async fn main() -> anyhow::Result<()> {
                         let tname = stmt_lower
                             .replace("create table if not exists", "")
                             .replace("create table", "");
-                        let tname = tname.trim().split_whitespace().next().unwrap_or("?");
+                        let tname = tname.split_whitespace().next().unwrap_or("?");
                         println!("  [pass {}] [CREATE] {} ({})", pass, tname, file);
                         tables_created += 1;
                     } else if is_alter_add {
