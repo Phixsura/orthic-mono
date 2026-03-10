@@ -211,7 +211,11 @@ impl Provider for CompatibleAdapter {
             for attempt in 0..=self.cfg.max_retries {
                 if attempt > 0 {
                     let delay = self.retry_delay(attempt - 1);
-                    debug_!(attempt, delay_ms = delay.as_millis(), "retrying stream connection");
+                    debug_!(
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        "retrying stream connection"
+                    );
                     tokio::time::sleep(delay).await;
                 }
 

@@ -162,10 +162,7 @@ mod tests {
         let ctx = PipelineContext::new("test-quota-client-ip");
         assert!(ctx.get::<String>("client_ip").is_none());
         ctx.insert("client_ip", "10.0.0.1".to_string());
-        assert_eq!(
-            ctx.get::<String>("client_ip"),
-            Some("10.0.0.1".to_string())
-        );
+        assert_eq!(ctx.get::<String>("client_ip"), Some("10.0.0.1".to_string()));
     }
 
     #[test]

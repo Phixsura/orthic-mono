@@ -48,5 +48,4 @@ impl ApiClient {
 
         resp.json().await.context("failed to parse response")
     }
-
 }

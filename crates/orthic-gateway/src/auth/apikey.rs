@@ -83,12 +83,18 @@ impl ApiKeyAuth {
         // Validate key is enabled and not expired (defense-in-depth against stale cache)
         if !api_key.enabled {
             warn_!(key_id = %api_key.id, "API key is disabled");
-            return Err(OrthicError::new(ErrorCode::UNAUTHORIZED, "API key is disabled"));
+            return Err(OrthicError::new(
+                ErrorCode::UNAUTHORIZED,
+                "API key is disabled",
+            ));
         }
         if let Some(ref expires_at) = api_key.expires_at {
             if *expires_at < chrono::Utc::now() {
                 warn_!(key_id = %api_key.id, "API key has expired");
-                return Err(OrthicError::new(ErrorCode::KEY_EXPIRED, "API key has expired"));
+                return Err(OrthicError::new(
+                    ErrorCode::KEY_EXPIRED,
+                    "API key has expired",
+                ));
             }
         }
 

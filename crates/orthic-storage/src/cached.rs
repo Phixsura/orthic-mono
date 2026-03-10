@@ -569,9 +569,10 @@ impl GatewayCache {
         self.api_key_misses.fetch_add(1, Ordering::Relaxed);
 
         self.api_keys
-            .try_get_with(key, async move {
-                store.get_api_key_by_hash(&hash_owned).await
-            })
+            .try_get_with(
+                key,
+                async move { store.get_api_key_by_hash(&hash_owned).await },
+            )
             .await
             .map_err(|e| match Arc::try_unwrap(e) {
                 Ok(err) => err,

@@ -745,9 +745,7 @@ impl Config {
         }
 
         // Tracing
-        if self.tracing.enabled
-            && !(0.0..=1.0).contains(&self.tracing.sample_rate)
-        {
+        if self.tracing.enabled && !(0.0..=1.0).contains(&self.tracing.sample_rate) {
             errors.push("tracing.sample_rate must be between 0.0 and 1.0".into());
         }
 

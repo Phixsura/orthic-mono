@@ -397,12 +397,7 @@ impl WebhookService {
 
         let (rows, total) = self
             .webhook_store
-            .list_deliveries_filtered(
-                webhook_id,
-                query.status.as_deref(),
-                per_page,
-                offset,
-            )
+            .list_deliveries_filtered(webhook_id, query.status.as_deref(), per_page, offset)
             .await?;
 
         let items: Vec<DeliveryInfo> = rows.into_iter().map(DeliveryInfo::from).collect();

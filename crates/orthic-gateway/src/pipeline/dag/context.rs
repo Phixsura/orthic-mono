@@ -928,20 +928,36 @@ mod tests {
         // Preserved
         assert_eq!(fallback.api_key(), Some(&"sk-air-test".to_string()));
         assert!(fallback.is_stream());
-        assert_eq!(fallback.get::<String>("client_ip"), Some("10.0.0.1".to_string()));
+        assert_eq!(
+            fallback.get::<String>("client_ip"),
+            Some("10.0.0.1".to_string())
+        );
 
         // Reset
-        assert_eq!(fallback.input_tokens(), 0, "tokens should reset for fallback");
+        assert_eq!(
+            fallback.input_tokens(),
+            0,
+            "tokens should reset for fallback"
+        );
         assert_eq!(fallback.output_tokens(), 0);
-        assert_eq!(fallback.provider_cost(), 0, "cost should reset for fallback");
+        assert_eq!(
+            fallback.provider_cost(),
+            0,
+            "cost should reset for fallback"
+        );
         assert_eq!(fallback.service_fee(), 0);
 
         // Error state NOT copied
-        assert!(fallback.get::<String>("error_code").is_none(),
-            "error_code should not transfer to fallback");
+        assert!(
+            fallback.get::<String>("error_code").is_none(),
+            "error_code should not transfer to fallback"
+        );
 
         // Original route tracked
-        assert_eq!(fallback.original_route_id(), Some(&"rt_test_001".to_string()));
+        assert_eq!(
+            fallback.original_route_id(),
+            Some(&"rt_test_001".to_string())
+        );
     }
 
     #[test]

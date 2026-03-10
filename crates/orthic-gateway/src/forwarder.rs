@@ -356,13 +356,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_responses_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_responses_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)
@@ -516,13 +520,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_gemini_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_gemini_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)
@@ -690,13 +698,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)

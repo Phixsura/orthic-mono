@@ -661,7 +661,10 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    println!("Parsed {} statements from schema files\n", all_statements.len());
+    println!(
+        "Parsed {} statements from schema files\n",
+        all_statements.len()
+    );
 
     let mut succeeded: HashSet<usize> = HashSet::new();
     let mut tables_created = 0;
@@ -678,7 +681,8 @@ async fn main() -> anyhow::Result<()> {
 
             // Check if this is an ALTER TABLE for column additions
             let stmt_lower = stmt.to_lowercase();
-            let is_alter_add = stmt_lower.contains("alter table") && stmt_lower.contains("add column");
+            let is_alter_add =
+                stmt_lower.contains("alter table") && stmt_lower.contains("add column");
 
             match sqlx::raw_sql(stmt).execute(&pool).await {
                 Ok(_) => {

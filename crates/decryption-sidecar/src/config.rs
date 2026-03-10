@@ -150,18 +150,10 @@ impl SidecarConfig {
                 "encryption.key_source is 'env' but {} is not set",
                 self.encryption.key_env_var
             ));
-        } else if self.encryption.key_source == "file"
-            && self.encryption.key_file_path.is_none()
-        {
-            errors.push(
-                "encryption.key_source is 'file' but key_file_path is not set".into(),
-            );
-        } else if self.encryption.key_source == "aws_kms"
-            && self.encryption.kms_key_arn.is_none()
-        {
-            errors.push(
-                "encryption.key_source is 'aws_kms' but kms_key_arn is not set".into(),
-            );
+        } else if self.encryption.key_source == "file" && self.encryption.key_file_path.is_none() {
+            errors.push("encryption.key_source is 'file' but key_file_path is not set".into());
+        } else if self.encryption.key_source == "aws_kms" && self.encryption.kms_key_arn.is_none() {
+            errors.push("encryption.key_source is 'aws_kms' but kms_key_arn is not set".into());
         }
 
         if errors.is_empty() {

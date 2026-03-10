@@ -104,8 +104,12 @@ impl ModelMetrics {
                 let ema = (1.0 - EMA_ALPHA) * (current as f64) + EMA_ALPHA * (new_value as f64);
                 ema as u64
             };
-            match atomic.compare_exchange_weak(current, updated, Ordering::Relaxed, Ordering::Relaxed)
-            {
+            match atomic.compare_exchange_weak(
+                current,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
                 Ok(_) => break,
                 Err(_) => continue,
             }
@@ -667,7 +671,10 @@ mod tests {
         }
 
         let snap = pm.get_metrics("mixed", "model").unwrap();
-        assert_eq!(snap.total_requests, 400, "total = 200 success + 200 failure");
+        assert_eq!(
+            snap.total_requests, 400,
+            "total = 200 success + 200 failure"
+        );
         // Error rate should be ~50%
         assert!(
             (snap.error_rate_pct - 50.0).abs() < 1.0,

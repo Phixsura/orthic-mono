@@ -172,11 +172,7 @@ impl InputGuardrailHandler {
             match config_types {
                 Some(types) if !types.is_empty() => all_matches
                     .into_iter()
-                    .filter(|m| {
-                        types
-                            .iter()
-                            .any(|t| matches_pii_type(t, &m.rule_name))
-                    })
+                    .filter(|m| types.iter().any(|t| matches_pii_type(t, &m.rule_name)))
                     .collect(),
                 _ => all_matches,
             }

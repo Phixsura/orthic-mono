@@ -185,7 +185,11 @@ impl Provider for Anthropic {
         for attempt in 0..=self.cfg.max_retries {
             if attempt > 0 {
                 let delay = self.retry_delay(attempt - 1);
-                debug_!(attempt, delay_ms = delay.as_millis(), "retrying anthropic request");
+                debug_!(
+                    attempt,
+                    delay_ms = delay.as_millis(),
+                    "retrying anthropic request"
+                );
                 tokio::time::sleep(delay).await;
             }
 
@@ -240,7 +244,11 @@ impl Provider for Anthropic {
             for attempt in 0..=self.cfg.max_retries {
                 if attempt > 0 {
                     let delay = self.retry_delay(attempt - 1);
-                    debug_!(attempt, delay_ms = delay.as_millis(), "retrying anthropic stream connection");
+                    debug_!(
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        "retrying anthropic stream connection"
+                    );
                     tokio::time::sleep(delay).await;
                 }
 
@@ -315,12 +323,10 @@ impl Provider for Anthropic {
             .scan(initial_state, |state, result| {
                 let out = match result {
                     Ok(bytes) => match state.line_buf.feed(&bytes) {
-                        Some(complete) => {
-                            Some(Ok(Self::convert_stream_chunk_owned(
-                                &complete,
-                                &mut state.stream,
-                            )))
-                        }
+                        Some(complete) => Some(Ok(Self::convert_stream_chunk_owned(
+                            &complete,
+                            &mut state.stream,
+                        ))),
                         None => None,
                     },
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
@@ -343,10 +349,7 @@ impl Anthropic {
     /// Convert Anthropic SSE events to OpenAI-compatible SSE format.
     ///
     /// Takes mutable state directly (used with scan() instead of Mutex).
-    fn convert_stream_chunk_owned(
-        bytes: &[u8],
-        state: &mut AnthropicStreamState,
-    ) -> Bytes {
+    fn convert_stream_chunk_owned(bytes: &[u8], state: &mut AnthropicStreamState) -> Bytes {
         let text = String::from_utf8_lossy(bytes);
         let mut output = String::new();
 

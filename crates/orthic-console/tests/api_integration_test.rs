@@ -470,10 +470,7 @@ async fn test_create_endpoints_accept_valid_json() {
 
     for (path, body) in &create_tests {
         let app = build_router(state.clone());
-        let response = app
-            .oneshot(auth_post(path, &token, body))
-            .await
-            .unwrap();
+        let response = app.oneshot(auth_post(path, &token, body)).await.unwrap();
 
         let status = response.status();
         // Should NOT be 401 (auth passed) or 400/422 (body valid)

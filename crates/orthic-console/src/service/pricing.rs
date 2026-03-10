@@ -7,10 +7,10 @@
 
 use chrono::{DateTime, Utc};
 use orthic_common::{OrthicError, RegionConfig};
-use orthic_telemetry::warn_;
 use orthic_storage::models::gateway::{
     ModelPricing, ModelPricingChangeset, PricingSource, PricingSyncHistory,
 };
+use orthic_telemetry::warn_;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;

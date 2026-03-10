@@ -163,7 +163,11 @@ impl Provider for ResponsesApi {
         for attempt in 0..=self.cfg.max_retries {
             if attempt > 0 {
                 let delay = self.retry_delay(attempt - 1);
-                debug_!(attempt, delay_ms = delay.as_millis(), "retrying responses api request");
+                debug_!(
+                    attempt,
+                    delay_ms = delay.as_millis(),
+                    "retrying responses api request"
+                );
                 tokio::time::sleep(delay).await;
             }
 
@@ -226,7 +230,11 @@ impl Provider for ResponsesApi {
             for attempt in 0..=self.cfg.max_retries {
                 if attempt > 0 {
                     let delay = self.retry_delay(attempt - 1);
-                    debug_!(attempt, delay_ms = delay.as_millis(), "retrying responses api stream connection");
+                    debug_!(
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        "retrying responses api stream connection"
+                    );
                     tokio::time::sleep(delay).await;
                 }
 
@@ -299,7 +307,9 @@ impl Provider for ResponsesApi {
                         .unwrap_or_else(|e| e.into_inner())
                         .feed(&bytes)
                         .map(|complete| {
-                            Ok(wire::stream::convert_responses_sse_to_openai(&complete, &model))
+                            Ok(wire::stream::convert_responses_sse_to_openai(
+                                &complete, &model,
+                            ))
                         }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };

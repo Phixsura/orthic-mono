@@ -177,10 +177,7 @@ mod tests {
         assert_eq!(err.code, ErrorCode::INSUFFICIENT_CREDITS);
         assert_eq!(err.message, "Insufficient credits");
         // INSUFFICIENT_CREDITS maps to 402 Payment Required
-        assert_eq!(
-            err.code.status(),
-            http::StatusCode::PAYMENT_REQUIRED
-        );
+        assert_eq!(err.code.status(), http::StatusCode::PAYMENT_REQUIRED);
     }
 
     #[test]
