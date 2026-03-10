@@ -389,10 +389,7 @@ impl JwtService {
         // expired refresh tokens at the JWT layer (defense-in-depth alongside
         // session expiry checks in the database).
         let mut validation = self.validation.clone();
-        validation.required_spec_claims = ["exp", "sub"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        validation.required_spec_claims = ["exp", "sub"].iter().map(|s| s.to_string()).collect();
         validation.validate_exp = true;
 
         let token_data: TokenData<serde_json::Value> =

@@ -889,7 +889,7 @@ mod tests {
         use crate::pipeline::handlers::test_helpers;
 
         let ctx = PipelineContext::new("auth-byok-test");
-        let mut auth = test_helpers::test_auth_context();
+        let auth = test_helpers::test_auth_context();
 
         // Default provider source is "platform" → not byok
         assert!(ctx.set_auth(auth));
