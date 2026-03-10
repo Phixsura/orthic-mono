@@ -75,13 +75,13 @@ mod tests {
 
     #[test]
     fn test_handler_name() {
-        let handler = TokenizerHandler::default();
+        let handler = TokenizerHandler;
         assert_eq!(handler.name(), "tokenizer");
     }
 
     #[test]
     fn test_handler_not_required() {
-        let handler = TokenizerHandler::default();
+        let handler = TokenizerHandler;
         assert!(
             !handler.required(),
             "TokenizerHandler should be non-required"
