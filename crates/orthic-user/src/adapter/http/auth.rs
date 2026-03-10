@@ -485,7 +485,7 @@ async fn register_handler(
     }
 
     // Validate password strength
-    let policy = crate::auth::password::PasswordPolicy::default();
+    let policy = crate::auth::PasswordPolicy::default();
     policy.validate(&request.password).map_err(|e| {
         warn_!(email = %request.email, "Registration failed: weak password");
         ApiError::new(ErrorCode::INVALID_PARAM, e.to_string())
@@ -626,7 +626,10 @@ pub fn auth_routes(state: AppState) -> Router {
         .route("/mfa/verify", post(mfa_verify_handler))
         .route("/mfa/enable", post(mfa_enable_handler))
         .route("/mfa/disable", post(mfa_disable_handler))
-        .layer(middleware::from_fn_with_state(limiter, rate_limit_middleware))
+        .layer(middleware::from_fn_with_state(
+            limiter,
+            rate_limit_middleware,
+        ))
         .with_state(state)
 }
 
