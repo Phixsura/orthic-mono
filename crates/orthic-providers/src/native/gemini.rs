@@ -195,7 +195,11 @@ impl Provider for Gemini {
         for attempt in 0..=self.cfg.max_retries {
             if attempt > 0 {
                 let delay = self.retry_delay(attempt - 1);
-                debug_!(attempt, delay_ms = delay.as_millis(), "retrying gemini request");
+                debug_!(
+                    attempt,
+                    delay_ms = delay.as_millis(),
+                    "retrying gemini request"
+                );
                 tokio::time::sleep(delay).await;
             }
 
@@ -250,7 +254,11 @@ impl Provider for Gemini {
             for attempt in 0..=self.cfg.max_retries {
                 if attempt > 0 {
                     let delay = self.retry_delay(attempt - 1);
-                    debug_!(attempt, delay_ms = delay.as_millis(), "retrying gemini stream connection");
+                    debug_!(
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        "retrying gemini stream connection"
+                    );
                     tokio::time::sleep(delay).await;
                 }
 
@@ -323,7 +331,9 @@ impl Provider for Gemini {
                         .unwrap_or_else(|e| e.into_inner())
                         .feed(&bytes)
                         .map(|complete| {
-                            Ok(wire::stream::convert_gemini_sse_to_openai(&complete, &model))
+                            Ok(wire::stream::convert_gemini_sse_to_openai(
+                                &complete, &model,
+                            ))
                         }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };

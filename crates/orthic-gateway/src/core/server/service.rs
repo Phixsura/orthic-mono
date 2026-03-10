@@ -290,8 +290,15 @@ impl<H: Hooks> ProxyService<H> {
         // exhaust memory during JSON parsing or provider forwarding.
         const MAX_REQUEST_BODY: usize = 10 * 1024 * 1024;
         if body.len() > MAX_REQUEST_BODY {
-            warn_!(size = body.len(), limit = MAX_REQUEST_BODY, "request body too large");
-            return handler::error(StatusCode::PAYLOAD_TOO_LARGE, "request body exceeds 10MB limit");
+            warn_!(
+                size = body.len(),
+                limit = MAX_REQUEST_BODY,
+                "request body too large"
+            );
+            return handler::error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body exceeds 10MB limit",
+            );
         }
 
         // Parse request body based on endpoint:
@@ -691,13 +698,16 @@ impl<H: Hooks> ProxyService<H> {
                 // SSE lines, preventing data loss when TCP chunks split mid-event.
                 // Note: on_stream_chunk (Hooks trait) is not called from this core ProxyService
                 // streaming path. Output guardrails are applied post-hoc via after_response.
-                let line_buf = std::sync::Mutex::new(
-                    orthic_providers::wire::stream::SseLineBuffer::new(),
-                );
+                let line_buf =
+                    std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
                 let stream = upstream.filter_map(move |result| {
                     let out: Option<Result<Frame<Bytes>, Infallible>> = match result {
                         Ok(bytes) => {
-                            match line_buf.lock().unwrap_or_else(|e| e.into_inner()).feed(&bytes) {
+                            match line_buf
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .feed(&bytes)
+                            {
                                 Some(complete) => {
                                     // Track usage from ORIGINAL OpenAI bytes (before conversion)
                                     tracker_for_stream.process_chunk(&complete);
@@ -944,8 +954,15 @@ impl<H: Hooks> ProxyService<H> {
         // Reject oversized session request bodies (1 MB limit)
         const MAX_SESSION_BODY: usize = 1024 * 1024;
         if body.len() > MAX_SESSION_BODY {
-            warn_!(size = body.len(), limit = MAX_SESSION_BODY, "session request body too large");
-            return handler::error(StatusCode::PAYLOAD_TOO_LARGE, "request body exceeds 1MB limit");
+            warn_!(
+                size = body.len(),
+                limit = MAX_SESSION_BODY,
+                "session request body too large"
+            );
+            return handler::error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body exceeds 1MB limit",
+            );
         }
 
         match self.hooks.session_create(&api_key, &body).await {

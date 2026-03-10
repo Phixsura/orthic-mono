@@ -244,8 +244,8 @@ impl QuotaCounter {
                 script
                     .key(&minute_key)
                     .arg(tpm_limit as i64) // limit
-                    .arg(tokens as i64)    // increment
-                    .arg(120)              // expire time
+                    .arg(tokens as i64) // increment
+                    .arg(120) // expire time
                     .invoke_async(&mut conn),
             )
             .await
@@ -272,8 +272,8 @@ impl QuotaCounter {
                 script
                     .key(&day_key)
                     .arg(rpd_limit as i64) // limit
-                    .arg(1)                // increment (1 request)
-                    .arg(90000)            // expire time (25 hours)
+                    .arg(1) // increment (1 request)
+                    .arg(90000) // expire time (25 hours)
                     .invoke_async(&mut conn),
             )
             .await
@@ -299,9 +299,9 @@ impl QuotaCounter {
                 REDIS_COMMAND_TIMEOUT,
                 script
                     .key(&day_key)
-                    .arg(tpd_limit)        // limit
-                    .arg(tokens as i64)    // increment
-                    .arg(90000)            // expire time (25 hours)
+                    .arg(tpd_limit) // limit
+                    .arg(tokens as i64) // increment
+                    .arg(90000) // expire time (25 hours)
                     .invoke_async(&mut conn),
             )
             .await
@@ -328,13 +328,15 @@ impl QuotaCounter {
                 REDIS_COMMAND_TIMEOUT,
                 script
                     .key(&month_key)
-                    .arg(monthly_limit)    // limit
-                    .arg(tokens as i64)    // increment
-                    .arg(3024000)          // expire time (35 days)
+                    .arg(monthly_limit) // limit
+                    .arg(tokens as i64) // increment
+                    .arg(3024000) // expire time (35 days)
                     .invoke_async(&mut conn),
             )
             .await
-            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (monthly check)"))?
+            .map_err(|_| {
+                OrthicError::new(ErrorCode::CACHE, "redis command timed out (monthly check)")
+            })?
             .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
 
             let (current, allowed) = result;
@@ -367,9 +369,7 @@ impl QuotaCounter {
         let mut conn = self.redis.clone();
         let _: () = tokio::time::timeout(REDIS_COMMAND_TIMEOUT, conn.decr(&minute_key, 1))
             .await
-            .map_err(|_| {
-                OrthicError::new(ErrorCode::CACHE, "redis command timed out (rollback)")
-            })?
+            .map_err(|_| OrthicError::new(ErrorCode::CACHE, "redis command timed out (rollback)"))?
             .map_err(|e| OrthicError::new(ErrorCode::CACHE, e.to_string()))?;
         Ok(())
     }

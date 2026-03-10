@@ -52,9 +52,9 @@ impl OrganizationStore {
     }
 
     pub async fn get_organization(&self, id: &str) -> Result<Organization, StorageError> {
-        sqlx::query_as::<_, Organization>(
-            &format!("SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1"),
-        )
+        sqlx::query_as::<_, Organization>(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1"
+        ))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -62,9 +62,9 @@ impl OrganizationStore {
     }
 
     pub async fn get_organization_by_slug(&self, slug: &str) -> Result<Organization, StorageError> {
-        sqlx::query_as::<_, Organization>(
-            &format!("SELECT {ORG_COLUMNS} FROM organizations WHERE slug = $1"),
-        )
+        sqlx::query_as::<_, Organization>(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE slug = $1"
+        ))
         .bind(slug)
         .fetch_optional(&self.pool)
         .await?
@@ -277,9 +277,9 @@ impl OrganizationStore {
         user_id: &str,
     ) -> Result<Option<String>, StorageError> {
         // Check if owner first
-        let org: Option<Organization> = sqlx::query_as(
-            &format!("SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1 AND owner_user_id = $2"),
-        )
+        let org: Option<Organization> = sqlx::query_as(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1 AND owner_user_id = $2"
+        ))
         .bind(org_id)
         .bind(user_id)
         .fetch_optional(&self.pool)

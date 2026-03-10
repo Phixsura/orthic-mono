@@ -19,7 +19,6 @@ use crate::error::ConsoleResult;
 use crate::middleware::{FallbackWorkspaceId, StrictWorkspaceId, UserContext};
 use crate::service::SessionMessages;
 use crate::AppState;
-use orthic_telemetry::info_;
 use axum::{
     extract::{Path, Query, State},
     response::IntoResponse,
@@ -27,6 +26,7 @@ use axum::{
     Extension, Json, Router,
 };
 use http::StatusCode;
+use orthic_telemetry::info_;
 use std::sync::Arc;
 
 /// Create session routes.

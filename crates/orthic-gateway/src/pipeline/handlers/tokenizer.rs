@@ -82,7 +82,10 @@ mod tests {
     #[test]
     fn test_handler_not_required() {
         let handler = TokenizerHandler::default();
-        assert!(!handler.required(), "TokenizerHandler should be non-required");
+        assert!(
+            !handler.required(),
+            "TokenizerHandler should be non-required"
+        );
     }
 
     #[test]

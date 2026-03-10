@@ -496,13 +496,9 @@ async fn list_labels(
         url = format!("{}?start={}&end={}", url, start, end);
     }
 
-    let response =
-        client.get(&url).send().await.map_err(vm_request_err)?;
+    let response = client.get(&url).send().await.map_err(vm_request_err)?;
 
-    let vm_response: VmLabelsResponse = response
-        .json()
-        .await
-        .map_err(vm_response_err)?;
+    let vm_response: VmLabelsResponse = response.json().await.map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -550,13 +546,9 @@ async fn list_label_values(
         url = format!("{}?start={}&end={}", url, start, end);
     }
 
-    let response =
-        client.get(&url).send().await.map_err(vm_request_err)?;
+    let response = client.get(&url).send().await.map_err(vm_request_err)?;
 
-    let vm_response: VmLabelsResponse = response
-        .json()
-        .await
-        .map_err(vm_response_err)?;
+    let vm_response: VmLabelsResponse = response.json().await.map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -663,10 +655,7 @@ async fn execute_query(
         .await
         .map_err(vm_request_err)?;
 
-    let vm_response: VmQueryResponse = response
-        .json()
-        .await
-        .map_err(vm_response_err)?;
+    let vm_response: VmQueryResponse = response.json().await.map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(
@@ -785,10 +774,7 @@ async fn query_promql(
         .await
         .map_err(vm_request_err)?;
 
-    let vm_response: VmQueryResponse = response
-        .json()
-        .await
-        .map_err(vm_response_err)?;
+    let vm_response: VmQueryResponse = response.json().await.map_err(vm_response_err)?;
 
     if vm_response.status != "success" {
         return Err(ConsoleError::internal(

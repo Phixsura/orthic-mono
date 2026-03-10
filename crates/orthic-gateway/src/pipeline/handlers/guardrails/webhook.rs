@@ -107,8 +107,7 @@ impl WebhookClient {
 
     /// Try to create a new webhook client, returning an error if TLS setup fails.
     pub fn try_new() -> Result<Self, WebhookError> {
-        let client =
-            build_https_client().map_err(WebhookError::Config)?;
+        let client = build_https_client().map_err(WebhookError::Config)?;
 
         Ok(Self {
             client: Arc::new(client),

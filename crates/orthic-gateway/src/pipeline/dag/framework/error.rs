@@ -38,9 +38,9 @@ impl PipelineError {
     pub fn first_error(&self) -> &OrthicError {
         match self {
             PipelineError::Step(e) => e,
-            PipelineError::Phase(errors) => errors
-                .first()
-                .expect("Phase errors should never be empty"),
+            PipelineError::Phase(errors) => {
+                errors.first().expect("Phase errors should never be empty")
+            }
         }
     }
 }

@@ -69,24 +69,20 @@ impl Store {
     ) -> Result<Vec<Provider>, StorageError> {
         let rows = match workspace_id {
             Some(ws_id) => {
-                sqlx::query_as::<_, Provider>(
-                    &format!(
-                        "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                sqlx::query_as::<_, Provider>(&format!(
+                    "SELECT {PROVIDER_COLUMNS} FROM model_providers \
                          WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true \
                          ORDER BY name"
-                    ),
-                )
+                ))
                 .bind(ws_id)
                 .fetch_all(&self.pool)
                 .await?
             }
             None => {
-                sqlx::query_as::<_, Provider>(
-                    &format!(
-                        "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                sqlx::query_as::<_, Provider>(&format!(
+                    "SELECT {PROVIDER_COLUMNS} FROM model_providers \
                          WHERE enabled = true ORDER BY name LIMIT 500"
-                    ),
-                )
+                ))
                 .fetch_all(&self.pool)
                 .await?
             }
@@ -132,16 +128,14 @@ impl Store {
         .await?;
 
         // Data query with pagination
-        let rows = sqlx::query_as::<_, Provider>(
-            &format!(
-                "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+        let rows = sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers \
                  WHERE (workspace_id = $1 OR source = 'platform') \
                  AND ($2::text IS NULL OR source = $2) \
                  AND ($3::text IS NULL OR provider_type = $3) \
                  AND ($4::bool IS NULL OR enabled = $4) \
                  ORDER BY name LIMIT $5 OFFSET $6"
-            ),
-        )
+        ))
         .bind(workspace_id)
         .bind(source)
         .bind(provider_type)
@@ -155,9 +149,9 @@ impl Store {
     }
 
     pub async fn get_provider(&self, id: &str) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            &format!("SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = $1"),
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = $1"
+        ))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -179,9 +173,9 @@ impl Store {
             return Err(StorageError::Invalid("batch size exceeds 500".into()));
         }
 
-        sqlx::query_as::<_, Provider>(
-            &format!("SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = ANY($1)"),
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = ANY($1)"
+        ))
         .bind(ids)
         .fetch_all(&self.pool)
         .await
@@ -211,17 +205,15 @@ impl Store {
 
     pub async fn create_provider(&self, p: ProviderChangeset) -> Result<Provider, StorageError> {
         let id = gen_id(IdPrefix::Provider);
-        sqlx::query_as::<_, Provider>(
-            &format!(
-                "INSERT INTO model_providers \
+        sqlx::query_as::<_, Provider>(&format!(
+            "INSERT INTO model_providers \
                  (id, workspace_id, organization_id, name, provider_type, mode, \
                   base_url, api_key_encrypted, api_key_nonce, \
                   custom_headers_encrypted, custom_headers_nonce, source, \
                   metadata, creator_id) \
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
                  RETURNING {PROVIDER_COLUMNS}"
-            ),
-        )
+        ))
         .bind(&id)
         .bind(&p.workspace_id)
         .bind(&p.organization_id)
@@ -1079,9 +1071,8 @@ impl Store {
         custom_headers_nonce: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            &format!(
-                "UPDATE model_providers \
+        sqlx::query_as::<_, Provider>(&format!(
+            "UPDATE model_providers \
                  SET name = COALESCE($2, name), \
                      api_key_encrypted = COALESCE($3, api_key_encrypted), \
                      api_key_nonce = COALESCE($4, api_key_nonce), \
@@ -1091,8 +1082,7 @@ impl Store {
                      updated_at = NOW() \
                  WHERE id = $1 \
                  RETURNING {PROVIDER_COLUMNS}"
-            ),
-        )
+        ))
         .bind(id)
         .bind(name)
         .bind(api_key_encrypted)
@@ -1111,17 +1101,15 @@ impl Store {
         id: &str,
         changeset: ProviderChangeset,
     ) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            &format!(
-                "UPDATE model_providers \
+        sqlx::query_as::<_, Provider>(&format!(
+            "UPDATE model_providers \
                  SET name = COALESCE($2, name), \
                      enabled = COALESCE($3, enabled), \
                      key_selection_mode = COALESCE($4, key_selection_mode), \
                      updated_at = NOW() \
                  WHERE id = $1 \
                  RETURNING {PROVIDER_COLUMNS}"
-            ),
-        )
+        ))
         .bind(id)
         .bind(&changeset.name)
         .bind(changeset.enabled)

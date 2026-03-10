@@ -367,12 +367,23 @@ impl BillingService {
                 let invoice_id = format!("inv_{}_{:02}", target_year, month);
 
                 // Look up pre-fetched summary data
-                let (total_cost, total_service_fee, request_count, total_input_tokens, total_output_tokens) =
-                    if let Some(s) = summary_map.get(&month) {
-                        (s.total_cost, s.total_service_fee, s.request_count, s.total_input_tokens, s.total_output_tokens)
-                    } else {
-                        (0, 0, 0, 0, 0)
-                    };
+                let (
+                    total_cost,
+                    total_service_fee,
+                    request_count,
+                    total_input_tokens,
+                    total_output_tokens,
+                ) = if let Some(s) = summary_map.get(&month) {
+                    (
+                        s.total_cost,
+                        s.total_service_fee,
+                        s.request_count,
+                        s.total_input_tokens,
+                        s.total_output_tokens,
+                    )
+                } else {
+                    (0, 0, 0, 0, 0)
+                };
 
                 invoices.push(InvoiceSummary {
                     id: invoice_id,
