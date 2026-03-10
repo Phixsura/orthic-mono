@@ -105,16 +105,17 @@ async fn test_auth_error_no_retry() {
     assert!(matches!(result, Err(ProviderError::Auth(_))));
 }
 
-// Test: 429 Rate Limited - no retry
+// Test: 429 Rate Limited - retried (429 is retryable since it's transient)
 #[tokio::test]
-async fn test_rate_limited_no_retry() {
+async fn test_rate_limited_retried() {
     init_crypto();
     let server = MockServer::start().await;
 
+    // 429 is retryable, so with max_retries=3 it should try 4 times total
     Mock::given(method("POST"))
         .and(path("/chat/completions"))
         .respond_with(ResponseTemplate::new(429).set_body_string("Too Many Requests"))
-        .expect(1) // Should only be called once (no retry)
+        .expect(4) // Initial + 3 retries
         .mount(&server)
         .await;
 
@@ -271,10 +272,10 @@ async fn test_retry_delay_exponential_backoff() {
     let elapsed = start.elapsed();
 
     // Should have delays: 1s (after first fail) + 2s (after second fail) = ~3s
-    // Allow some tolerance
+    // Jitter multiplier is 0.7-1.3x, so minimum = 1000*0.7 + 2000*0.7 = 2100ms
     assert!(
-        elapsed >= Duration::from_millis(2800),
-        "Expected ~3s delay, got {:?}",
+        elapsed >= Duration::from_millis(2000),
+        "Expected ~3s delay (min ~2.1s with jitter), got {:?}",
         elapsed
     );
 }
@@ -313,6 +314,110 @@ async fn test_bad_request_no_retry() {
         .await;
 
     let cfg = make_config(&server.uri(), 5000, 3);
+    let adapter = CompatibleAdapter::new(cfg);
+
+    let result = adapter.chat(&make_request()).await;
+    assert!(matches!(result, Err(ProviderError::Request(_))));
+}
+
+// Test: 429 retry then success (429 is retryable)
+#[tokio::test]
+async fn test_429_retry_then_success() {
+    init_crypto();
+    let server = MockServer::start().await;
+
+    // First request returns 429
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("Too Many Requests"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    // Second request succeeds
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(success_response()))
+        .mount(&server)
+        .await;
+
+    let cfg = make_config(&server.uri(), 5000, 3);
+    let adapter = CompatibleAdapter::new(cfg);
+
+    let result = adapter.chat(&make_request()).await;
+    assert!(result.is_ok(), "429 should be retried and succeed");
+}
+
+// Test: 429 exhausts all retries
+#[tokio::test]
+async fn test_429_exhausts_retries() {
+    init_crypto();
+    let server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("Too Many Requests"))
+        .expect(4) // Initial + 3 retries
+        .mount(&server)
+        .await;
+
+    let cfg = make_config(&server.uri(), 5000, 3);
+    let adapter = CompatibleAdapter::new(cfg);
+
+    let result = adapter.chat(&make_request()).await;
+    assert!(matches!(result, Err(ProviderError::RateLimited)));
+}
+
+// Test: Mixed error sequence (500, 429, 200)
+#[tokio::test]
+async fn test_mixed_errors_then_success() {
+    init_crypto();
+    let server = MockServer::start().await;
+
+    // First: 500
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("Internal Error"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    // Second: 429
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("Rate Limited"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    // Third: success
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(success_response()))
+        .mount(&server)
+        .await;
+
+    let cfg = make_config(&server.uri(), 5000, 3);
+    let adapter = CompatibleAdapter::new(cfg);
+
+    let result = adapter.chat(&make_request()).await;
+    assert!(result.is_ok(), "should succeed after 500 and 429 retries");
+}
+
+// Test: Zero retries means single attempt
+#[tokio::test]
+async fn test_zero_retries() {
+    init_crypto();
+    let server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/chat/completions"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("Error"))
+        .expect(1) // Only initial attempt, no retries
+        .mount(&server)
+        .await;
+
+    let cfg = make_config(&server.uri(), 5000, 0); // 0 retries
     let adapter = CompatibleAdapter::new(cfg);
 
     let result = adapter.chat(&make_request()).await;

@@ -1,7 +1,9 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
+import { consoleApi } from '@/api/client';
 import {
   Layers,
   BarChart3,
@@ -42,6 +44,20 @@ export function Sidebar() {
   const location = useLocation();
   const { user, logout } = useAuthStore();
 
+  const { data: isHealthy } = useQuery({
+    queryKey: ['health'],
+    queryFn: async () => {
+      try {
+        await consoleApi.get('/health');
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    refetchInterval: 60000,
+    staleTime: 30000,
+  });
+
   const handleLogout = async () => {
     try {
       logout();
@@ -60,8 +76,8 @@ export function Sidebar() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Orthic Gateway</h1>
           <div className="text-xs text-slate-500 flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            {t('nav.systemOperational')}
+            <span className={`w-2 h-2 rounded-full ${isHealthy === false ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+            {isHealthy === false ? t('nav.systemDegraded', 'Degraded') : t('nav.systemOperational')}
           </div>
         </div>
       </div>
@@ -122,7 +138,7 @@ export function Sidebar() {
           {/* User Info */}
           <div className="flex-1 min-w-0">
             <p className="text-sm text-slate-900 font-medium truncate">
-              {user?.display_name || 'User'}
+              {user?.display_name || t('common.user')}
             </p>
             <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>

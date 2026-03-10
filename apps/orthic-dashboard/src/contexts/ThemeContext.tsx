@@ -1,3 +1,6 @@
+// TODO: The theme system is vestigial - ThemeProvider always returns AURORA_DARK_THEME.
+// Either fully implement theme switching or remove this context and inline the constant.
+
 import { createContext, useContext, ReactNode } from 'react';
 import { Theme, AURORA_DARK_THEME } from '@/lib/theme';
 
@@ -19,19 +22,19 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 // No-op functions for backward compatibility
 const noop = () => {};
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  // Always use Aurora Dark theme
-  const contextValue: ThemeContextType = {
-    theme: AURORA_DARK_THEME,
-    setPreset: noop,
-    setCustomTheme: noop,
-    previewTheme: noop,
-    commitPreview: noop,
-    cancelPreview: noop,
-    resetToDefault: noop,
-    isPreview: false,
-  };
+// Hoisted to module scope: all values are static, so no need to recreate on every render
+const contextValue: ThemeContextType = {
+  theme: AURORA_DARK_THEME,
+  setPreset: noop,
+  setCustomTheme: noop,
+  previewTheme: noop,
+  commitPreview: noop,
+  cancelPreview: noop,
+  resetToDefault: noop,
+  isPreview: false,
+};
 
+export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
     <ThemeContext.Provider value={contextValue}>
       {children}

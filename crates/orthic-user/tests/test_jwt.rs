@@ -216,6 +216,7 @@ fn test_issue_token_with_org() {
             "org_789",
             Some("ws_789"),
             Some("member"),
+            Some("sess_test_123"),
         )
         .expect("Failed to issue token");
 

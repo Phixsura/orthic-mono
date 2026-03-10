@@ -20,60 +20,16 @@ import {
 } from 'lucide-react';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import type { components } from '@/api/types/console';
 
-// ==================== Types ====================
+// ==================== Types (from generated OpenAPI schema) ====================
 
-interface WebhookItem {
-  id: string;
-  workspace_id: string;
-  name: string;
-  url: string;
-  secret?: string;
-  events: string[];
-  enabled: boolean;
-  retry_count: number;
-  timeout_seconds: number;
-  headers?: Record<string, unknown> | null;
-  last_triggered_at: string | null;
-  last_success_at: string | null;
-  last_failure_at: string | null;
-  failure_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-interface WebhookListResponse {
-  items: WebhookItem[];
-  total: number;
-  page: number;
-  per_page: number;
-  total_pages: number;
-}
-
-interface CreateWebhookRequest {
-  name: string;
-  url: string;
-  events: string[];
-  secret?: string;
-  retry_count?: number;
-  timeout_seconds?: number;
-}
-
-interface UpdateWebhookRequest {
-  name?: string;
-  url?: string;
-  events?: string[];
-  enabled?: boolean;
-  retry_count?: number;
-  timeout_seconds?: number;
-}
-
-interface TestWebhookResponse {
-  success: boolean;
-  status_code: number | null;
-  response_time_ms: number;
-  error_message: string | null;
-}
+type WebhookItem = components['schemas']['WebhookResponse'];
+type WebhookListResponse = components['schemas']['WebhookListResponse'];
+type CreateWebhookRequest = components['schemas']['CreateWebhookRequest'];
+type UpdateWebhookRequest = components['schemas']['UpdateWebhookRequest'];
+type TestWebhookResponse = components['schemas']['TestWebhookResponse'];
+type WebhookWithSecretResponse = components['schemas']['WebhookWithSecretResponse'];
 
 // Available webhook event types
 const WEBHOOK_EVENTS = [
@@ -99,7 +55,9 @@ const webhooksApi = {
     return response.data;
   },
   create: async (data: CreateWebhookRequest) => {
-    const response = await consoleApi.post<WebhookItem>('/webhooks', data);
+    // Create returns WebhookWithSecretResponse (lacks failure_count, last_triggered_at, etc.).
+    // We rely on query invalidation to refetch the full WebhookResponse list after creation.
+    const response = await consoleApi.post<WebhookWithSecretResponse>('/webhooks', data);
     return response.data;
   },
   update: async (id: string, data: UpdateWebhookRequest) => {
@@ -135,14 +93,10 @@ export function WebhooksPage() {
   const [formTimeout, setFormTimeout] = useState(30);
 
   // Fetch webhooks
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['webhooks', page, pageSize],
     queryFn: async () => {
-      try {
-        return await webhooksApi.list({ page, per_page: pageSize });
-      } catch {
-        return { items: [], total: 0, page: 1, per_page: pageSize, total_pages: 0 } as WebhookListResponse;
-      }
+      return await webhooksApi.list({ page, per_page: pageSize });
     },
   });
 
@@ -208,6 +162,9 @@ export function WebhooksPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
     },
+    onError: () => {
+      toast.error(t('webhooks.updateStatusFailed'));
+    },
   });
 
   const openCreateModal = () => {
@@ -235,9 +192,20 @@ export function WebhooksPage() {
     setEditingWebhook(null);
   };
 
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
+  };
+
   const handleSubmit = () => {
     if (!formName.trim() || !formUrl.trim() || formEvents.length === 0) {
       toast.error(t('webhooks.validationError'));
+      return;
+    }
+    try {
+      new URL(formUrl);
+    } catch {
+      toast.error(t('webhooks.invalidUrl'));
       return;
     }
     if (editingWebhook) {
@@ -283,6 +251,7 @@ export function WebhooksPage() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              aria-label={t('common.search')}
               placeholder={t('webhooks.search')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -304,6 +273,22 @@ export function WebhooksPage() {
           </Button>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {isError && (
+        <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('webhooks.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
+        </div>
+      )}
 
       {/* Webhooks Table */}
       <Card padding="none">
@@ -498,7 +483,7 @@ export function WebhooksPage() {
         title={editingWebhook ? t('webhooks.editWebhook') : t('webhooks.createWebhook')}
         size="lg"
       >
-        <div className="space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
           <Input
             label={t('webhooks.name')}
             placeholder={t('webhooks.namePlaceholder')}
@@ -523,6 +508,7 @@ export function WebhooksPage() {
               {WEBHOOK_EVENTS.map((event) => (
                 <button
                   key={event}
+                  type="button"
                   onClick={() => toggleEvent(event)}
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
                     formEvents.includes(event)
@@ -572,17 +558,17 @@ export function WebhooksPage() {
           </div>
 
           <ModalFooter>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button type="button" variant="secondary" onClick={closeModal}>
               {t('common.cancel')}
             </Button>
             <Button
-              onClick={handleSubmit}
+              type="submit"
               loading={createMutation.isPending || updateMutation.isPending}
             >
               {editingWebhook ? t('common.save') : t('common.create')}
             </Button>
           </ModalFooter>
-        </div>
+        </form>
       </Modal>
 
       {/* Delete Confirmation */}

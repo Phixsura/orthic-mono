@@ -85,29 +85,14 @@ impl RegionConfig {
         }
     }
 
-    /// EU region configuration.
-    ///
-    /// - Currency: EUR (Euro)
-    /// - Unit: microcents (1/1,000,000 of Euro)
-    /// - Timezone: Europe/Berlin (CET/CEST)
-    pub fn eu() -> Self {
-        Self {
-            code: "eu".into(),
-            currency: "EUR".into(),
-            currency_symbol: "€".into(),
-            currency_unit: "microcents".into(),
-            currency_precision: 1_000_000,
-            timezone: "Europe/Berlin".into(),
-            pricing_path: Some("config/pricing/eu".into()),
-        }
-    }
-
     /// Check if this is China region.
+    #[cfg(test)]
     pub fn is_cn(&self) -> bool {
         self.code == "cn"
     }
 
     /// Check if this is US/International region.
+    #[cfg(test)]
     pub fn is_us(&self) -> bool {
         self.code == "us"
     }

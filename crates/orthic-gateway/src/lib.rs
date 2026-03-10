@@ -30,6 +30,7 @@ pub mod filter;
 pub mod forwarder;
 pub mod gateway;
 pub mod hooks;
+pub(crate) mod http_client;
 pub mod internal;
 #[cfg(feature = "openapi")]
 pub mod openapi;
@@ -41,6 +42,10 @@ pub mod routing;
 pub mod sidecar;
 pub mod tools;
 pub mod utils;
+
+/// Shared HTTPS connector type used across gateway modules.
+pub(crate) type HttpsConnector =
+    hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>;
 
 pub use config::{load_from_args, Config, SidecarConfigYaml};
 pub use error::OrthicError;

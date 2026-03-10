@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useTranslation, Trans } from 'react-i18next';
 import { authApi } from '@/api/auth';
 import { Button, Input, Card } from '@/components/ui';
 import { Eye, EyeOff, AlertCircle, Check } from 'lucide-react';
@@ -7,6 +8,7 @@ import toast from 'react-hot-toast';
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -33,12 +35,12 @@ export function RegisterPage() {
 
     // Validation
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('auth.passwordsDoNotMatch'));
       return;
     }
 
     if (!isPasswordStrong) {
-      setError('Please create a stronger password');
+      setError(t('auth.createStrongerPassword'));
       return;
     }
 
@@ -52,9 +54,9 @@ export function RegisterPage() {
       });
 
       setSuccess(true);
-      toast.success('Account created successfully!');
-    } catch (err: any) {
-      const message = err?.response?.data?.message || 'Registration failed. Please try again.';
+      toast.success(t('auth.accountCreated'));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : t('auth.registrationFailed');
       setError(message);
     } finally {
       setLoading(false);
@@ -71,18 +73,17 @@ export function RegisterPage() {
                 <Check className="h-6 w-6 text-success-600" />
               </div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Check your email
+                {t('auth.checkYourEmail')}
               </h2>
               <p className="mt-2 text-gray-500 dark:text-gray-400">
-                We've sent a verification link to <strong>{email}</strong>.
-                Please check your inbox and click the link to verify your account.
+                <Trans i18nKey="auth.verificationSent" values={{ email }} />
               </p>
               <Button
                 className="mt-6 w-full"
                 variant="secondary"
                 onClick={() => navigate('/login')}
               >
-                Back to Login
+                {t('auth.backToLogin')}
               </Button>
             </div>
           </Card>
@@ -99,16 +100,16 @@ export function RegisterPage() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600">
             <span className="text-2xl font-bold text-white">O</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Create your account</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{t('auth.createYourAccount')}</h1>
           <p className="mt-2 text-gray-500 dark:text-gray-400">
-            Get started with Orthic for free
+            {t('auth.getStarted')}
           </p>
         </div>
 
         <Card>
           {/* Error Message */}
           {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 dark:bg-error-500/10 dark:text-error-400">
               <AlertCircle className="h-4 w-4 flex-shrink-0" />
               {error}
             </div>
@@ -116,9 +117,9 @@ export function RegisterPage() {
 
           <form onSubmit={handleRegister} className="space-y-4">
             <Input
-              label="Email"
+              label={t('auth.email')}
               type="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -126,9 +127,9 @@ export function RegisterPage() {
             />
 
             <Input
-              label="Display Name"
+              label={t('auth.displayName')}
               type="text"
-              placeholder="John Doe (optional)"
+              placeholder={t('auth.displayNamePlaceholder')}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               autoComplete="name"
@@ -136,9 +137,9 @@ export function RegisterPage() {
 
             <div>
               <Input
-                label="Password"
+                label={t('auth.password')}
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Create a strong password"
+                placeholder={t('auth.createPassword')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -156,25 +157,25 @@ export function RegisterPage() {
               {/* Password Strength */}
               {password && (
                 <div className="mt-2 space-y-1">
-                  <PasswordCheck passed={passwordChecks.minLength} label="At least 8 characters" />
-                  <PasswordCheck passed={passwordChecks.hasUppercase} label="One uppercase letter" />
-                  <PasswordCheck passed={passwordChecks.hasLowercase} label="One lowercase letter" />
-                  <PasswordCheck passed={passwordChecks.hasNumber} label="One number" />
+                  <PasswordCheck passed={passwordChecks.minLength} label={t('auth.passwordMinLength')} />
+                  <PasswordCheck passed={passwordChecks.hasUppercase} label={t('auth.passwordUppercase')} />
+                  <PasswordCheck passed={passwordChecks.hasLowercase} label={t('auth.passwordLowercase')} />
+                  <PasswordCheck passed={passwordChecks.hasNumber} label={t('auth.passwordNumber')} />
                 </div>
               )}
             </div>
 
             <Input
-              label="Confirm Password"
+              label={t('auth.confirmPassword')}
               type={showPassword ? 'text' : 'password'}
-              placeholder="Confirm your password"
+              placeholder={t('auth.confirmYourPassword')}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
               autoComplete="new-password"
               error={
                 confirmPassword && password !== confirmPassword
-                  ? 'Passwords do not match'
+                  ? t('auth.passwordsDoNotMatch')
                   : undefined
               }
             />
@@ -187,31 +188,31 @@ export function RegisterPage() {
                   className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                 />
                 <span className="text-sm text-gray-600 dark:text-gray-400">
-                  I agree to the{' '}
-                  <a href="#" className="text-primary-600 hover:text-primary-700 dark:text-primary-400">
-                    Terms of Service
-                  </a>{' '}
-                  and{' '}
-                  <a href="#" className="text-primary-600 hover:text-primary-700 dark:text-primary-400">
-                    Privacy Policy
-                  </a>
+                  {t('auth.agreeToTerms')}{' '}
+                  <span className="text-primary-600 dark:text-primary-400">
+                    {t('auth.termsOfService')}
+                  </span>{' '}
+                  {t('auth.and')}{' '}
+                  <span className="text-primary-600 dark:text-primary-400">
+                    {t('auth.privacyPolicy')}
+                  </span>
                 </span>
               </label>
             </div>
 
             <Button type="submit" className="w-full" loading={loading}>
-              Create Account
+              {t('auth.createAccount')}
             </Button>
           </form>
 
           {/* Login Link */}
           <p className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
-            Already have an account?{' '}
+            {t('auth.alreadyHaveAccount')}{' '}
             <Link
               to="/login"
               className="font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
             >
-              Sign in
+              {t('auth.signIn')}
             </Link>
           </p>
         </Card>

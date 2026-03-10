@@ -18,6 +18,9 @@ Pn = "Pn"
 viw = "viw"
 # India Standard Time abbreviation
 IST = "IST"
+# Partial SSE buffer test fragments (split across chunks)
+hel = "hel"
+ond = "ond"
 
 [files]
 # Ignore generated files

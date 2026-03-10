@@ -176,6 +176,7 @@ export function LabelFilterRow({
       <button
         onClick={onRemove}
         className="p-1.5 text-slate-400 hover:text-error-500 hover:bg-slate-100 rounded transition-colors"
+        title={t('common.delete')}
       >
         <X className="w-4 h-4" />
       </button>

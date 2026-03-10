@@ -139,8 +139,7 @@ export function ClonePanelDialog({ isOpen, onClose, panel }: ClonePanelDialogPro
       // Navigate to the dashboard
       navigate(`/metrics/custom/${targetProjectId}/${targetDashboardId}`);
       onClose();
-    } catch (err) {
-      console.error('Failed to clone panel:', err);
+    } catch {
       setError(t('metrics.cloneFailed', 'Failed to clone panel'));
     }
   };
@@ -168,6 +167,7 @@ export function ClonePanelDialog({ isOpen, onClose, panel }: ClonePanelDialogPro
           <button
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700"
+            title={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>

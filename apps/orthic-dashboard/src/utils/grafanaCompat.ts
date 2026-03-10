@@ -796,20 +796,21 @@ function createOrthicOptions(
   switch (type) {
     case 'timeseries': {
       const custom = fieldConfig?.defaults?.custom as Record<string, unknown> | undefined;
+      const fillOpacity = Number(custom?.fillOpacity ?? 10);
       return {
         type: 'timeseries',
         options: {
           style:
             custom?.drawStyle === 'bars'
               ? 'bars'
-              : custom?.fillOpacity && (custom.fillOpacity as number) > 50
+              : fillOpacity > 50
                 ? 'area'
                 : 'line',
           showLegend: (options?.legend as Record<string, unknown>)?.showLegend !== false,
           stacked: (custom?.stacking as Record<string, unknown>)?.mode === 'normal',
-          fill: ((custom?.fillOpacity as number) ?? 10) / 100,
-          lineWidth: (custom?.lineWidth as number) ?? 2,
-          pointSize: (custom?.pointSize as number) ?? 0,
+          fill: fillOpacity / 100,
+          lineWidth: Number(custom?.lineWidth ?? 2),
+          pointSize: Number(custom?.pointSize ?? 0),
           yAxisUnit: fieldConfig?.defaults?.unit,
         } as TimeSeriesOptions,
       };
@@ -853,7 +854,7 @@ function createOrthicOptions(
         type: 'pie',
         options: {
           showLegend: (options?.legend as Record<string, unknown>)?.showLegend !== false,
-          showLabels: Array.isArray(options?.displayLabels) && (options.displayLabels as string[]).length > 0,
+          showLabels: Array.isArray(options?.displayLabels) && (options.displayLabels as unknown[]).length > 0,
           donut: options?.pieType === 'donut',
         } as PieOptions,
       };
@@ -862,7 +863,7 @@ function createOrthicOptions(
       return {
         type: 'text',
         options: {
-          content: (options?.content as string) ?? '',
+          content: String(options?.content ?? ''),
           mode: (options?.mode as TextOptions['mode']) ?? 'markdown',
         } as TextOptions,
       };

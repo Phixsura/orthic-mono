@@ -1,3 +1,6 @@
+// TODO: The theme system is vestigial - only AURORA_DARK_THEME is used.
+// Either fully implement light/dark mode switching or remove theme infrastructure entirely.
+
 export interface Theme {
   mode: 'light' | 'dark';
   accent_gradient: string;

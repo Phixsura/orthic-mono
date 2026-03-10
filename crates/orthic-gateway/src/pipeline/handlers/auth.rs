@@ -8,7 +8,7 @@ use orthic_common::ErrorCode;
 use orthic_storage::{
     hash_key, ApiKey, GatewayCache, Provider, ProviderKey, Route, RouteConfig, StorageError,
 };
-use orthic_telemetry::{debug_, metrics};
+use orthic_telemetry::{debug_, metrics, warn_};
 use std::sync::Arc;
 
 /// Authentication context for route-based requests.
@@ -302,6 +302,13 @@ impl Handler<PipelineContext> for AuthHandler {
                 ctx
             }
             Err(e) => {
+                warn_!(
+                    logid = %ctx.logid,
+                    model = %model,
+                    error_code = %e.code,
+                    error = %e.message,
+                    "authentication failed"
+                );
                 metrics::record_security_check(
                     "unknown", "unknown", "unknown", "api_key", "failed", "none",
                 );

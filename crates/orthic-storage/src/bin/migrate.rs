@@ -19,10 +19,12 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-/// Schema directories in execution order (respecting foreign key dependencies)
-const SCHEMA_DIRS: &[&str] = &["shared", "gateway", "user"];
+/// Schema directories in execution order (respecting foreign key dependencies).
+/// user/ must run before shared/ because organization_members references roles.
+const SCHEMA_DIRS: &[&str] = &["user", "shared", "gateway"];
 
-/// Parsed column definition
+/// Parsed column definition (used in tests for schema parsing verification)
+#[cfg(test)]
 #[derive(Debug, Clone)]
 struct ColumnDef {
     name: String,
@@ -31,21 +33,66 @@ struct ColumnDef {
     default: Option<String>,
 }
 
-/// Parsed table definition
+/// Parsed table definition (used in tests for schema parsing verification)
+#[cfg(test)]
 #[derive(Debug)]
 struct TableDef {
     name: String,
     columns: Vec<ColumnDef>,
 }
 
-/// Remove SQL comments from a string
+/// Remove SQL comments from a string, respecting string literals and dollar-quotes.
 fn strip_comments(sql: &str) -> String {
     let mut result = String::with_capacity(sql.len());
     let chars: Vec<char> = sql.chars().collect();
     let len = chars.len();
     let mut i = 0;
+    let mut in_single_quote = false;
+    let mut in_dollar_quote = false;
 
     while i < len {
+        // Track $$ dollar-quoting
+        if !in_single_quote && i + 1 < len && chars[i] == '$' && chars[i + 1] == '$' {
+            result.push('$');
+            result.push('$');
+            in_dollar_quote = !in_dollar_quote;
+            i += 2;
+            continue;
+        }
+
+        // Inside dollar-quoted block — pass through verbatim
+        if in_dollar_quote {
+            result.push(chars[i]);
+            i += 1;
+            continue;
+        }
+
+        // Track single-quoted strings (handle '' escapes)
+        if chars[i] == '\'' && !in_dollar_quote {
+            if in_single_quote {
+                // Check for escaped quote ''
+                if i + 1 < len && chars[i + 1] == '\'' {
+                    result.push('\'');
+                    result.push('\'');
+                    i += 2;
+                    continue;
+                }
+                in_single_quote = false;
+            } else {
+                in_single_quote = true;
+            }
+            result.push(chars[i]);
+            i += 1;
+            continue;
+        }
+
+        // Inside a string literal — pass through verbatim
+        if in_single_quote {
+            result.push(chars[i]);
+            i += 1;
+            continue;
+        }
+
         // Check for single-line comment
         if i + 1 < len && chars[i] == '-' && chars[i + 1] == '-' {
             // Skip until end of line
@@ -80,6 +127,7 @@ fn strip_comments(sql: &str) -> String {
 }
 
 /// Parse a CREATE TABLE statement to extract table name and columns
+#[cfg(test)]
 fn parse_create_table(sql: &str) -> Vec<TableDef> {
     // First strip all comments
     let clean_sql = strip_comments(sql);
@@ -94,7 +142,7 @@ fn parse_create_table(sql: &str) -> Vec<TableDef> {
         // Check for IF NOT EXISTS
         let after_create = &sql_lower[abs_start + 12..];
         let table_name_start = if after_create.trim_start().starts_with("if not exists") {
-            abs_start + 12 + after_create.find("if not exists").unwrap() + 13
+            abs_start + 12 + after_create.find("if not exists").unwrap_or(0) + 13
         } else {
             abs_start + 12
         };
@@ -147,6 +195,7 @@ fn parse_create_table(sql: &str) -> Vec<TableDef> {
 }
 
 /// Parse column definitions from CREATE TABLE body
+#[cfg(test)]
 fn parse_columns(columns_str: &str) -> Vec<ColumnDef> {
     let mut columns = Vec::new();
 
@@ -183,6 +232,7 @@ fn parse_columns(columns_str: &str) -> Vec<ColumnDef> {
 }
 
 /// Parse a single column definition
+#[cfg(test)]
 fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     let col_str = col_str.trim();
     if col_str.is_empty() {
@@ -218,10 +268,7 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     let name = parts[0].trim_matches('"').trim_matches('\'').to_string();
 
     // Validate column name - must start with letter or underscore
-    if name.is_empty() {
-        return None;
-    }
-    let first_char = name.chars().next().unwrap();
+    let first_char = name.chars().next()?;
     if !first_char.is_alphabetic() && first_char != '_' {
         return None;
     }
@@ -359,45 +406,8 @@ fn parse_single_column(col_str: &str) -> Option<ColumnDef> {
     })
 }
 
-/// Get existing columns for a table from the database
-async fn get_table_columns(pool: &PgPool, table_name: &str) -> anyhow::Result<HashSet<String>> {
-    let rows = sqlx::query(
-        r#"
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1
-        "#,
-    )
-    .bind(table_name)
-    .fetch_all(pool)
-    .await?;
-
-    let columns: HashSet<String> = rows
-        .iter()
-        .map(|r| r.get::<String, _>("column_name"))
-        .collect();
-
-    Ok(columns)
-}
-
-/// Check if a table exists in the database
-async fn table_exists(pool: &PgPool, table_name: &str) -> anyhow::Result<bool> {
-    let row = sqlx::query(
-        r#"
-        SELECT EXISTS (
-            SELECT FROM information_schema.tables
-            WHERE table_schema = 'public' AND table_name = $1
-        ) as exists
-        "#,
-    )
-    .bind(table_name)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(row.get::<bool, _>("exists"))
-}
-
 /// Generate ALTER TABLE statement to add a column
+#[cfg(test)]
 fn generate_add_column(table_name: &str, col: &ColumnDef) -> String {
     let mut sql = format!(
         r#"ALTER TABLE "{}" ADD COLUMN IF NOT EXISTS "{}" {}"#,
@@ -416,6 +426,47 @@ fn generate_add_column(table_name: &str, col: &ColumnDef) -> String {
     }
 
     sql
+}
+
+/// Split SQL text into individual statements, respecting $$ dollar-quoted blocks.
+/// PL/pgSQL functions contain `;` inside `$$...$$` that must not be split.
+fn split_sql_statements(sql: &str) -> Vec<String> {
+    let mut statements = Vec::new();
+    let mut current = String::new();
+    let mut in_dollar_quote = false;
+    let chars: Vec<char> = sql.chars().collect();
+    let len = chars.len();
+    let mut i = 0;
+
+    while i < len {
+        // Detect $$ delimiters
+        if i + 1 < len && chars[i] == '$' && chars[i + 1] == '$' {
+            current.push('$');
+            current.push('$');
+            in_dollar_quote = !in_dollar_quote;
+            i += 2;
+            continue;
+        }
+
+        if chars[i] == ';' && !in_dollar_quote {
+            let trimmed = current.trim().to_string();
+            if !trimmed.is_empty() {
+                statements.push(trimmed);
+            }
+            current.clear();
+        } else {
+            current.push(chars[i]);
+        }
+        i += 1;
+    }
+
+    // Don't forget trailing statement without `;`
+    let trimmed = current.trim().to_string();
+    if !trimmed.is_empty() {
+        statements.push(trimmed);
+    }
+
+    statements
 }
 
 /// Collect all SQL files from schema directories
@@ -551,123 +602,119 @@ async fn main() -> anyhow::Result<()> {
 
     ensure_migrations_table(&pool).await?;
 
-    // Phase 1: Process schema files (create tables + add missing columns)
+    // Phase 1: Process schema files with multi-pass statement execution.
+    // Each SQL file is split into individual statements (by ';') and executed
+    // one at a time. Multiple passes resolve cross-file FK dependencies:
+    // e.g., organizations → roles → organization_members spans shared/ and user/.
     println!("=== Phase 1: Schema Synchronization ===\n");
 
     let schema_files = collect_schema_files(&schema_dir);
     println!("Found {} schema files\n", schema_files.len());
 
-    let mut tables_created = 0;
-    let mut columns_added = 0;
-    let mut errors = 0;
-
+    // Collect all individual statements from all schema files
+    let mut all_statements: Vec<(String, String)> = Vec::new(); // (file, statement)
     for schema_file in &schema_files {
         let file_path = format!("{}/{}", schema_dir, schema_file);
         let path = Path::new(&file_path);
-
         if !path.exists() {
             continue;
         }
-
-        println!("[FILE] {}", schema_file);
-
         let sql = fs::read_to_string(path)?;
-
-        // Parse tables from SQL
-        let tables = parse_create_table(&sql);
-
-        for table in &tables {
-            let table_name = &table.name;
-
-            if table_exists(&pool, table_name).await? {
-                // Table exists - check for missing columns
-                let existing_cols = get_table_columns(&pool, table_name).await?;
-                let mut added = 0;
-
-                for col in &table.columns {
-                    // Convert column name to lowercase for comparison
-                    let col_name_lower = col.name.to_lowercase();
-                    let exists = existing_cols
-                        .iter()
-                        .any(|c| c.to_lowercase() == col_name_lower);
-
-                    if !exists {
-                        let alter_sql = generate_add_column(table_name, col);
-                        print!("  [ADD] {}.{} ({})...", table_name, col.name, col.data_type);
-
-                        match sqlx::raw_sql(&alter_sql).execute(&pool).await {
-                            Ok(_) => {
-                                println!(" OK");
-                                added += 1;
-                                columns_added += 1;
-                            }
-                            Err(e) => {
-                                let err_str = e.to_string();
-                                if err_str.contains("already exists") {
-                                    println!(" SKIP (exists)");
-                                } else {
-                                    println!(" ERROR: {}", e);
-                                    errors += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if added == 0 {
-                    println!(
-                        "  [OK] {} - up to date ({} cols)",
-                        table_name,
-                        table.columns.len()
-                    );
-                }
-            } else {
-                // Table doesn't exist - create it
-                print!("  [CREATE] {}...", table_name);
-
-                // Run the full SQL file to create the table
-                match sqlx::raw_sql(&sql).execute(&pool).await {
-                    Ok(_) => {
-                        println!(" OK");
-                        tables_created += 1;
-                    }
-                    Err(e) => {
-                        let err_str = e.to_string();
-                        if err_str.contains("already exists") {
-                            println!(" SKIP (exists)");
-                        } else {
-                            println!(" ERROR: {}", e);
-                            errors += 1;
-                            // Don't fail on table creation errors - continue with other tables
-                        }
-                    }
-                }
-                break; // Only run the SQL once per file
+        let clean = strip_comments(&sql);
+        for stmt in split_sql_statements(&clean) {
+            let trimmed = stmt.trim();
+            if !trimmed.is_empty() {
+                all_statements.push((schema_file.clone(), trimmed.to_string()));
             }
         }
-
-        // If no tables were parsed but file exists, try running it anyway
-        // (might contain views, indexes, functions, etc.)
-        if tables.is_empty() {
-            print!("  [EXEC] (non-table SQL)...");
-            match sqlx::raw_sql(&sql).execute(&pool).await {
-                Ok(_) => println!(" OK"),
-                Err(e) => {
-                    let err_str = e.to_string();
-                    if err_str.contains("already exists") || err_str.contains("duplicate") {
-                        println!(" SKIP (exists)");
-                    } else {
-                        println!(" WARN: {}", e);
-                    }
-                }
-            }
-        }
-
-        println!();
     }
 
     println!(
-        "Phase 1 Summary: {} tables created, {} columns added, {} errors\n",
+        "Parsed {} statements from schema files\n",
+        all_statements.len()
+    );
+
+    let mut succeeded: HashSet<usize> = HashSet::new();
+    let mut tables_created = 0;
+    let mut columns_added = 0;
+    let max_passes = 5;
+
+    for pass in 1..=max_passes {
+        let mut progress = 0;
+
+        for (idx, (file, stmt)) in all_statements.iter().enumerate() {
+            if succeeded.contains(&idx) {
+                continue;
+            }
+
+            // Check if this is an ALTER TABLE for column additions
+            let stmt_lower = stmt.to_lowercase();
+            let is_alter_add =
+                stmt_lower.contains("alter table") && stmt_lower.contains("add column");
+
+            match sqlx::raw_sql(stmt).execute(&pool).await {
+                Ok(_) => {
+                    succeeded.insert(idx);
+                    progress += 1;
+
+                    // Categorize what succeeded
+                    if stmt_lower.starts_with("create table") {
+                        let tname = stmt_lower
+                            .replace("create table if not exists", "")
+                            .replace("create table", "");
+                        let tname = tname.split_whitespace().next().unwrap_or("?");
+                        println!("  [pass {}] [CREATE] {} ({})", pass, tname, file);
+                        tables_created += 1;
+                    } else if is_alter_add {
+                        columns_added += 1;
+                    }
+                    // Silently succeed for indexes, comments, inserts, functions
+                }
+                Err(e) => {
+                    let err_str = e.to_string();
+                    if err_str.contains("already exists")
+                        || err_str.contains("duplicate")
+                        || err_str.contains("multiple primary keys")
+                    {
+                        succeeded.insert(idx);
+                        // Don't count as progress — already done
+                    }
+                    // Otherwise: leave for next pass (dependency not yet created)
+                }
+            }
+        }
+
+        let remaining = all_statements.len() - succeeded.len();
+        println!(
+            "  Pass {}: {} succeeded, {} remaining",
+            pass, progress, remaining
+        );
+
+        if remaining == 0 || progress == 0 {
+            break;
+        }
+    }
+
+    // Report any statements that still failed after all passes
+    let mut errors = 0;
+    for (idx, (file, stmt)) in all_statements.iter().enumerate() {
+        if succeeded.contains(&idx) {
+            continue;
+        }
+        let preview: String = stmt.chars().take(80).collect();
+        // Try one last time to get the actual error
+        if let Err(e) = sqlx::raw_sql(stmt).execute(&pool).await {
+            let err_str = e.to_string();
+            if !err_str.contains("already exists") && !err_str.contains("duplicate") {
+                println!("  [FAIL] {} — {}...", file, preview);
+                println!("         {}", e);
+                errors += 1;
+            }
+        }
+    }
+
+    println!(
+        "\nPhase 1 Summary: {} tables created, {} columns added, {} errors\n",
         tables_created, columns_added, errors
     );
 

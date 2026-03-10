@@ -110,7 +110,9 @@ impl GuardrailCheckResult {
 }
 
 /// A single finding from a guardrail check.
+/// Fields are populated by guardrail handlers and available for audit logging.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct GuardrailFinding {
     /// Type of the finding (e.g., "pii", "injection", "sensitive_word").
     pub check_type: String,

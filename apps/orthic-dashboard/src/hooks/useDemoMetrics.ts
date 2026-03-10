@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { TFunction } from 'i18next';
 
 // Seed-based random number generator for consistent demo data
 function seededRandom(seed: number) {
@@ -6,7 +8,7 @@ function seededRandom(seed: number) {
   return x - Math.floor(x);
 }
 
-// 基础 RPM: 45,000 请求/分钟 (固定基准，所有时间范围基于此计算)
+// Base RPM: 45,000 requests/min (fixed baseline, all time ranges calculated from this)
 const BASE_RPM = 45000;
 
 function generateTimeseries(timeRange: string, seed: number = 42) {
@@ -23,11 +25,11 @@ function generateTimeseries(timeRange: string, seed: number = 42) {
   }[] = [];
 
   const now = new Date();
-  // 对齐到整分钟
+  // Align to the nearest minute
   now.setSeconds(0, 0);
 
   let numPoints = 24;
-  let intervalMinutes = 60; // 每个数据点代表多少分钟
+  let intervalMinutes = 60; // Minutes per data point
 
   switch (timeRange) {
     case '15m':
@@ -48,15 +50,15 @@ function generateTimeseries(timeRange: string, seed: number = 42) {
       break;
     case '7d':
       numPoints = 28;
-      intervalMinutes = 360; // 6小时
+      intervalMinutes = 360; // 6 hours
       break;
     case '30d':
       numPoints = 30;
-      intervalMinutes = 1440; // 24小时
+      intervalMinutes = 1440; // 24 hours
       break;
   }
 
-  // 每个数据点的基础请求数 = BASE_RPM * intervalMinutes
+  // Base request count per data point = BASE_RPM * intervalMinutes
   const baseRequestsPerPoint = BASE_RPM * intervalMinutes;
 
   for (let i = numPoints - 1; i >= 0; i--) {
@@ -64,64 +66,64 @@ function generateTimeseries(timeRange: string, seed: number = 42) {
     const hourOfDay = time.getHours();
     const dayOfWeek = time.getDay();
 
-    // 更自然的流量模式
+    // More natural traffic pattern
     let trafficMultiplier = 1.0;
 
-    // 工作日 vs 周末
+    // Weekday vs weekend
     const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
     if (isWeekend) {
       trafficMultiplier *= 0.65 + seededRandom(seed + i * 11) * 0.1;
     }
 
-    // 一天中的流量分布 (更自然的曲线)
+    // Traffic distribution throughout the day (more natural curve)
     if (hourOfDay >= 2 && hourOfDay <= 6) {
-      // 凌晨低谷
+      // Early morning trough
       trafficMultiplier *= 0.35 + seededRandom(seed + i * 13) * 0.1;
     } else if (hourOfDay >= 9 && hourOfDay <= 11) {
-      // 上午高峰
+      // Morning peak
       trafficMultiplier *= 1.25 + seededRandom(seed + i * 17) * 0.15;
     } else if (hourOfDay >= 14 && hourOfDay <= 17) {
-      // 下午高峰
+      // Afternoon peak
       trafficMultiplier *= 1.35 + seededRandom(seed + i * 19) * 0.2;
     } else if (hourOfDay >= 20 && hourOfDay <= 23) {
-      // 晚间次高峰
+      // Evening secondary peak
       trafficMultiplier *= 1.1 + seededRandom(seed + i * 23) * 0.15;
     } else {
-      // 其他时间
+      // Other hours
       trafficMultiplier *= 0.8 + seededRandom(seed + i * 29) * 0.2;
     }
 
-    // 添加随机突发流量 (5% 概率)
+    // Add random traffic burst (5% probability)
     if (seededRandom(seed + i * 31) < 0.05) {
       trafficMultiplier *= 1.5 + seededRandom(seed + i * 37) * 0.5;
     }
 
-    // 添加随机低谷 (3% 概率)
+    // Add random traffic dip (3% probability)
     if (seededRandom(seed + i * 41) < 0.03) {
       trafficMultiplier *= 0.4 + seededRandom(seed + i * 43) * 0.2;
     }
 
-    // 基础随机波动 ±15%
+    // Base random fluctuation +/-15%
     const variance = 0.85 + seededRandom(seed + i * 47) * 0.3;
 
     const requests = Math.round(baseRequestsPerPoint * trafficMultiplier * variance);
 
-    // Token 数量与请求数相关，但有独立波动
+    // Token count correlates with requests but has independent variance
     const avgInputTokens = 950 + seededRandom(seed + i * 53) * 150;
     const avgOutputTokens = 280 + seededRandom(seed + i * 59) * 80;
     const inputTokens = Math.round(requests * avgInputTokens);
     const outputTokens = Math.round(requests * avgOutputTokens);
 
-    // 成本计算 (混合定价)
+    // Cost calculation (blended pricing)
     const costDollars = (inputTokens / 1000 * 0.0025) + (outputTokens / 1000 * 0.01);
     const costMicroCents = Math.round(costDollars * 100_000_000);
 
-    // 延迟：高流量时略微增加
+    // Latency: slightly higher under heavy traffic
     const baseLatency = 95 + seededRandom(seed + i * 61) * 45;
     const loadFactor = trafficMultiplier > 1.2 ? 1 + (trafficMultiplier - 1.2) * 0.3 : 1;
     const latency = baseLatency * loadFactor;
 
-    // 错误率：0.1% - 0.25%，高流量时略高
+    // Error rate: 0.1% - 0.25%, slightly higher under heavy traffic
     const baseErrorRate = 0.001 + seededRandom(seed + i * 67) * 0.0015;
     const errorRate = baseErrorRate * (trafficMultiplier > 1.3 ? 1.2 : 1);
     const errors = Math.round(requests * errorRate);
@@ -169,7 +171,7 @@ function generateOverview(timeseries: ReturnType<typeof generateTimeseries>) {
   };
 }
 
-// 格式化大数字
+// Format large numbers
 function formatLargeNumber(n: number): string {
   if (n >= 1_000_000_000) {
     return `${(n / 1_000_000_000).toFixed(2)}B`;
@@ -186,7 +188,7 @@ function formatLargeNumber(n: number): string {
   return n.toLocaleString();
 }
 
-// 格式化费用
+// Format cost
 function formatCost(dollars: number): string {
   if (dollars >= 10000) {
     return `$${(dollars / 1000).toFixed(1)}K`;
@@ -216,7 +218,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
   ];
 
   return models.map((model, idx) => {
-    // 添加一些随机波动到份额
+    // Add some random variance to share
     const shareVariance = 0.9 + seededRandom(seed + idx * 71) * 0.2;
     const requests = Math.round(totalRequests * model.share * shareVariance);
 
@@ -231,10 +233,10 @@ function generateByModel(totalRequests: number, seed: number = 42) {
     const latency = 85 + seededRandom(seed + idx * 89) * 60;
     const costDollars = (inputTokens / 1000 * 0.0025) + (outputTokens / 1000 * 0.01);
 
-    // 新增: 环比变化 (-30% ~ +50%)
+    // Period-over-period change (-30% ~ +50%)
     const changePct = -30 + seededRandom(seed + idx * 91) * 80;
 
-    // 新增: 7天趋势数据 (sparkline)
+    // 7-day trend data (sparkline)
     const trend: number[] = [];
     let trendBase = costDollars * 0.8;
     for (let d = 0; d < 7; d++) {
@@ -244,9 +246,9 @@ function generateByModel(totalRequests: number, seed: number = 42) {
       trendBase = dailyCost * (1 + (seededRandom(seed + idx * 95 + d * 11) - 0.45) * 0.15);
     }
 
-    // 新增: 上期趋势数据 (环比曲线)
+    // Previous period trend data (comparison curve)
     const prevTrend: number[] = [];
-    let prevTrendBase = costDollars * 0.75 * (1 - changePct / 100); // 基于环比变化反推上期
+    let prevTrendBase = costDollars * 0.75 * (1 - changePct / 100); // Derive previous period from period-over-period change
     for (let d = 0; d < 7; d++) {
       const dailyVariance = 0.82 + seededRandom(seed + idx * 97 + d * 13) * 0.36;
       const dailyCost = prevTrendBase * dailyVariance;
@@ -254,7 +256,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
       prevTrendBase = dailyCost * (1 + (seededRandom(seed + idx * 99 + d * 17) - 0.48) * 0.12);
     }
 
-    // 新增: 异常标记 (变化超过30%认为是异常)
+    // Anomaly flag (changes over 30% are considered anomalies)
     const isAnomaly = Math.abs(changePct) > 30;
 
     return {
@@ -268,7 +270,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
       avg_latency_ms: Math.round(latency),
       total_cost: Math.round(costDollars * 100_000_000),
       total_cost_formatted: formatCost(costDollars),
-      // 新增字段
+      // Additional fields
       change_pct: changePct,
       trend,
       prev_trend: prevTrend,
@@ -277,7 +279,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
   });
 }
 
-function generateByRoute(totalRequests: number, seed: number = 42) {
+function generateByRoute(totalRequests: number, seed: number = 42, t?: TFunction) {
   const routes = [
     { id: 'rt_chat_prod', name: 'Chat API (Production)', strategy: 'fallback', share: 0.32, tags: ['production', 'customer-facing'] },
     { id: 'rt_embed_prod', name: 'Embeddings Service', strategy: 'round_robin', share: 0.22, tags: ['production', 'internal'] },
@@ -288,7 +290,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
     { id: 'rt_internal', name: 'Internal Tools', strategy: 'single', share: 0.02, tags: ['internal', 'dev'] },
   ];
 
-  // API Key 列表用于交叉分析
+  // API Key pool for cross-analysis
   const apiKeyPool = [
     { id: 'ak_ios_prod', name: 'iOS App' },
     { id: 'ak_android_prod', name: 'Android App' },
@@ -297,7 +299,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
     { id: 'ak_ent_beta', name: 'Enterprise - Beta' },
   ];
 
-  // 模型列表用于交叉分析
+  // Model pool for cross-analysis
   const modelPool = [
     'gpt-4o', 'gpt-4o-mini', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022',
     'deepseek-chat', 'gemini-2.0-flash', 'qwen-max'
@@ -318,10 +320,10 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
     const latency = 80 + seededRandom(seed + idx * 109) * 55;
     const costDollars = (inputTokens / 1000 * 0.0025) + (outputTokens / 1000 * 0.01);
 
-    // 新增: 环比变化 (-25% ~ +60%)
+    // Period-over-period change (-25% ~ +60%)
     const changePct = -25 + seededRandom(seed + idx * 111) * 85;
 
-    // 新增: 7天趋势数据 (sparkline)
+    // 7-day trend data (sparkline)
     const trend: number[] = [];
     let trendBase = costDollars * 0.75;
     for (let d = 0; d < 7; d++) {
@@ -331,7 +333,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       trendBase = dailyCost * (1 + (seededRandom(seed + idx * 115 + d * 11) - 0.45) * 0.2);
     }
 
-    // 新增: 上期趋势数据 (环比曲线)
+    // Previous period trend data (comparison curve)
     const prevTrend: number[] = [];
     let prevTrendBase = costDollars * 0.7 * (1 - changePct / 100);
     for (let d = 0; d < 7; d++) {
@@ -341,15 +343,15 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       prevTrendBase = dailyCost * (1 + (seededRandom(seed + idx * 125 + d * 17) - 0.47) * 0.14);
     }
 
-    // 新增: 异常标记
+    // Anomaly flag
     const isAnomaly = Math.abs(changePct) > 35;
 
-    // 新增: 交叉分析 - 该 Route 使用了哪些 Model (2-4个模型)
+    // Cross-analysis - which Models this Route uses (2-4 models)
     const numModels = 2 + Math.floor(seededRandom(seed + idx * 117) * 3);
     const shuffledModels = [...modelPool].sort(() => seededRandom(seed + idx * 119) - 0.5);
     const selectedModels = shuffledModels.slice(0, numModels);
 
-    // 为每个模型分配份额
+    // Allocate share to each model
     let remainingShare = 100;
     const modelBreakdown = selectedModels.map((model, mIdx) => {
       const isLast = mIdx === selectedModels.length - 1;
@@ -364,7 +366,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       };
     }).sort((a, b) => b.share - a.share);
 
-    // 新增: API Key 分布 (2-4个)
+    // API Key distribution (2-4 keys)
     const numApiKeys = 2 + Math.floor(seededRandom(seed + idx * 127) * 3);
     const shuffledApiKeys = [...apiKeyPool].sort(() => seededRandom(seed + idx * 129) - 0.5);
     const selectedApiKeys = shuffledApiKeys.slice(0, numApiKeys);
@@ -383,7 +385,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       };
     }).sort((a, b) => b.share - a.share);
 
-    // 新增: 请求趋势 (7天)
+    // Request trend (7-day)
     const requestTrend: number[] = [];
     let reqTrendBase = requests * 0.8 / 7;
     for (let d = 0; d < 7; d++) {
@@ -392,7 +394,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       reqTrendBase = reqTrendBase * (1 + (seededRandom(seed + idx * 135 + d * 11) - 0.45) * 0.15);
     }
 
-    // 新增: 成功率趋势 (7天)
+    // Success rate trend (7-day)
     const successRate = requests > 0 ? ((requests - errors) / requests) * 100 : 100;
     const successRateTrend: number[] = [];
     for (let d = 0; d < 7; d++) {
@@ -400,7 +402,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       successRateTrend.push(Math.min(100, successRate * dailyVariance));
     }
 
-    // 新增: 延迟趋势 (7天)
+    // Latency trend (7-day)
     const latencyTrend: number[] = [];
     let latTrendBase = latency * 0.9;
     for (let d = 0; d < 7; d++) {
@@ -409,23 +411,23 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       latTrendBase = latTrendBase * (1 + (seededRandom(seed + idx * 141 + d * 11) - 0.48) * 0.12);
     }
 
-    // 新增: 健康评分 (0-100)
-    // 基于成功率 (40%), 延迟 (30%), 变化趋势 (30%)
+    // Health score (0-100)
+    // Based on success rate (40%), latency (30%), change trend (30%)
     const successScore = Math.min(40, successRate * 0.4);
-    const latencyScore = Math.max(0, 30 - (latency / 300) * 30); // 300ms+ 为 0 分
+    const latencyScore = Math.max(0, 30 - (latency / 300) * 30); // 300ms+ scores 0
     const trendScore = changePct > 20 ? 15 : changePct > 0 ? 25 : changePct > -15 ? 30 : 20;
     const healthScore = Math.round(successScore + latencyScore + trendScore);
 
-    // 新增: 健康状态
+    // Health status
     const healthStatus: 'healthy' | 'degraded' | 'unhealthy' =
       healthScore >= 80 ? 'healthy' : healthScore >= 60 ? 'degraded' : 'unhealthy';
 
-    // 新增: 异常详情
+    // Anomaly details
     const anomalyDetails: string[] = [];
-    if (successRate < 98) anomalyDetails.push('成功率偏低');
-    if (latency > 150) anomalyDetails.push('延迟较高');
-    if (changePct > 30) anomalyDetails.push('费用增长过快');
-    if (changePct < -20) anomalyDetails.push('请求量下降明显');
+    if (successRate < 98) anomalyDetails.push(t ? t('demo.anomaly.lowSuccessRate') : 'Low success rate');
+    if (latency > 150) anomalyDetails.push(t ? t('demo.anomaly.highLatency') : 'High latency');
+    if (changePct > 30) anomalyDetails.push(t ? t('demo.anomaly.costGrowingFast') : 'Cost growing too fast');
+    if (changePct < -20) anomalyDetails.push(t ? t('demo.anomaly.requestDropSignificant') : 'Significant request drop');
 
     return {
       route_id: route.id,
@@ -443,7 +445,7 @@ function generateByRoute(totalRequests: number, seed: number = 42) {
       p99_latency_ms: Math.round(latency * 2.3),
       total_cost_formatted: formatCost(costDollars),
       total_cost_micro_cents: Math.round(costDollars * 100_000_000),
-      // 新增字段
+      // Additional fields
       change_pct: changePct,
       trend,
       prev_trend: prevTrend,
@@ -472,7 +474,7 @@ function generateByApiKey(totalRequests: number, seed: number = 42) {
     { id: 'ak_staging', name: 'Staging', prefix: 'ork_stg', share: 0.01, enabled: false },
   ];
 
-  // Route 列表用于交叉分析
+  // Route pool for cross-analysis
   const routePool = [
     { id: 'rt_chat_prod', name: 'Chat API' },
     { id: 'rt_embed_prod', name: 'Embeddings' },
@@ -496,10 +498,10 @@ function generateByApiKey(totalRequests: number, seed: number = 42) {
     const minutesAgo = Math.floor(seededRandom(seed + idx * 139) * 180);
     const lastUsed = new Date(Date.now() - minutesAgo * 60000);
 
-    // 新增: 环比变化 (-20% ~ +45%)
+    // Period-over-period change (-20% ~ +45%)
     const changePct = -20 + seededRandom(seed + idx * 141) * 65;
 
-    // 新增: 7天趋势数据 (sparkline)
+    // 7-day trend data (sparkline)
     const trend: number[] = [];
     let trendBase = costDollars * 0.8;
     for (let d = 0; d < 7; d++) {
@@ -509,7 +511,7 @@ function generateByApiKey(totalRequests: number, seed: number = 42) {
       trendBase = dailyCost * (1 + (seededRandom(seed + idx * 145 + d * 11) - 0.45) * 0.15);
     }
 
-    // 新增: 上期趋势数据 (环比曲线)
+    // Previous period trend data (comparison curve)
     const prevTrend: number[] = [];
     let prevTrendBase = costDollars * 0.75 * (1 - changePct / 100);
     for (let d = 0; d < 7; d++) {
@@ -519,10 +521,10 @@ function generateByApiKey(totalRequests: number, seed: number = 42) {
       prevTrendBase = dailyCost * (1 + (seededRandom(seed + idx * 155 + d * 17) - 0.46) * 0.13);
     }
 
-    // 新增: 异常标记
+    // Anomaly flag
     const isAnomaly = Math.abs(changePct) > 30;
 
-    // 新增: 交叉分析 - 该 API Key 使用了哪些 Route (2-4个)
+    // Cross-analysis - which Routes this API Key uses (2-4 routes)
     const numRoutes = 2 + Math.floor(seededRandom(seed + idx * 147) * 3);
     const shuffledRoutes = [...routePool].sort(() => seededRandom(seed + idx * 149) - 0.5);
     const selectedRoutes = shuffledRoutes.slice(0, numRoutes);
@@ -553,7 +555,7 @@ function generateByApiKey(totalRequests: number, seed: number = 42) {
       total_cost: Math.round(costDollars * 100_000_000),
       total_cost_formatted: formatCost(costDollars),
       last_used_at: lastUsed.toISOString(),
-      // 新增字段
+      // Additional fields
       change_pct: changePct,
       trend,
       prev_trend: prevTrend,
@@ -584,7 +586,7 @@ function generateErrors(totalErrors: number, seed: number = 42) {
 }
 
 function generateProviders(totalRequests: number, seed: number = 42) {
-  // 每个 Provider 对应的模型
+  // Models for each Provider
   const providerModels: Record<string, string[]> = {
     'pv_openai': ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'o1-preview'],
     'pv_anthropic': ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus'],
@@ -609,17 +611,17 @@ function generateProviders(totalRequests: number, seed: number = 42) {
     const variance = 0.92 + seededRandom(seed + idx * 151) * 0.16;
     const requests = Math.round(totalRequests * p.share * variance);
 
-    // 计算费用
+    // Calculate cost
     const avgInputTokens = 900 + seededRandom(seed + idx * 153) * 200;
     const avgOutputTokens = 260 + seededRandom(seed + idx * 155) * 80;
     const inputTokens = Math.round(requests * avgInputTokens);
     const outputTokens = Math.round(requests * avgOutputTokens);
     const costDollars = (inputTokens / 1000 * 0.0025) + (outputTokens / 1000 * 0.01);
 
-    // 环比变化
+    // Period-over-period change
     const changePct = -25 + seededRandom(seed + idx * 157) * 70;
 
-    // 7天趋势
+    // 7-day trend
     const trend: number[] = [];
     let trendBase = costDollars * 0.75;
     for (let d = 0; d < 7; d++) {
@@ -628,7 +630,7 @@ function generateProviders(totalRequests: number, seed: number = 42) {
       trendBase = trendBase * (1 + (seededRandom(seed + idx * 161 + d * 11) - 0.45) * 0.18);
     }
 
-    // 上期趋势 (环比曲线)
+    // Previous period trend (comparison curve)
     const prevTrend: number[] = [];
     let prevTrendBase = costDollars * 0.7 * (1 - changePct / 100);
     for (let d = 0; d < 7; d++) {
@@ -637,10 +639,10 @@ function generateProviders(totalRequests: number, seed: number = 42) {
       prevTrendBase = prevTrendBase * (1 + (seededRandom(seed + idx * 173 + d * 17) - 0.47) * 0.16);
     }
 
-    // 异常标记
+    // Anomaly flag
     const isAnomaly = Math.abs(changePct) > 35;
 
-    // 模型分布
+    // Model distribution
     const models = providerModels[p.id] || [];
     let remainingShare = 100;
     const modelBreakdown = models.map((model, mIdx) => {
@@ -662,7 +664,7 @@ function generateProviders(totalRequests: number, seed: number = 42) {
       avg_latency_ms: Math.round(78 + seededRandom(seed + idx * 165) * 55),
       error_rate: Math.round((0.08 + seededRandom(seed + idx * 167) * 0.14) * 100) / 100,
       created_at: new Date(Date.now() - (120 - idx * 15) * 24 * 3600000).toISOString(),
-      // 新增字段
+      // Additional fields
       total_cost: Math.round(costDollars * 100_000_000),
       change_pct: changePct,
       trend,
@@ -707,18 +709,18 @@ function generateCostBreakdown(totalCostMicroCents: number, seed: number = 42) {
   };
 }
 
-// 生成缓存统计数据
+// Generate cache statistics
 function generateCacheStats(totalRequests: number, totalCostDollars: number, seed: number = 42) {
-  // 缓存命中率 18% - 32%
+  // Cache hit rate 18% - 32%
   const hitRate = 0.18 + seededRandom(seed + 201) * 0.14;
   const cacheHits = Math.round(totalRequests * hitRate);
   const cacheMisses = totalRequests - cacheHits;
 
-  // 假设缓存命中的请求平均节省 $0.002/请求
+  // Assume cache hits save on average $0.002/request
   const avgSavingsPerHit = 0.002 + seededRandom(seed + 203) * 0.001;
   const totalSavings = cacheHits * avgSavingsPerHit;
 
-  // 按类别统计
+  // Stats by category
   const semanticHits = Math.round(cacheHits * 0.65);
   const exactHits = cacheHits - semanticHits;
 
@@ -732,7 +734,7 @@ function generateCacheStats(totalRequests: number, totalCostDollars: number, see
     total_savings: totalSavings,
     avg_savings_per_hit: avgSavingsPerHit,
     savings_percentage: totalCostDollars > 0 ? (totalSavings / (totalCostDollars + totalSavings)) * 100 : 0,
-    // 按模型的缓存效果
+    // Cache effectiveness by model
     by_model: [
       { model: 'gpt-4o', hit_rate: 22 + seededRandom(seed + 211) * 8, savings: totalSavings * 0.35 },
       { model: 'gpt-4o-mini', hit_rate: 28 + seededRandom(seed + 213) * 10, savings: totalSavings * 0.25 },
@@ -743,19 +745,19 @@ function generateCacheStats(totalRequests: number, totalCostDollars: number, see
   };
 }
 
-// 生成预算数据
+// Generate budget data
 function generateBudgetData(totalCostDollars: number, _seed: number = 42) {
-  // 月度预算 (略高于实际费用，但在合理范围内)
-  const monthlyBudget = Math.round(totalCostDollars * 30 / 7 * 1.2); // 假设是7天数据，外推到月度并加20%余量
-  const currentMonthSpent = totalCostDollars * 30 / 7 * (new Date().getDate() / 30); // 按当前日期估算本月已花费
+  // Monthly budget (slightly above actual cost, within reasonable range)
+  const monthlyBudget = Math.round(totalCostDollars * 30 / 7 * 1.2); // Assuming 7-day data, extrapolate to monthly and add 20% margin
+  const currentMonthSpent = totalCostDollars * 30 / 7 * (new Date().getDate() / 30); // Estimate current month spend based on day of month
   const usagePercentage = (currentMonthSpent / monthlyBudget) * 100;
 
-  // 预测月底费用
+  // Projected end-of-month cost
   const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
   const dailyAvg = currentMonthSpent / new Date().getDate();
   const projectedMonthEnd = dailyAvg * daysInMonth;
 
-  // 预警阈值
+  // Warning thresholds
   const warningThreshold = 80;
   const criticalThreshold = 95;
 
@@ -771,7 +773,7 @@ function generateBudgetData(totalCostDollars: number, _seed: number = 42) {
     is_critical: usagePercentage >= criticalThreshold,
     days_remaining: daysInMonth - new Date().getDate(),
     daily_budget_remaining: (monthlyBudget - currentMonthSpent) / (daysInMonth - new Date().getDate()),
-    // 按部门/团队预算 (demo)
+    // Budget by department/team (demo)
     by_team: [
       { team: 'Product', budget: monthlyBudget * 0.35, spent: currentMonthSpent * 0.38 },
       { team: 'Engineering', budget: monthlyBudget * 0.30, spent: currentMonthSpent * 0.28 },
@@ -781,41 +783,43 @@ function generateBudgetData(totalCostDollars: number, _seed: number = 42) {
   };
 }
 
-// 生成时段热力图数据 (按小时和星期)
-function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, seed: number = 42) {
+// Generate hourly heatmap data (by hour and day of week)
+function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, seed: number = 42, t?: TFunction) {
   const heatmapData: { day: number; hour: number; requests: number; cost: number; dayName: string }[] = [];
-  const dayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const dayNames = t
+    ? [t('demo.days.sun'), t('demo.days.mon'), t('demo.days.tue'), t('demo.days.wed'), t('demo.days.thu'), t('demo.days.fri'), t('demo.days.sat')]
+    : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  // 为每个时段分配请求和费用
+  // Allocate requests and cost to each time slot
   for (let day = 0; day < 7; day++) {
     for (let hour = 0; hour < 24; hour++) {
-      // 计算该时段的流量比例
+      // Calculate traffic ratio for this time slot
       let multiplier = 1.0;
 
-      // 周末流量较低
+      // Lower weekend traffic
       const isWeekend = day === 0 || day === 6;
       if (isWeekend) {
         multiplier *= 0.6;
       }
 
-      // 按小时分布
+      // Hourly distribution
       if (hour >= 2 && hour <= 6) {
-        multiplier *= 0.25; // 凌晨低谷
+        multiplier *= 0.25; // Early morning trough
       } else if (hour >= 9 && hour <= 11) {
-        multiplier *= 1.4; // 上午高峰
+        multiplier *= 1.4; // Morning peak
       } else if (hour >= 14 && hour <= 17) {
-        multiplier *= 1.5; // 下午高峰
+        multiplier *= 1.5; // Afternoon peak
       } else if (hour >= 20 && hour <= 23) {
-        multiplier *= 1.2; // 晚间
+        multiplier *= 1.2; // Evening
       } else {
         multiplier *= 0.8;
       }
 
-      // 添加随机波动
+      // Add random fluctuation
       const variance = 0.8 + seededRandom(seed + day * 100 + hour * 7) * 0.4;
       multiplier *= variance;
 
-      // 计算该时段的请求数和费用 (168 = 7 * 24 小时)
+      // Calculate requests and cost for this time slot (168 = 7 * 24 hours)
       const slotRequests = Math.round((totalRequests / 168) * multiplier);
       const slotCost = (totalCostDollars / 168) * multiplier;
 
@@ -829,7 +833,7 @@ function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, 
     }
   }
 
-  // 计算高峰/低谷时段
+  // Calculate peak/trough time slots
   const sorted = [...heatmapData].sort((a, b) => b.cost - a.cost);
   const peakHours = sorted.slice(0, 5);
   const lowHours = sorted.slice(-5).reverse();
@@ -845,12 +849,13 @@ function generateHourlyHeatmap(totalRequests: number, totalCostDollars: number, 
   };
 }
 
-// 生成费用异常归因分析
+// Generate cost anomaly attribution analysis
 function generateCostAnomalies(
   timeseries: ReturnType<typeof generateTimeseries>,
   byModel: ReturnType<typeof generateByModel>,
   byRoute: ReturnType<typeof generateByRoute>,
-  seed: number = 42
+  seed: number = 42,
+  t?: TFunction,
 ) {
   const anomalies: {
     time: string;
@@ -861,7 +866,7 @@ function generateCostAnomalies(
     impact: number;
   }[] = [];
 
-  // 分析时序数据中的异常
+  // Analyze anomalies in the time series data
   for (let i = 1; i < timeseries.length; i++) {
     const prev = timeseries[i - 1];
     const curr = timeseries[i];
@@ -871,41 +876,41 @@ function generateCostAnomalies(
     if (prevCost > 0) {
       const changePct = ((currCost - prevCost) / prevCost) * 100;
 
-      // 如果变化超过 30%，认为是异常
+      // Consider it an anomaly if change exceeds 30%
       if (Math.abs(changePct) > 30) {
-        // 随机归因到不同原因
+        // Randomly attribute to different causes
         const causeRand = seededRandom(seed + i * 300);
         let primaryCause: string;
         let causeType: 'model' | 'route' | 'traffic' | 'unknown';
         let details: string;
 
         if (causeRand < 0.35) {
-          // 归因到模型
+          // Attribute to model
           const model = byModel[Math.floor(seededRandom(seed + i * 301) * Math.min(3, byModel.length))];
           primaryCause = model?.model ?? 'gpt-4o';
           causeType = 'model';
           details = changePct > 0
-            ? `${primaryCause} 使用量增加 ${Math.abs(changePct * 0.7).toFixed(0)}%`
-            : `${primaryCause} 使用量减少 ${Math.abs(changePct * 0.6).toFixed(0)}%`;
+            ? `${primaryCause} ${t ? t('demo.cause.usageIncrease') : 'usage increased'} ${Math.abs(changePct * 0.7).toFixed(0)}%`
+            : `${primaryCause} ${t ? t('demo.cause.usageDecrease') : 'usage decreased'} ${Math.abs(changePct * 0.6).toFixed(0)}%`;
         } else if (causeRand < 0.65) {
-          // 归因到路由
+          // Attribute to route
           const route = byRoute[Math.floor(seededRandom(seed + i * 302) * Math.min(3, byRoute.length))];
           primaryCause = route?.route_name ?? 'Chat API';
           causeType = 'route';
           details = changePct > 0
-            ? `${primaryCause} 请求量激增`
-            : `${primaryCause} 请求量下降`;
+            ? `${primaryCause} ${t ? t('demo.cause.requestSurge') : 'request surge'}`
+            : `${primaryCause} ${t ? t('demo.cause.requestDrop') : 'request drop'}`;
         } else if (causeRand < 0.85) {
-          // 归因到流量
-          primaryCause = '整体流量变化';
+          // Attribute to traffic
+          primaryCause = t ? t('demo.cause.overallTrafficChange') : 'Overall traffic change';
           causeType = 'traffic';
           details = changePct > 0
-            ? '整体请求量增加，可能是营销活动或产品发布'
-            : '整体请求量减少，可能是服务降级或用户活跃度下降';
+            ? (t ? t('demo.cause.trafficIncreaseDetail') : 'Overall request volume increased, possibly due to marketing or product launch')
+            : (t ? t('demo.cause.trafficDecreaseDetail') : 'Overall request volume decreased, possibly due to degradation or reduced activity');
         } else {
-          primaryCause = '未知因素';
+          primaryCause = t ? t('demo.cause.unknownFactor') : 'Unknown factor';
           causeType = 'unknown';
-          details = '需要进一步调查';
+          details = t ? t('demo.cause.needsInvestigation') : 'Needs further investigation';
         }
 
         anomalies.push({
@@ -920,13 +925,15 @@ function generateCostAnomalies(
     }
   }
 
-  // 只返回最显著的几个异常
+  // Return only the most significant anomalies
   return anomalies
     .sort((a, b) => Math.abs(b.cost_change_pct) - Math.abs(a.cost_change_pct))
     .slice(0, 8);
 }
 
 export function useDemoMetrics(timeRange: string) {
+  const { t } = useTranslation();
+
   return useMemo(() => {
     const seed = 42;
     const timeseries = generateTimeseries(timeRange, seed);
@@ -937,23 +944,23 @@ export function useDemoMetrics(timeRange: string) {
     const totalCostDollars = overview.total_cost_micro_cents / 100_000_000;
 
     const byModel = generateByModel(totalRequests, seed);
-    const byRoute = generateByRoute(totalRequests, seed);
+    const byRoute = generateByRoute(totalRequests, seed, t);
     const byApiKey = generateByApiKey(totalRequests, seed);
     const errors = generateErrors(totalErrors, seed);
     const providers = generateProviders(totalRequests, seed);
     const costs = generateCostBreakdown(overview.total_cost_micro_cents, seed);
 
-    // 新增: 缓存统计
+    // Cache stats
     const cacheStats = generateCacheStats(totalRequests, totalCostDollars, seed);
 
-    // 新增: 预算数据
+    // Budget data
     const budget = generateBudgetData(totalCostDollars, seed);
 
-    // 新增: 时段热力图
-    const hourlyHeatmap = generateHourlyHeatmap(totalRequests, totalCostDollars, seed);
+    // Hourly heatmap
+    const hourlyHeatmap = generateHourlyHeatmap(totalRequests, totalCostDollars, seed, t);
 
-    // 新增: 费用异常归因
-    const costAnomalies = generateCostAnomalies(timeseries, byModel, byRoute, seed);
+    // Cost anomaly attribution
+    const costAnomalies = generateCostAnomalies(timeseries, byModel, byRoute, seed, t);
 
     return {
       overview,
@@ -964,12 +971,12 @@ export function useDemoMetrics(timeRange: string) {
       errors,
       providers,
       costs,
-      // 新增数据
+      // Additional data
       cacheStats,
       budget,
       hourlyHeatmap,
       costAnomalies,
-      // 格式化工具函数
+      // Formatting utility functions
       formatNumber: formatLargeNumber,
       formatCost,
       routeMetrics: byRoute.map(r => ({
@@ -992,7 +999,7 @@ export function useDemoMetrics(timeRange: string) {
         percentage: totalErrors > 0 ? (e.count / totalErrors) * 100 : 0,
       })),
     };
-  }, [timeRange]);
+  }, [timeRange, t]);
 }
 
 export type DemoMetrics = ReturnType<typeof useDemoMetrics>;

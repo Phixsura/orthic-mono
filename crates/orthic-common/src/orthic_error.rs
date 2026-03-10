@@ -561,14 +561,6 @@ impl OrthicError {
         )
     }
 
-    /// Create an API key expired error.
-    pub fn api_key_expired(key_id: &str) -> Self {
-        Self::new(
-            ErrorCode::CONSOLE_API_KEY_EXPIRED,
-            format!("API key '{}' has expired", key_id),
-        )
-    }
-
     /// Create a route not found error.
     pub fn route_not_found(route_id: &str) -> Self {
         Self::new(
@@ -946,10 +938,6 @@ mod tests {
         let err = OrthicError::api_key_revoked("key-456");
         assert_eq!(err.code, ErrorCode::CONSOLE_API_KEY_REVOKED);
         assert!(err.message.contains("key-456"));
-
-        let err = OrthicError::api_key_expired("key-789");
-        assert_eq!(err.code, ErrorCode::CONSOLE_API_KEY_EXPIRED);
-        assert!(err.message.contains("key-789"));
     }
 
     #[test]

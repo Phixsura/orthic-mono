@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { X, Loader2, Users, FolderKanban } from 'lucide-react';
@@ -10,6 +11,7 @@ interface CreateWorkspaceDialogProps {
 }
 
 export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorkspaceDialogProps) {
+  const { t } = useTranslation();
   const { createWorkspace, switchWorkspace } = useAuthStore();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -29,7 +31,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Workspace name is required');
+      setError(t('workspace.nameRequired'));
       return;
     }
 
@@ -52,7 +54,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
       onSuccess?.();
       onClose();
     } else {
-      setError('Failed to create workspace. Please try again.');
+      setError(t('workspace.createFailed'));
     }
 
     setLoading(false);
@@ -69,10 +71,11 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
       <div className="relative z-10 w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-lg font-semibold text-slate-900">Create Workspace</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{t('workspace.create')}</h2>
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg transition-colors text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            title={t('common.close')}
           >
             <X className="h-5 w-5" />
           </button>
@@ -82,7 +85,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Workspace Type */}
           <div>
-            <label className="block text-sm font-medium mb-2 text-slate-700">Type</label>
+            <label className="block text-sm font-medium mb-2 text-slate-700">{t('workspace.type')}</label>
             <div className="flex gap-3">
               <button
                 type="button"
@@ -95,7 +98,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
                 )}
               >
                 <Users className="h-5 w-5" />
-                <span className="font-medium">Team</span>
+                <span className="font-medium">{t('workspace.team')}</span>
               </button>
               <button
                 type="button"
@@ -108,19 +111,19 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
                 )}
               >
                 <FolderKanban className="h-5 w-5" />
-                <span className="font-medium">Project</span>
+                <span className="font-medium">{t('workspace.project')}</span>
               </button>
             </div>
           </div>
 
           {/* Name */}
           <div>
-            <label className="block text-sm font-medium mb-2 text-slate-700">Name</label>
+            <label className="block text-sm font-medium mb-2 text-slate-700">{t('workspace.name')}</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Marketing Team"
+              placeholder={t('workspace.namePlaceholder')}
               className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder-slate-400 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               autoFocus
             />
@@ -129,13 +132,13 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
           {/* Description */}
           <div>
             <label className="block text-sm font-medium mb-2 text-slate-700">
-              Description
-              <span className="font-normal ml-1 text-slate-400">(optional)</span>
+              {t('workspace.description')}
+              <span className="font-normal ml-1 text-slate-400">({t('common.optional')})</span>
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What is this workspace for?"
+              placeholder={t('workspace.descriptionPlaceholder')}
               rows={3}
               className="w-full px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder-slate-400 transition-all resize-none focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
@@ -156,7 +159,7 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
                 loading && 'opacity-50 cursor-not-allowed'
               )}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -171,10 +174,10 @@ export function CreateWorkspaceDialog({ open, onClose, onSuccess }: CreateWorksp
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating...
+                  {t('workspace.creating')}
                 </span>
               ) : (
-                'Create Workspace'
+                t('workspace.create')
               )}
             </button>
           </div>

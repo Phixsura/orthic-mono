@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { providersApi } from '@/api/console';
 import { Card, Button, Input, StatusBadge, ConfirmDialog } from '@/components/ui';
 import {
@@ -41,6 +42,7 @@ const PROVIDER_INFO: Record<string, { label: string; color: string }> = {
 };
 
 export function ProviderEditPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -86,10 +88,10 @@ export function ProviderEditPage() {
       queryClient.invalidateQueries({ queryKey: ['provider', id] });
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setIsEditing(false);
-      toast.success('Provider updated');
+      toast.success(t('providers.updateSuccess'));
     },
     onError: () => {
-      toast.error('Failed to update provider');
+      toast.error(t('providers.updateFailed'));
     },
   });
 
@@ -97,11 +99,11 @@ export function ProviderEditPage() {
     mutationFn: () => providersApi.delete(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
-      toast.success('Provider deleted');
+      toast.success(t('providers.deleteSuccess'));
       navigate('/gateway');
     },
     onError: () => {
-      toast.error('Failed to delete provider');
+      toast.error(t('providers.deleteFailed'));
     },
   });
 
@@ -109,10 +111,10 @@ export function ProviderEditPage() {
     mutationFn: () => providersApi.refreshModels(id!),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['provider-models-persisted', id] });
-      toast.success(`Refreshed ${data.models.length} models`);
+      toast.success(t('providers.refreshedModels', { num: data.models.length }));
     },
     onError: () => {
-      toast.error('Failed to refresh models');
+      toast.error(t('providers.refreshFailed'));
     },
   });
 
@@ -123,7 +125,7 @@ export function ProviderEditPage() {
       queryClient.invalidateQueries({ queryKey: ['provider-models-persisted', id] });
     },
     onError: () => {
-      toast.error('Failed to update model');
+      toast.error(t('providers.updateModelFailed'));
     },
   });
 
@@ -133,10 +135,10 @@ export function ProviderEditPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['provider-models-persisted', id] });
       setSelectedModels(new Set());
-      toast.success('Models updated');
+      toast.success(t('providers.modelsUpdated'));
     },
     onError: () => {
-      toast.error('Failed to update models');
+      toast.error(t('providers.updateModelsFailed'));
     },
   });
 
@@ -217,8 +219,8 @@ export function ProviderEditPage() {
     return (
       <div className="flex h-96 flex-col items-center justify-center gap-4">
         <AlertTriangle className="h-12 w-12 text-error-500" />
-        <p className="text-gray-500">Provider not found</p>
-        <Button onClick={() => navigate('/gateway')}>Back to Gateway</Button>
+        <p className="text-gray-500">{t('providers.notFound')}</p>
+        <Button onClick={() => navigate('/gateway')}>{t('providers.backToGateway')}</Button>
       </div>
     );
   }
@@ -251,18 +253,18 @@ export function ProviderEditPage() {
           </div>
         </div>
         <StatusBadge status={provider.enabled ? 'active' : 'inactive'}>
-          {provider.enabled ? 'Enabled' : 'Disabled'}
+          {provider.enabled ? t('common.enabled') : t('common.disabled')}
         </StatusBadge>
       </div>
 
       {/* Provider Info Card */}
       <Card>
         <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
-          <h2 className="font-semibold text-gray-900 dark:text-white">Provider Information</h2>
+          <h2 className="font-semibold text-gray-900 dark:text-white">{t('providers.providerInformation')}</h2>
           {!isEditing && provider.source === 'byok' && (
             <Button variant="secondary" size="sm" onClick={startEditing}>
               <Edit2 className="mr-2 h-4 w-4" />
-              Edit
+              {t('common.edit')}
             </Button>
           )}
         </div>
@@ -271,7 +273,7 @@ export function ProviderEditPage() {
             <div className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Name
+                  {t('providers.name')}
                 </label>
                 <Input
                   value={editForm.name}
@@ -280,7 +282,7 @@ export function ProviderEditPage() {
               </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  API Key (leave empty to keep current)
+                  {t('providers.apiKeyKeepCurrent')}
                 </label>
                 <div className="relative">
                   <Input
@@ -308,28 +310,28 @@ export function ProviderEditPage() {
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 <label htmlFor="enabled" className="text-sm text-gray-700 dark:text-gray-300">
-                  Enabled
+                  {t('common.enabled')}
                 </label>
               </div>
               <div className="flex gap-2 pt-2">
                 <Button onClick={handleSave} loading={updateMutation.isPending}>
                   <Save className="mr-2 h-4 w-4" />
-                  Save
+                  {t('common.save')}
                 </Button>
                 <Button variant="secondary" onClick={() => setIsEditing(false)}>
                   <X className="mr-2 h-4 w-4" />
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <dt className="text-sm text-gray-500">Provider Type</dt>
+                <dt className="text-sm text-gray-500">{t('providers.providerType')}</dt>
                 <dd className="mt-1 text-gray-900 dark:text-white">{providerInfo.label}</dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Source</dt>
+                <dt className="text-sm text-gray-500">{t('providers.source')}</dt>
                 <dd className="mt-1">
                   <span
                     className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -338,30 +340,30 @@ export function ProviderEditPage() {
                         : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
                     }`}
                   >
-                    {provider.source === 'platform' ? 'Platform' : 'BYOK'}
+                    {provider.source === 'platform' ? t('providers.platform') : t('providers.byokShort')}
                   </span>
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Base URL</dt>
+                <dt className="text-sm text-gray-500">{t('providers.baseUrl')}</dt>
                 <dd className="mt-1 font-mono text-sm text-gray-900 dark:text-white">
                   {provider.base_url}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">API Key</dt>
+                <dt className="text-sm text-gray-500">{t('providers.apiKey')}</dt>
                 <dd className="mt-1 text-gray-900 dark:text-white">
-                  {provider.has_api_key ? '••••••••••••' : 'Not configured'}
+                  {provider.has_api_key ? '••••••••••••' : t('providers.notConfigured')}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Created</dt>
+                <dt className="text-sm text-gray-500">{t('providers.created')}</dt>
                 <dd className="mt-1 text-gray-900 dark:text-white">
                   {formatDateTime(provider.created_at)}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Updated</dt>
+                <dt className="text-sm text-gray-500">{t('providers.updated')}</dt>
                 <dd className="mt-1 text-gray-900 dark:text-white">
                   {formatDateTime(provider.updated_at)}
                 </dd>
@@ -375,9 +377,9 @@ export function ProviderEditPage() {
       <Card>
         <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
           <div>
-            <h2 className="font-semibold text-gray-900 dark:text-white">Models</h2>
+            <h2 className="font-semibold text-gray-900 dark:text-white">{t('providers.models')}</h2>
             <p className="text-sm text-gray-500">
-              {enabledCount} of {totalCount} models enabled
+              {t('providers.enabledOfTotal', { enabled: enabledCount, total: totalCount })}
             </p>
           </div>
           <Button
@@ -388,7 +390,7 @@ export function ProviderEditPage() {
             disabled={!provider.has_api_key}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
-            Refresh
+            {t('common.refresh')}
           </Button>
         </div>
         <div className="p-6">
@@ -399,7 +401,7 @@ export function ProviderEditPage() {
           ) : modelsError ? (
             <div className="rounded-lg border border-error-200 bg-error-50 p-4 dark:border-error-900 dark:bg-error-900/20">
               <p className="text-sm text-error-600 dark:text-error-400">
-                Failed to load models. Try refreshing.
+                {t('providers.modelsLoadFailedRefresh')}
               </p>
             </div>
           ) : modelsData?.models && modelsData.models.length > 0 ? (
@@ -409,7 +411,7 @@ export function ProviderEditPage() {
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <Input
-                    placeholder="Search models..."
+                    placeholder={t('providers.searchModels')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-10"
@@ -422,12 +424,12 @@ export function ProviderEditPage() {
                   {selectedModels.size === filteredModels.length ? (
                     <>
                       <Square className="h-4 w-4" />
-                      Deselect All
+                      {t('providers.deselectAll')}
                     </>
                   ) : (
                     <>
                       <CheckSquare className="h-4 w-4" />
-                      Select All
+                      {t('providers.selectAll')}
                     </>
                   )}
                 </button>
@@ -437,7 +439,7 @@ export function ProviderEditPage() {
               {selectedModels.size > 0 && (
                 <div className="flex items-center gap-2 rounded-lg bg-gray-50 p-3 dark:bg-gray-800">
                   <span className="text-sm text-gray-600 dark:text-gray-400">
-                    {selectedModels.size} selected
+                    {t('providers.numSelected', { num: selectedModels.size })}
                   </span>
                   <div className="ml-auto flex gap-2">
                     <Button
@@ -446,7 +448,7 @@ export function ProviderEditPage() {
                       onClick={() => handleBatchToggle(true)}
                       loading={batchToggleMutation.isPending}
                     >
-                      Enable
+                      {t('common.enable')}
                     </Button>
                     <Button
                       size="sm"
@@ -454,7 +456,7 @@ export function ProviderEditPage() {
                       onClick={() => handleBatchToggle(false)}
                       loading={batchToggleMutation.isPending}
                     >
-                      Disable
+                      {t('common.disable')}
                     </Button>
                   </div>
                 </div>
@@ -518,7 +520,7 @@ export function ProviderEditPage() {
             </div>
           ) : (
             <div className="py-8 text-center">
-              <p className="text-gray-500">No models discovered yet.</p>
+              <p className="text-gray-500">{t('providers.noModelsDiscovered')}</p>
               {provider.has_api_key && (
                 <Button
                   variant="secondary"
@@ -528,7 +530,7 @@ export function ProviderEditPage() {
                   loading={refreshModelsMutation.isPending}
                 >
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  Discover Models
+                  {t('providers.discoverModels')}
                 </Button>
               )}
             </div>
@@ -540,21 +542,21 @@ export function ProviderEditPage() {
       {provider.source === 'byok' && (
         <Card className="border-error-200 dark:border-error-900">
           <div className="px-6 py-4">
-            <h2 className="font-semibold text-error-600 dark:text-error-400">Danger Zone</h2>
+            <h2 className="font-semibold text-error-600 dark:text-error-400">{t('providers.dangerZone')}</h2>
           </div>
           <div className="border-t border-error-200 px-6 py-4 dark:border-error-900">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-900 dark:text-white">
-                  Delete this provider
+                  {t('providers.deleteThisProvider')}
                 </p>
                 <p className="text-sm text-gray-500">
-                  This action cannot be undone. Routes using this provider will stop working.
+                  {t('providers.deleteWarning')}
                 </p>
               </div>
               <Button variant="danger" onClick={() => setDeleteConfirmOpen(true)}>
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {t('common.delete')}
               </Button>
             </div>
           </div>
@@ -566,9 +568,9 @@ export function ProviderEditPage() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => deleteMutation.mutate()}
-        title="Delete Provider"
-        description={`Are you sure you want to delete "${provider.name}"? All routes using this provider will stop working.`}
-        confirmText="Delete"
+        title={t('providers.deleteProvider')}
+        description={t('providers.deleteProviderConfirm', { name: provider.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />

@@ -140,7 +140,9 @@ impl AuditLogger {
         self.shutdown.store(true, Ordering::Relaxed);
         if let Some(worker) = self.worker.take() {
             // Give the worker time to drain
-            let _ = worker.join();
+            if let Err(e) = worker.join() {
+                error_!("audit logger worker thread panicked: {:?}", e);
+            }
         }
     }
 }

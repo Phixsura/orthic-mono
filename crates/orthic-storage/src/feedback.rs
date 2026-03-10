@@ -100,7 +100,9 @@ impl FeedbackStore {
 
         if let Some(ref old) = existing {
             // Save to history before update
-            let actor_type = created_by_type.parse().unwrap();
+            let actor_type = created_by_type
+                .parse()
+                .map_err(|_| StorageError::Invalid("invalid actor type".into()))?;
             self.save_history(
                 RequestFeedbackHistoryChangeset::from_feedback(
                     old,

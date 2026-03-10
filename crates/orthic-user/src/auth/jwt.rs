@@ -10,7 +10,6 @@ use jsonwebtoken::{
 };
 use orthic_telemetry::{debug_, warn_};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 use crate::error::AuthError;
 
@@ -304,6 +303,7 @@ impl JwtService {
         org_id: &str,
         workspace_id: Option<&str>,
         role: Option<&str>,
+        session_id: Option<&str>,
     ) -> Result<String, AuthError> {
         let roles = role.map(|r| vec![r.to_string()]).unwrap_or_default();
         let claims = Claims::new(
@@ -313,7 +313,7 @@ impl JwtService {
             Some(org_id),
             workspace_id,
             roles,
-            None,
+            session_id,
         );
         let access_token = self.encode_access_token(&claims)?;
         Ok(access_token.token)
@@ -384,9 +384,13 @@ impl JwtService {
 
     /// Verify a refresh token and extract session info.
     pub fn verify_refresh_token(&self, token: &str) -> Result<RefreshTokenInfo, AuthError> {
-        // Use a relaxed validation for refresh tokens
+        // Refresh tokens use minimal claims (no aud/nbf), but we still validate
+        // exp, signature, and issuer. We must keep exp validation to reject
+        // expired refresh tokens at the JWT layer (defense-in-depth alongside
+        // session expiry checks in the database).
         let mut validation = self.validation.clone();
-        validation.required_spec_claims.clear();
+        validation.required_spec_claims = ["exp", "sub"].iter().map(|s| s.to_string()).collect();
+        validation.validate_exp = true;
 
         let token_data: TokenData<serde_json::Value> =
             decode(token, &self.decoding_key, &validation).map_err(|e| {
@@ -449,10 +453,6 @@ pub struct RefreshTokenInfo {
     pub family: String,
     pub jti: String,
 }
-
-/// Shared JWT service handle.
-#[allow(dead_code)]
-pub type SharedJwtService = Arc<JwtService>;
 
 #[cfg(test)]
 mod tests {

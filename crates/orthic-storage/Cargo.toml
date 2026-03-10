@@ -28,9 +28,6 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "json", "chro
 chrono = { version = "0.4", features = ["serde"] }
 rust_decimal = { version = "1.36", features = ["db-postgres"] }
 
-# YAML parsing (for route configs)
-serde_yaml = "0.9"
-
 # ID generation
 nanoid = "0.4"
 

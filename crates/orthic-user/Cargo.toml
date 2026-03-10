@@ -77,6 +77,9 @@ regex = "1"
 # Cache
 moka = { version = "0.12", features = ["future"] }
 
+# Concurrent data structures
+dashmap = { workspace = true }
+
 # Tracing
 tracing = "0.1"
 tracing-subscriber = "0.3"

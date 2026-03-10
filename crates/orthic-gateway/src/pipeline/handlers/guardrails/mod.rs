@@ -15,12 +15,10 @@ mod webhook;
 
 pub use input::InputGuardrailHandler;
 pub use output::OutputGuardrailHandler;
-#[allow(unused_imports)]
+pub use webhook::WebhookClient;
+
+#[cfg(test)]
 pub use types::{GuardrailAction, GuardrailCheckResult, GuardrailFinding};
-#[allow(unused_imports)]
-pub use webhook::{
-    WebhookClient, WebhookConfig, WebhookError, WebhookFinding, WebhookRequest, WebhookResponse,
-};
 
 #[cfg(test)]
 mod tests {

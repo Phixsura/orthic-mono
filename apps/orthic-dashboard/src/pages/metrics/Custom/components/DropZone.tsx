@@ -6,6 +6,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
 interface DropZoneProps {
@@ -14,6 +15,7 @@ interface DropZoneProps {
 }
 
 export function DropZone({ targetY, onDropPanel }: DropZoneProps) {
+  const { t } = useTranslation();
   const [isDragOver, setIsDragOver] = useState(false);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -63,7 +65,7 @@ export function DropZone({ targetY, onDropPanel }: DropZoneProps) {
     >
       {isDragOver && (
         <div className="h-full flex items-center justify-center">
-          <span className="text-xs font-medium text-indigo-600">Drop here</span>
+          <span className="text-xs font-medium text-indigo-600">{t('dashboard.dropHere')}</span>
         </div>
       )}
     </div>

@@ -55,6 +55,12 @@ pub async fn create_pool(url: Option<&str>) -> Result<DbPool, StorageError> {
 
     // Use connect_lazy to avoid blocking startup
     // Connection will be established on first use
+    //
+    // TODO(robustness): Per-query statement timeouts are not currently enforced.
+    // The pool's acquire_timeout guards against connection exhaustion, but individual
+    // queries can run indefinitely. Consider setting `statement_timeout` via
+    // `.after_connect()` or using `SET LOCAL statement_timeout` in critical paths.
+    // This is a broader architectural change that requires evaluating each query path.
     let pool = PgPoolOptions::new()
         .max_connections(max_connections)
         .min_connections(min_connections)

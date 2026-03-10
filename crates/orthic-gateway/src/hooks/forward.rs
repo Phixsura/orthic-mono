@@ -564,32 +564,51 @@ impl ForwardService {
                 let key_id_for_task = key_id.to_string();
                 let sidecar = self.sidecar.clone();
 
+                // SseLineBuffer prevents data loss from TCP chunk splitting
+                // for non-OpenAI formats that need line-based SSE parsing.
+                let needs_conversion = is_responses || is_gemini || is_anthropic;
                 tokio::spawn(async move {
                     let mut sidecar_stream = sidecar_stream;
+                    let mut line_buf = orthic_providers::wire::stream::SseLineBuffer::new();
                     while let Some(result) = sidecar_stream.next().await {
-                        let mapped = result
-                            .map(|bytes| {
-                                // Convert provider SSE to OpenAI SSE for StreamTracker
-                                if is_responses {
+                        match result {
+                            Ok(bytes) => {
+                                // Buffer raw TCP chunks into complete SSE lines
+                                // before converting, to prevent split-line data loss.
+                                // OpenAI passthrough skips buffering (handled downstream).
+                                let chunk = if needs_conversion {
+                                    match line_buf.feed(&bytes) {
+                                        Some(complete) => complete,
+                                        None => continue,
+                                    }
+                                } else {
+                                    bytes.to_vec()
+                                };
+
+                                let converted = if is_responses {
                                     orthic_providers::wire::stream::convert_responses_sse_to_openai(
-                                        &bytes,
+                                        &chunk,
                                         &model_for_stream,
                                     )
                                 } else if is_gemini {
                                     orthic_providers::wire::stream::convert_gemini_sse_to_openai(
-                                        &bytes,
+                                        &chunk,
                                         &model_for_stream,
                                     )
                                 } else if is_anthropic {
                                     orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
-                                        &bytes,
+                                        &chunk,
                                         &model_for_stream,
                                     )
                                 } else {
-                                    bytes
+                                    Bytes::from(chunk)
+                                };
+
+                                if tx.send(Ok(converted)).await.is_err() {
+                                    break;
                                 }
-                            })
-                            .map_err(|e| {
+                            }
+                            Err(e) => {
                                 // Mid-stream error - report failure but can't fallback
                                 // (we've already started streaming to client)
                                 warn_!(
@@ -598,10 +617,11 @@ impl ForwardService {
                                     "sidecar stream error (mid-stream, cannot fallback)"
                                 );
                                 sidecar.report_request_failure(&e.to_string());
-                                ProviderError::Request(format!("sidecar stream: {}", e))
-                            });
-                        if tx.send(mapped).await.is_err() {
-                            break; // Receiver dropped
+                                let err = ProviderError::Request(format!("sidecar stream: {}", e));
+                                if tx.send(Err(err)).await.is_err() {
+                                    break;
+                                }
+                            }
                         }
                     }
                 });

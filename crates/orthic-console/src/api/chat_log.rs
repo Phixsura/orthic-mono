@@ -6,13 +6,16 @@
 //! - GET /api/chat-logs/:logid - Get single chat log by logid
 //! - GET /api/chat-logs/logid/:logid - Get single chat log by logid (workspace-scoped)
 //! - GET /api/chat-logs/routes/:route_id/logs - List logs for route (workspace-scoped)
+//!
+//! Note: The stats, logid/:logid, and routes/:route_id/logs sub-endpoints are API-only
+//! and not currently used by the dashboard UI.
 
 use crate::dto::chat_log::{
     ChatLogResponse, ChatLogStatsEntry, ChatLogsStatsResponse, ListChatLogsParams,
     ListChatLogsResponse, ListSessionsParams, ListSessionsResponse, PaginationResponse,
     PeriodResponse, SessionDetailResponse, SessionResponse,
 };
-use crate::middleware::UserContext;
+use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::service::{ChatLogStatsQuery, ListChatLogsQuery};
 use crate::AppState;
 use axum::{
@@ -39,8 +42,9 @@ pub fn chat_log_routes() -> Router<Arc<AppState>> {
 
 /// GET /api/chat-logs - List chat logs with filtering and pagination.
 async fn list_chat_logs(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<ListChatLogsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
@@ -48,7 +52,7 @@ async fn list_chat_logs(
     let query = ListChatLogsQuery {
         logid: params.logid,
         api_key_id: params.api_key_id,
-        workspace_id: params.workspace_id,
+        workspace_id: Some(workspace_id.clone()),
         route_id: params.route_id,
         model: params.model,
         provider: params.provider,
@@ -65,7 +69,7 @@ async fn list_chat_logs(
         session_id: params.session_id,
     };
 
-    match service.list_chat_logs(&user.user_id, query).await {
+    match service.list_chat_logs(&workspace_id, query).await {
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListChatLogsResponse {
@@ -89,8 +93,9 @@ async fn list_chat_logs(
 
 /// GET /api/chat-logs/stats - Get aggregated statistics.
 async fn get_chat_logs_stats(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<crate::dto::chat_log::ChatLogStatsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
@@ -107,7 +112,7 @@ async fn get_chat_logs_stats(
         group_by: params.group_by,
     };
 
-    match service.get_stats(&user.user_id, query).await {
+    match service.get_stats(&workspace_id, query).await {
         Ok(items) => {
             let response = ChatLogsStatsResponse {
                 data: items.into_iter().map(ChatLogStatsEntry::from).collect(),
@@ -124,13 +129,14 @@ async fn get_chat_logs_stats(
 
 /// GET /api/chat-logs/:logid - Get single chat log.
 async fn get_chat_log(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Path(logid): Path<String>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
 
-    match service.get_chat_log(&user.user_id, &logid).await {
+    match service.get_chat_log(&workspace_id, &logid).await {
         Ok(log) => Json(ChatLogResponse::from(log)).into_response(),
         Err(e) => e.into_response(),
     }
@@ -138,13 +144,14 @@ async fn get_chat_log(
 
 /// GET /api/chat-logs/sessions - List sessions with pagination.
 async fn list_sessions(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<ListSessionsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
     match service
-        .list_sessions(&user.user_id, params.limit, params.offset)
+        .list_sessions(&workspace_id, params.limit, params.offset)
         .await
     {
         Ok(result) => {
@@ -170,38 +177,30 @@ async fn list_sessions(
 
 /// GET /api/chat-logs/sessions/:session_id - Get session detail with all requests.
 async fn get_session(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Path(session_id): Path<String>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
 
-    match service.get_session(&user.user_id, &session_id).await {
+    match service.get_session(&workspace_id, &session_id).await {
         Ok(detail) => Json(SessionDetailResponse::from(detail)).into_response(),
         Err(e) => e.into_response(),
     }
 }
 
-/// Query parameters for logid lookup with workspace isolation.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct LogidQueryParams {
-    /// Required: workspace_id for access control.
-    pub workspace_id: String,
-}
-
 /// GET /api/chat-logs/logid/:logid - Get single chat log by logid (workspace-scoped).
-/// Requires workspace_id query parameter for access control.
 async fn get_chat_log_by_logid(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(_user): Extension<UserContext>,
     Path(logid): Path<String>,
-    Query(params): Query<LogidQueryParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
 
     match service
-        .get_chat_log_by_logid_for_workspace(&logid, &params.workspace_id)
+        .get_chat_log_by_logid_for_workspace(&logid, &workspace_id)
         .await
     {
         Ok(log) => Json(ChatLogResponse::from(log)).into_response(),
@@ -213,8 +212,6 @@ async fn get_chat_log_by_logid(
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct RouteLogsQueryParams {
-    /// Required: workspace_id for access control.
-    pub workspace_id: String,
     /// Limit for pagination (default 20, max 100).
     pub limit: Option<i64>,
     /// Offset for pagination (default 0).
@@ -224,6 +221,7 @@ pub struct RouteLogsQueryParams {
 /// GET /api/chat-logs/routes/:route_id/logs - List logs for route (workspace-scoped).
 /// Returns logs for the specified route within the workspace.
 async fn list_logs_by_route(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(_user): Extension<UserContext>,
     Path(route_id): Path<String>,
@@ -234,7 +232,7 @@ async fn list_logs_by_route(
     match service
         .list_chat_logs_by_route_for_workspace(
             &route_id,
-            &params.workspace_id,
+            &workspace_id,
             params.limit,
             params.offset,
         )

@@ -267,7 +267,7 @@ impl ApiKeyService {
         let existing = self.get(workspace_id, key_id).await?;
         let old_key_hash = existing.key_hash.clone();
 
-        // Create new key with same configuration
+        // Create new key with same configuration and revoke old key atomically
         let changeset = ApiKeyChangeset::new()
             .name(existing.name)
             .workspace_id(existing.workspace_id)
@@ -283,13 +283,7 @@ impl ApiKeyService {
 
         let new_key = self
             .store
-            .create_api_key(changeset)
-            .await
-            .map_err(ConsoleError::from)?;
-
-        // Revoke old key
-        self.store
-            .revoke_api_key(key_id)
+            .rotate_api_key(key_id, changeset)
             .await
             .map_err(ConsoleError::from)?;
 

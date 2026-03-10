@@ -1,6 +1,15 @@
 //! PostgreSQL-backed storage for providers, endpoints, routes, and API keys.
 
 use crate::id::{gen_api_key, gen_id, hash_key, key_prefix, IdPrefix};
+
+/// Escape special characters in LIKE pattern input.
+/// Prevents user input containing `%` or `_` from being interpreted as wildcards.
+fn escape_like_pattern(input: &str) -> String {
+    input
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
 use crate::models::{
     AlertHistoryEntry, AlertRule, AlertRuleChangeset, ApiKey, ApiKeyChangeset, ApiKeyWithSecret,
     ByokMonthlyUsage, CustomDashboard, CustomDashboardChangeset, DashboardProject,
@@ -13,6 +22,27 @@ use crate::models::{
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
+
+/// Column list for Provider SELECT/RETURNING queries.
+/// Shared across all provider queries to keep the column set in sync.
+const PROVIDER_COLUMNS: &str = "id, workspace_id, organization_id, name, provider_type, mode, \
+    base_url, api_key_encrypted, api_key_nonce, \
+    custom_headers_encrypted, custom_headers_nonce, source, \
+    enabled, metadata, key_selection_mode, creator_id, created_at, updated_at";
+
+/// Helper struct for dashboard project with count query.
+#[derive(sqlx::FromRow)]
+struct DashboardProjectWithCount {
+    id: String,
+    workspace_id: String,
+    organization_id: String,
+    name: String,
+    description: Option<String>,
+    creator_id: String,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    dashboard_count: i64,
+}
 
 /// Storage operations for providers, routes, and API keys.
 #[derive(Clone)]
@@ -39,33 +69,20 @@ impl Store {
     ) -> Result<Vec<Provider>, StorageError> {
         let rows = match workspace_id {
             Some(ws_id) => {
-                sqlx::query_as::<_, Provider>(
-                    r#"
-                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                           base_url, api_key_encrypted, api_key_nonce,
-                           custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-                    FROM model_providers
-                    WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true
-                    ORDER BY name
-                    "#,
-                )
+                sqlx::query_as::<_, Provider>(&format!(
+                    "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                         WHERE (workspace_id = $1 OR source = 'platform') AND enabled = true \
+                         ORDER BY name"
+                ))
                 .bind(ws_id)
                 .fetch_all(&self.pool)
                 .await?
             }
             None => {
-                sqlx::query_as::<_, Provider>(
-                    r#"
-                    SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                           base_url, api_key_encrypted, api_key_nonce,
-                           custom_headers_encrypted, custom_headers_nonce, source,
-                           enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-                    FROM model_providers
-                    WHERE enabled = true
-                    ORDER BY name
-                    "#,
-                )
+                sqlx::query_as::<_, Provider>(&format!(
+                    "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                         WHERE enabled = true ORDER BY name LIMIT 500"
+                ))
                 .fetch_all(&self.pool)
                 .await?
             }
@@ -111,21 +128,14 @@ impl Store {
         .await?;
 
         // Data query with pagination
-        let rows = sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE (workspace_id = $1 OR source = 'platform')
-              AND ($2::text IS NULL OR source = $2)
-              AND ($3::text IS NULL OR provider_type = $3)
-              AND ($4::bool IS NULL OR enabled = $4)
-            ORDER BY name
-            LIMIT $5 OFFSET $6
-            "#,
-        )
+        let rows = sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers \
+                 WHERE (workspace_id = $1 OR source = 'platform') \
+                 AND ($2::text IS NULL OR source = $2) \
+                 AND ($3::text IS NULL OR provider_type = $3) \
+                 AND ($4::bool IS NULL OR enabled = $4) \
+                 ORDER BY name LIMIT $5 OFFSET $6"
+        ))
         .bind(workspace_id)
         .bind(source)
         .bind(provider_type)
@@ -139,16 +149,9 @@ impl Store {
     }
 
     pub async fn get_provider(&self, id: &str) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE id = $1
-            "#,
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = $1"
+        ))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -166,17 +169,13 @@ impl Store {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
+        if ids.len() > 500 {
+            return Err(StorageError::Invalid("batch size exceeds 500".into()));
+        }
 
-        sqlx::query_as::<_, Provider>(
-            r#"
-            SELECT id, workspace_id, organization_id, name, provider_type, mode,
-                   base_url, api_key_encrypted, api_key_nonce,
-                   custom_headers_encrypted, custom_headers_nonce, source,
-                   enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            FROM model_providers
-            WHERE id = ANY($1)
-            "#,
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "SELECT {PROVIDER_COLUMNS} FROM model_providers WHERE id = ANY($1)"
+        ))
         .bind(ids)
         .fetch_all(&self.pool)
         .await
@@ -206,20 +205,15 @@ impl Store {
 
     pub async fn create_provider(&self, p: ProviderChangeset) -> Result<Provider, StorageError> {
         let id = gen_id(IdPrefix::Provider);
-        sqlx::query_as::<_, Provider>(
-            r#"
-            INSERT INTO model_providers
-                (id, workspace_id, organization_id, name, provider_type, mode,
-                 base_url, api_key_encrypted, api_key_nonce,
-                 custom_headers_encrypted, custom_headers_nonce, source,
-                 metadata, creator_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "INSERT INTO model_providers \
+                 (id, workspace_id, organization_id, name, provider_type, mode, \
+                  base_url, api_key_encrypted, api_key_nonce, \
+                  custom_headers_encrypted, custom_headers_nonce, source, \
+                  metadata, creator_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+                 RETURNING {PROVIDER_COLUMNS}"
+        ))
         .bind(&id)
         .bind(&p.workspace_id)
         .bind(&p.organization_id)
@@ -269,6 +263,7 @@ impl Store {
                 FROM provider_models
                 WHERE provider_id = $1 AND enabled = true
                 ORDER BY model_id
+                LIMIT 1000
                 "#,
             )
             .bind(provider_id)
@@ -283,6 +278,7 @@ impl Store {
                 FROM provider_models
                 WHERE provider_id = $1
                 ORDER BY model_id
+                LIMIT 1000
                 "#,
             )
             .bind(provider_id)
@@ -383,6 +379,9 @@ impl Store {
         model_ids: &[String],
         enabled: bool,
     ) -> Result<u64, StorageError> {
+        if model_ids.len() > 500 {
+            return Err(StorageError::Invalid("batch size exceeds 500".into()));
+        }
         let result = sqlx::query(
             r#"
             UPDATE provider_models
@@ -395,15 +394,6 @@ impl Store {
         .bind(enabled)
         .execute(&self.pool)
         .await?;
-        Ok(result.rows_affected())
-    }
-
-    /// Delete all models for a provider (for re-sync or provider deletion).
-    pub async fn delete_provider_models(&self, provider_id: &str) -> Result<u64, StorageError> {
-        let result = sqlx::query("DELETE FROM provider_models WHERE provider_id = $1")
-            .bind(provider_id)
-            .execute(&self.pool)
-            .await?;
         Ok(result.rows_affected())
     }
 
@@ -421,6 +411,7 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
             ORDER BY created_at DESC
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -462,7 +453,7 @@ impl Store {
                 (id, workspace_id, organization_id, key_hash, key_prefix, name,
                  allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                  expires_at, metadata, creator_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
                       allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
                       enabled, expires_at, last_used_at, metadata, creator_id,
@@ -500,6 +491,67 @@ impl Store {
             return Err(StorageError::NotFound(format!("api_key: {id}")));
         }
         Ok(())
+    }
+
+    /// Atomically create a new API key and revoke the old one in a single transaction.
+    /// If either operation fails, both are rolled back.
+    pub async fn rotate_api_key(
+        &self,
+        old_key_id: &str,
+        k: ApiKeyChangeset,
+    ) -> Result<ApiKeyWithSecret, StorageError> {
+        let id = gen_id(IdPrefix::ApiKey);
+        let secret = gen_api_key();
+        let hash = hash_key(&secret);
+        let prefix = key_prefix(&secret);
+
+        let mut tx = self.pool.begin().await?;
+
+        // 1. Create new key
+        let key = sqlx::query_as::<_, ApiKey>(
+            r#"
+            INSERT INTO api_keys
+                (id, workspace_id, organization_id, key_hash, key_prefix, name,
+                 allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                 expires_at, metadata, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            RETURNING id, workspace_id, organization_id, key_hash, key_prefix, name,
+                      allowed_route_ids, rpm_limit, tpm_limit, rpd_limit, tpd_limit,
+                      enabled, expires_at, last_used_at, metadata, creator_id,
+                      created_at, updated_at
+            "#,
+        )
+        .bind(&id)
+        .bind(&k.workspace_id)
+        .bind(&k.organization_id)
+        .bind(&hash)
+        .bind(&prefix)
+        .bind(&k.name)
+        .bind(&k.allowed_route_ids)
+        .bind(k.rpm_limit)
+        .bind(k.tpm_limit)
+        .bind(k.rpd_limit)
+        .bind(k.tpd_limit)
+        .bind(k.expires_at)
+        .bind(&k.metadata)
+        .bind(&k.creator_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        // 2. Revoke old key
+        let result =
+            sqlx::query("UPDATE api_keys SET enabled = false, updated_at = NOW() WHERE id = $1")
+                .bind(old_key_id)
+                .execute(&mut *tx)
+                .await?;
+
+        if result.rows_affected() == 0 {
+            tx.rollback().await?;
+            return Err(StorageError::NotFound(format!("api_key: {old_key_id}")));
+        }
+
+        tx.commit().await?;
+        Ok(ApiKeyWithSecret { key, secret })
     }
 
     pub async fn update_api_key_last_used(&self, id: &str) -> Result<(), StorageError> {
@@ -557,6 +609,7 @@ impl Store {
     ) -> Result<(Vec<ApiKey>, i64), StorageError> {
         let per_page = per_page.min(500);
         let offset = (page.saturating_sub(1)) * per_page;
+        let escaped_name = name_contains.map(escape_like_pattern);
 
         let count: i64 = sqlx::query_scalar(
             r#"
@@ -564,12 +617,12 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .fetch_one(&self.pool)
         .await?;
 
@@ -582,14 +635,14 @@ impl Store {
             FROM api_keys
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT $4 OFFSET $5
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .bind(per_page)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -618,6 +671,7 @@ impl Store {
             FROM provider_keys
             WHERE provider_id = $1
             ORDER BY priority, weight DESC
+            LIMIT 500
             "#,
         )
         .bind(provider_id)
@@ -866,22 +920,6 @@ impl Store {
         Ok(())
     }
 
-    /// Reset provider key monthly costs (for cron job).
-    pub async fn reset_provider_key_costs(&self) -> Result<u64, StorageError> {
-        let result = sqlx::query(
-            r#"
-            UPDATE provider_keys
-            SET current_cost_usd = 0,
-                cost_reset_at = NOW(),
-                updated_at = NOW()
-            WHERE cost_reset_at IS NULL OR cost_reset_at < date_trunc('month', NOW())
-            "#,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected())
-    }
-
     /// Delete a provider key.
     pub async fn delete_provider_key(&self, id: &str) -> Result<(), StorageError> {
         let result = sqlx::query("DELETE FROM provider_keys WHERE id = $1")
@@ -1033,23 +1071,18 @@ impl Store {
         custom_headers_nonce: Option<&str>,
         enabled: Option<bool>,
     ) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            r#"
-            UPDATE model_providers
-            SET name = COALESCE($2, name),
-                api_key_encrypted = COALESCE($3, api_key_encrypted),
-                api_key_nonce = COALESCE($4, api_key_nonce),
-                custom_headers_encrypted = COALESCE($5, custom_headers_encrypted),
-                custom_headers_nonce = COALESCE($6, custom_headers_nonce),
-                enabled = COALESCE($7, enabled),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "UPDATE model_providers \
+                 SET name = COALESCE($2, name), \
+                     api_key_encrypted = COALESCE($3, api_key_encrypted), \
+                     api_key_nonce = COALESCE($4, api_key_nonce), \
+                     custom_headers_encrypted = COALESCE($5, custom_headers_encrypted), \
+                     custom_headers_nonce = COALESCE($6, custom_headers_nonce), \
+                     enabled = COALESCE($7, enabled), \
+                     updated_at = NOW() \
+                 WHERE id = $1 \
+                 RETURNING {PROVIDER_COLUMNS}"
+        ))
         .bind(id)
         .bind(name)
         .bind(api_key_encrypted)
@@ -1068,20 +1101,15 @@ impl Store {
         id: &str,
         changeset: ProviderChangeset,
     ) -> Result<Provider, StorageError> {
-        sqlx::query_as::<_, Provider>(
-            r#"
-            UPDATE model_providers
-            SET name = COALESCE($2, name),
-                enabled = COALESCE($3, enabled),
-                key_selection_mode = COALESCE($4, key_selection_mode),
-                updated_at = NOW()
-            WHERE id = $1
-            RETURNING id, workspace_id, organization_id, name, provider_type, mode,
-                      base_url, api_key_encrypted, api_key_nonce,
-                      custom_headers_encrypted, custom_headers_nonce, source,
-                      enabled, metadata, key_selection_mode, creator_id, created_at, updated_at
-            "#,
-        )
+        sqlx::query_as::<_, Provider>(&format!(
+            "UPDATE model_providers \
+                 SET name = COALESCE($2, name), \
+                     enabled = COALESCE($3, enabled), \
+                     key_selection_mode = COALESCE($4, key_selection_mode), \
+                     updated_at = NOW() \
+                 WHERE id = $1 \
+                 RETURNING {PROVIDER_COLUMNS}"
+        ))
         .bind(id)
         .bind(&changeset.name)
         .bind(changeset.enabled)
@@ -1095,6 +1123,9 @@ impl Store {
     // API Key update
     // ========================================================
 
+    // TODO: Refactor to accept ApiKeyChangeset for consistency with other update methods
+    // (e.g., update_provider_with_changeset). Currently uses positional Option args which
+    // don't scale as new fields are added (rpd_limit, tpd_limit are already missing).
     pub async fn update_api_key(
         &self,
         id: &str,
@@ -1156,6 +1187,7 @@ impl Store {
             FROM routes
             WHERE workspace_id = $1 AND enabled = true
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1177,6 +1209,7 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -1199,6 +1232,7 @@ impl Store {
     ) -> Result<(Vec<RouteWithDefaultConfig>, i64), StorageError> {
         let per_page = per_page.min(500);
         let offset = (page.saturating_sub(1)) * per_page;
+        let escaped_name = name_contains.map(escape_like_pattern);
 
         let count: i64 = sqlx::query_scalar(
             r#"
@@ -1206,12 +1240,12 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .fetch_one(&self.pool)
         .await?;
 
@@ -1223,14 +1257,14 @@ impl Store {
             FROM routes_with_default_config
             WHERE workspace_id = $1
               AND ($2::bool IS NULL OR enabled = $2)
-              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%')
+              AND ($3::text IS NULL OR LOWER(name) LIKE '%' || LOWER($3) || '%' ESCAPE '\')
             ORDER BY name
             LIMIT $4 OFFSET $5
             "#,
         )
         .bind(workspace_id)
         .bind(enabled)
-        .bind(name_contains)
+        .bind(escaped_name.as_deref())
         .bind(per_page)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -1355,6 +1389,7 @@ impl Store {
             FROM route_configs
             WHERE route_id = $1
             ORDER BY tag
+            LIMIT 100
             "#,
         )
         .bind(route_id)
@@ -1603,6 +1638,7 @@ impl Store {
                     FROM synthetic_scenarios
                     WHERE is_system = $1
                     ORDER BY name
+                    LIMIT 100
                     "#,
                 )
                 .bind(sys)
@@ -1615,6 +1651,7 @@ impl Store {
                     SELECT id, name, description, scenario_type, config, is_system, created_at
                     FROM synthetic_scenarios
                     ORDER BY is_system DESC, name
+                    LIMIT 100
                     "#,
                 )
                 .fetch_all(&self.pool)
@@ -1673,6 +1710,7 @@ impl Store {
                    requests_sent, stats, created_at, updated_at
             FROM synthetic_traffic_config
             WHERE enabled = true
+            LIMIT 100
             "#,
         )
         .fetch_all(&self.pool)
@@ -1868,6 +1906,7 @@ impl Store {
                    requests_sent, stats, created_at, updated_at
             FROM synthetic_traffic_config
             WHERE is_running = true AND enabled = true
+            LIMIT 100
             "#,
         )
         .fetch_all(&self.pool)
@@ -1891,12 +1930,54 @@ impl Store {
             FROM dashboard_projects
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
+    }
+
+    /// List dashboard projects with dashboard counts using a single query.
+    pub async fn list_dashboard_projects_with_counts(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<(DashboardProject, i64)>, StorageError> {
+        let rows: Vec<DashboardProjectWithCount> = sqlx::query_as(
+            r#"
+            SELECT p.id, p.workspace_id, p.organization_id, p.name, p.description,
+                   p.creator_id, p.created_at, p.updated_at,
+                   COUNT(d.id) as dashboard_count
+            FROM dashboard_projects p
+            LEFT JOIN custom_dashboards d ON d.project_id = p.id
+            WHERE p.workspace_id = $1
+            GROUP BY p.id, p.workspace_id, p.organization_id, p.name, p.description,
+                     p.creator_id, p.created_at, p.updated_at
+            ORDER BY p.name
+            LIMIT 500
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let project = DashboardProject {
+                    id: r.id,
+                    workspace_id: r.workspace_id,
+                    organization_id: r.organization_id,
+                    name: r.name,
+                    description: r.description,
+                    creator_id: r.creator_id,
+                    created_at: r.created_at,
+                    updated_at: r.updated_at,
+                };
+                (project, r.dashboard_count)
+            })
+            .collect())
     }
 
     /// Get a dashboard project by ID, scoped to workspace.
@@ -2010,6 +2091,7 @@ impl Store {
                     FROM custom_dashboards
                     WHERE workspace_id = $1 AND project_id = $2
                     ORDER BY title
+                    LIMIT 500
                     "#,
             )
             .bind(workspace_id)
@@ -2024,6 +2106,7 @@ impl Store {
                     FROM custom_dashboards
                     WHERE workspace_id = $1
                     ORDER BY title
+                    LIMIT 500
                     "#,
             )
             .bind(workspace_id)

@@ -9,7 +9,7 @@
  * - Error trends and breakdown by type
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -25,10 +25,15 @@ import {
 import { usageApi } from '@/api/console';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import { getTimezone, getDateLocale } from '@/i18n';
+import {
+  type TimeRange,
+  getDateRange, getBucketSize,
+  formatCompactNumber, formatPercent, formatXAxisTime,
+  tooltipStyle,
+} from './costs/utils';
 
 // --- Types ---
-
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 
 interface ErrorsTabProps {
   timeRange: TimeRange;
@@ -47,59 +52,12 @@ interface ErrorCategory {
   color: string;
   description: string;
   trend: number[];
-  change_pct: number;
-}
-
-// --- Utility Functions ---
-
-function getDateRange(timeRange: TimeRange, customStart?: Date, customEnd?: Date): { start_date: string; end_date: string } {
-  if (timeRange === 'custom' && customStart && customEnd) {
-    return { start_date: customStart.toISOString(), end_date: customEnd.toISOString() };
-  }
-  const end = new Date();
-  const start = new Date();
-  switch (timeRange) {
-    case '15m': start.setMinutes(start.getMinutes() - 15); break;
-    case '1h': start.setHours(start.getHours() - 1); break;
-    case '6h': start.setHours(start.getHours() - 6); break;
-    case '24h': start.setHours(start.getHours() - 24); break;
-    case '7d': start.setDate(start.getDate() - 7); break;
-    case '30d': start.setDate(start.getDate() - 30); break;
-  }
-  return { start_date: start.toISOString(), end_date: end.toISOString() };
-}
-
-function getBucketSize(timeRange: TimeRange): 'hour' | 'day' | 'week' {
-  switch (timeRange) {
-    case '15m': case '1h': case '6h': case '24h': return 'hour';
-    case '7d': return 'day';
-    case '30d': return 'week';
-    default: return 'day';
-  }
-}
-
-function formatCompactNumber(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
-}
-
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
-function formatXAxisTime(value: string, timeRange: TimeRange): string {
-  const date = new Date(value);
-  if (isNaN(date.getTime())) return '';
-  if (['15m', '1h', '6h', '24h'].includes(timeRange)) {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
-  }
-  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
+  change_pct: number | null;
 }
 
 // --- Constants ---
 
+// Extended color set for error-specific visualizations
 const COLORS = {
   primary: '#6366F1',
   success: '#10B981',
@@ -114,15 +72,6 @@ const COLORS = {
 };
 
 const ERROR_COLORS = ['#EF4444', '#F59E0B', '#F97316', '#F43F5E', '#8B5CF6', '#EC4899', '#06B6D4', '#64748B'];
-
-const tooltipStyle = {
-  backgroundColor: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-  fontSize: '12px',
-  padding: '8px 12px',
-};
 
 // --- Sub Components ---
 
@@ -257,7 +206,7 @@ function ChartCard({
   );
 }
 
-function ErrorCategoryCard({
+const ErrorCategoryCard = memo(function ErrorCategoryCard({
   category,
   loading = false,
 }: {
@@ -265,7 +214,10 @@ function ErrorCategoryCard({
   loading?: boolean;
 }) {
   const Icon = category.icon;
-  const trendDirection = category.change_pct > 0.5 ? 'up' : category.change_pct < -0.5 ? 'down' : 'neutral';
+  const hasChangePct = category.change_pct !== null && category.change_pct !== undefined;
+  const trendDirection = hasChangePct
+    ? (category.change_pct! > 0.5 ? 'up' : category.change_pct! < -0.5 ? 'down' : 'neutral')
+    : null;
   const TrendIcon = trendDirection === 'up' ? TrendingUp : trendDirection === 'down' ? TrendingDown : Minus;
 
   return (
@@ -283,13 +235,17 @@ function ErrorCategoryCard({
             <div className="text-xs text-slate-500">{category.description}</div>
           </div>
         </div>
-        <div className={cn(
-          "flex items-center gap-1 text-xs",
-          trendDirection === 'up' ? 'text-rose-600' : trendDirection === 'down' ? 'text-emerald-600' : 'text-slate-500'
-        )}>
-          <TrendIcon className="w-3 h-3" />
-          <span>{Math.abs(category.change_pct).toFixed(1)}%</span>
-        </div>
+        {hasChangePct && trendDirection ? (
+          <div className={cn(
+            "flex items-center gap-1 text-xs",
+            trendDirection === 'up' ? 'text-rose-600' : trendDirection === 'down' ? 'text-emerald-600' : 'text-slate-500'
+          )}>
+            <TrendIcon className="w-3 h-3" />
+            <span>{Math.abs(category.change_pct!).toFixed(1)}%</span>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">&mdash;</span>
+        )}
       </div>
 
       {loading ? (
@@ -302,21 +258,25 @@ function ErrorCategoryCard({
 
       {/* Mini sparkline */}
       <div className="mt-3 h-8">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={category.trend.map((v, i) => ({ idx: i, value: v }))}>
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke={category.color}
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        {category.trend.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={category.trend.map((v, i) => ({ idx: i, value: v }))}>
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke={category.color}
+                strokeWidth={2}
+                dot={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex items-center justify-center h-full text-xs text-slate-400">&mdash;</div>
+        )}
       </div>
     </div>
   );
-}
+});
 
 // --- Main Component ---
 
@@ -364,114 +324,101 @@ export function ErrorsTab({
   const timeseries = isDemo ? (demoData?.timeseries ?? []) : (timeseriesData?.data ?? []);
   const byRoute = byRouteData?.items ?? [];
 
-  // Error categories with simulated data
+  // Error categories - per-category breakdown not available from API yet
+  // Only total failed_requests is available, so individual categories show 0
   const errorCategories: ErrorCategory[] = useMemo(() => {
     const totalErrors = overview?.failed_requests ?? 0;
-
-    // Distribute errors across categories (simulated)
-    const authFailures = Math.floor(totalErrors * 0.25);
-    const signatureFailures = Math.floor(totalErrors * 0.05);
-    const blockedRequests = Math.floor(totalErrors * 0.15);
-    const inputBlocked = Math.floor(totalErrors * 0.10);
-    const outputBlocked = Math.floor(totalErrors * 0.05);
-    const piiDetected = Math.floor(totalErrors * 0.08);
-    const injectionDetected = Math.floor(totalErrors * 0.02);
-    const quotaExceeded = Math.floor(totalErrors * 0.20);
-    const providerErrors = totalErrors - authFailures - signatureFailures - blockedRequests - inputBlocked - outputBlocked - piiDetected - injectionDetected - quotaExceeded;
-
-    const generateTrend = (base: number) =>
-      Array(7).fill(0).map(() => Math.max(0, base / 7 + (Math.random() - 0.5) * (base / 10)));
 
     return [
       {
         id: 'auth_failures',
         name: t('metrics.authFailures', 'Auth Failures'),
-        count: authFailures,
+        count: 0,
         icon: KeyRound,
         color: COLORS.error,
-        description: 'Invalid or expired API keys',
-        trend: generateTrend(authFailures),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.authFailuresDesc', 'Invalid or expired API keys'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'signature_failures',
         name: t('metrics.signatureFailures', 'Signature Failures'),
-        count: signatureFailures,
+        count: 0,
         icon: Lock,
         color: COLORS.orange,
-        description: 'HMAC signature verification failed',
-        trend: generateTrend(signatureFailures),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.signatureFailuresDesc', 'HMAC signature verification failed'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'blocked_requests',
         name: t('metrics.blockedRequests', 'Blocked Requests'),
-        count: blockedRequests,
+        count: 0,
         icon: Ban,
         color: COLORS.rose,
-        description: 'Security policy violations',
-        trend: generateTrend(blockedRequests),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.blockedRequestsDesc', 'Security policy violations'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'input_blocked',
         name: t('metrics.inputBlocked', 'Input Guardrails'),
-        count: inputBlocked,
+        count: 0,
         icon: ShieldAlert,
         color: COLORS.warning,
-        description: 'Input content blocked by guardrails',
-        trend: generateTrend(inputBlocked),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.inputBlockedDesc', 'Input content blocked by guardrails'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'output_blocked',
         name: t('metrics.outputBlocked', 'Output Guardrails'),
-        count: outputBlocked,
+        count: 0,
         icon: Eye,
         color: COLORS.purple,
-        description: 'Output content blocked by guardrails',
-        trend: generateTrend(outputBlocked),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.outputBlockedDesc', 'Output content blocked by guardrails'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'pii_detected',
         name: t('metrics.piiDetected', 'PII Detected'),
-        count: piiDetected,
+        count: 0,
         icon: Fingerprint,
         color: COLORS.pink,
-        description: 'Personal identifiable information detected',
-        trend: generateTrend(piiDetected),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.piiDetectedDesc', 'Personal identifiable information detected'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'injection_detected',
         name: t('metrics.injectionDetected', 'Injection Detected'),
-        count: injectionDetected,
+        count: 0,
         icon: Code,
         color: COLORS.cyan,
-        description: 'Prompt injection attempts detected',
-        trend: generateTrend(injectionDetected),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.injectionDetectedDesc', 'Prompt injection attempts detected'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'quota_exceeded',
         name: t('metrics.quotaExceeded', 'Quota Exceeded'),
-        count: quotaExceeded,
+        count: 0,
         icon: Gauge,
         color: COLORS.info,
-        description: 'Rate limit or quota exceeded',
-        trend: generateTrend(quotaExceeded),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.quotaExceededDesc', 'Rate limit or quota exceeded'),
+        trend: [],
+        change_pct: null,
       },
       {
         id: 'provider_errors',
         name: t('metrics.providerErrors', 'Provider Errors'),
-        count: providerErrors,
+        count: totalErrors,
         icon: Server,
         color: '#64748B',
-        description: 'LLM provider returned errors',
-        trend: generateTrend(providerErrors),
-        change_pct: (Math.random() - 0.5) * 30,
+        description: t('metrics.errors.providerErrorsDesc', 'LLM provider returned errors'),
+        trend: [],
+        change_pct: null,
       },
     ];
   }, [overview, t]);
@@ -505,10 +452,11 @@ export function ErrorsTab({
   }, [overview, errorCategories]);
 
   // Error trend data for line chart
+  // Per-bucket error counts are not available from API; use total error rate to estimate
   const errorTrendData = useMemo(() => {
+    const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
     return timeseries.map((t: { time_bucket: string; request_count?: number }) => {
-      const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
-      const errors = Math.floor((t.request_count ?? 0) * baseErrorRate * (0.8 + Math.random() * 0.4));
+      const errors = Math.round((t.request_count ?? 0) * baseErrorRate);
       return {
         time_bucket: t.time_bucket,
         errors,
@@ -527,11 +475,12 @@ export function ErrorsTab({
     }));
 
   // Route errors data
+  // Per-route error counts are not available from API; use total error rate to estimate
   const routeErrorsData = useMemo(() => {
+    const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
     return byRoute
       .map((r: { route_id: string; route_name?: string; request_count?: number }) => {
-        const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
-        const errors = Math.floor((r.request_count ?? 0) * baseErrorRate * (0.5 + Math.random()));
+        const errors = Math.round((r.request_count ?? 0) * baseErrorRate);
         return {
           route_name: r.route_name || r.route_id,
           errors,
@@ -560,7 +509,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.totalErrors', 'Total Errors')}
           value={formatCompactNumber(summary.totalErrors)}
-          subtitle={`of ${formatCompactNumber(summary.totalRequests)} requests`}
+          subtitle={t('metrics.errors.ofRequests', 'of {{total}} requests', { total: formatCompactNumber(summary.totalRequests) })}
           icon={XCircle}
           variant={summary.totalErrors > 0 ? 'error' : 'success'}
           loading={loading}
@@ -568,7 +517,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.securityErrors', 'Security Errors')}
           value={formatCompactNumber(summary.securityErrors)}
-          subtitle="Auth + Signature + Blocked"
+          subtitle={t('metrics.errors.securitySubtitle', 'Auth + Signature + Blocked')}
           icon={ShieldAlert}
           iconColor={COLORS.error}
           variant={summary.securityErrors > 0 ? 'error' : 'success'}
@@ -577,7 +526,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.guardrailErrors', 'Guardrail Blocks')}
           value={formatCompactNumber(summary.guardrailErrors)}
-          subtitle="Input/Output + PII + Injection"
+          subtitle={t('metrics.errors.guardrailSubtitle', 'Input/Output + PII + Injection')}
           icon={Ban}
           iconColor={COLORS.warning}
           variant={summary.guardrailErrors > 0 ? 'warning' : 'success'}
@@ -586,7 +535,7 @@ export function ErrorsTab({
         <MetricCard
           title={t('metrics.quotaErrors', 'Quota Exceeded')}
           value={formatCompactNumber(summary.quotaErrors)}
-          subtitle="Rate limit violations"
+          subtitle={t('metrics.errors.quotaSubtitle', 'Rate limit violations')}
           icon={Gauge}
           iconColor={COLORS.info}
           variant={summary.quotaErrors > 0 ? 'warning' : 'success'}
@@ -612,7 +561,7 @@ export function ErrorsTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <ChartCard
             title={t('metrics.errorOverTime', 'Errors Over Time')}
-            subtitle="Error count per time bucket"
+            subtitle={t('metrics.errors.errorCountPerBucket', 'Error count per time bucket')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -634,13 +583,13 @@ export function ErrorsTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Line
                   type="monotone"
                   dataKey="errors"
-                  name="Errors"
+                  name={t('metrics.errors.errorsLabel', 'Errors')}
                   stroke={COLORS.error}
                   strokeWidth={2}
                   dot={false}
@@ -651,7 +600,7 @@ export function ErrorsTab({
 
           <ChartCard
             title={t('metrics.errorDistribution', 'Error Distribution')}
-            subtitle="Breakdown by category"
+            subtitle={t('metrics.errors.breakdownByCategory', 'Breakdown by category')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -696,7 +645,7 @@ export function ErrorsTab({
                   width={120}
                 />
                 <RechartsTooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="errors" name="Errors" fill={COLORS.error} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="errors" name={t('metrics.errors.errorsLabel', 'Errors')} fill={COLORS.error} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </ChartCard>
@@ -710,9 +659,9 @@ export function ErrorsTab({
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Route</th>
-                    <th className="px-4 py-2 text-right font-medium">Errors</th>
-                    <th className="px-4 py-2 text-right font-medium">Error Rate</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('metrics.errors.routeColumn', 'Route')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.errors.errorsColumn', 'Errors')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.errors.errorRateColumn', 'Error Rate')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -741,7 +690,7 @@ export function ErrorsTab({
                   {routeErrorsData.length === 0 && (
                     <tr>
                       <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
-                        No route error data available
+                        {t('metrics.errors.noRouteErrorData', 'No route error data available')}
                       </td>
                     </tr>
                   )}

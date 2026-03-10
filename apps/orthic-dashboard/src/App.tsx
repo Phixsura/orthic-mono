@@ -1,5 +1,6 @@
 import { useEffect, Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/auth';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { Layout } from '@/components/layout';
@@ -58,6 +59,9 @@ const LogsPage = lazy(() =>
 const SessionsPage = lazy(() =>
   import('@/pages/Sessions').then((m) => ({ default: m.SessionsPage }))
 );
+const SessionDetailPage = lazy(() =>
+  import('@/pages/SessionDetail').then((m) => ({ default: m.SessionDetailPage }))
+);
 const SettingsPage = lazy(() =>
   import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
 );
@@ -76,6 +80,9 @@ const AlertsPage = lazy(() =>
 const UsersPage = lazy(() =>
   import('@/pages/Users').then((m) => ({ default: m.UsersPage }))
 );
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage }))
+);
 
 // Loading component
 function PageLoader() {
@@ -88,6 +95,7 @@ function PageLoader() {
 
 // Protected route wrapper
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
   const { isAuthenticated, isLoading } = useAuthStore();
 
   if (isLoading) {
@@ -95,7 +103,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600" />
-          <p className="mt-4 text-gray-500 dark:text-gray-400">Loading...</p>
+          <p className="mt-4 text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
         </div>
       </div>
     );
@@ -103,6 +111,28 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// Role-based route guard for admin-only pages.
+// Checks the user's organization role (from Organization.role) since
+// the User type itself does not carry a role field.
+// If the backend adds a user-level role field in the future, update this
+// component to check that instead of (or in addition to) the org role.
+function RoleProtectedRoute({
+  children,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  allowedRoles: Array<'owner' | 'admin' | 'member'>;
+}) {
+  const { currentOrganization } = useAuthStore();
+  const orgRole = currentOrganization?.role;
+
+  if (orgRole && !allowedRoles.includes(orgRole)) {
+    return <Navigate to="/metrics" replace />;
   }
 
   return <>{children}</>;
@@ -328,6 +358,14 @@ function App() {
           }
         />
         <Route
+          path="sessions/:id"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <SessionDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
           path="settings"
           element={
             <Suspense fallback={<PageLoader />}>
@@ -354,9 +392,11 @@ function App() {
         <Route
           path="audit-log"
           element={
-            <Suspense fallback={<PageLoader />}>
-              <AuditLogPage />
-            </Suspense>
+            <RoleProtectedRoute allowedRoles={['owner', 'admin']}>
+              <Suspense fallback={<PageLoader />}>
+                <AuditLogPage />
+              </Suspense>
+            </RoleProtectedRoute>
           }
         />
         <Route
@@ -370,17 +410,26 @@ function App() {
         <Route
           path="users"
           element={
-            <Suspense fallback={<PageLoader />}>
-              <UsersPage />
-            </Suspense>
+            <RoleProtectedRoute allowedRoles={['owner', 'admin']}>
+              <Suspense fallback={<PageLoader />}>
+                <UsersPage />
+              </Suspense>
+            </RoleProtectedRoute>
           }
         />
         {/* Legacy route - redirect to playground */}
         <Route path="synthetic" element={<Navigate to="/playground?tab=synthetic" replace />} />
       </Route>
 
-      {/* Catch all */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* 404 catch-all */}
+      <Route
+        path="*"
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <NotFoundPage />
+          </Suspense>
+        }
+      />
     </Routes>
     </ThemeProvider>
   );

@@ -10,6 +10,7 @@ use orthic_common::{OrthicError, RegionConfig};
 use orthic_storage::models::gateway::{
     ModelPricing, ModelPricingChangeset, PricingSource, PricingSyncHistory,
 };
+use orthic_telemetry::warn_;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
@@ -73,6 +74,7 @@ impl PricingService {
               AND enabled = true
               AND (effective_until IS NULL OR effective_until > NOW())
             ORDER BY model_id
+            LIMIT 5000
             "#,
         )
         .bind(provider_type)
@@ -93,6 +95,7 @@ impl PricingService {
               AND enabled = true
               AND (effective_until IS NULL OR effective_until > NOW())
             ORDER BY provider_type, model_id
+            LIMIT 5000
             "#,
         )
         .bind(&self.region.code)
@@ -251,9 +254,12 @@ impl PricingService {
         };
 
         // Record sync history
-        let _ = self
+        if let Err(e) = self
             .record_sync_history(&result, "static_file", None, started_at)
-            .await;
+            .await
+        {
+            warn_!(error = %e, "failed to record pricing sync history");
+        }
 
         Ok(result)
     }

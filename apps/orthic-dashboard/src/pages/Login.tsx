@@ -52,9 +52,8 @@ export function LoginPage() {
       const authResponse = response as AuthResponse;
       setAuth(authResponse);
 
-      // Fetch organizations after login
-      const orgs = await authApi.getOrganizations();
-      useAuthStore.getState().setOrganizations(orgs);
+      // Load user, orgs, and workspaces
+      await useAuthStore.getState().initialize();
 
       toast.success(t('auth.loginSuccess'));
       navigate('/');
@@ -73,9 +72,7 @@ export function LoginPage() {
     try {
       const response = await authApi.verifyMfa({ mfa_token: mfaToken, code: mfaCode });
       setAuth(response);
-
-      const orgs = await authApi.getOrganizations();
-      useAuthStore.getState().setOrganizations(orgs);
+      await useAuthStore.getState().initialize();
 
       toast.success(t('auth.loginSuccess'));
       navigate('/');
@@ -107,8 +104,8 @@ export function LoginPage() {
               <Sparkles size={24} className="text-white" />
             </div>
             <div>
-              <h1 className="text-white text-2xl font-bold tracking-tight">Orthic AI</h1>
-              <p className="text-ink-400 text-sm">Enterprise Gateway</p>
+              <h1 className="text-white text-2xl font-bold tracking-tight">{t('auth.brandName')}</h1>
+              <p className="text-ink-400 text-sm">{t('auth.brandSubtitle')}</p>
             </div>
           </div>
 
@@ -154,8 +151,8 @@ export function LoginPage() {
               <Sparkles size={32} className="text-white" />
             </div>
             <div className="text-center">
-              <h1 className="text-ink-900 text-2xl font-bold">Orthic AI</h1>
-              <p className="text-primary-600 text-sm font-medium">Enterprise Gateway</p>
+              <h1 className="text-ink-900 text-2xl font-bold">{t('auth.brandName')}</h1>
+              <p className="text-primary-600 text-sm font-medium">{t('auth.brandSubtitle')}</p>
             </div>
           </div>
 
@@ -170,7 +167,7 @@ export function LoginPage() {
 
           {/* Error Message */}
           {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 border border-error-100">
+            <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-error-50 p-3 text-sm text-error-600 border border-error-100">
               {error}
             </div>
           )}
@@ -327,13 +324,13 @@ export function LoginPage() {
 
           <p className="mt-8 text-center text-xs text-ink-400">
             {t('auth.agreeTerms')}{' '}
-            <a href="#" className="text-primary-500 hover:underline">
+            <span className="text-primary-500">
               {t('auth.termsOfService')}
-            </a>{' '}
+            </span>{' '}
             &{' '}
-            <a href="#" className="text-primary-500 hover:underline">
+            <span className="text-primary-500">
               {t('auth.privacyPolicy')}
-            </a>
+            </span>
           </p>
         </div>
       </div>

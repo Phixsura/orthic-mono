@@ -6,14 +6,11 @@
 use bytes::Bytes;
 use dashmap::DashMap;
 use http_body_util::Full;
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
-use hyper_util::rt::TokioExecutor;
-use orthic_telemetry::{debug_, error_, info_};
+use orthic_telemetry::{debug_, error_, info_, warn_};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
-type HttpClient = Client<HttpsConnector, Full<Bytes>>;
+use crate::http_client::{build_https_client, HttpClient};
 
 /// Alert severity levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,19 +65,7 @@ impl AlertNotifier {
 
     /// Try to create a new alert notifier, returning an error if TLS setup fails.
     pub fn try_new() -> Result<Self, String> {
-        let mut http_connector = HttpConnector::new();
-        http_connector.enforce_http(false);
-        http_connector.set_connect_timeout(Some(Duration::from_secs(5)));
-
-        let https_connector = hyper_rustls::HttpsConnectorBuilder::new()
-            .with_native_roots()
-            .map_err(|e| format!("failed to load TLS root certificates: {}", e))?
-            .https_or_http()
-            .enable_http1()
-            .enable_http2()
-            .wrap_connector(http_connector);
-
-        let client = Client::builder(TokioExecutor::new()).build(https_connector);
+        let client = build_https_client()?;
 
         Ok(Self {
             cooldowns: DashMap::new(),
@@ -235,22 +220,29 @@ impl AlertNotifier {
 
         // Send to primary webhook
         if let Some(url) = webhook_url {
-            let _ = self.send_webhook(url, event).await;
+            if let Err(e) = self.send_webhook(url, event).await {
+                warn_!(error = %e, url = %url, "failed to send primary webhook alert");
+            }
         }
 
         // Send to configured channels
         for channel in channels {
             match channel {
                 orthic_route_protocol::AlertChannel::Webhook { url } => {
-                    let _ = self.send_webhook(url, event).await;
+                    if let Err(e) = self.send_webhook(url, event).await {
+                        warn_!(error = %e, url = %url, "failed to send channel webhook alert");
+                    }
                 }
                 orthic_route_protocol::AlertChannel::Slack {
                     webhook_url,
                     channel,
                 } => {
-                    let _ = self
+                    if let Err(e) = self
                         .send_slack(webhook_url, channel.as_deref(), event)
-                        .await;
+                        .await
+                    {
+                        warn_!(error = %e, url = %webhook_url, "failed to send slack alert");
+                    }
                 }
             }
         }

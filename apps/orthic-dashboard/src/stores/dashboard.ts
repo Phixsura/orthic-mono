@@ -12,6 +12,8 @@
  */
 
 import { create } from 'zustand';
+import toast from 'react-hot-toast';
+import i18n from '@/i18n';
 import {
   Dashboard,
   Panel,
@@ -67,6 +69,9 @@ interface DashboardState {
   isLoading: boolean;
   error: string | null;
   lastFetchedDashboardId: string | null; // Track last fetched dashboard to avoid re-fetch
+
+  // Reset all state to initial values (called on logout)
+  reset: () => void;
 
   // Computed (via getters)
   getCurrentDashboard: () => Dashboard | ProjectDashboard | null;
@@ -386,6 +391,20 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
   error: null,
   lastFetchedDashboardId: null,
 
+  // Reset all state to initial values
+  reset: () => {
+    set({
+      projects: [],
+      dashboards: [],
+      currentDashboardId: null,
+      currentProjectId: null,
+      isEditing: false,
+      isLoading: false,
+      error: null,
+      lastFetchedDashboardId: null,
+    });
+  },
+
   // Computed
   getCurrentDashboard: () => {
     const state = get();
@@ -453,7 +472,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       }));
       return dashboard;
     } catch (error) {
-      console.error('[fetchDashboard] Error:', error);
+      toast.error(i18n.t('dashboard.store.loadFailed'));
       set({ error: (error as Error).message, isLoading: false });
       return null;
     }
@@ -498,7 +517,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
         description: updates.description,
       });
     } catch (error) {
-      console.error('Failed to update project:', error);
+      toast.error(i18n.t('dashboard.store.updateProjectFailed'));
     }
   },
 
@@ -598,7 +617,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return localDashboard;
     } catch (error) {
-      console.error('Failed to save dashboard:', error);
+      toast.error(i18n.t('dashboard.store.saveFailed'));
       throw error;
     }
   },
@@ -701,7 +720,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
     const state = get();
     const dashboard = findDashboard(state, dashboardId);
     if (dashboard) {
-      dashboardsApi.update(dashboardId, { project_id: projectId }).catch(console.error);
+      dashboardsApi.update(dashboardId, { project_id: projectId }).catch(() => toast.error(i18n.t('dashboard.store.syncFailed')));
     }
   },
 
@@ -792,7 +811,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return dashboard;
     } catch (error) {
-      console.error('Failed to clone built-in dashboard:', error);
+      toast.error(i18n.t('dashboard.store.cloneFailed'));
       set({ error: (error as Error).message, isLoading: false });
       // Return null on failure - don't create local-only dashboard
       return null;
@@ -1204,7 +1223,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
       return newDashboard;
     } catch {
-      console.error('Failed to import dashboard');
+      toast.error(i18n.t('dashboard.store.importFailed'));
       return null;
     }
   },
@@ -1718,7 +1737,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       const data = JSON.parse(json);
 
       if (!validateGrafanaDashboard(data)) {
-        console.error('Invalid Grafana dashboard format');
+        toast.error(i18n.t('dashboard.store.invalidGrafanaFormat'));
         return null;
       }
 
@@ -1742,12 +1761,12 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
           ),
         }));
       } catch (error) {
-        console.error('Failed to sync Grafana import to backend:', error);
+        toast.error(i18n.t('dashboard.store.grafanaSyncFailed'));
       }
 
       return localDashboard;
     } catch (error) {
-      console.error('Failed to import Grafana dashboard:', error);
+      toast.error(i18n.t('dashboard.store.grafanaImportFailed'));
       return null;
     }
   },
@@ -1767,7 +1786,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       const compressed = await compressDashboardContent(dashboard);
       return compressed;
     } catch (error) {
-      console.error('Failed to compress dashboard:', error);
+      toast.error(i18n.t('dashboard.store.compressFailed'));
       // Fallback to uncompressed JSON
       return JSON.stringify(dashboard);
     }
@@ -1858,12 +1877,12 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
               d.id === newDashboard.id ? apiDashboardToLocal(apiDashboard) : d
             ),
           }));
-        }).catch(console.error);
+        }).catch(() => toast.error(i18n.t('dashboard.store.syncFailed')));
       }
 
       return newDashboard;
     } catch (error) {
-      console.error('Failed to import compressed dashboard:', error);
+      toast.error(i18n.t('dashboard.store.compressedImportFailed'));
       return null;
     }
   },
@@ -1888,7 +1907,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
         ratio: ratio,
       };
     } catch (error) {
-      console.error('Failed to get compression info:', error);
+      toast.error(i18n.t('dashboard.store.compressionInfoFailed'));
       return null;
     }
   },

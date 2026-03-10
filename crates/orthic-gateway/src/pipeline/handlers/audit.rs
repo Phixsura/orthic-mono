@@ -59,6 +59,8 @@ impl Handler<PipelineContext> for AuditHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        debug_!(logid = %ctx.logid, event_type = ?self.event_type, "audit handler started");
+
         let mut event = AuditEvent::new(self.event_type, ctx.logid.clone());
 
         // Populate from auth context if available

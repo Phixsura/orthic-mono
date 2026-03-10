@@ -25,10 +25,14 @@ import {
 import { usageApi, providersApi } from '@/api/console';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import {
+  type TimeRange,
+  getDateRange, getBucketSize,
+  formatCompactNumber, microCentsToDollars, formatDollars, formatPercent, formatLatency,
+  COLORS, PIE_COLORS, tooltipStyle,
+} from './costs/utils';
 
 // --- Types ---
-
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 
 interface ProvidersTabProps {
   timeRange: TimeRange;
@@ -47,99 +51,19 @@ interface ProviderMetrics {
   input_tokens: number;
   output_tokens: number;
   error_count: number;
-  success_rate: number;
-  availability: number;
+  success_rate: number | null;
+  availability: number | null;
   total_cost_micro_cents: number;
-  avg_latency_ms: number;
-  p95_latency_ms: number;
-  p99_latency_ms: number;
+  avg_latency_ms: number | null;
+  p95_latency_ms: number | null;
+  p99_latency_ms: number | null;
   trend: number[];
   latency_trend: number[];
-  change_pct: number;
+  change_pct: number | null;
   health_status: 'healthy' | 'degraded' | 'unhealthy';
-  health_score: number;
+  health_score: number | null;
   models: string[];
 }
-
-// --- Utility Functions ---
-
-function getDateRange(timeRange: TimeRange, customStart?: Date, customEnd?: Date): { start_date: string; end_date: string } {
-  if (timeRange === 'custom' && customStart && customEnd) {
-    return { start_date: customStart.toISOString(), end_date: customEnd.toISOString() };
-  }
-  const end = new Date();
-  const start = new Date();
-  switch (timeRange) {
-    case '15m': start.setMinutes(start.getMinutes() - 15); break;
-    case '1h': start.setHours(start.getHours() - 1); break;
-    case '6h': start.setHours(start.getHours() - 6); break;
-    case '24h': start.setHours(start.getHours() - 24); break;
-    case '7d': start.setDate(start.getDate() - 7); break;
-    case '30d': start.setDate(start.getDate() - 30); break;
-  }
-  return { start_date: start.toISOString(), end_date: end.toISOString() };
-}
-
-function getBucketSize(timeRange: TimeRange): 'hour' | 'day' | 'week' {
-  switch (timeRange) {
-    case '15m': case '1h': case '6h': case '24h': return 'hour';
-    case '7d': return 'day';
-    case '30d': return 'week';
-    default: return 'day';
-  }
-}
-
-function formatCompactNumber(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
-}
-
-function microCentsToDollars(microCents: number): number {
-  return microCents / 100_000_000;
-}
-
-function formatDollars(dollars: number): string {
-  if (dollars >= 1000) return `$${(dollars / 1000).toFixed(2)}K`;
-  if (dollars >= 1) return `$${dollars.toFixed(2)}`;
-  if (dollars >= 0.01) return `$${dollars.toFixed(4)}`;
-  return `$${dollars.toFixed(6)}`;
-}
-
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
-function formatLatency(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—';
-  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
-  return `${Math.round(ms)}ms`;
-}
-
-// --- Constants ---
-
-const COLORS = {
-  primary: '#6366F1',
-  success: '#10B981',
-  error: '#EF4444',
-  warning: '#F59E0B',
-  info: '#3B82F6',
-  purple: '#8B5CF6',
-  pink: '#EC4899',
-  cyan: '#06B6D4',
-};
-
-const PIE_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#64748B'];
-
-const tooltipStyle = {
-  backgroundColor: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-  fontSize: '12px',
-  padding: '8px 12px',
-};
 
 // Provider display names and colors
 const PROVIDER_CONFIG: Record<string, { name: string; color: string }> = {
@@ -323,9 +247,6 @@ export function ProvidersTab({
 }: ProvidersTabProps) {
   const { t } = useTranslation();
 
-  // Suppress unused variable warning
-  void _demoData;
-
   // Date range
   const dateRange = useMemo(
     () => getDateRange(timeRange, customStartDate, customEndDate),
@@ -387,17 +308,17 @@ export function ProvidersTab({
         input_tokens: 0,
         output_tokens: 0,
         error_count: 0,
-        success_rate: 100,
-        availability: 99.9,
+        success_rate: null,
+        availability: null,
         total_cost_micro_cents: 0,
-        avg_latency_ms: 0,
-        p95_latency_ms: 0,
-        p99_latency_ms: 0,
+        avg_latency_ms: null,
+        p95_latency_ms: null,
+        p99_latency_ms: null,
         trend: [],
         latency_trend: [],
-        change_pct: 0,
+        change_pct: null,
         health_status: 'healthy',
-        health_score: 100,
+        health_score: null,
         models: [],
       });
     });
@@ -416,17 +337,17 @@ export function ProvidersTab({
           input_tokens: 0,
           output_tokens: 0,
           error_count: 0,
-          success_rate: 100,
-          availability: 99.9,
+          success_rate: null,
+          availability: null,
           total_cost_micro_cents: 0,
-          avg_latency_ms: 0,
-          p95_latency_ms: 0,
-          p99_latency_ms: 0,
+          avg_latency_ms: null,
+          p95_latency_ms: null,
+          p99_latency_ms: null,
           trend: [],
           latency_trend: [],
-          change_pct: 0,
+          change_pct: null,
           health_status: 'healthy',
-          health_score: 100,
+          health_score: null,
           models: [],
         };
         metricsMap.set(providerId, existing);
@@ -442,36 +363,8 @@ export function ProvidersTab({
       }
     });
 
-    // Calculate derived metrics
-    metricsMap.forEach((metric) => {
-      // Success rate (mock some errors)
-      const mockErrorRate = Math.random() * 0.02; // 0-2% error rate
-      metric.error_count = Math.floor(metric.request_count * mockErrorRate);
-      metric.success_rate = metric.request_count > 0
-        ? ((metric.request_count - metric.error_count) / metric.request_count) * 100
-        : 100;
-
-      // Availability (simulate)
-      metric.availability = 99 + Math.random();
-
-      // Latency (mock)
-      metric.avg_latency_ms = 200 + Math.random() * 300;
-      metric.p95_latency_ms = metric.avg_latency_ms * 1.5;
-      metric.p99_latency_ms = metric.avg_latency_ms * 2;
-
-      // Health score
-      metric.health_score = Math.round(
-        (metric.success_rate * 0.4) +
-        (metric.availability * 0.4) +
-        (Math.max(0, 100 - (metric.avg_latency_ms / 10)) * 0.2)
-      );
-      metric.health_status = metric.health_score >= 95 ? 'healthy' : metric.health_score >= 80 ? 'degraded' : 'unhealthy';
-
-      // Trend data (mock)
-      metric.trend = Array(7).fill(0).map(() => Math.floor(Math.random() * metric.request_count / 7));
-      metric.latency_trend = Array(7).fill(0).map(() => metric.avg_latency_ms + (Math.random() - 0.5) * 100);
-      metric.change_pct = (Math.random() - 0.5) * 20;
-    });
+    // Note: error_rate, availability, latency, health_score, trend, and change_pct
+    // are not available from the API. They remain null/empty.
 
     return Array.from(metricsMap.values())
       .filter((m) => m.request_count > 0)
@@ -483,25 +376,13 @@ export function ProvidersTab({
     const totalProviders = providerMetrics.length;
     const totalRequests = providerMetrics.reduce((sum, p) => sum + p.request_count, 0);
     const totalTokens = providerMetrics.reduce((sum, p) => sum + p.total_tokens, 0);
-    const totalErrors = providerMetrics.reduce((sum, p) => sum + p.error_count, 0);
     const totalCost = providerMetrics.reduce((sum, p) => sum + p.total_cost_micro_cents, 0);
-    const avgLatency = providerMetrics.length > 0
-      ? providerMetrics.reduce((sum, p) => sum + p.avg_latency_ms, 0) / providerMetrics.length
-      : 0;
-    const avgAvailability = providerMetrics.length > 0
-      ? providerMetrics.reduce((sum, p) => sum + p.availability, 0) / providerMetrics.length
-      : 99.9;
-    const errorRate = totalRequests > 0 ? (totalErrors / totalRequests) * 100 : 0;
 
     return {
       totalProviders,
       totalRequests,
       totalTokens,
-      totalErrors,
       totalCost: microCentsToDollars(totalCost),
-      avgLatency,
-      avgAvailability,
-      errorRate,
     };
   }, [providerMetrics]);
 
@@ -516,12 +397,14 @@ export function ProvidersTab({
     value: microCentsToDollars(p.total_cost_micro_cents),
   }));
 
-  const latencyBarData = providerMetrics.map((p) => ({
-    name: p.provider_name,
-    avg: Math.round(p.avg_latency_ms),
-    p95: Math.round(p.p95_latency_ms),
-    p99: Math.round(p.p99_latency_ms),
-  }));
+  const latencyBarData = providerMetrics
+    .filter((p) => p.avg_latency_ms !== null)
+    .map((p) => ({
+      name: p.provider_name,
+      avg: Math.round(p.avg_latency_ms!),
+      p95: p.p95_latency_ms !== null ? Math.round(p.p95_latency_ms) : null,
+      p99: p.p99_latency_ms !== null ? Math.round(p.p99_latency_ms) : null,
+    }));
 
   const loading = providersListLoading || usageLoading;
   const chartLoading = timeseriesLoading && !isDemo;
@@ -535,7 +418,7 @@ export function ProvidersTab({
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <MetricCard
           title={t('metrics.totalProviders', 'Active Providers')}
           value={summary.totalProviders}
@@ -549,23 +432,9 @@ export function ProvidersTab({
           loading={loading}
         />
         <MetricCard
-          title={t('metrics.avgLatency', 'Avg Latency')}
-          value={formatLatency(summary.avgLatency)}
-          icon={Clock}
-          loading={loading}
-        />
-        <MetricCard
-          title={t('metrics.errorRate', 'Error Rate')}
-          value={formatPercent(summary.errorRate)}
-          icon={AlertTriangle}
-          variant={summary.errorRate <= 1 ? 'success' : summary.errorRate <= 5 ? 'warning' : 'error'}
-          loading={loading}
-        />
-        <MetricCard
-          title={t('metrics.avgAvailability', 'Avg Availability')}
-          value={formatPercent(summary.avgAvailability)}
-          icon={Shield}
-          variant={summary.avgAvailability >= 99.9 ? 'success' : summary.avgAvailability >= 99 ? 'warning' : 'error'}
+          title={t('metrics.totalTokens', 'Total Tokens')}
+          value={formatCompactNumber(summary.totalTokens)}
+          icon={Activity}
           loading={loading}
         />
         <MetricCard
@@ -594,45 +463,56 @@ export function ProvidersTab({
                     />
                     <span className="font-semibold text-slate-900">{provider.provider_name}</span>
                   </div>
-                  <HealthBadge score={provider.health_score} status={provider.health_status} />
+                  {provider.health_score !== null ? (
+                    <HealthBadge score={provider.health_score} status={provider.health_status} />
+                  ) : (
+                    <span className="text-xs text-slate-400">&mdash;</span>
+                  )}
                 </div>
 
                 <div className="space-y-3">
                   <div>
                     <div className="flex justify-between text-xs text-slate-500 mb-1">
-                      <span>Availability</span>
-                      <span>{formatPercent(provider.availability)}</span>
+                      <span>{t('metrics.providers.availability', 'Availability')}</span>
+                      <span>{provider.availability !== null ? formatPercent(provider.availability) : '\u2014'}</span>
                     </div>
-                    <AvailabilityGauge value={provider.availability} />
+                    {provider.availability !== null ? (
+                      <AvailabilityGauge value={provider.availability} />
+                    ) : (
+                      <div className="w-full h-4 bg-slate-100 rounded-full flex items-center justify-center">
+                        <span className="text-xs text-slate-400">&mdash;</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div>
-                      <div className="text-xs text-slate-500">Requests</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.requests', 'Requests')}</div>
                       <div className="font-mono font-medium">{formatCompactNumber(provider.request_count)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Avg Latency</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.avgLatency', 'Avg Latency')}</div>
                       <div className="font-mono font-medium">{formatLatency(provider.avg_latency_ms)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Success Rate</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.successRate', 'Success Rate')}</div>
                       <div className={cn(
                         "font-mono font-medium",
+                        provider.success_rate === null ? 'text-slate-400' :
                         provider.success_rate >= 99 ? 'text-emerald-600' :
                         provider.success_rate >= 95 ? 'text-amber-600' : 'text-rose-600'
                       )}>
-                        {formatPercent(provider.success_rate)}
+                        {provider.success_rate !== null ? formatPercent(provider.success_rate) : '\u2014'}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-slate-500">Cost</div>
+                      <div className="text-xs text-slate-500">{t('metrics.providers.cost', 'Cost')}</div>
                       <div className="font-mono font-medium">{formatDollars(microCentsToDollars(provider.total_cost_micro_cents))}</div>
                     </div>
                   </div>
 
                   <div>
-                    <div className="text-xs text-slate-500 mb-1">Models ({provider.models.length})</div>
+                    <div className="text-xs text-slate-500 mb-1">{t('metrics.providers.modelsCount', 'Models ({{num}})', { num: provider.models.length })}</div>
                     <div className="flex flex-wrap gap-1">
                       {provider.models.slice(0, 3).map((model) => (
                         <span key={model} className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-xs">
@@ -653,7 +533,7 @@ export function ProvidersTab({
           {providerMetrics.length === 0 && (
             <div className="col-span-full text-center py-8 text-slate-400">
               <Server className="w-12 h-12 mx-auto mb-2 opacity-30" />
-              No provider data available
+              {t('metrics.providers.noProviderData', 'No provider data available')}
             </div>
           )}
         </div>
@@ -724,22 +604,28 @@ export function ProvidersTab({
       <CollapsibleSection title={t('metrics.latencyComparison', 'Latency Comparison')} icon={Clock}>
         <ChartCard
           title={t('metrics.latencyByProvider', 'Latency by Provider')}
-          subtitle="Avg / P95 / P99"
+          subtitle={t('metrics.providers.latencySubtitle', 'Avg / P95 / P99')}
           loading={chartLoading}
           height={300}
         >
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={latencyBarData} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={true} vertical={false} />
-              <XAxis type="number" tickFormatter={(v) => `${v}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} />
-              <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} width={80} />
-              <RechartsTooltip contentStyle={tooltipStyle} formatter={(value: number) => `${value}ms`} />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="avg" name="Avg" fill={COLORS.primary} radius={[0, 4, 4, 0]} />
-              <Bar dataKey="p95" name="P95" fill={COLORS.warning} radius={[0, 4, 4, 0]} />
-              <Bar dataKey="p99" name="P99" fill={COLORS.error} radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {latencyBarData.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={latencyBarData} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={true} vertical={false} />
+                <XAxis type="number" tickFormatter={(v) => `${v}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} width={80} />
+                <RechartsTooltip contentStyle={tooltipStyle} formatter={(value: number) => `${value}ms`} />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar dataKey="avg" name="Avg" fill={COLORS.primary} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="p95" name="P95" fill={COLORS.warning} radius={[0, 4, 4, 0]} />
+                <Bar dataKey="p99" name="P99" fill={COLORS.error} radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              {t('metrics.providers.noLatencyData', 'Latency data not available from API')}
+            </div>
+          )}
         </ChartCard>
       </CollapsibleSection>
     </div>

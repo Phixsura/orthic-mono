@@ -129,26 +129,22 @@ pub struct SidecarConfigYaml {
 }
 
 fn default_sidecar_enabled() -> bool {
-    // Check for direct environment variable first
-    std::env::var("SIDECAR_ENABLED")
-        .or_else(|_| std::env::var("ORTHIC_SIDECAR__ENABLED"))
+    std::env::var("ORTHIC_SIDECAR__ENABLED")
         .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
         .unwrap_or(false)
 }
 
 fn default_sidecar_address() -> String {
-    // Check for direct environment variable first
-    std::env::var("SIDECAR_ADDRESS")
-        .or_else(|_| std::env::var("ORTHIC_SIDECAR__ADDRESS"))
+    std::env::var("ORTHIC_SIDECAR__ADDRESS")
         .unwrap_or_else(|_| "unix:///var/run/decryption-sidecar.sock".to_string())
 }
 
 fn default_sidecar_connect_timeout() -> u64 {
-    5000 // 5 seconds
+    5000 // 5s — fast-fail if sidecar is not reachable
 }
 
 fn default_sidecar_request_timeout() -> u64 {
-    10000 // 10 seconds
+    10000 // 10s — single AES-GCM decrypt should be sub-millisecond
 }
 
 fn default_sidecar_health_check() -> bool {
@@ -430,11 +426,11 @@ pub struct SignatureConfig {
 }
 
 fn default_timestamp_tolerance() -> u64 {
-    300 // 5 minutes
+    300 // 5 min — reject replayed requests older than this
 }
 
 fn default_nonce_ttl() -> u64 {
-    600 // 10 minutes
+    600 // 10 min — must exceed tolerance to catch all replays
 }
 
 impl Default for SignatureConfig {
@@ -565,11 +561,11 @@ pub struct TimeoutConfig {
 }
 
 fn default_connect_timeout() -> u64 {
-    10000 // 10 seconds
+    10000 // 10s — TCP connect to LLM provider
 }
 
 fn default_request_timeout() -> u64 {
-    120000 // 2 minutes for slow LLM responses
+    120000 // 2 min — includes streaming; long-context LLM calls can take 60s+
 }
 
 impl Default for TimeoutConfig {
@@ -680,6 +676,83 @@ impl Default for FilterConfig {
             pii: PiiConfig::default(),
             injection_action: default_injection_action(),
             sensitive_action: FilterAction::Disabled,
+        }
+    }
+}
+
+impl Config {
+    /// Validate all configuration sections.
+    ///
+    /// Call at startup to catch configuration errors early.
+    pub fn validate(&self) -> Result<(), String> {
+        let mut errors: Vec<String> = Vec::new();
+
+        // Server
+        if self.server.port == 0 {
+            errors.push("server.port must be greater than 0".into());
+        }
+        if self.server.host.is_empty() {
+            errors.push("server.host is required".into());
+        }
+
+        // Database
+        if self.database.url.is_empty() {
+            errors.push("database.url is required".into());
+        } else if !self.database.url.starts_with("postgres://")
+            && !self.database.url.starts_with("postgresql://")
+        {
+            errors.push("database.url must start with postgres:// or postgresql://".into());
+        }
+        if self.database.max_connections == 0 {
+            errors.push("database.max_connections must be greater than 0".into());
+        }
+        if self.database.min_connections > self.database.max_connections {
+            errors.push("database.min_connections must not exceed max_connections".into());
+        }
+
+        // Redis
+        if self.redis.url.is_empty() {
+            errors.push("redis.url is required".into());
+        } else if !self.redis.url.starts_with("redis://")
+            && !self.redis.url.starts_with("rediss://")
+        {
+            errors.push("redis.url must start with redis:// or rediss://".into());
+        }
+
+        // Encryption
+        if !self.encryption.enabled {
+            errors.push("encryption.enabled must be true".into());
+        }
+
+        // Reject known dev encryption key in production
+        if self.env == "production" {
+            const DEV_KEY: &str = "bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=";
+            if let Some(ref key) = self.encryption.master_key {
+                if key == DEV_KEY {
+                    errors.push(
+                        "encryption.master_key is the default dev key - generate a new key for production".into(),
+                    );
+                }
+            }
+        }
+
+        // Timeouts
+        if self.http_client.timeout.connect_ms == 0 {
+            errors.push("http_client.timeout.connect_ms must be greater than 0".into());
+        }
+        if self.http_client.timeout.request_ms == 0 {
+            errors.push("http_client.timeout.request_ms must be greater than 0".into());
+        }
+
+        // Tracing
+        if self.tracing.enabled && !(0.0..=1.0).contains(&self.tracing.sample_rate) {
+            errors.push("tracing.sample_rate must be between 0.0 and 1.0".into());
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
         }
     }
 }

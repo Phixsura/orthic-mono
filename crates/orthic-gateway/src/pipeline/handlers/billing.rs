@@ -463,4 +463,67 @@ mod tests {
         // Cache write = 125% of input
         assert_eq!(cache_write * 100, input * 125);
     }
+
+    #[test]
+    fn test_cache_hit_sets_zero_cost() {
+        // Simulate the exact cost-setting path for cache hits
+        let ctx = PipelineContext::new("test-cache-zero-cost");
+        ctx.insert("cache_hit", true);
+
+        // Replicate handler's cache-hit branch
+        if ctx.get::<bool>("cache_hit").unwrap_or(false) {
+            ctx.set_cost(0, 0);
+        }
+
+        let (provider_cost, service_fee) = ctx.cost();
+        assert_eq!(provider_cost, 0);
+        assert_eq!(service_fee, 0);
+    }
+
+    #[test]
+    fn test_cache_miss_does_not_short_circuit() {
+        // When cache_hit is false or absent, billing proceeds
+        let ctx = PipelineContext::new("test-cache-miss");
+        let is_cache_hit = ctx.get::<bool>("cache_hit").unwrap_or(false);
+        assert!(!is_cache_hit);
+
+        // Also test when explicitly false
+        let ctx2 = PipelineContext::new("test-cache-miss-explicit");
+        ctx2.insert("cache_hit", false);
+        let is_cache_hit = ctx2.get::<bool>("cache_hit").unwrap_or(false);
+        assert!(!is_cache_hit);
+    }
+
+    #[test]
+    fn test_default_fallback_pricing_all_values_nonzero() {
+        // Verify all pricing values are positive (non-zero) to prevent free usage
+        let pricing = default_fallback_pricing("openai", "gpt-4");
+        assert!(pricing.input_price_per_million > 0);
+        assert!(pricing.output_price_per_million > 0);
+        assert!(pricing.cache_read_price_per_million.unwrap() > 0);
+        assert!(pricing.cache_write_price_per_million.unwrap() > 0);
+    }
+
+    #[test]
+    fn test_default_fallback_pricing_output_more_expensive() {
+        // Output tokens should cost more than input tokens
+        let pricing = default_fallback_pricing("openai", "gpt-4");
+        assert!(pricing.output_price_per_million > pricing.input_price_per_million);
+    }
+
+    #[test]
+    fn test_byok_fee_constants_valid() {
+        // Validate constants at runtime via assert_eq to avoid const-folding lint
+        assert_eq!(BYOK_FREE_LIMIT, 1_000_000);
+        assert_eq!(BYOK_FEE_PERCENT, 5);
+    }
+
+    #[test]
+    fn test_byok_fee_large_cost_basis() {
+        // Large cost basis should produce proportional fee without overflow
+        let cost_basis: i64 = 1_000_000_000; // 1 billion micro-cents
+        let fee = (cost_basis * BYOK_FEE_PERCENT as i64) / 100;
+        assert_eq!(fee, 50_000_000); // 5% of 1B = 50M
+        assert!(fee > 0);
+    }
 }

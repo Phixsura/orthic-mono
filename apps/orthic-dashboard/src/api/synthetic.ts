@@ -1,48 +1,18 @@
 import { consoleApi } from './client';
+import type { components } from './types/console';
 
-// ==================== Types ====================
+// ==================== Types (from generated OpenAPI schema) ====================
 
-export interface ScenarioOverrides {
-  latency_ms?: [number, number];
-  tokens?: [number, number];
-  error_rate?: number;
-  error_type?: string;
-}
+export type ScenarioOverrides = components['schemas']['ScenarioOverridesDto'];
+export type ScenarioConfig = components['schemas']['ScenarioConfigDto'];
+export type SyntheticStats = components['schemas']['SyntheticStatsDto'];
+export type SyntheticConfig = components['schemas']['SyntheticConfigResponse'];
+export type SyntheticStatus = components['schemas']['SyntheticStatusResponse'];
+export type StartSyntheticRequest = components['schemas']['StartSyntheticRequest'];
+export type SyntheticActionResponse = components['schemas']['SyntheticActionResponse'];
 
-export interface ScenarioConfig {
-  scenario_id: string;
-  weight: number;
-  overrides?: ScenarioOverrides;
-}
-
-export interface SyntheticStats {
-  success_count: number;
-  error_count: number;
-  total_tokens: number;
-  avg_latency_ms: number;
-}
-
-export interface SyntheticConfig {
-  id: string;
-  workspace_id: string;
-  enabled: boolean;
-  requests_per_minute: number;
-  scenarios: ScenarioConfig[];
-  route_id?: string;
-  api_key_id?: string;
-  is_running: boolean;
-  started_at?: string;
-  stopped_at?: string;
-  requests_sent: number;
-  stats?: SyntheticStats;
-}
-
-export interface SyntheticStatus {
-  enabled: boolean;
-  is_running: boolean;
-  config?: SyntheticConfig;
-}
-
+// Hand-written: ScenarioTemplate is not exposed in the OpenAPI schema (backend returns
+// it from a non-DTO internal list). Keep hand-written until the backend adds a DTO.
 export interface ScenarioTemplate {
   id: string;
   name: string;
@@ -52,20 +22,8 @@ export interface ScenarioTemplate {
   is_system: boolean;
 }
 
-export interface StartSyntheticRequest {
-  requests_per_minute: number;
-  scenarios: ScenarioConfig[];
-  route_id?: string;
-  api_key_id?: string;
-}
-
-export interface UpdateSyntheticRequest {
-  requests_per_minute?: number;
-  scenarios?: ScenarioConfig[];
-  route_id?: string;
-  api_key_id?: string;
-}
-
+// Hand-written: TestSyntheticRequest/Response are not in the OpenAPI schema.
+// The /synthetic/test endpoint is not documented via utoipa.
 export interface TestSyntheticRequest {
   scenario_id: string;
   overrides?: ScenarioOverrides;
@@ -84,23 +42,12 @@ export interface TestSyntheticResponse {
   metrics_recorded: string[];
 }
 
-export interface SyntheticActionResponse {
-  success: boolean;
-  message: string;
-}
-
 // ==================== API ====================
 
 export const syntheticApi = {
   /** Get current synthetic traffic status */
   getStatus: async () => {
     const response = await consoleApi.get<SyntheticStatus>('/synthetic/status');
-    return response.data;
-  },
-
-  /** Get current synthetic traffic config */
-  getConfig: async () => {
-    const response = await consoleApi.get<SyntheticConfig>('/synthetic/config');
     return response.data;
   },
 
@@ -123,27 +70,10 @@ export const syntheticApi = {
     return response.data;
   },
 
-  /** Update synthetic traffic config */
-  update: async (data: UpdateSyntheticRequest) => {
-    const response = await consoleApi.patch<SyntheticConfig>('/synthetic/config', data);
-    return response.data;
-  },
-
   /** Send a single test request */
   test: async (data: TestSyntheticRequest) => {
     const response = await consoleApi.post<TestSyntheticResponse>('/synthetic/test', data);
     return response.data;
   },
 
-  /** Enable synthetic traffic feature */
-  enable: async () => {
-    const response = await consoleApi.post<SyntheticActionResponse>('/synthetic/enable');
-    return response.data;
-  },
-
-  /** Disable synthetic traffic feature */
-  disable: async () => {
-    const response = await consoleApi.post<SyntheticActionResponse>('/synthetic/disable');
-    return response.data;
-  },
 };

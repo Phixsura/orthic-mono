@@ -6,7 +6,7 @@
 -- ============================================================
 CREATE TABLE identity_providers (
     id VARCHAR(64) PRIMARY KEY,                     -- idp_xxx
-    organization_id VARCHAR(32) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     protocol VARCHAR(16) NOT NULL,                  -- oidc, saml
     status VARCHAR(32) NOT NULL DEFAULT 'inactive', -- inactive, active, disabled

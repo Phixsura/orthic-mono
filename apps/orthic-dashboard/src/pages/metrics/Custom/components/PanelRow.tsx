@@ -8,7 +8,7 @@
  * - Remove panel from row support
  */
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -65,6 +65,15 @@ export function PanelRow({
   const [isDragOverRow, setIsDragOverRow] = useState(false);
   const clickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clickCountRef = useRef(0);
+
+  // Clean up double-click detection timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (clickTimeoutRef.current) {
+        clearTimeout(clickTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleTitleSave = () => {
     if (title.trim() && title !== row.title) {
@@ -129,18 +138,12 @@ export function PanelRow({
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
-      console.log('[PanelRow.handleDrop] Drop event received on row', {
-        rowId: row.id,
-        rowTitle: row.title,
-      });
-
       // Check if the drop is on a panel inside the row
       const target = e.target as HTMLElement;
       const isPanelCard = target.closest('[data-panel-card]');
 
       // If dropping on a panel, let the panel handle it
       if (isPanelCard) {
-        console.log('[PanelRow.handleDrop] Dropping on panel inside row, letting panel handle');
         return;
       }
 
@@ -152,25 +155,14 @@ export function PanelRow({
       const panelId = e.dataTransfer.getData('application/panel-id');
       const rowId = e.dataTransfer.getData('application/row-id');
 
-      console.log('[PanelRow.handleDrop] Processing drop', {
-        panelId,
-        rowId,
-        hasOnDropPanel: !!onDropPanel,
-        hasOnDropRow: !!onDropRow,
-      });
-
       // Handle drops on the row header
       if (panelId && onDropPanel) {
-        console.log('[PanelRow] Calling onDropPanel with panelId:', panelId);
         onDropPanel(panelId);
       } else if (rowId && onDropRow) {
-        console.log('[PanelRow] Calling onDropRow with rowId:', rowId);
         onDropRow(rowId);
-      } else {
-        console.log('[PanelRow] No handler called - panelId:', panelId, 'rowId:', rowId);
       }
     },
-    [onDropPanel, onDropRow, row.id, row.title]
+    [onDropPanel, onDropRow]
   );
 
   return (
@@ -191,7 +183,7 @@ export function PanelRow({
         onDrop={handleDrop}
       >
         {/* Collapse icon */}
-        <button className="p-0.5 text-gray-500 dark:text-gray-400">
+        <button className="p-0.5 text-gray-500 dark:text-gray-400" title={row.collapsed ? t('common.expand') : t('common.collapse')}>
           {row.collapsed ? (
             <ChevronRight className="w-4 h-4" />
           ) : (
@@ -229,7 +221,7 @@ export function PanelRow({
 
         {/* Panel count */}
         <span className="text-xs text-gray-500 dark:text-gray-400">
-          {panels.length} {panels.length === 1 ? 'panel' : 'panels'}
+          {t('metrics.panelCount', { count: panels.length })}
         </span>
 
         {/* Menu */}
@@ -252,7 +244,10 @@ export function PanelRow({
                   setMenuOpen(false);
                 }}
               />
-              <div className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]">
+              <div
+                className="absolute right-0 top-full mt-1 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 min-w-[120px]"
+                onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}
+              >
                 <button
                   onClick={(e) => {
                     e.stopPropagation();

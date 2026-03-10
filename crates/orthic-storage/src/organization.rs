@@ -7,6 +7,11 @@ use crate::models::{
 };
 use crate::{DbPool, StorageError};
 
+const ORG_COLUMNS: &str = "id, name, slug, owner_user_id, org_type, description, logo_url, \
+    website, settings, max_members, max_routes, max_api_keys, \
+    allowed_email_domains, security_policy, sso_required, status, \
+    deleted_at, created_at, updated_at";
+
 /// Storage operations for organizations and teams.
 #[derive(Clone)]
 pub struct OrganizationStore {
@@ -28,9 +33,11 @@ impl OrganizationStore {
     ) -> Result<Vec<Organization>, StorageError> {
         sqlx::query_as::<_, Organization>(
             r#"
-            SELECT o.id, o.name, o.slug, o.owner_user_id, o.settings,
+            SELECT o.id, o.name, o.slug, o.owner_user_id, o.org_type,
+                   o.description, o.logo_url, o.website, o.settings,
                    o.max_members, o.max_routes, o.max_api_keys,
-                   o.status, o.created_at, o.updated_at
+                   o.allowed_email_domains, o.security_policy, o.sso_required,
+                   o.status, o.deleted_at, o.created_at, o.updated_at
             FROM organizations o
             LEFT JOIN organization_members m ON o.id = m.organization_id
             WHERE o.owner_user_id = $1 OR m.user_id = $1
@@ -45,15 +52,9 @@ impl OrganizationStore {
     }
 
     pub async fn get_organization(&self, id: &str) -> Result<Organization, StorageError> {
-        sqlx::query_as::<_, Organization>(
-            r#"
-            SELECT id, name, slug, owner_user_id, settings,
-                   max_members, max_routes, max_api_keys,
-                   status, created_at, updated_at
-            FROM organizations
-            WHERE id = $1
-            "#,
-        )
+        sqlx::query_as::<_, Organization>(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1"
+        ))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -61,15 +62,9 @@ impl OrganizationStore {
     }
 
     pub async fn get_organization_by_slug(&self, slug: &str) -> Result<Organization, StorageError> {
-        sqlx::query_as::<_, Organization>(
-            r#"
-            SELECT id, name, slug, owner_user_id, settings,
-                   max_members, max_routes, max_api_keys,
-                   status, created_at, updated_at
-            FROM organizations
-            WHERE slug = $1
-            "#,
-        )
+        sqlx::query_as::<_, Organization>(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE slug = $1"
+        ))
         .bind(slug)
         .fetch_optional(&self.pool)
         .await?
@@ -86,9 +81,10 @@ impl OrganizationStore {
             INSERT INTO organizations
                 (id, name, slug, owner_user_id, settings, max_members, max_routes, max_api_keys)
             VALUES ($1, $2, $3, $4, $5, COALESCE($6, 100), COALESCE($7, 50), COALESCE($8, 100))
-            RETURNING id, name, slug, owner_user_id, settings,
-                      max_members, max_routes, max_api_keys,
-                      status, created_at, updated_at
+            RETURNING id, name, slug, owner_user_id, org_type, description,
+                      logo_url, website, settings, max_members, max_routes, max_api_keys,
+                      allowed_email_domains, security_policy, sso_required,
+                      status, deleted_at, created_at, updated_at
             "#,
         )
         .bind(&id)
@@ -119,9 +115,10 @@ impl OrganizationStore {
                 status = COALESCE($4, status),
                 updated_at = NOW()
             WHERE id = $1
-            RETURNING id, name, slug, owner_user_id, settings,
-                      max_members, max_routes, max_api_keys,
-                      status, created_at, updated_at
+            RETURNING id, name, slug, owner_user_id, org_type, description,
+                      logo_url, website, settings, max_members, max_routes, max_api_keys,
+                      allowed_email_domains, security_policy, sso_required,
+                      status, deleted_at, created_at, updated_at
             "#,
         )
         .bind(id)
@@ -280,9 +277,9 @@ impl OrganizationStore {
         user_id: &str,
     ) -> Result<Option<String>, StorageError> {
         // Check if owner first
-        let org: Option<Organization> = sqlx::query_as(
-            "SELECT id, name, slug, owner_user_id, settings, max_members, max_routes, max_api_keys, status, created_at, updated_at FROM organizations WHERE id = $1 AND owner_user_id = $2",
-        )
+        let org: Option<Organization> = sqlx::query_as(&format!(
+            "SELECT {ORG_COLUMNS} FROM organizations WHERE id = $1 AND owner_user_id = $2"
+        ))
         .bind(org_id)
         .bind(user_id)
         .fetch_optional(&self.pool)

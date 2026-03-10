@@ -133,26 +133,24 @@ async fn start_traffic(
 ) -> Result<Json<SyntheticActionResponse>, ConsoleError> {
     // Validate request
     if req.requests_per_minute < 1 || req.requests_per_minute > 1000 {
-        return Ok(Json(SyntheticActionResponse {
-            success: false,
-            message: "requests_per_minute must be between 1 and 1000".to_string(),
-        }));
+        return Err(ConsoleError::validation_error(
+            "requests_per_minute must be between 1 and 1000",
+        ));
     }
 
     if req.scenarios.is_empty() {
-        return Ok(Json(SyntheticActionResponse {
-            success: false,
-            message: "At least one scenario is required".to_string(),
-        }));
+        return Err(ConsoleError::validation_error(
+            "At least one scenario is required",
+        ));
     }
 
     // Validate weights sum to approximately 1.0
     let total_weight: f64 = req.scenarios.iter().map(|s| s.weight).sum();
     if !(0.99..=1.01).contains(&total_weight) {
-        return Ok(Json(SyntheticActionResponse {
-            success: false,
-            message: format!("Scenario weights must sum to 1.0, got {}", total_weight),
-        }));
+        return Err(ConsoleError::validation_error(format!(
+            "Scenario weights must sum to 1.0, got {}",
+            total_weight
+        )));
     }
 
     // Create or update config
@@ -221,28 +219,26 @@ async fn update_config(
     // Validate requests_per_minute if provided
     if let Some(rpm) = req.requests_per_minute {
         if !(1..=1000).contains(&rpm) {
-            return Ok(Json(SyntheticActionResponse {
-                success: false,
-                message: "requests_per_minute must be between 1 and 1000".to_string(),
-            }));
+            return Err(ConsoleError::validation_error(
+                "requests_per_minute must be between 1 and 1000",
+            ));
         }
     }
 
     // Validate weights if scenarios provided
     if let Some(ref scenarios) = req.scenarios {
         if scenarios.is_empty() {
-            return Ok(Json(SyntheticActionResponse {
-                success: false,
-                message: "At least one scenario is required".to_string(),
-            }));
+            return Err(ConsoleError::validation_error(
+                "At least one scenario is required",
+            ));
         }
 
         let total_weight: f64 = scenarios.iter().map(|s| s.weight).sum();
         if !(0.99..=1.01).contains(&total_weight) {
-            return Ok(Json(SyntheticActionResponse {
-                success: false,
-                message: format!("Scenario weights must sum to 1.0, got {}", total_weight),
-            }));
+            return Err(ConsoleError::validation_error(format!(
+                "Scenario weights must sum to 1.0, got {}",
+                total_weight
+            )));
         }
     }
 

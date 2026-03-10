@@ -43,10 +43,13 @@ ingress:
   enabled: true
   className: nginx
   host: api.orthic.local
-  # tls:
-  #   - secretName: orthic-tls
-  #     hosts:
-  #       - api.orthic.local
+  # Uncomment and set annotations for cert-manager auto-provisioning:
+  # annotations:
+  #   cert-manager.io/cluster-issuer: letsencrypt-prod
+  tls:
+    - secretName: orthic-tls
+      hosts:
+        - api.orthic.local
 
 postgresql:
   enabled: true

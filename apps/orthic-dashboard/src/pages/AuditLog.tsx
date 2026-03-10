@@ -18,11 +18,19 @@ import {
 } from 'lucide-react';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 
+const ACTION_ICON_KEYWORDS: [string, typeof Globe][] = [
+  ['login', Shield],
+  ['auth', Shield],
+  ['key', Key],
+  ['user', User],
+  ['settings', Settings],
+  ['config', Settings],
+];
+
 function getActionIcon(action: string) {
-  if (action.includes('login') || action.includes('auth')) return Shield;
-  if (action.includes('key')) return Key;
-  if (action.includes('user')) return User;
-  if (action.includes('settings') || action.includes('config')) return Settings;
+  for (const [keyword, icon] of ACTION_ICON_KEYWORDS) {
+    if (action.includes(keyword)) return icon;
+  }
   return Globe;
 }
 
@@ -175,8 +183,8 @@ export function AuditLogPage() {
                           <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100">
                             <User className="h-3.5 w-3.5 text-slate-500" />
                           </div>
-                          <span className="text-sm text-slate-900">
-                            {entry.actor_id.slice(0, 12)}...
+                          <span className="text-sm text-slate-900 font-mono cursor-help" title={entry.actor_id}>
+                            {entry.actor_id.slice(0, 8)}
                           </span>
                         </div>
                       </td>
@@ -192,9 +200,9 @@ export function AuditLogPage() {
                             {entry.resource_type}
                           </span>
                           {entry.resource_id && (
-                            <code className="ml-1 text-xs text-slate-400">
-                              {entry.resource_id.slice(0, 12)}...
-                            </code>
+                            <span className="text-sm text-slate-500 font-mono cursor-help" title={entry.resource_id}>
+                              {entry.resource_id.slice(0, 8)}
+                            </span>
                           )}
                         </div>
                       </td>

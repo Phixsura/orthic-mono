@@ -1,4 +1,4 @@
-import { forwardRef, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from 'react';
+import { forwardRef, useId, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 import { AlertCircle } from 'lucide-react';
 
@@ -12,11 +12,13 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ className, label, error, hint, leftIcon, rightIcon, ...props }, ref) => {
+  ({ className, label, error, hint, leftIcon, rightIcon, id: externalId, ...props }, ref) => {
+    const generatedId = useId();
+    const inputId = externalId || generatedId;
     return (
       <div className="w-full">
         {label && (
-          <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
+          <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
         )}
         <div className="relative">
           {leftIcon && (
@@ -26,6 +28,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
           <input
             ref={ref}
+            id={inputId}
             className={cn(
               'w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400',
               'transition-all focus:outline-none focus:ring-2',
@@ -44,7 +47,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
         </div>
         {error && (
-          <p className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
+          <p role="alert" className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
             <AlertCircle className="h-4 w-4" />
             {error}
           </p>
@@ -65,14 +68,17 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 }
 
 const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, label, error, hint, ...props }, ref) => {
+  ({ className, label, error, hint, id: externalId, ...props }, ref) => {
+    const generatedId = useId();
+    const textareaId = externalId || generatedId;
     return (
       <div className="w-full">
         {label && (
-          <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
+          <label htmlFor={textareaId} className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
         )}
         <textarea
           ref={ref}
+          id={textareaId}
           className={cn(
             'w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400',
             'transition-all focus:outline-none focus:ring-2',
@@ -85,7 +91,7 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           {...props}
         />
         {error && (
-          <p className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
+          <p role="alert" className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
             <AlertCircle className="h-4 w-4" />
             {error}
           </p>
@@ -107,14 +113,17 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, hint, options, ...props }, ref) => {
+  ({ className, label, error, hint, options, id: externalId, ...props }, ref) => {
+    const generatedId = useId();
+    const selectId = externalId || generatedId;
     return (
       <div className="w-full">
         {label && (
-          <label className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
+          <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-slate-700">{label}</label>
         )}
         <select
           ref={ref}
+          id={selectId}
           className={cn(
             'w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900',
             'transition-all focus:outline-none focus:ring-2',
@@ -133,7 +142,7 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(
           ))}
         </select>
         {error && (
-          <p className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
+          <p role="alert" className="mt-1.5 flex items-center gap-1 text-sm text-rose-600">
             <AlertCircle className="h-4 w-4" />
             {error}
           </p>

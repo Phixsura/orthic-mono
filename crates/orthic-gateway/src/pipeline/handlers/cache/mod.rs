@@ -18,10 +18,4 @@ mod redis;
 
 pub use backend::{CacheBackend, CachedResponse, TieredCache, TieredCacheStats};
 pub use handlers::{CacheLookupHandler, CacheStoreHandler};
-#[allow(unused_imports)]
-pub use redis::{create_redis_cache, RedisCache};
-
-/// Re-export redis_backend module for backwards compatibility.
-pub mod redis_backend {
-    pub use super::redis::{create_redis_cache, RedisCache};
-}
+pub use redis::RedisCache;

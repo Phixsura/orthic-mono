@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime, copyToClipboard, formatNumber, formatCurrency, cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
+import { getTimezone, getDateLocale } from '@/i18n';
 import {
   TimeRangeSelector,
   TimeRange,
@@ -58,7 +60,10 @@ const COMMON_TAGS = ['production', 'staging', 'internal', 'customer-facing', 'en
 // Main Component
 // ============================================================================
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved route edits.
 export function RouteEditPage() {
+  const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -74,6 +79,7 @@ export function RouteEditPage() {
   const [deleteConfigConfirmOpen, setDeleteConfigConfirmOpen] = useState(false);
   const [selectedConfigId, setSelectedConfigId] = useState<string | null>(null);
   const [expandedConfigs, setExpandedConfigs] = useState<Set<string>>(new Set());
+  const [activateConfirmConfigId, setActivateConfirmConfigId] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRange>(() => createTimeRange('24h'));
 
   const dateRangeParams = getDateRangeParams(timeRange);
@@ -112,17 +118,20 @@ export function RouteEditPage() {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       setIsEditingInfo(false);
-      toast.success('Route updated');
+      toast.success(t('routes.routeUpdated'));
     },
-    onError: (err: Error) => toast.error(`Failed: ${err.message}`),
+    onError: (err: Error) => toast.error(t('routes.updateFailed', { message: err.message })),
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => routesApi.delete(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
-      toast.success('Route deleted');
+      toast.success(t('routes.routeDeleted'));
       navigate('/gateway?tab=routes');
+    },
+    onError: () => {
+      toast.error(t('routes.deleteFailed'));
     },
   });
 
@@ -132,13 +141,20 @@ export function RouteEditPage() {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
       queryClient.invalidateQueries({ queryKey: ['routes'] });
     },
+    onError: () => {
+      toast.error(t('routes.toggleFailed'));
+    },
   });
 
   const activateConfigMutation = useMutation({
     mutationFn: (configId: string) => routesApi.activateConfig(id!, configId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
-      toast.success('Version activated');
+      setActivateConfirmConfigId(null);
+      toast.success(t('routes.versionActivated'));
+    },
+    onError: () => {
+      toast.error(t('routes.configActivateFailed'));
     },
   });
 
@@ -148,7 +164,10 @@ export function RouteEditPage() {
       queryClient.invalidateQueries({ queryKey: ['route', id] });
       setDeleteConfigConfirmOpen(false);
       setSelectedConfigId(null);
-      toast.success('Version deleted');
+      toast.success(t('routes.versionDeleted'));
+    },
+    onError: () => {
+      toast.error(t('routes.configDeleteFailed'));
     },
   });
 
@@ -165,7 +184,7 @@ export function RouteEditPage() {
 
   const saveInfo = () => {
     if (!editForm.name.trim()) {
-      toast.error('Name is required');
+      toast.error(t('routes.nameRequired'));
       return;
     }
     updateMutation.mutate({
@@ -198,7 +217,7 @@ export function RouteEditPage() {
 
   const handleCopy = async (text: string) => {
     const success = await copyToClipboard(text);
-    if (success) toast.success('Copied');
+    if (success) toast.success(t('routes.copied'));
   };
 
   const handleCreateVersion = () => {
@@ -224,9 +243,9 @@ export function RouteEditPage() {
     return (
       <div className="flex flex-col items-center justify-center py-16">
         <AlertCircle className="h-12 w-12 text-gray-400" />
-        <h2 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">Route not found</h2>
+        <h2 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">{t('routes.notFound')}</h2>
         <Button className="mt-4" onClick={() => navigate('/gateway?tab=routes')}>
-          Back to Routes
+          {t('routes.backToRoutes')}
         </Button>
       </div>
     );
@@ -261,16 +280,16 @@ export function RouteEditPage() {
                     className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xl font-bold focus:border-primary-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800"
                     autoFocus
                   />
-                  <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50">
+                  <button onClick={saveInfo} className="rounded-lg p-1.5 text-green-600 hover:bg-green-50" title={t('common.save')}>
                     <Check className="h-5 w-5" />
                   </button>
-                  <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100">
+                  <button onClick={() => setIsEditingInfo(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100" title={t('common.cancel')}>
                     <X className="h-5 w-5" />
                   </button>
                 </div>
                 {/* Tags Editor */}
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-gray-500">Tags</label>
+                  <label className="text-xs font-medium text-gray-500">{t('routes.tags')}</label>
                   {editForm.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {editForm.tags.map((tag) => (
@@ -293,7 +312,7 @@ export function RouteEditPage() {
                   <div className="flex gap-2">
                     <input
                       type="text"
-                      placeholder="Add tag..."
+                      placeholder={t('routes.addTagPlaceholder')}
                       value={tagInput}
                       onChange={(e) => setTagInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -323,15 +342,15 @@ export function RouteEditPage() {
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{route.name}</h1>
                 <StatusBadge status={route.enabled ? 'active' : 'inactive'}>
-                  {route.enabled ? 'Active' : 'Disabled'}
+                  {route.enabled ? t('common.active') : t('common.disabled')}
                 </StatusBadge>
-                <button onClick={startEditingInfo} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                <button onClick={startEditingInfo} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" title={t('common.edit')}>
                   <Edit2 className="h-4 w-4" />
                 </button>
               </div>
             )}
             <p className="mt-1 text-sm text-gray-500">
-              {route.configs.length} version{route.configs.length !== 1 ? 's' : ''} • Created {formatRelativeTime(route.created_at)}
+              {t('routes.versionCount', { count: route.configs.length })} • {t('routes.created')} {formatRelativeTime(route.created_at)}
             </p>
             {/* Tags Display (Read-only) */}
             {!isEditingInfo && route.tags && route.tags.length > 0 && (
@@ -350,10 +369,10 @@ export function RouteEditPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => toggleMutation.mutate(!route.enabled)} loading={toggleMutation.isPending}>
-            {route.enabled ? 'Disable' : 'Enable'}
+            {route.enabled ? t('common.disable') : t('common.enable')}
           </Button>
           <Button variant="danger" onClick={() => setDeleteConfirmOpen(true)}>
-            Delete
+            {t('common.delete')}
           </Button>
         </div>
       </div>
@@ -362,7 +381,7 @@ export function RouteEditPage() {
       <Card>
         <div className="p-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">API Usage</h3>
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('routes.apiUsage')}</h3>
             <button onClick={() => handleCopy(`model="${route.name}"`)} className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-600">
               <Copy className="h-4 w-4" />
             </button>
@@ -379,7 +398,7 @@ export function RouteEditPage() {
       <div className="space-y-4">
         {/* Time Range Selector */}
         <div className="flex items-center justify-between">
-          <h2 className={cn('text-lg font-semibold', theme.text_primary)}>Usage Analytics</h2>
+          <h2 className={cn('text-lg font-semibold', theme.text_primary)}>{t('routes.usageAnalytics')}</h2>
           <TimeRangeSelector
             value={timeRange}
             onChange={setTimeRange}
@@ -393,7 +412,7 @@ export function RouteEditPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className={cn('text-xs font-medium', theme.text_secondary)}>Requests</p>
+                <p className={cn('text-xs font-medium', theme.text_secondary)}>{t('routes.requestCount')}</p>
                 <p className={cn('mt-1 text-2xl font-bold tabular-nums', theme.text_primary)}>
                   {usageLoading ? (
                     <span className="inline-block h-7 w-16 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
@@ -412,7 +431,7 @@ export function RouteEditPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className={cn('text-xs font-medium', theme.text_secondary)}>Tokens</p>
+                <p className={cn('text-xs font-medium', theme.text_secondary)}>{t('routes.tokens')}</p>
                 <p className={cn('mt-1 text-2xl font-bold tabular-nums', theme.text_primary)}>
                   {usageLoading ? (
                     <span className="inline-block h-7 w-16 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
@@ -431,7 +450,7 @@ export function RouteEditPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className={cn('text-xs font-medium', theme.text_secondary)}>Cost</p>
+                <p className={cn('text-xs font-medium', theme.text_secondary)}>{t('routes.cost')}</p>
                 <p className={cn('mt-1 text-2xl font-bold tabular-nums', theme.text_primary)}>
                   {usageLoading ? (
                     <span className="inline-block h-7 w-16 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
@@ -450,7 +469,7 @@ export function RouteEditPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className={cn('text-xs font-medium', theme.text_secondary)}>Avg Latency</p>
+                <p className={cn('text-xs font-medium', theme.text_secondary)}>{t('routes.avgLatency')}</p>
                 <p className={cn('mt-1 text-2xl font-bold tabular-nums', theme.text_primary)}>
                   {usageLoading ? (
                     <span className="inline-block h-7 w-16 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
@@ -471,8 +490,8 @@ export function RouteEditPage() {
         {/* Request Volume Chart */}
         <Card>
           <div className="border-b border-gray-100 px-5 py-4 dark:border-gray-800">
-            <h3 className={cn('font-semibold', theme.text_primary)}>Request Volume</h3>
-            <p className={cn('text-sm', theme.text_tertiary)}>Requests over time</p>
+            <h3 className={cn('font-semibold', theme.text_primary)}>{t('routes.requestVolume')}</h3>
+            <p className={cn('text-sm', theme.text_tertiary)}>{t('routes.requestsOverTime')}</p>
           </div>
           <div className="p-5">
             <div className="h-56">
@@ -500,8 +519,8 @@ export function RouteEditPage() {
                         const date = new Date(value);
                         const bucketSize = getGranularity(timeRange);
                         return bucketSize === 'hour'
-                          ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' })
-                          : date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
+                          ? date.toLocaleTimeString(getDateLocale(), { hour: '2-digit', minute: '2-digit', timeZone: getTimezone() })
+                          : date.toLocaleDateString(getDateLocale(), { month: 'short', day: 'numeric', timeZone: getTimezone() });
                       }}
                       tick={{ fill: theme.mode === 'light' ? '#9ca3af' : '#6b7280', fontSize: 11 }}
                       axisLine={false}
@@ -520,8 +539,8 @@ export function RouteEditPage() {
                         borderRadius: '8px',
                         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
                       }}
-                      labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                      formatter={(value: number) => [formatNumber(value), 'Requests']}
+                      labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
+                      formatter={(value: number) => [formatNumber(value), t('routes.requestCount')]}
                     />
                     <Area
                       type="monotone"
@@ -536,9 +555,9 @@ export function RouteEditPage() {
               ) : (
                 <div className="flex h-full flex-col items-center justify-center">
                   <BarChart3 className={cn('h-10 w-10', theme.text_tertiary)} />
-                  <p className={cn('mt-3 font-medium', theme.text_secondary)}>No data yet</p>
+                  <p className={cn('mt-3 font-medium', theme.text_secondary)}>{t('routes.noDataYet')}</p>
                   <p className={cn('mt-1 text-sm', theme.text_tertiary)}>
-                    Make requests to this route to see analytics
+                    {t('routes.noDataYetDesc')}
                   </p>
                 </div>
               )}
@@ -554,12 +573,12 @@ export function RouteEditPage() {
             <div className="flex items-center gap-3">
               <History className="h-5 w-5 text-gray-400" />
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Version History</h2>
-                <p className="text-sm text-gray-500">Manage configuration versions</p>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{t('routes.versionHistory')}</h2>
+                <p className="text-sm text-gray-500">{t('routes.manageVersions')}</p>
               </div>
             </div>
             <Button onClick={handleCreateVersion} icon={<Plus className="h-4 w-4" />}>
-              New Version
+              {t('routes.newVersion')}
             </Button>
           </div>
         </div>
@@ -568,9 +587,9 @@ export function RouteEditPage() {
           {sortedConfigs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12">
               <Tag className="h-10 w-10 text-gray-300" />
-              <p className="mt-3 text-sm text-gray-500">No versions yet</p>
+              <p className="mt-3 text-sm text-gray-500">{t('routes.noVersions')}</p>
               <Button className="mt-4" variant="secondary" onClick={handleCreateVersion} icon={<Plus className="h-4 w-4" />}>
-                Create First Version
+                {t('routes.createFirstVersion')}
               </Button>
             </div>
           ) : (
@@ -589,7 +608,7 @@ export function RouteEditPage() {
                       </span>
                       {config.is_active && (
                         <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                          Active
+                          {t('common.active')}
                         </span>
                       )}
                       <span className="text-xs text-gray-400">{formatRelativeTime(config.created_at)}</span>
@@ -598,19 +617,20 @@ export function RouteEditPage() {
                       <button
                         onClick={() => handleCopyFromVersion(config.id)}
                         className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
-                        title="Create new version based on this"
+                        title={t('routes.createVersionFromThis')}
                       >
                         <Copy className="h-4 w-4" />
                       </button>
                       {!config.is_active && (
-                        <Button variant="secondary" size="sm" onClick={() => activateConfigMutation.mutate(config.id)} loading={activateConfigMutation.isPending}>
-                          Activate
+                        <Button variant="secondary" size="sm" onClick={() => setActivateConfirmConfigId(config.id)}>
+                          {t('routes.activate')}
                         </Button>
                       )}
                       {!config.is_active && (
                         <button
                           onClick={() => { setSelectedConfigId(config.id); setDeleteConfigConfirmOpen(true); }}
                           className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                          title={t('common.delete')}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -625,13 +645,13 @@ export function RouteEditPage() {
                         <div className="flex items-center gap-6 text-sm">
                           {config.primary_provider_id && (
                             <div>
-                              <span className="text-gray-500">Provider:</span>{' '}
+                              <span className="text-gray-500">{t('routes.provider')}:</span>{' '}
                               <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs dark:bg-gray-800">{config.primary_provider_id}</code>
                             </div>
                           )}
                           {config.primary_model && (
                             <div>
-                              <span className="text-gray-500">Model:</span>{' '}
+                              <span className="text-gray-500">{t('routes.model')}:</span>{' '}
                               <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs dark:bg-gray-800">{config.primary_model}</code>
                             </div>
                           )}
@@ -639,7 +659,7 @@ export function RouteEditPage() {
                       )}
                       <div>
                         <div className="mb-2 flex items-center justify-between">
-                          <label className="text-xs font-medium text-gray-500">Configuration YAML</label>
+                          <label className="text-xs font-medium text-gray-500">{t('routes.configYaml')}</label>
                           <button onClick={() => handleCopy(config.config_yaml)} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -662,9 +682,9 @@ export function RouteEditPage() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => deleteMutation.mutate()}
-        title="Delete Route"
-        description={`Are you sure you want to delete "${route.name}"? All versions will be deleted. This cannot be undone.`}
-        confirmText="Delete"
+        title={t('routes.deleteRoute')}
+        description={t('routes.deleteRouteConfirmVersions', { name: route.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />
@@ -674,11 +694,25 @@ export function RouteEditPage() {
         isOpen={deleteConfigConfirmOpen}
         onClose={() => { setDeleteConfigConfirmOpen(false); setSelectedConfigId(null); }}
         onConfirm={() => selectedConfigId && deleteConfigMutation.mutate(selectedConfigId)}
-        title="Delete Version"
-        description="Are you sure you want to delete this version? This cannot be undone."
-        confirmText="Delete"
+        title={t('routes.deleteVersion')}
+        description={t('routes.deleteVersionConfirm')}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteConfigMutation.isPending}
+      />
+
+      {/* Activate Config Confirmation */}
+      <ConfirmDialog
+        isOpen={!!activateConfirmConfigId}
+        onClose={() => setActivateConfirmConfigId(null)}
+        onConfirm={() => {
+          if (activateConfirmConfigId) activateConfigMutation.mutate(activateConfirmConfigId);
+        }}
+        title={t('routes.activateConfig')}
+        description={t('routes.activateConfigConfirm')}
+        confirmText={t('routes.activate')}
+        variant="warning"
+        loading={activateConfigMutation.isPending}
       />
     </div>
   );

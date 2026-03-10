@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use moka::future::Cache;
 #[cfg(feature = "redis")]
-use orthic_telemetry::{error_, warn_};
+use orthic_telemetry::warn_;
 
 use super::{PermissionChecker, PermissionContext, PermissionResult, RbacService, RoleStore};
 use crate::error::RbacError;
@@ -330,6 +330,9 @@ pub mod redis_invalidation {
     /// Returns a broadcast sender that emits invalidation messages.
     /// The channel has a capacity of 1000 messages; if exceeded, older messages
     /// may be dropped and a warning will be logged.
+    ///
+    /// Includes reconnection logic with exponential backoff (1s to 30s)
+    /// following the pattern in `orthic-storage::cached::start_invalidation_subscriber`.
     pub async fn start_invalidation_listener(
         client: redis::Client,
     ) -> Result<broadcast::Sender<InvalidationMessage>, RbacError> {
@@ -338,39 +341,74 @@ pub mod redis_invalidation {
         let tx_clone = tx.clone();
 
         tokio::spawn(async move {
-            let mut pubsub = match client.get_async_pubsub().await {
-                Ok(ps) => ps,
-                Err(e) => {
-                    error_!("Failed to get pubsub connection: {}", e);
-                    return;
+            let mut backoff = std::time::Duration::from_secs(1);
+            let max_backoff = std::time::Duration::from_secs(30);
+
+            loop {
+                // Attempt to connect and subscribe
+                let pubsub_result = async {
+                    let mut pubsub = client
+                        .get_async_pubsub()
+                        .await
+                        .map_err(|e| format!("failed to get pubsub connection: {}", e))?;
+                    pubsub
+                        .subscribe(INVALIDATION_CHANNEL)
+                        .await
+                        .map_err(|e| format!("failed to subscribe: {}", e))?;
+                    Ok::<_, String>(pubsub)
                 }
-            };
+                .await;
 
-            if let Err(e) = pubsub.subscribe(INVALIDATION_CHANNEL).await {
-                error_!("Failed to subscribe to channel: {}", e);
-                return;
-            }
+                match pubsub_result {
+                    Ok(pubsub) => {
+                        backoff = std::time::Duration::from_secs(1);
+                        orthic_telemetry::info_!("RBAC cache invalidation subscriber started");
 
-            while let Some(msg) = pubsub.on_message().next().await {
-                let payload: String = match msg.get_payload() {
-                    Ok(p) => p,
-                    Err(_) => continue,
-                };
+                        let mut stream = pubsub.into_on_message();
+                        loop {
+                            match stream.next().await {
+                                Some(msg) => {
+                                    let payload: String = match msg.get_payload() {
+                                        Ok(p) => p,
+                                        Err(_) => continue,
+                                    };
 
-                match serde_json::from_str::<InvalidationMessage>(&payload) {
-                    Ok(inv_msg) => {
-                        if let Err(e) = tx_clone.send(inv_msg) {
-                            // Log when broadcast channel is full (no receivers)
-                            warn_!(
-                                "RBAC cache invalidation broadcast failed (no receivers or channel full): {}",
-                                e
-                            );
+                                    match serde_json::from_str::<InvalidationMessage>(&payload) {
+                                        Ok(inv_msg) => {
+                                            if let Err(e) = tx_clone.send(inv_msg) {
+                                                warn_!(
+                                                    "RBAC cache invalidation broadcast failed (no receivers or channel full): {}",
+                                                    e
+                                                );
+                                            }
+                                        }
+                                        Err(e) => {
+                                            warn_!("Invalid invalidation message: {}", e);
+                                        }
+                                    }
+                                }
+                                None => {
+                                    warn_!(
+                                        backoff_secs = backoff.as_secs(),
+                                        "RBAC pubsub stream ended, reconnecting"
+                                    );
+                                    break; // Break inner loop to reconnect
+                                }
+                            }
                         }
                     }
                     Err(e) => {
-                        warn_!("Invalid invalidation message: {}", e);
+                        warn_!(
+                            error = %e,
+                            backoff_secs = backoff.as_secs(),
+                            "RBAC pubsub connection failed, retrying"
+                        );
                     }
                 }
+
+                // Wait before reconnecting
+                tokio::time::sleep(backoff).await;
+                backoff = (backoff * 2).min(max_backoff);
             }
         });
 

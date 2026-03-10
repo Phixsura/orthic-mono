@@ -75,11 +75,11 @@ impl OrganizationStore for PgOrganizationStore {
         .await
         .map_err(|e| UserError::Internal(e.to_string()))?;
 
-        let member_id = format!("om_{}", uuid::Uuid::new_v4());
+        let member_id = format!("om_{}", &uuid::Uuid::new_v4().simple().to_string()[..24]);
         sqlx::query(
             r#"
-            INSERT INTO organization_members (id, organization_id, user_id, role)
-            VALUES ($1, $2, $3, 'owner')
+            INSERT INTO organization_members (id, organization_id, user_id, role_id)
+            VALUES ($1, $2, $3, 'role_org_owner')
             "#,
         )
         .bind(&member_id)
@@ -240,7 +240,7 @@ impl OrganizationStore for PgOrganizationStore {
     async fn get_members(&self, org_id: &str) -> Result<Vec<OrganizationMember>, UserError> {
         let rows = sqlx::query(
             r#"
-            SELECT id, organization_id, user_id, role, created_at, updated_at
+            SELECT id, organization_id, user_id, role_id, invited_by, joined_at, created_at, updated_at
             FROM organization_members
             WHERE organization_id = $1
             ORDER BY created_at ASC
@@ -257,9 +257,9 @@ impl OrganizationStore for PgOrganizationStore {
                 id: r.get("id"),
                 organization_id: r.get("organization_id"),
                 user_id: r.get("user_id"),
-                role_id: r.get("role"), // Database column is still 'role' but maps to role_id
-                invited_by: None,
-                joined_at: r.get("created_at"),
+                role_id: r.get("role_id"),
+                invited_by: r.get("invited_by"),
+                joined_at: r.get("joined_at"),
                 created_at: r.get("created_at"),
                 updated_at: r.get("updated_at"),
             })
@@ -273,18 +273,19 @@ impl OrganizationStore for PgOrganizationStore {
         role: &str,
         invited_by: Option<&str>,
     ) -> Result<OrganizationMember, UserError> {
-        let id = format!("om_{}", uuid::Uuid::new_v4());
+        let id = format!("om_{}", &uuid::Uuid::new_v4().simple().to_string()[..24]);
 
         sqlx::query(
             r#"
-            INSERT INTO organization_members (id, organization_id, user_id, role)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO organization_members (id, organization_id, user_id, role_id, invited_by)
+            VALUES ($1, $2, $3, $4, $5)
             "#,
         )
         .bind(&id)
         .bind(org_id)
         .bind(user_id)
         .bind(role)
+        .bind(invited_by)
         .execute(&self.pool)
         .await
         .map_err(|e| {
@@ -300,7 +301,7 @@ impl OrganizationStore for PgOrganizationStore {
             id,
             organization_id: org_id.into(),
             user_id: user_id.into(),
-            role_id: role.into(), // Database column is still 'role' but maps to role_id
+            role_id: role.into(),
             invited_by: invited_by.map(Into::into),
             joined_at: now,
             created_at: now,
@@ -339,7 +340,7 @@ impl OrganizationStore for PgOrganizationStore {
     ) -> Result<(), UserError> {
         let result = sqlx::query(
             r#"
-            UPDATE organization_members SET role = $3, updated_at = NOW()
+            UPDATE organization_members SET role_id = $3, updated_at = NOW()
             WHERE organization_id = $1 AND user_id = $2
             "#,
         )
@@ -383,7 +384,7 @@ impl OrganizationStore for PgOrganizationStore {
     ) -> Result<Option<String>, UserError> {
         let row = sqlx::query(
             r#"
-            SELECT role FROM organization_members
+            SELECT role_id FROM organization_members
             WHERE organization_id = $1 AND user_id = $2
             "#,
         )
@@ -393,7 +394,7 @@ impl OrganizationStore for PgOrganizationStore {
         .await
         .map_err(|e| UserError::Internal(e.to_string()))?;
 
-        Ok(row.map(|r| r.get("role")))
+        Ok(row.map(|r| r.get("role_id")))
     }
 
     async fn create_invitation(
@@ -695,7 +696,7 @@ impl ProjectStore for PgProjectStore {
         user_id: &str,
         role: &str,
     ) -> Result<ProjectMember, UserError> {
-        let id = format!("pm_{}", uuid::Uuid::new_v4());
+        let id = format!("pm_{}", &uuid::Uuid::new_v4().simple().to_string()[..24]);
 
         sqlx::query(
             r#"

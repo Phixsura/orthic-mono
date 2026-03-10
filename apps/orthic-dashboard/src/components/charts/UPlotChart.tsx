@@ -9,6 +9,8 @@ import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 
 // Custom styles to override uPlot defaults for Grafana-like appearance
 // The legend is positioned at the BOTTOM of the chart area, INSIDE the panel
@@ -478,7 +480,7 @@ function formatYear(ts: number): string {
   return `${date.getFullYear()}`;
 }
 
-// Full datetime format for tooltip: yyyy年MM月dd日 HH:mm:ss
+// Full datetime format for tooltip
 function formatFullDateTime(ts: number): string {
   const date = new Date(ts * 1000);
   const year = date.getFullYear();
@@ -487,7 +489,8 @@ function formatFullDateTime(ts: number): string {
   const hours = date.getHours().toString().padStart(2, '0');
   const minutes = date.getMinutes().toString().padStart(2, '0');
   const seconds = date.getSeconds().toString().padStart(2, '0');
-  return `${year}年${month}月${day}日 ${hours}:${minutes}:${seconds}`;
+  const datePart = i18n.t('common.dateFormat', { year, month, day });
+  return `${datePart} ${hours}:${minutes}:${seconds}`;
 }
 
 /**
@@ -556,9 +559,9 @@ function createGradient(ctx: CanvasRenderingContext2D, color: string, plotHeight
   if (!Number.isFinite(plotHeight) || plotHeight <= 0) {
     return null;
   }
-  // ========== 现代 Area Chart 渐变设计 ==========
-  // 基于 UI/UX Pro Max: Smooth gradient with multiple stops for depth
-  // 参考: Line Chart fill = 20% opacity, smooth fade to transparent
+  // ========== Modern Area Chart Gradient Design ==========
+  // Based on UI/UX Pro Max: Smooth gradient with multiple stops for depth
+  // Reference: Line Chart fill = 20% opacity, smooth fade to transparent
   const gradient = ctx.createLinearGradient(0, 0, 0, plotHeight);
   gradient.addColorStop(0, color + '50');    // 31% opacity at top (line)
   gradient.addColorStop(0.15, color + '40'); // 25% opacity
@@ -616,7 +619,7 @@ function tooltipPlugin(): uPlot.Plugin {
       return;
     }
 
-    // Build tooltip content - show full datetime: yyyy年MM月dd日 hh:mm:ss
+    // Build tooltip content - show full datetime
     let html = `<div style="color: #9CA3AF; margin-bottom: 6px; font-weight: 500;">${formatFullDateTime(timestamp)}</div>`;
 
     for (let i = 1; i < u.series.length; i++) {
@@ -701,6 +704,7 @@ export function UPlotChart({
   className = '',
   onZoom,
 }: UPlotChartProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<uPlot | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -1062,8 +1066,7 @@ export function UPlotChart({
       // Create new chart
       try {
         chartRef.current = new uPlot(currentOptions, currentData, containerRef.current);
-      } catch (err) {
-        console.error('Failed to create uPlot chart:', err);
+      } catch {
         chartRef.current = null;
       }
     }, 16); // ~1 frame delay to batch rapid changes
@@ -1088,7 +1091,7 @@ export function UPlotChart({
       <div className={`flex items-center justify-center ${className}`} style={{ height: height === 'auto' ? '100%' : height }}>
         <div className="flex items-center gap-2 text-slate-400">
           <div className="w-5 h-5 border-2 border-slate-600 border-t-indigo-500 rounded-full animate-spin" />
-          <span className="text-sm">Loading...</span>
+          <span className="text-sm">{t('common.loading')}</span>
         </div>
       </div>
     );
@@ -1097,7 +1100,7 @@ export function UPlotChart({
   if (timestamps.length === 0 || series.length === 0) {
     return (
       <div className={`flex items-center justify-center text-slate-500 ${className}`} style={{ height: height === 'auto' ? '100%' : height }}>
-        No data
+        {t('common.noData')}
       </div>
     );
   }
@@ -1124,11 +1127,11 @@ export function UPlotChart({
               <tr className="text-slate-500 border-b border-slate-200">
                 <th className="font-normal px-1 py-0.5 text-left whitespace-nowrap"></th>
                 <th className="w-full"></th>
-                {showMin && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Min</th>}
-                {showMax && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Max</th>}
-                {showAvg && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Avg</th>}
-                {showCurrent && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Current</th>}
-                {showTotal && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">Total</th>}
+                {showMin && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.min')}</th>}
+                {showMax && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.max')}</th>}
+                {showAvg && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.avg')}</th>}
+                {showCurrent && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.current')}</th>}
+                {showTotal && <th className="font-normal px-1 py-0.5 whitespace-nowrap text-right">{t('charts.total')}</th>}
               </tr>
             </thead>
             <tbody>

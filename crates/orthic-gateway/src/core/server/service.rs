@@ -123,6 +123,7 @@ impl<H: Hooks> ProxyService<H> {
         let mut response = async {
             match (method, path.as_str()) {
                 (Method::GET, "/health") => handler::health(),
+                (Method::OPTIONS, _) => handler::cors_preflight(),
                 (Method::POST, "/v1/chat/completions")
                 | (Method::POST, "/v1/universal")
                 | (Method::POST, "/v1/responses")
@@ -283,6 +284,22 @@ impl<H: Hooks> ProxyService<H> {
                 return handler::error(StatusCode::BAD_REQUEST, "invalid request body");
             }
         };
+
+        // Reject oversized request bodies (10 MB limit).
+        // Protects against accidental or malicious large payloads that could
+        // exhaust memory during JSON parsing or provider forwarding.
+        const MAX_REQUEST_BODY: usize = 10 * 1024 * 1024;
+        if body.len() > MAX_REQUEST_BODY {
+            warn_!(
+                size = body.len(),
+                limit = MAX_REQUEST_BODY,
+                "request body too large"
+            );
+            return handler::error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body exceeds 10MB limit",
+            );
+        }
 
         // Parse request body based on endpoint:
         // - /v1/universal: direct UniversalRequest deserialization
@@ -676,15 +693,30 @@ impl<H: Hooks> ProxyService<H> {
                     }
                 };
 
-                // Transform provider stream to infallible stream with usage tracking + format conversion
-                let stream = upstream.map(move |result| {
-                    let frame: Result<Frame<Bytes>, Infallible> = match result {
+                // Transform provider stream to infallible stream with usage tracking + format conversion.
+                // SseLineBuffer ensures both StreamTracker and StreamFormatter receive complete
+                // SSE lines, preventing data loss when TCP chunks split mid-event.
+                // Note: on_stream_chunk (Hooks trait) is not called from this core ProxyService
+                // streaming path. Output guardrails are applied post-hoc via after_response.
+                let line_buf =
+                    std::sync::Mutex::new(orthic_providers::wire::stream::SseLineBuffer::new());
+                let stream = upstream.filter_map(move |result| {
+                    let out: Option<Result<Frame<Bytes>, Infallible>> = match result {
                         Ok(bytes) => {
-                            // Track usage from ORIGINAL OpenAI bytes (before conversion)
-                            tracker_for_stream.process_chunk(&bytes);
-                            // Convert to target format
-                            let converted = formatter.convert(&bytes);
-                            Ok(Frame::data(converted))
+                            match line_buf
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .feed(&bytes)
+                            {
+                                Some(complete) => {
+                                    // Track usage from ORIGINAL OpenAI bytes (before conversion)
+                                    tracker_for_stream.process_chunk(&complete);
+                                    // Convert to target format
+                                    let converted = formatter.convert(&complete);
+                                    Some(Ok(Frame::data(converted)))
+                                }
+                                None => None,
+                            }
                         }
                         Err(e) => {
                             warn_!(error = %e, "stream error");
@@ -694,10 +726,10 @@ impl<H: Hooks> ProxyService<H> {
                             })
                             .unwrap_or_else(|_| r#"{"error":"stream error"}"#.to_string());
                             let err_data = format!("data: {}\n\n", error_json);
-                            Ok(Frame::data(Bytes::from(err_data)))
+                            Some(Ok(Frame::data(Bytes::from(err_data))))
                         }
                     };
-                    frame
+                    futures::future::ready(out)
                 });
 
                 // Spawn task to call after_response when stream completes
@@ -705,9 +737,13 @@ impl<H: Hooks> ProxyService<H> {
                 let mut ctx_for_completion = ctx.clone();
                 let tracker_for_completion = tracker;
                 tokio::spawn(async move {
-                    // Wait for stream to complete (30s timeout for long responses like deep research)
+                    // Wait for stream to complete with idle timeout.
+                    // 120s accommodates deep-research / reasoning models that produce long
+                    // pauses between chunks (e.g. Gemini 2.5 Pro, o3). The tradeoff is that
+                    // a truly dead stream takes longer to detect. This is an idle timeout,
+                    // not a total timeout — it resets on every chunk received.
                     let completed = tracker_for_completion
-                        .wait_for_completion(std::time::Duration::from_secs(30))
+                        .wait_for_completion(std::time::Duration::from_secs(120))
                         .await;
 
                     if !completed {
@@ -914,6 +950,20 @@ impl<H: Hooks> ProxyService<H> {
                 return handler::error(StatusCode::BAD_REQUEST, "invalid request body");
             }
         };
+
+        // Reject oversized session request bodies (1 MB limit)
+        const MAX_SESSION_BODY: usize = 1024 * 1024;
+        if body.len() > MAX_SESSION_BODY {
+            warn_!(
+                size = body.len(),
+                limit = MAX_SESSION_BODY,
+                "session request body too large"
+            );
+            return handler::error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body exceeds 1MB limit",
+            );
+        }
 
         match self.hooks.session_create(&api_key, &body).await {
             Ok(json) => match serde_json::to_vec(&json) {

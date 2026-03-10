@@ -56,7 +56,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                 type="text"
                 value={config.title}
                 onChange={(e) => onConfigChange({ title: e.target.value })}
-                placeholder="Panel Title"
+                placeholder={t('metrics.panelTitlePlaceholder', 'Panel Title')}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
               />
             </div>
@@ -65,7 +65,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
               <textarea
                 value={config.description}
                 onChange={(e) => onConfigChange({ description: e.target.value })}
-                placeholder="Panel description..."
+                placeholder={t('metrics.panelDescriptionPlaceholder', 'Panel description...')}
                 rows={2}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 resize-none"
               />
@@ -223,7 +223,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                 type="text"
                 value={config.axis.yAxisLabel}
                 onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisLabel: e.target.value } })}
-                placeholder="Label..."
+                placeholder={t('metrics.labelPlaceholder', 'Label...')}
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
               />
             </div>
@@ -237,39 +237,39 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                 }
                 className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
               >
-                <optgroup label="Misc">
-                  <option value="none">None</option>
-                  <option value="short">Short (K/M/G)</option>
-                  <option value="percent">Percent (0-100)</option>
-                  <option value="percentunit">Percent (0.0-1.0)</option>
+                <optgroup label={t('metrics.units.misc')}>
+                  <option value="none">{t('metrics.units.none')}</option>
+                  <option value="short">{t('metrics.units.short')}</option>
+                  <option value="percent">{t('metrics.units.percent')}</option>
+                  <option value="percentunit">{t('metrics.units.percentUnit')}</option>
                 </optgroup>
-                <optgroup label="Data">
-                  <option value="bytes">Bytes (IEC)</option>
-                  <option value="decbytes">Bytes (SI)</option>
-                  <option value="bits">Bits (IEC)</option>
-                  <option value="decbits">Bits (SI)</option>
+                <optgroup label={t('metrics.units.data')}>
+                  <option value="bytes">{t('metrics.units.bytesIec')}</option>
+                  <option value="decbytes">{t('metrics.units.bytesSi')}</option>
+                  <option value="bits">{t('metrics.units.bitsIec')}</option>
+                  <option value="decbits">{t('metrics.units.bitsSi')}</option>
                 </optgroup>
-                <optgroup label="Data Rate">
-                  <option value="bytesRate">Bytes/sec (IEC)</option>
-                  <option value="Bps">Bytes/sec (SI)</option>
-                  <option value="bps">Bits/sec</option>
+                <optgroup label={t('metrics.units.dataRate')}>
+                  <option value="bytesRate">{t('metrics.units.bytesSecIec')}</option>
+                  <option value="Bps">{t('metrics.units.bytesSecSi')}</option>
+                  <option value="bps">{t('metrics.units.bitsSec')}</option>
                 </optgroup>
-                <optgroup label="Throughput">
-                  <option value="reqps">Requests/sec</option>
-                  <option value="ops">Ops/sec</option>
-                  <option value="rps">Reads/sec</option>
-                  <option value="wps">Writes/sec</option>
-                  <option value="iops">I/O ops/sec</option>
+                <optgroup label={t('metrics.units.throughput')}>
+                  <option value="reqps">{t('metrics.units.requestsSec')}</option>
+                  <option value="ops">{t('metrics.units.opsSec')}</option>
+                  <option value="rps">{t('metrics.units.readsSec')}</option>
+                  <option value="wps">{t('metrics.units.writesSec')}</option>
+                  <option value="iops">{t('metrics.units.ioOpsSec')}</option>
                 </optgroup>
-                <optgroup label="Time">
-                  <option value="duration">Duration (ms)</option>
-                  <option value="durationS">Duration (s)</option>
-                  <option value="hertz">Hertz (Hz)</option>
+                <optgroup label={t('metrics.units.time')}>
+                  <option value="duration">{t('metrics.units.durationMs')}</option>
+                  <option value="durationS">{t('metrics.units.durationS')}</option>
+                  <option value="hertz">{t('metrics.units.hertz')}</option>
                 </optgroup>
-                <optgroup label="Currency">
-                  <option value="currencyUSD">Dollars ($)</option>
-                  <option value="currencyEUR">Euro (€)</option>
-                  <option value="currencyCNY">Yuan (¥)</option>
+                <optgroup label={t('metrics.units.currency')}>
+                  <option value="currencyUSD">{t('metrics.units.dollars')}</option>
+                  <option value="currencyEUR">{t('metrics.units.euro')}</option>
+                  <option value="currencyCNY">{t('metrics.units.yuan')}</option>
                 </optgroup>
               </select>
             </div>
@@ -281,7 +281,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                   type="text"
                   value={config.axis.yAxisMin}
                   onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisMin: e.target.value } })}
-                  placeholder="Auto"
+                  placeholder={t('common.auto', 'Auto')}
                   className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                 />
               </div>
@@ -291,7 +291,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                   type="text"
                   value={config.axis.yAxisMax}
                   onChange={(e) => onConfigChange({ axis: { ...config.axis, yAxisMax: e.target.value } })}
-                  placeholder="Auto"
+                  placeholder={t('common.auto', 'Auto')}
                   className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded text-slate-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
                 />
               </div>
@@ -325,7 +325,7 @@ export function PanelOptionsSidebar({ config, onConfigChange }: PanelOptionsSide
                     onClick={() => onConfigChange({ axis: { ...config.axis, yAxisScale: scale } })}
                     className={`flex-1 px-2 py-1.5 text-xs rounded ${config.axis.yAxisScale === scale ? 'bg-primary-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                   >
-                    {scale === 'linear' ? 'Linear' : scale === 'log2' ? 'Log₂' : 'Log₁₀'}
+                    {scale === 'linear' ? t('metrics.scaleLinear') : scale === 'log2' ? t('metrics.scaleLog2') : t('metrics.scaleLog10')}
                   </button>
                 ))}
               </div>

@@ -2,12 +2,25 @@
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
+use std::sync::OnceLock;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// Salt for API key hashing (should be set via environment variable in production)
-/// SECURITY: This prevents rainbow table attacks on API key hashes
-const API_KEY_HASH_SALT: &[u8] = b"orthic-api-key-salt-v1";
+/// Default salt used when ORTHIC_API_KEY_SALT env var is not set.
+const DEFAULT_API_KEY_HASH_SALT: &[u8] = b"orthic-api-key-salt-v1";
+
+/// Cached resolved salt (from env var or compile-time default).
+static API_KEY_HASH_SALT: OnceLock<Vec<u8>> = OnceLock::new();
+
+/// Get the API key hash salt, reading from ORTHIC_API_KEY_SALT env var on first call.
+/// Falls back to the compile-time default if the env var is not set.
+fn get_api_key_salt() -> &'static [u8] {
+    API_KEY_HASH_SALT.get_or_init(|| {
+        std::env::var("ORTHIC_API_KEY_SALT")
+            .map(|s| s.into_bytes())
+            .unwrap_or_else(|_| DEFAULT_API_KEY_HASH_SALT.to_vec())
+    })
+}
 
 /// ID prefix for different entity types.
 #[derive(Debug, Clone, Copy)]
@@ -89,7 +102,7 @@ pub fn gen_api_key() -> String {
 /// SECURITY: The salt prevents precomputed hash attacks.
 pub fn hash_key(key: &str) -> String {
     let mut mac =
-        HmacSha256::new_from_slice(API_KEY_HASH_SALT).expect("HMAC can take key of any size");
+        HmacSha256::new_from_slice(get_api_key_salt()).expect("HMAC can take key of any size");
     mac.update(key.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

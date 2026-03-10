@@ -9,6 +9,7 @@
  */
 
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, X, ChevronDown, Code2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMetricInfo, useAggregations } from '@/hooks/useMetricsRegistry';
@@ -23,6 +24,7 @@ interface QueryBuilderProps {
 }
 
 export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: QueryBuilderProps) {
+  const { t } = useTranslation();
   const { metric: metricInfo } = useMetricInfo(query.metric);
   const { aggregations } = useAggregations(metricInfo?.metric_type || 'gauge');
   const [showPromQL, setShowPromQL] = useState(false);
@@ -108,7 +110,7 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
             style={{ backgroundColor: query.color || '#6366f1' }}
           />
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            {query.legend || metricInfo?.display_name || query.metric || 'Query'}
+            {query.legend || metricInfo?.display_name || query.metric || t('dashboard.queryBuilder.query')}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -117,7 +119,7 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
             className={`p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 ${
               showPromQL ? 'text-primary-600' : 'text-gray-400'
             }`}
-            title="Show PromQL"
+            title={t('dashboard.queryBuilder.showPromQL')}
           >
             <Code2 className="w-4 h-4" />
           </button>
@@ -125,6 +127,7 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
             <button
               onClick={onDelete}
               className="p-1 text-gray-400 hover:text-red-600 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+              title={t('dashboard.queryBuilder.deleteQuery')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -137,17 +140,17 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
         {/* Metric Display */}
         <div>
           <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-            Metric
+            {t('dashboard.queryBuilder.metric')}
           </label>
           <div className="text-sm text-gray-900 dark:text-white font-mono bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">
-            {query.metric || 'No metric selected'}
+            {query.metric || t('dashboard.queryBuilder.noMetricSelected')}
           </div>
         </div>
 
         {/* Aggregation */}
         <div>
           <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-            Aggregation
+            {t('dashboard.queryBuilder.aggregation')}
           </label>
           <select
             value={query.aggregation}
@@ -181,13 +184,13 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
         {/* Legend */}
         <div>
           <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-            Legend (optional)
+            {t('dashboard.queryBuilder.legendOptional')}
           </label>
           <input
             type="text"
             value={query.legend || ''}
             onChange={(e) => onChange({ ...query, legend: e.target.value })}
-            placeholder="Custom legend"
+            placeholder={t('dashboard.queryBuilder.customLegend')}
             className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
           />
         </div>
@@ -196,7 +199,7 @@ export function QueryBuilder({ query, onChange, onDelete, showDelete = true }: Q
         {showPromQL && (
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-              PromQL Preview
+              {t('dashboard.queryBuilder.promqlPreview')}
             </label>
             <div className="text-xs font-mono bg-gray-900 text-green-400 p-2 rounded overflow-x-auto">
               {promql || '...'}
@@ -219,6 +222,7 @@ interface FilterBuilderProps {
 }
 
 function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuilderProps) {
+  const { t } = useTranslation();
   const [isAdding, setIsAdding] = useState(false);
   const [newLabel, setNewLabel] = useState('');
   const [newValue, setNewValue] = useState('');
@@ -245,7 +249,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
   return (
     <div>
       <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-        Filters
+        {t('common.filters')}
       </label>
 
       {/* Existing Filters */}
@@ -263,6 +267,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             <button
               onClick={() => onRemove(label)}
               className="ml-auto p-0.5 text-gray-400 hover:text-red-600"
+              title={t('dashboard.queryBuilder.removeFilter')}
             >
               <X className="w-3 h-3" />
             </button>
@@ -278,7 +283,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             onChange={(e) => setNewLabel(e.target.value)}
             className="flex-1 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
           >
-            <option value="">Select label</option>
+            <option value="">{t('dashboard.queryBuilder.selectLabel')}</option>
             {unusedLabels.map((l) => (
               <option key={l} value={l}>
                 {l}
@@ -291,7 +296,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             disabled={!newLabel}
             className="flex-1 px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white disabled:opacity-50"
           >
-            <option value="">Select value</option>
+            <option value="">{t('dashboard.queryBuilder.selectValue')}</option>
             {labelValues?.map((v) => (
               <option key={v} value={v}>
                 {v}
@@ -302,6 +307,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
             onClick={handleAdd}
             disabled={!newLabel || !newValue}
             className="p-1 text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded disabled:opacity-50"
+            title={t('dashboard.queryBuilder.confirmFilter')}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -312,6 +318,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
               setNewValue('');
             }}
             className="p-1 text-gray-400 hover:text-gray-600"
+            title={t('common.cancel')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -323,7 +330,7 @@ function FilterBuilder({ filters, availableLabels, onAdd, onRemove }: FilterBuil
           className="flex items-center gap-1 text-xs text-primary-600 hover:text-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Plus className="w-3 h-3" />
-          Add filter
+          {t('dashboard.queryBuilder.addFilter')}
         </button>
       )}
     </div>
@@ -339,6 +346,7 @@ interface GroupBySelectorProps {
 }
 
 function GroupBySelector({ labels, selected, onChange }: GroupBySelectorProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
 
   const toggleLabel = (label: string) => {
@@ -352,7 +360,7 @@ function GroupBySelector({ labels, selected, onChange }: GroupBySelectorProps) {
   return (
     <div>
       <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-        Group By
+        {t('dashboard.queryBuilder.groupBy')}
       </label>
 
       {/* Selected Labels */}
@@ -366,6 +374,7 @@ function GroupBySelector({ labels, selected, onChange }: GroupBySelectorProps) {
             <button
               onClick={() => toggleLabel(label)}
               className="hover:text-primary-900 dark:hover:text-primary-200"
+              title={t('dashboard.queryBuilder.removeLabel')}
             >
               <X className="w-3 h-3" />
             </button>
@@ -380,7 +389,7 @@ function GroupBySelector({ labels, selected, onChange }: GroupBySelectorProps) {
           className="flex items-center justify-between w-full px-2 py-1.5 text-sm text-left border border-gray-300 rounded-lg hover:bg-gray-50 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:hover:bg-gray-600"
         >
           <span className="text-gray-500 dark:text-gray-400">
-            {selected.length === 0 ? 'Select labels...' : `${selected.length} selected`}
+            {selected.length === 0 ? t('dashboard.queryBuilder.selectLabels') : t('dashboard.queryBuilder.numSelected', { num: selected.length })}
           </span>
           <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </button>

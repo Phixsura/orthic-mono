@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -51,38 +51,32 @@ export function GatewayPage() {
   );
 
   // Fetch counts for summary
-  const { data: keysData } = useQuery({
+  const { data: keysData, error: keysError } = useQuery({
     queryKey: ['api-keys'],
-    queryFn: async () => {
-      try { return await apiKeysApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => apiKeysApi.list(),
   });
 
-  const { data: providersData } = useQuery({
+  const { data: providersData, error: providersError } = useQuery({
     queryKey: ['providers'],
-    queryFn: async () => {
-      try { return await providersApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => providersApi.list(),
   });
 
-  const { data: routesData } = useQuery({
+  const { data: routesData, error: routesError } = useQuery({
     queryKey: ['routes'],
-    queryFn: async () => {
-      try { return await routesApi.list(); } catch { return { data: [] }; }
-    },
+    queryFn: () => routesApi.list(),
   });
 
-  const counts = {
+  const counts = useMemo(() => ({
     'api-keys': keysData?.data?.length ?? 0,
     'providers': providersData?.data?.length ?? 0,
     'routes': routesData?.data?.length ?? 0,
-  };
+  }), [keysData?.data?.length, providersData?.data?.length, routesData?.data?.length]);
 
-  const activeCounts = {
+  const activeCounts = useMemo(() => ({
     'api-keys': keysData?.data?.filter(k => k.enabled).length ?? 0,
     'providers': providersData?.data?.filter(p => p.enabled).length ?? 0,
     'routes': routesData?.data?.filter(r => r.enabled).length ?? 0,
-  };
+  }), [keysData?.data, providersData?.data, routesData?.data]);
 
   const handleTabChange = (tabId: TabId) => {
     setActiveTab(tabId);
@@ -95,9 +89,9 @@ export function GatewayPage() {
     }
   }, [tabParam]);
 
-  const handleNavigateToRouteCreate = () => {
+  const handleNavigateToRouteCreate = useCallback(() => {
     navigate('/gateway/routes/create');
-  };
+  }, [navigate]);
 
   const activeTabData = tabs.find(t => t.id === activeTab)!;
 
@@ -112,7 +106,10 @@ export function GatewayPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors">
+          <button
+            onClick={() => navigate('/settings')}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 transition-colors"
+          >
             <Settings2 className="h-4 w-4" />
             {t('settings.title')}
           </button>
@@ -120,7 +117,7 @@ export function GatewayPage() {
       </div>
 
       {/* Tab Navigation - Card Style */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const Icon = tab.icon;
@@ -197,6 +194,13 @@ export function GatewayPage() {
           <p className="text-xs text-slate-500">{t(activeTabData.descriptionKey)}</p>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {(keysError || providersError || routesError) && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {t('gateway.fetchError', 'Failed to load gateway data. Please check your connection and try again.')}
+        </div>
+      )}
 
       {/* Tab Content */}
       <div>

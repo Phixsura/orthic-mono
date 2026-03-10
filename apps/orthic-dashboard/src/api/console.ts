@@ -6,6 +6,32 @@ import { consoleApi, PaginatedResponse, PaginationParams } from './client';
 // DO NOT hand-write types that exist in the OpenAPI schema.
 import type { components } from './types/console';
 
+// ==================== Pagination Helpers ====================
+
+/** Backend response shape for limit/offset paginated endpoints. */
+interface OffsetPaginationResponse<T> {
+  data: T[];
+  pagination: { total: number; limit: number; offset: number; has_more: boolean };
+}
+
+/**
+ * Convert a backend limit/offset paginated response to the frontend
+ * page-based PaginatedResponse format used by all list views.
+ */
+function toPagePagination<T>(
+  response: OffsetPaginationResponse<T>,
+  page: number,
+  per_page: number,
+): PaginatedResponse<T> {
+  return {
+    data: response.data,
+    total: response.pagination.total,
+    page,
+    per_page,
+    total_pages: Math.ceil(response.pagination.total / per_page),
+  };
+}
+
 // ==================== API Keys ====================
 export type ApiKey = components['schemas']['ApiKeyResponse'];
 export type CreateApiKeyRequest = components['schemas']['CreateApiKeyRequest'];
@@ -47,7 +73,7 @@ export const apiKeysApi = {
   },
 
   rotate: async (id: string) => {
-    const response = await consoleApi.post<{ secret: string }>(`/keys/${id}/rotate`);
+    const response = await consoleApi.post<CreateApiKeyResponse>(`/keys/${id}/rotate`);
     return response.data;
   },
 };
@@ -66,6 +92,11 @@ interface ProviderListResponse {
   per_page: number;
   total_pages: number;
 }
+
+// Hand-written: ModelInfo, TestConnection*, ListModels*, ProviderModel, RefreshModels*
+// are not in the generated OpenAPI schema. These endpoints use inline response types
+// in the backend and are not annotated with utoipa DTOs. Keep hand-written until the
+// backend adds proper DTOs and regenerates the schema.
 
 export interface ModelInfo {
   id: string;
@@ -90,7 +121,6 @@ export interface ListModelsResponse {
   models: ModelInfo[];
 }
 
-// Persisted provider model (from database)
 export interface ProviderModel {
   id: string;
   provider_id: string;
@@ -194,6 +224,7 @@ export type RouteConfig = components['schemas']['RouteConfigResponse'];
 export type CreateRouteConfigRequest = components['schemas']['CreateRouteConfigRequest'];
 export type CreateRouteRequest = components['schemas']['CreateRouteRequest'];
 export type UpdateRouteRequest = components['schemas']['UpdateRouteRequest'];
+export type RouteResponse = components['schemas']['RouteResponse'];
 
 // RouteWithConfigs is a frontend-flattened view of the backend's nested response.
 // The backend returns {route: RouteResponse, configs: RouteConfigResponse[]},
@@ -248,7 +279,7 @@ export const routesApi = {
   },
 
   update: async (id: string, data: UpdateRouteRequest) => {
-    const response = await consoleApi.patch<RouteWithConfigs>(`/routes/${id}`, data);
+    const response = await consoleApi.patch<RouteResponse>(`/routes/${id}`, data);
     return response.data;
   },
 
@@ -272,7 +303,7 @@ export const routesApi = {
   },
 
   activateConfig: async (routeId: string, configId: string) => {
-    const response = await consoleApi.post<RouteConfig>(`/routes/${routeId}/configs/${configId}/activate`);
+    const response = await consoleApi.post<RouteConfig>(`/routes/${routeId}/configs/${configId}/promote`);
     return response.data;
   },
 };
@@ -416,281 +447,249 @@ export const usageApi = {
    * Get usage overview via VictoriaMetrics batch query
    */
   getOverview: async (params?: UsageQueryParams): Promise<UsageOverview> => {
-    try {
-      const timeRange = toMetricsTimeRange(params);
-      const filters = toMetricsFilters(params);
+    const timeRange = toMetricsTimeRange(params);
+    const filters = toMetricsFilters(params);
 
-      // Calculate duration for rate-based total calculation
-      const start = new Date(timeRange.start).getTime();
-      const end = new Date(timeRange.end).getTime();
-      const durationSeconds = Math.ceil((end - start) / 1000);
+    // Calculate duration for rate-based total calculation
+    const start = new Date(timeRange.start).getTime();
+    const end = new Date(timeRange.end).getTime();
+    const durationSeconds = Math.ceil((end - start) / 1000);
 
-      const response = await consoleApi.post<{
-        results: Array<{
-          id: string;
-          response?: { result?: Array<{ value: [number, string] }> };
-        }>;
-      }>('/metrics/batch', {
-        queries: [
-          // Use 'rate' and multiply by duration to get approximate counts
-          { id: 'total_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters, time_range: timeRange } },
-          { id: 'success_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'success' }, time_range: timeRange } },
-          { id: 'failed_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'error' }, time_range: timeRange } },
-          // NOTE: orthic_gateway_tokens_total uses 'direction' label to distinguish input/output
-          { id: 'input_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'input' }, time_range: timeRange } },
-          { id: 'output_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'output' }, time_range: timeRange } },
-          { id: 'total_cost', query: { metric: 'orthic_gateway_cost_micro_cents_total', aggregation: 'rate', filters, time_range: timeRange } },
-          { id: 'avg_latency', query: { metric: 'orthic_gateway_request_duration_seconds', aggregation: 'avg', filters, time_range: timeRange } },
-        ],
-        default_time_range: timeRange,
-      });
+    const response = await consoleApi.post<{
+      results: Array<{
+        id: string;
+        response?: { result?: Array<{ value: [number, string] }> };
+      }>;
+    }>('/metrics/batch', {
+      queries: [
+        // Use 'rate' and multiply by duration to get approximate counts
+        { id: 'total_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters, time_range: timeRange } },
+        { id: 'success_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'success' }, time_range: timeRange } },
+        { id: 'failed_requests', query: { metric: 'orthic_gateway_requests_total', aggregation: 'rate', filters: { ...filters, status: 'error' }, time_range: timeRange } },
+        // NOTE: orthic_gateway_tokens_total uses 'direction' label to distinguish input/output
+        { id: 'input_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'input' }, time_range: timeRange } },
+        { id: 'output_tokens', query: { metric: 'orthic_gateway_tokens_total', aggregation: 'rate', filters: { ...filters, direction: 'output' }, time_range: timeRange } },
+        { id: 'total_cost', query: { metric: 'orthic_gateway_cost_micro_cents_total', aggregation: 'rate', filters, time_range: timeRange } },
+        { id: 'avg_latency', query: { metric: 'orthic_gateway_request_duration_seconds', aggregation: 'avg', filters, time_range: timeRange } },
+      ],
+      default_time_range: timeRange,
+    });
 
-      // Multiply rate by duration to get total count
-      const getRateValue = (id: string): number => {
-        const result = response.data.results.find((r) => r.id === id);
-        const val = result?.response?.result?.[0]?.value?.[1];
-        const rate = val ? parseFloat(val) : 0;
-        return Math.round(rate * durationSeconds);
-      };
+    // Multiply rate by duration to get total count
+    const getRateValue = (id: string): number => {
+      const result = response.data.results.find((r) => r.id === id);
+      const val = result?.response?.result?.[0]?.value?.[1];
+      const rate = val ? parseFloat(val) : 0;
+      return Math.round(rate * durationSeconds);
+    };
 
-      const getValue = (id: string): number => {
-        const result = response.data.results.find((r) => r.id === id);
-        const val = result?.response?.result?.[0]?.value?.[1];
-        return val ? parseFloat(val) : 0;
-      };
+    const getValue = (id: string): number => {
+      const result = response.data.results.find((r) => r.id === id);
+      const val = result?.response?.result?.[0]?.value?.[1];
+      return val ? parseFloat(val) : 0;
+    };
 
-      // Use getRateValue for Counter metrics, getValue for others
-      const totalRequests = getRateValue('total_requests');
-      const successfulRequests = getRateValue('success_requests');
-      const failedRequests = getRateValue('failed_requests');
-      const inputTokens = getRateValue('input_tokens');
-      const outputTokens = getRateValue('output_tokens');
-      const totalCost = getRateValue('total_cost');
-      const avgLatency = getValue('avg_latency');
+    // Use getRateValue for Counter metrics, getValue for others
+    const totalRequests = getRateValue('total_requests');
+    const successfulRequests = getRateValue('success_requests');
+    const failedRequests = getRateValue('failed_requests');
+    const inputTokens = getRateValue('input_tokens');
+    const outputTokens = getRateValue('output_tokens');
+    const totalCost = getRateValue('total_cost');
+    const avgLatency = getValue('avg_latency');
 
-      return {
-        total_requests: totalRequests,
-        successful_requests: successfulRequests,
-        failed_requests: failedRequests,
-        success_rate: totalRequests > 0 ? (successfulRequests / totalRequests) * 100 : 100,
-        total_input_tokens: inputTokens,
-        total_output_tokens: outputTokens,
-        total_tokens: inputTokens + outputTokens,
-        total_cost: totalCost,
-        total_cost_formatted: `$${(totalCost / 100_000_000).toFixed(4)}`,
-        avg_latency_ms: avgLatency > 0 ? avgLatency * 1000 : null,
-      };
-    } catch {
-      // Return empty data if metrics not available
-      return {
-        total_requests: 0,
-        successful_requests: 0,
-        failed_requests: 0,
-        success_rate: 100,
-        total_input_tokens: 0,
-        total_output_tokens: 0,
-        total_tokens: 0,
-        total_cost: 0,
-        total_cost_formatted: '$0.00',
-        avg_latency_ms: null,
-      };
-    }
+    return {
+      total_requests: totalRequests,
+      successful_requests: successfulRequests,
+      failed_requests: failedRequests,
+      success_rate: totalRequests > 0 ? (successfulRequests / totalRequests) * 100 : 100,
+      total_input_tokens: inputTokens,
+      total_output_tokens: outputTokens,
+      total_tokens: inputTokens + outputTokens,
+      total_cost: totalCost,
+      total_cost_formatted: `$${(totalCost / 100_000_000).toFixed(4)}`,
+      avg_latency_ms: avgLatency > 0 ? avgLatency * 1000 : null,
+    };
   },
 
   /**
    * Get time series data via VictoriaMetrics range query
    */
   getTimeseries: async (params?: UsageQueryParams & { bucket_size?: string }): Promise<TimeSeriesResponse> => {
-    try {
-      const timeRange = toMetricsTimeRange(params);
-      const filters = toMetricsFilters(params);
-      const step = toMetricsStep(params?.bucket_size);
+    const timeRange = toMetricsTimeRange(params);
+    const filters = toMetricsFilters(params);
+    const step = toMetricsStep(params?.bucket_size);
 
-      // Parse step to seconds for rate multiplication
-      const stepSeconds = (() => {
-        const match = step.match(/^(\d+)([smhd])$/);
-        if (!match) return 300;
-        const [, num, unit] = match;
-        const n = parseInt(num);
-        switch (unit) {
-          case 's': return n;
-          case 'm': return n * 60;
-          case 'h': return n * 3600;
-          case 'd': return n * 86400;
-          default: return 300;
-        }
-      })();
+    // Parse step to seconds for rate multiplication
+    const stepSeconds = (() => {
+      const match = step.match(/^(\d+)([smhd])$/);
+      if (!match) return 300;
+      const [, num, unit] = match;
+      const n = parseInt(num);
+      switch (unit) {
+        case 's': return n;
+        case 'm': return n * 60;
+        case 'h': return n * 3600;
+        case 'd': return n * 86400;
+        default: return 300;
+      }
+    })();
 
-      // Query requests time series - use 'rate' and multiply by step
-      const response = await consoleApi.post<{
-        series?: Array<{ values: [number, number][] }>;
-      }>('/metrics/query_range', {
-        metric: 'orthic_gateway_requests_total',
-        aggregation: 'rate',
-        filters,
-        time_range: timeRange,
-        step,
-      });
+    // Query requests time series - use 'rate' and multiply by step
+    const response = await consoleApi.post<{
+      series?: Array<{ values: [number, number][] }>;
+    }>('/metrics/query_range', {
+      metric: 'orthic_gateway_requests_total',
+      aggregation: 'rate',
+      filters,
+      time_range: timeRange,
+      step,
+    });
 
-      const data: UsageDataPoint[] = (response.data.series?.[0]?.values || []).map(([ts, value]) => ({
-        time_bucket: new Date(ts).toISOString(),
-        request_count: Math.round(value * stepSeconds), // rate * step = count per interval
-        input_tokens: 0,
-        output_tokens: 0,
-        total_cost: 0,
-      }));
+    const data: UsageDataPoint[] = (response.data.series?.[0]?.values || []).map(([ts, value]) => ({
+      time_bucket: new Date(ts).toISOString(),
+      request_count: Math.round(value * stepSeconds), // rate * step = count per interval
+      input_tokens: 0,
+      output_tokens: 0,
+      total_cost: 0,
+    }));
 
-      return {
-        data,
-        bucket_size: step,
-      };
-    } catch {
-      return { data: [], bucket_size: '15m' };
-    }
+    return {
+      data,
+      bucket_size: step,
+    };
   },
 
   /**
    * Get usage by route via VictoriaMetrics grouped query
    */
   getByRoute: async (params?: UsageQueryParams): Promise<RouteUsageListResponse> => {
-    try {
-      const timeRange = toMetricsTimeRange(params);
-      const filters = toMetricsFilters(params);
+    const timeRange = toMetricsTimeRange(params);
+    const filters = toMetricsFilters(params);
 
-      // Calculate duration for rate-based total
-      const start = new Date(timeRange.start).getTime();
-      const end = new Date(timeRange.end).getTime();
-      const durationSeconds = Math.ceil((end - start) / 1000);
+    // Calculate duration for rate-based total
+    const start = new Date(timeRange.start).getTime();
+    const end = new Date(timeRange.end).getTime();
+    const durationSeconds = Math.ceil((end - start) / 1000);
 
-      const response = await consoleApi.post<{
-        result?: Array<{ labels: Record<string, string>; value: number }>;
-      }>('/metrics/query', {
-        metric: 'orthic_gateway_requests_total',
-        aggregation: 'rate',
-        filters,
-        group_by: ['route_id'],
-        time_range: timeRange,
-        limit: 100,
-        order_by: 'value_desc',
-      });
+    const response = await consoleApi.post<{
+      result?: Array<{ labels: Record<string, string>; value: number }>;
+    }>('/metrics/query', {
+      metric: 'orthic_gateway_requests_total',
+      aggregation: 'rate',
+      filters,
+      group_by: ['route_id'],
+      time_range: timeRange,
+      limit: 100,
+      order_by: 'value_desc',
+    });
 
-      const items: RouteUsage[] = (response.data.result || []).map((r) => ({
-        route_id: r.labels['route_id'] || 'unknown',
-        request_count: Math.round(r.value * durationSeconds), // rate * duration
-        input_tokens: 0,
-        output_tokens: 0,
-        total_tokens: 0,
-        total_cost: 0,
-        total_cost_formatted: '$0.00',
-        avg_latency_ms: null,
-      }));
+    const items: RouteUsage[] = (response.data.result || []).map((r) => ({
+      route_id: r.labels['route_id'] || 'unknown',
+      request_count: Math.round(r.value * durationSeconds), // rate * duration
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      total_cost: 0,
+      total_cost_formatted: '$0.00',
+      avg_latency_ms: null,
+    }));
 
-      return {
-        items,
-        total: items.length,
-        page: 1,
-        per_page: items.length,
-        total_pages: 1,
-      };
-    } catch {
-      return { items: [], total: 0, page: 1, per_page: 0, total_pages: 0 };
-    }
+    return {
+      items,
+      total: items.length,
+      page: 1,
+      per_page: items.length,
+      total_pages: 1,
+    };
   },
 
   /**
    * Get usage by API key via VictoriaMetrics grouped query
    */
   getByApiKey: async (params?: UsageQueryParams): Promise<ApiKeyUsageListResponse> => {
-    try {
-      const timeRange = toMetricsTimeRange(params);
-      const filters = toMetricsFilters(params);
+    const timeRange = toMetricsTimeRange(params);
+    const filters = toMetricsFilters(params);
 
-      // Calculate duration for rate-based total
-      const start = new Date(timeRange.start).getTime();
-      const end = new Date(timeRange.end).getTime();
-      const durationSeconds = Math.ceil((end - start) / 1000);
+    // Calculate duration for rate-based total
+    const start = new Date(timeRange.start).getTime();
+    const end = new Date(timeRange.end).getTime();
+    const durationSeconds = Math.ceil((end - start) / 1000);
 
-      const response = await consoleApi.post<{
-        result?: Array<{ labels: Record<string, string>; value: number }>;
-      }>('/metrics/query', {
-        metric: 'orthic_gateway_requests_total',
-        aggregation: 'rate',
-        filters,
-        group_by: ['api_key_id'],
-        time_range: timeRange,
-        limit: 100,
-        order_by: 'value_desc',
-      });
+    const response = await consoleApi.post<{
+      result?: Array<{ labels: Record<string, string>; value: number }>;
+    }>('/metrics/query', {
+      metric: 'orthic_gateway_requests_total',
+      aggregation: 'rate',
+      filters,
+      group_by: ['api_key_id'],
+      time_range: timeRange,
+      limit: 100,
+      order_by: 'value_desc',
+    });
 
-      const items: ApiKeyUsage[] = (response.data.result || []).map((r) => {
-        const count = Math.round(r.value * durationSeconds);
-        return {
-          api_key_id: r.labels['api_key_id'] || 'unknown',
-          request_count: count,
-          successful_requests: count,
-          failed_requests: 0,
-          success_rate: 100,
-          input_tokens: 0,
-          output_tokens: 0,
-          total_tokens: 0,
-          total_cost: 0,
-          total_cost_formatted: '$0.00',
-          avg_latency_ms: null,
-        };
-      });
-
+    const items: ApiKeyUsage[] = (response.data.result || []).map((r) => {
+      const count = Math.round(r.value * durationSeconds);
       return {
-        items,
-        total: items.length,
-        page: 1,
-        per_page: items.length,
-        total_pages: 1,
-      };
-    } catch {
-      return { items: [], total: 0, page: 1, per_page: 0, total_pages: 0 };
-    }
-  },
-
-  /**
-   * Get usage by model via VictoriaMetrics grouped query
-   */
-  getByModel: async (params?: UsageQueryParams): Promise<ModelUsageListResponse> => {
-    try {
-      const timeRange = toMetricsTimeRange(params);
-      const filters = toMetricsFilters(params);
-
-      // Calculate duration for rate-based total
-      const start = new Date(timeRange.start).getTime();
-      const end = new Date(timeRange.end).getTime();
-      const durationSeconds = Math.ceil((end - start) / 1000);
-
-      const response = await consoleApi.post<{
-        result?: Array<{ labels: Record<string, string>; value: number }>;
-      }>('/metrics/query', {
-        metric: 'orthic_gateway_requests_total',
-        aggregation: 'rate',
-        filters,
-        group_by: ['model'],
-        time_range: timeRange,
-        limit: 100,
-        order_by: 'value_desc',
-      });
-
-      const items: ModelUsage[] = (response.data.result || []).map((r) => ({
-        model: r.labels['model'] || 'unknown',
-        request_count: Math.round(r.value * durationSeconds), // rate * duration
+        api_key_id: r.labels['api_key_id'] || 'unknown',
+        request_count: count,
+        successful_requests: count,
+        failed_requests: 0,
+        success_rate: 100,
         input_tokens: 0,
         output_tokens: 0,
         total_tokens: 0,
         total_cost: 0,
         total_cost_formatted: '$0.00',
         avg_latency_ms: null,
-      }));
+      };
+    });
 
-      return { items };
-    } catch {
-      return { items: [] };
-    }
+    return {
+      items,
+      total: items.length,
+      page: 1,
+      per_page: items.length,
+      total_pages: 1,
+    };
+  },
+
+  /**
+   * Get usage by model via VictoriaMetrics grouped query
+   */
+  getByModel: async (params?: UsageQueryParams): Promise<ModelUsageListResponse> => {
+    const timeRange = toMetricsTimeRange(params);
+    const filters = toMetricsFilters(params);
+
+    // Calculate duration for rate-based total
+    const start = new Date(timeRange.start).getTime();
+    const end = new Date(timeRange.end).getTime();
+    const durationSeconds = Math.ceil((end - start) / 1000);
+
+    const response = await consoleApi.post<{
+      result?: Array<{ labels: Record<string, string>; value: number }>;
+    }>('/metrics/query', {
+      metric: 'orthic_gateway_requests_total',
+      aggregation: 'rate',
+      filters,
+      group_by: ['model'],
+      time_range: timeRange,
+      limit: 100,
+      order_by: 'value_desc',
+    });
+
+    const items: ModelUsage[] = (response.data.result || []).map((r) => ({
+      model: r.labels['model'] || 'unknown',
+      request_count: Math.round(r.value * durationSeconds), // rate * duration
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      total_cost: 0,
+      total_cost_formatted: '$0.00',
+      avg_latency_ms: null,
+    }));
+
+    return { items };
   },
 
   /**
@@ -709,39 +708,23 @@ export const usageApi = {
 // ==================== Chat Logs ====================
 export type ChatLog = components['schemas']['ChatLogResponse'];
 
-// Backend chat logs pagination response (limit/offset style).
-interface ChatLogsPaginationResponse {
-  data: ChatLog[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const chatLogsApi = {
   list: async (
     params?: PaginationParams & {
       api_key_id?: string;
       route_id?: string;
       status?: string;
-      start_date?: string;
-      end_date?: string;
+      start_time?: string;
+      end_time?: string;
       session_id?: string;
       trace_id?: string;
     }
   ): Promise<PaginatedResponse<ChatLog>> => {
-    // Convert page/per_page to limit/offset for backend
     const { page = 1, per_page = 20, ...rest } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<ChatLogsPaginationResponse>('/chat-logs', {
-      params: { limit, offset, ...rest },
+    const response = await consoleApi.get<OffsetPaginationResponse<ChatLog>>('/chat-logs', {
+      params: { limit: per_page, offset: (page - 1) * per_page, ...rest },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (id: string) => {
@@ -751,6 +734,9 @@ export const chatLogsApi = {
 };
 
 // ==================== Sessions ====================
+// Hand-written: Session and SessionDetail are not in the generated OpenAPI schema.
+// The /chat-logs/sessions endpoints return aggregated views built in the handler,
+// not via utoipa-annotated DTOs. Keep hand-written until the backend adds DTOs.
 
 export interface Session {
   session_id: string;
@@ -777,29 +763,15 @@ export interface SessionDetail {
   requests: ChatLog[];
 }
 
-interface SessionsPaginationResponse {
-  data: Session[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const sessionsApi = {
   list: async (
     params?: PaginationParams
   ): Promise<PaginatedResponse<Session>> => {
     const { page = 1, per_page = 20 } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<SessionsPaginationResponse>('/chat-logs/sessions', {
-      params: { limit, offset },
+    const response = await consoleApi.get<OffsetPaginationResponse<Session>>('/chat-logs/sessions', {
+      params: { limit: per_page, offset: (page - 1) * per_page },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (sessionId: string): Promise<SessionDetail> => {
@@ -809,6 +781,9 @@ export const sessionsApi = {
 };
 
 // ==================== Audit Logs ====================
+// Hand-written: AuditLogEntry is not in the generated OpenAPI schema.
+// The /audit-logs endpoints return rows directly from the database query,
+// not via utoipa-annotated DTOs. Keep hand-written until the backend adds a DTO.
 
 export interface AuditLogEntry {
   id: number;
@@ -825,11 +800,6 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-interface AuditLogsPaginationResponse {
-  data: AuditLogEntry[];
-  pagination: { total: number; limit: number; offset: number; has_more: boolean };
-}
-
 export const auditLogsApi = {
   list: async (
     params?: PaginationParams & {
@@ -841,19 +811,10 @@ export const auditLogsApi = {
     }
   ): Promise<PaginatedResponse<AuditLogEntry>> => {
     const { page = 1, per_page = 20, ...rest } = params || {};
-    const limit = per_page;
-    const offset = (page - 1) * per_page;
-    const response = await consoleApi.get<AuditLogsPaginationResponse>('/audit-logs', {
-      params: { limit, offset, ...rest },
+    const response = await consoleApi.get<OffsetPaginationResponse<AuditLogEntry>>('/audit-logs', {
+      params: { limit: per_page, offset: (page - 1) * per_page, ...rest },
     });
-    const { pagination, data } = response.data;
-    return {
-      data,
-      total: pagination.total,
-      page,
-      per_page,
-      total_pages: Math.ceil(pagination.total / per_page),
-    };
+    return toPagePagination(response.data, page, per_page);
   },
 
   get: async (id: number) => {

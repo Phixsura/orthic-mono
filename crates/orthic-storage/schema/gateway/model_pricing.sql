@@ -61,9 +61,9 @@ CREATE TABLE model_pricing (
     UNIQUE(provider_type, model_id, region, effective_from)
 );
 
--- Index for querying current pricing
+-- Index for querying current pricing (no NOW() — not IMMUTABLE; filter at query time)
 CREATE INDEX idx_model_pricing_lookup ON model_pricing(provider_type, model_id, region)
-    WHERE enabled = true AND (effective_until IS NULL OR effective_until > NOW());
+    WHERE enabled = true;
 
 -- Index for provider listing
 CREATE INDEX idx_model_pricing_provider ON model_pricing(provider_type, region)
@@ -102,9 +102,7 @@ CREATE TABLE pricing_sync_history (
     -- Timestamps
     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
-    duration_ms INT GENERATED ALWAYS AS (
-        EXTRACT(EPOCH FROM (completed_at - started_at)) * 1000
-    ) STORED
+    duration_ms INT                              -- computed by application: (completed_at - started_at) * 1000
 );
 
 CREATE INDEX idx_pricing_sync_history_source ON pricing_sync_history(source, started_at DESC);

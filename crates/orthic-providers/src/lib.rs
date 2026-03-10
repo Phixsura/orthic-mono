@@ -8,6 +8,10 @@ mod traits;
 mod types;
 pub mod wire;
 
+/// Shared HTTPS connector type used across all provider implementations.
+pub type HttpsConnector =
+    hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>;
+
 /// Maximum response body size (10 MB). Prevents OOM from malicious/buggy providers.
 pub const MAX_RESPONSE_BODY_SIZE: usize = 10 * 1024 * 1024;
 

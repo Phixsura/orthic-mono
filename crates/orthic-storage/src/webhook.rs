@@ -31,6 +31,7 @@ impl WebhookStore {
             FROM webhooks
             WHERE workspace_id = $1
             ORDER BY name
+            LIMIT 500
             "#,
         )
         .bind(workspace_id)
@@ -312,6 +313,49 @@ impl WebhookStore {
         .fetch_all(&self.pool)
         .await
         .map_err(Into::into)
+    }
+
+    /// List deliveries with SQL-level filtering, pagination, and total count.
+    pub async fn list_deliveries_filtered(
+        &self,
+        webhook_id: &str,
+        status: Option<&str>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<(Vec<WebhookDelivery>, i64), StorageError> {
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM webhook_deliveries
+            WHERE webhook_id = $1
+              AND ($2::text IS NULL OR status = $2)
+            "#,
+        )
+        .bind(webhook_id)
+        .bind(status)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let rows = sqlx::query_as::<_, WebhookDelivery>(
+            r#"
+            SELECT id, webhook_id, event_type, payload, attempt,
+                   status_code, response_body, response_time_ms,
+                   status, error_message, created_at, delivered_at
+            FROM webhook_deliveries
+            WHERE webhook_id = $1
+              AND ($2::text IS NULL OR status = $2)
+            ORDER BY created_at DESC
+            LIMIT $3 OFFSET $4
+            "#,
+        )
+        .bind(webhook_id)
+        .bind(status)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rows, count))
     }
 
     /// Get pending/failed deliveries for retry.

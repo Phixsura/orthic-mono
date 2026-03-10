@@ -39,7 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Maximum size for error response bodies (64 KB).
@@ -356,13 +356,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_responses_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_responses_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)
@@ -516,13 +520,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_gemini_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_gemini_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)
@@ -690,13 +698,17 @@ impl DynamicForwarder {
             .filter_map(move |result| {
                 let model = model.clone();
                 let out = match result {
-                    Ok(bytes) => line_buf.lock().unwrap().feed(&bytes).map(|complete| {
-                        Ok(
-                            orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
-                                &complete, &model,
-                            ),
-                        )
-                    }),
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(
+                                orthic_providers::wire::stream::convert_anthropic_sse_to_openai(
+                                    &complete, &model,
+                                ),
+                            )
+                        }),
                     Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
                 };
                 futures::future::ready(out)

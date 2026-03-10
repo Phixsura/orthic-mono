@@ -198,7 +198,9 @@ impl AuthFlowService {
         info_!(user_id = %token_data.user_id, "MFA code verified");
 
         // Remove MFA token (one-time use)
-        let _ = self.mfa_token_store.remove(&req.mfa_token).await;
+        if let Err(e) = self.mfa_token_store.remove(&req.mfa_token).await {
+            warn_!(user_id = %token_data.user_id, error = %e, "failed to remove MFA token after verification");
+        }
 
         // Get user
         let user = self

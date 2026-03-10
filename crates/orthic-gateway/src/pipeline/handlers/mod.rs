@@ -38,14 +38,11 @@ pub use auth::{AuthHandler, RouteAuthContext};
 pub use billing::BillingHandler;
 pub use budget::{BudgetHandler, BudgetStatus};
 pub use cache::{
-    redis_backend, CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache,
-    TieredCache, TieredCacheStats,
+    CacheBackend, CacheLookupHandler, CacheStoreHandler, CachedResponse, RedisCache, TieredCache,
+    TieredCacheStats,
 };
 pub use credit::CreditHandler;
-pub use guardrails::{
-    GuardrailCheckResult, GuardrailFinding, InputGuardrailHandler, OutputGuardrailHandler,
-    WebhookClient, WebhookError, WebhookFinding, WebhookRequest, WebhookResponse,
-};
+pub use guardrails::{InputGuardrailHandler, OutputGuardrailHandler, WebhookClient};
 pub use injection::InjectionHandler;
 pub use liability::LiabilityHandler;
 pub use prompt::PromptHandler;
@@ -59,3 +56,6 @@ pub use transform::{
     ResponseTransformHandler,
 };
 pub use usage::UsageHandler;
+
+#[cfg(test)]
+pub(crate) mod test_helpers;

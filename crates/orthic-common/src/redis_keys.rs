@@ -149,6 +149,7 @@ pub mod ratelimit {
     pub const SLIDING_WINDOW: &str = "orthic:ratelimit:sw";
 
     /// Build sliding window key.
+    #[cfg(test)]
     #[inline]
     pub fn sliding_window(key: &str, window_start: u64) -> String {
         format!("{}:{}:{}", SLIDING_WINDOW, key, window_start)

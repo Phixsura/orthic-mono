@@ -83,7 +83,10 @@ impl Handler<PipelineContext> for InjectionHandler {
         // Extract content from request
         let content = match Self::extract_content(ctx) {
             Some(c) if !c.is_empty() => c,
-            _ => return Ok(()),
+            _ => {
+                debug_!(logid = %ctx.logid, "injection: no content to check, skipping");
+                return Ok(());
+            }
         };
 
         // Run detection

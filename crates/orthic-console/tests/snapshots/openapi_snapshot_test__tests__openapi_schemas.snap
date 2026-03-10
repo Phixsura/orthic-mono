@@ -696,6 +696,13 @@ expression: schemas
           "null"
         ]
       },
+      "previous_response_id": {
+        "description": "Previous response ID for building call chains.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "prompt_content": {
         "type": [
           "string",
@@ -715,6 +722,13 @@ expression: schemas
         ]
       },
       "response_content": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "response_id": {
+        "description": "Response ID for chaining (Responses API).",
         "type": [
           "string",
           "null"

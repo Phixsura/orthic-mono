@@ -45,7 +45,7 @@ pub struct CreateProviderRequest {
 }
 
 fn default_mode() -> String {
-    "openai".to_string()
+    "compatible".to_string()
 }
 
 impl CreateProviderRequest {

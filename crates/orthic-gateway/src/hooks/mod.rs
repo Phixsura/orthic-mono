@@ -1107,15 +1107,16 @@ impl Hooks for EnterpriseHooks {
             let mut lifecycle = serde_json::json!({
                 "total_ms": pipeline_ctx.elapsed_ms() as u64,
             });
-            let obj = lifecycle.as_object_mut().unwrap();
-            if let Some(v) = pipeline_ctx.get::<u64>("pipeline_ms") {
-                obj.insert("pipeline_ms".into(), v.into());
-            }
-            if let Some(v) = pipeline_ctx.get::<u64>("provider_request_ms") {
-                obj.insert("provider_request_ms".into(), v.into());
-            }
-            if let Some(v) = pipeline_ctx.get::<u64>("post_response_ms") {
-                obj.insert("post_response_ms".into(), v.into());
+            if let Some(obj) = lifecycle.as_object_mut() {
+                if let Some(v) = pipeline_ctx.get::<u64>("pipeline_ms") {
+                    obj.insert("pipeline_ms".into(), v.into());
+                }
+                if let Some(v) = pipeline_ctx.get::<u64>("provider_request_ms") {
+                    obj.insert("provider_request_ms".into(), v.into());
+                }
+                if let Some(v) = pipeline_ctx.get::<u64>("post_response_ms") {
+                    obj.insert("post_response_ms".into(), v.into());
+                }
             }
             pipeline_ctx.insert("lifecycle", lifecycle);
         }

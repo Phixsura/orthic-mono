@@ -12,7 +12,7 @@
 //! Requires PostgreSQL and Redis for auth/quota/billing functionality.
 
 use orthic_gateway::{
-    config::{Config, RateLimitAlgorithm},
+    config::{Config, FilterAction, RateLimitAlgorithm},
     quota::QuotaChecker,
     sidecar::{OptionalSidecar, SidecarClient},
     ChatLogRetention, GatewayServer, GatewayService,
@@ -105,36 +105,30 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
     // Phase 1: Configuration Validation
     // ============================================================
     info_!("validating configuration...");
-
-    // Database configuration validation
-    let db_url = &config.database.url;
-    if db_url.is_empty() {
-        error_!("database.url is required");
-        return Err("database.url is required - Gateway cannot start without PostgreSQL".into());
-    }
-    if !db_url.starts_with("postgres://") && !db_url.starts_with("postgresql://") {
-        error_!("invalid database URL format");
-        return Err("database.url must start with postgres:// or postgresql://".into());
-    }
-
-    // Redis configuration validation
-    let redis_url = &config.redis.url;
-    if redis_url.is_empty() {
-        error_!("redis.url is required");
-        return Err("redis.url is required - Gateway cannot start without Redis".into());
-    }
-    if !redis_url.starts_with("redis://") && !redis_url.starts_with("rediss://") {
-        error_!("invalid Redis URL format");
-        return Err("redis.url must start with redis:// or rediss://".into());
-    }
-
-    // Encryption validation
-    if !config.encryption.enabled {
-        error_!("encryption must be enabled in production");
-        return Err("encryption.enabled must be true - API key encryption is mandatory".into());
-    }
-
+    config.validate().map_err(|e| {
+        error_!(error = %e, "configuration validation failed");
+        e
+    })?;
     info_!("configuration validated successfully");
+
+    // Warn about permissive security defaults in production
+    if config.env == "production" {
+        if matches!(
+            config.filter.pii.action,
+            FilterAction::LogOnly | FilterAction::Disabled
+        ) {
+            warn_!(
+                action = ?config.filter.pii.action,
+                "PII filter is not blocking in production - consider setting filter.pii.action to 'block' or 'mask'"
+            );
+        }
+        if !config.signature.enabled {
+            warn_!("signature verification is disabled in production - consider enabling signature.enabled");
+        }
+    }
+
+    let db_url = &config.database.url;
+    let redis_url = &config.redis.url;
 
     // ============================================================
     // Phase 2: Database Connection
@@ -144,7 +138,7 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
     let pool = orthic_storage::create_pool(Some(db_url))
         .await
         .map_err(|e| {
-            error_!(error = %e, url = %db_url, "failed to connect to database");
+            error_!(error = %e, url = %orthic_common::mask_db_password(db_url), "failed to connect to database");
             format!(
                 "database connection failed: {} - ensure PostgreSQL is running",
                 e
@@ -229,10 +223,14 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
         None
     };
 
+    // Shutdown signal for background tasks
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+
     // Start chat log retention cleanup (runs daily)
     let chat_log_store = ChatLogStore::new(pool.clone());
     let retention = ChatLogRetention::with_defaults(chat_log_store);
-    let _retention_handle = retention.spawn(std::time::Duration::from_secs(86400)); // 24 hours
+    let _retention_handle =
+        retention.spawn(std::time::Duration::from_secs(86400), shutdown_rx.clone()); // 24 hours
     info_!(retention_days = 7, "chat log retention task started");
 
     // Encryption is required
@@ -261,7 +259,7 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
         }
 
         // Spawn background health monitor for dynamic fallback/recovery
-        let _health_monitor = client.spawn_health_monitor();
+        let _health_monitor = client.spawn_health_monitor(shutdown_rx.clone());
 
         OptionalSidecar::with_arc_client(client)
     } else {
@@ -283,6 +281,10 @@ async fn run(config: Config, addr: SocketAddr) -> Result<(), Box<dyn std::error:
 
     info_!(addr = %addr, "orthic-gateway starting");
     server.run().await?;
+
+    // Signal background tasks to shut down
+    let _ = shutdown_tx.send(true);
+    info_!("orthic-gateway shutdown complete");
     Ok(())
 }
 

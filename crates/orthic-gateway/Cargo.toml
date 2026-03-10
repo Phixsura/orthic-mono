@@ -68,9 +68,6 @@ prost = "0.13"
 tokio-stream = "0.1"
 tower = "0.5"
 
-# Optional for Redis hot reload
-futures-util = { version = "0.3", optional = true }
-
 # OpenAPI documentation (optional)
 utoipa = { version = "5", features = ["chrono"], optional = true }
 
@@ -79,5 +76,4 @@ tonic-build = "0.12"
 
 [features]
 default = []
-redis-reload = ["futures-util"]
 openapi = ["dep:utoipa"]
