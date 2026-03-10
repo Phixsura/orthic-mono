@@ -6,7 +6,7 @@
 -- ============================================================
 CREATE TABLE projects (
     id VARCHAR(64) PRIMARY KEY,                     -- proj_xxx
-    organization_id VARCHAR(32) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
     description TEXT,
     owner_user_id VARCHAR(64) REFERENCES users(id) ON DELETE SET NULL,

@@ -7,7 +7,7 @@
 use crate::dto::audit_log::{
     AuditLogPaginationResponse, AuditLogResponse, ListAuditLogsParams, ListAuditLogsResponse,
 };
-use crate::middleware::UserContext;
+use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::service::ListAuditLogsQuery;
 use crate::AppState;
 use axum::{
@@ -27,8 +27,9 @@ pub fn audit_log_routes() -> Router<Arc<AppState>> {
 
 /// GET /api/admin/audit-logs - List audit logs with filtering and pagination.
 async fn list_audit_logs(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<ListAuditLogsParams>,
 ) -> impl IntoResponse {
     let service = state.audit_log_service.clone();
@@ -45,7 +46,7 @@ async fn list_audit_logs(
         offset: params.offset,
     };
 
-    match service.list_audit_logs(&user.user_id, query).await {
+    match service.list_audit_logs(&workspace_id, query).await {
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListAuditLogsResponse {
@@ -69,13 +70,14 @@ async fn list_audit_logs(
 
 /// GET /api/admin/audit-logs/:id - Get single audit log.
 async fn get_audit_log(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Path(id): Path<i64>,
 ) -> impl IntoResponse {
     let service = state.audit_log_service.clone();
 
-    match service.get_audit_log(&user.user_id, id).await {
+    match service.get_audit_log(&workspace_id, id).await {
         Ok(log) => Json(AuditLogResponse::from(log)).into_response(),
         Err(e) => e.into_response(),
     }

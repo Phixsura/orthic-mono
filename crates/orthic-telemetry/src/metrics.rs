@@ -1103,6 +1103,8 @@ pub fn record_logging_redacted(
 // ============================================================================
 
 /// Record a complete successful request with all metrics.
+// TODO: Consolidate parameters into a RequestMetricLabels struct to reduce argument count.
+// Deferred because this function is called from multiple sites across orthic-gateway.
 #[allow(clippy::too_many_arguments)]
 pub fn record_success(
     org_id: &str,
@@ -1153,6 +1155,7 @@ pub fn record_success(
 }
 
 /// Record a complete error request with all metrics.
+// TODO: Consolidate parameters into a RequestMetricLabels struct to reduce argument count.
 #[allow(clippy::too_many_arguments)]
 pub fn record_error(
     org_id: &str,

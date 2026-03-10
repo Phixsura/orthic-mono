@@ -5,6 +5,7 @@ use super::{AuditEvent, EventType};
 use orthic_storage::{ChatLogChangeset, ChatLogStore, DbPool};
 use orthic_telemetry::{error_, info_, warn_};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tokio::sync::mpsc;
 
 /// Maximum capacity for the audit event channel.
@@ -29,8 +30,15 @@ const AUDIT_CHANNEL_CAPACITY: usize = 10_000;
 /// entry breaks the chain for all subsequent entries.
 pub struct DatabaseWriter {
     sender: mpsc::Sender<AuditEvent>,
-    written_count: AtomicU64,
-    failed_count: AtomicU64,
+    /// Stored to keep the background task alive; read by `is_running()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
+    writer_handle: Option<tokio::task::JoinHandle<()>>,
+    /// Arc-shared with writer_task; read by `written_count()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
+    written_count: Arc<AtomicU64>,
+    /// Arc-shared with writer_task; read by `failed_count()` in tests.
+    #[cfg_attr(not(test), allow(dead_code))]
+    failed_count: Arc<AtomicU64>,
     dropped_count: AtomicU64,
 }
 
@@ -41,33 +49,61 @@ impl DatabaseWriter {
         let (sender, receiver) = mpsc::channel(AUDIT_CHANNEL_CAPACITY);
         let store = ChatLogStore::new(pool);
 
+        let written_count = Arc::new(AtomicU64::new(0));
+        let failed_count = Arc::new(AtomicU64::new(0));
+
         // Spawn background task to write events
-        tokio::spawn(Self::writer_task(store, receiver));
+        let handle = tokio::spawn(Self::writer_task(
+            store,
+            receiver,
+            written_count.clone(),
+            failed_count.clone(),
+        ));
 
         Self {
             sender,
-            written_count: AtomicU64::new(0),
-            failed_count: AtomicU64::new(0),
+            writer_handle: Some(handle),
+            written_count,
+            failed_count,
             dropped_count: AtomicU64::new(0),
         }
+    }
+
+    /// Check if the writer task is still running.
+    #[cfg(test)]
+    pub fn is_running(&self) -> bool {
+        self.writer_handle
+            .as_ref()
+            .is_some_and(|h| !h.is_finished())
     }
 
     /// Background task that writes events to database.
     ///
     /// Chain hashing happens here because the single-consumer channel
     /// guarantees sequential processing order.
-    async fn writer_task(store: ChatLogStore, mut receiver: mpsc::Receiver<AuditEvent>) {
+    async fn writer_task(
+        store: ChatLogStore,
+        mut receiver: mpsc::Receiver<AuditEvent>,
+        written_count: Arc<AtomicU64>,
+        failed_count: Arc<AtomicU64>,
+    ) {
         let chain_hasher = AuditChainHasher::new();
 
         while let Some(event) = receiver.recv().await {
             let (chain_hash, previous_hash) = chain_hasher.compute_hash(&event);
             let entry = Self::to_chat_log(&event, &chain_hash, &previous_hash);
-            if let Err(e) = store.insert(entry).await {
-                error_!(
-                    error = %e,
-                    logid = %event.logid,
-                    "failed to write chat log to database"
-                );
+            match store.insert(entry).await {
+                Ok(_) => {
+                    written_count.fetch_add(1, Ordering::Relaxed);
+                }
+                Err(e) => {
+                    failed_count.fetch_add(1, Ordering::Relaxed);
+                    error_!(
+                        error = %e,
+                        logid = %event.logid,
+                        "failed to write chat log to database"
+                    );
+                }
             }
         }
         info_!("chat log database writer shutdown");
@@ -240,19 +276,19 @@ impl DatabaseWriter {
     }
 
     /// Get count of successfully written events.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn written_count(&self) -> u64 {
         self.written_count.load(Ordering::Relaxed)
     }
 
     /// Get count of failed writes.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn failed_count(&self) -> u64 {
         self.failed_count.load(Ordering::Relaxed)
     }
 
     /// Get count of dropped events due to channel backpressure.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn dropped_count(&self) -> u64 {
         self.dropped_count.load(Ordering::Relaxed)
     }
@@ -261,13 +297,12 @@ impl DatabaseWriter {
     ///
     /// Uses `try_send` to avoid blocking. If the channel is full, the event
     /// is dropped and a warning is logged.
+    /// Note: written_count is incremented in the writer_task after successful DB insert,
+    /// not here when queuing, so the metric reflects actual persistence.
     pub fn write(&self, event: &AuditEvent) -> std::io::Result<()> {
         // PERF (PERF-H001 fix): Use try_send to avoid blocking on full channel
         match self.sender.try_send(event.clone()) {
-            Ok(()) => {
-                self.written_count.fetch_add(1, Ordering::Relaxed);
-                Ok(())
-            }
+            Ok(()) => Ok(()),
             Err(mpsc::error::TrySendError::Full(_)) => {
                 // Channel is full - drop event with warning
                 self.dropped_count.fetch_add(1, Ordering::Relaxed);

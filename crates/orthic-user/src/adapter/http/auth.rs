@@ -7,12 +7,13 @@
 //! - Password reset (`POST /auth/password/reset`, `POST /auth/password/reset/confirm`)
 //! - MFA (`POST /auth/mfa/verify`, `POST /auth/mfa/enable`, `POST /auth/mfa/disable`)
 
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{extract::State, middleware, routing::post, Json, Router};
 use orthic_telemetry::{debug_, error_, info_, warn_};
 use serde::{Deserialize, Serialize};
 
 use super::error::ApiError;
 use super::extract::{AuthUser, ClientIp, UserAgent};
+use super::rate_limit::{rate_limit_middleware, AuthRateLimiter};
 use super::AppState;
 use crate::auth::{
     LoginRequest as InternalLoginRequest, LoginResponse as InternalLoginResponse,
@@ -361,7 +362,7 @@ async fn password_reset_request_handler(
     State(state): State<AppState>,
     Json(request): Json<PasswordResetRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    info_!(email = %request.email, "Password reset requested");
+    debug_!(email = %request.email, "Password reset requested");
 
     // Intentionally ignore: same response regardless of success/failure
     // to prevent user enumeration attacks.
@@ -483,6 +484,13 @@ async fn register_handler(
         ));
     }
 
+    // Validate password strength
+    let policy = crate::auth::PasswordPolicy::default();
+    policy.validate(&request.password).map_err(|e| {
+        warn_!(email = %request.email, "Registration failed: weak password");
+        ApiError::new(ErrorCode::INVALID_PARAM, e.to_string())
+    })?;
+
     // Hash password
     let hasher = PasswordHasher::new();
     let password_hash = hasher.hash(&request.password).map_err(|e| {
@@ -575,7 +583,7 @@ async fn register_handler(
             let member_changeset = WorkspaceMemberChangeset::new()
                 .workspace_id(&workspace.id)
                 .user_id(&user.id)
-                .role_id("role_owner");
+                .role_id("role_ws_owner");
 
             if let Err(e) = state
                 .workspace_store
@@ -602,6 +610,9 @@ async fn register_handler(
 
 /// Build auth routes.
 pub fn auth_routes(state: AppState) -> Router {
+    // 20 requests per minute per IP for auth endpoints
+    let limiter = AuthRateLimiter::new(20, 60);
+
     Router::new()
         .route("/register", post(register_handler))
         .route("/login", post(login_handler))
@@ -615,6 +626,10 @@ pub fn auth_routes(state: AppState) -> Router {
         .route("/mfa/verify", post(mfa_verify_handler))
         .route("/mfa/enable", post(mfa_enable_handler))
         .route("/mfa/disable", post(mfa_disable_handler))
+        .layer(middleware::from_fn_with_state(
+            limiter,
+            rate_limit_middleware,
+        ))
         .with_state(state)
 }
 

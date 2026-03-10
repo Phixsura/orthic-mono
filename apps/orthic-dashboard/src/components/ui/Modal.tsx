@@ -1,4 +1,5 @@
-import { Fragment, ReactNode } from 'react';
+import { Fragment, ReactNode, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { Button } from './Button';
@@ -22,6 +23,61 @@ export function Modal({
   size = 'md',
   showClose = true,
 }: ModalProps) {
+  const { t } = useTranslation();
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  // Escape key handler
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    if (isOpen) {
+      document.addEventListener('keydown', handleEscape);
+      return () => document.removeEventListener('keydown', handleEscape);
+    }
+  }, [isOpen, onClose]);
+
+  // Body scroll lock
+  useEffect(() => {
+    if (isOpen) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => { document.body.style.overflow = originalOverflow; };
+    }
+  }, [isOpen]);
+
+  // Focus trap with focus restoration
+  useEffect(() => {
+    if (!isOpen || !modalRef.current) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const modal = modalRef.current;
+    const focusableSelector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const focusableElements = modal.querySelectorAll<HTMLElement>(focusableSelector);
+    if (focusableElements.length > 0) focusableElements[0].focus();
+
+    const handleTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const focusable = modal.querySelectorAll<HTMLElement>(focusableSelector);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleTab);
+    return () => {
+      document.removeEventListener('keydown', handleTab);
+      previouslyFocused?.focus();
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const sizes = {
@@ -43,6 +99,10 @@ export function Modal({
       {/* Modal */}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title ? 'modal-title' : undefined}
           className={cn(
             'relative w-full rounded-xl border border-slate-200 bg-white shadow-xl',
             'animate-scale-in',
@@ -54,13 +114,14 @@ export function Modal({
           {(title || showClose) && (
             <div className="flex items-start justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                {title && <h3 className="text-lg font-semibold text-slate-900">{title}</h3>}
+                {title && <h3 id="modal-title" className="text-lg font-semibold text-slate-900">{title}</h3>}
                 {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
               </div>
               {showClose && (
                 <button
                   onClick={onClose}
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                  title={t('common.close')}
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -94,6 +155,10 @@ export function ModalFooter({ children, className }: ModalFooterProps) {
     </div>
   );
 }
+
+// TODO: Duplication - This ConfirmDialog (Modal-based, simpler) overlaps with the
+// standalone @/components/ConfirmDialog (portal-based, more features).
+// Consider consolidating into a single implementation.
 
 // Confirm Dialog
 export interface ConfirmDialogProps {

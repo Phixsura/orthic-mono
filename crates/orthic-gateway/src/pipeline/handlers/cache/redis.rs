@@ -102,12 +102,3 @@ impl CacheBackend for RedisCache {
         }
     }
 }
-
-/// Create a Redis cache backend from a connection URL.
-pub async fn create_redis_cache(
-    redis_url: &str,
-) -> Result<RedisCache, Box<dyn std::error::Error + Send + Sync>> {
-    let client = redis::Client::open(redis_url)?;
-    let conn = ConnectionManager::new(client).await?;
-    Ok(RedisCache::new(conn))
-}

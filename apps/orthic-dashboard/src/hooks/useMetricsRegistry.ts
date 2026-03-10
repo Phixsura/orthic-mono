@@ -13,7 +13,6 @@ import {
   MetricType,
   MetricCategory,
   AggregationOption,
-  Aggregation,
 } from '@/api/metrics';
 
 /**
@@ -29,20 +28,6 @@ export function useMetricsRegistry(
     gcTime: 30 * 60 * 1000, // 30 minutes cache
     ...options,
   });
-}
-
-/**
- * Hook for getting metrics by category
- */
-export function useMetricsByCategory(category: MetricCategory) {
-  const { data, ...rest } = useMetricsRegistry();
-
-  const metrics = data?.metrics.filter((m) => m.category === category) ?? [];
-
-  return {
-    metrics,
-    ...rest,
-  };
 }
 
 /**
@@ -86,22 +71,6 @@ export function useAggregations(metricType: MetricType) {
     aggregations,
     ...rest,
   };
-}
-
-/**
- * Get default aggregation for a metric type
- */
-export function getDefaultAggregation(metricType: MetricType): Aggregation {
-  switch (metricType) {
-    case 'counter':
-      return 'rate';
-    case 'gauge':
-      return 'avg';
-    case 'histogram':
-      return 'p95';
-    default:
-      return 'avg';
-  }
 }
 
 /**

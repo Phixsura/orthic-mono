@@ -184,7 +184,7 @@ export function dateTimeRange(start: Date, end: Date): TimeRange {
  */
 export const METRICS = {
   // ============================================================================
-  // 1. 核心请求指标 (Counter + Histogram)
+  // 1. Core Request Metrics (Counter + Histogram)
   // ============================================================================
   REQUESTS_TOTAL: 'orthic_gateway_requests_total',
   // NOTE: Uses `_seconds` suffix per Prometheus naming convention
@@ -195,14 +195,14 @@ export const METRICS = {
   TIME_TO_FIRST_TOKEN_SECONDS: 'orthic_gateway_time_to_first_token_seconds',
 
   // ============================================================================
-  // 2. API Key 指标 (Counter)
+  // 2. API Key Metrics (Counter)
   // ============================================================================
   API_KEY_REQUESTS_TOTAL: 'orthic_gateway_api_key_requests_total',
   API_KEY_TOKENS_TOTAL: 'orthic_gateway_api_key_tokens_total',
   API_KEY_COST_MICRO_CENTS_TOTAL: 'orthic_gateway_api_key_cost_micro_cents_total',
 
   // ============================================================================
-  // 3. Cache 指标 (Counter + Histogram)
+  // 3. Cache Metrics (Counter + Histogram)
   // ============================================================================
   CACHE_OPERATIONS_TOTAL: 'orthic_gateway_cache_operations_total',
   CACHE_SIMILARITY_HISTOGRAM: 'orthic_gateway_cache_similarity_histogram',
@@ -210,7 +210,7 @@ export const METRICS = {
   CACHE_COST_SAVED_MICRO_CENTS_TOTAL: 'orthic_gateway_cache_cost_saved_micro_cents_total',
 
   // ============================================================================
-  // 4. Quota 指标 (Counter + Gauge)
+  // 4. Quota Metrics (Counter + Gauge)
   // ============================================================================
   QUOTA_REMAINING_GAUGE: 'orthic_gateway_quota_remaining_gauge',
   QUOTA_LIMIT_GAUGE: 'orthic_gateway_quota_limit_gauge',
@@ -220,7 +220,7 @@ export const METRICS = {
   API_KEY_QUOTA_REMAINING_GAUGE: 'orthic_gateway_api_key_quota_remaining_gauge',
 
   // ============================================================================
-  // 5. Routing 指标 (Counter + Gauge)
+  // 5. Routing Metrics (Counter + Gauge)
   // ============================================================================
   ROUTE_MATCHES_TOTAL: 'orthic_gateway_route_matches_total',
   ROUTING_DECISIONS_TOTAL: 'orthic_gateway_routing_decisions_total',
@@ -229,7 +229,7 @@ export const METRICS = {
   SMART_ROUTING_SCORE_GAUGE: 'orthic_gateway_smart_routing_score_gauge',
 
   // ============================================================================
-  // 6. Provider 指标 (Counter + Histogram + Gauge)
+  // 6. Provider Metrics (Counter + Histogram + Gauge)
   // ============================================================================
   PROVIDER_REQUESTS_TOTAL: 'orthic_gateway_provider_requests_total',
   // NOTE: Uses `_seconds` suffix per Prometheus naming convention
@@ -238,14 +238,14 @@ export const METRICS = {
   PROVIDER_RATE_LIMIT_REMAINING_GAUGE: 'orthic_gateway_provider_rate_limit_remaining_gauge',
 
   // ============================================================================
-  // 7. Guardrails 指标 (Counter + Histogram)
+  // 7. Guardrails Metrics (Counter + Histogram)
   // ============================================================================
   GUARDRAILS_TOTAL: 'orthic_gateway_guardrails_total',
   // NOTE: Uses `_seconds` suffix per Prometheus naming convention
   GUARDRAILS_DURATION_SECONDS: 'orthic_gateway_guardrails_duration_seconds',
 
   // ============================================================================
-  // 8. 系统指标 (Gauge)
+  // 8. System Metrics (Gauge)
   // ============================================================================
   ACTIVE_REQUESTS_GAUGE: 'orthic_gateway_active_requests_gauge',
   ACTIVE_CONNECTIONS_GAUGE: 'orthic_gateway_active_connections_gauge',

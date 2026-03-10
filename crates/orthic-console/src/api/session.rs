@@ -6,6 +6,9 @@
 //! - GET  /api/admin/sessions/{id} - Get a session
 //! - DELETE /api/admin/sessions/{id} - Delete (archive) a session
 //! - GET  /api/admin/sessions/{id}/messages - Get session messages
+//!
+//! Note: These are API-only endpoints not currently used by the dashboard UI.
+//! The dashboard uses the /chat-logs/sessions aggregation endpoints instead.
 
 use crate::dto::chat_log::ChatLogResponse;
 use crate::dto::session::{
@@ -23,6 +26,7 @@ use axum::{
     Extension, Json, Router,
 };
 use http::StatusCode;
+use orthic_telemetry::info_;
 use std::sync::Arc;
 
 /// Create session routes.
@@ -48,6 +52,13 @@ async fn create_session(
         .session_service
         .create(&workspace_id, &organization_id, request)
         .await?;
+
+    info_!(
+        session_id = %session.id,
+        workspace_id = %workspace_id,
+        "session created"
+    );
+
     Ok((StatusCode::CREATED, Json(session)))
 }
 
@@ -78,6 +89,13 @@ async fn delete_session(
     Path(id): Path<String>,
 ) -> ConsoleResult<StatusCode> {
     state.session_service.delete(&workspace_id, &id).await?;
+
+    info_!(
+        session_id = %id,
+        workspace_id = %workspace_id,
+        "session deleted"
+    );
+
     Ok(StatusCode::NO_CONTENT)
 }
 

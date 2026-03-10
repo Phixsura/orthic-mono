@@ -343,7 +343,9 @@ async fn switch_org_handler(
     let request = crate::org::SwitchOrganizationRequest {
         organization_id: body.organization_id.clone(),
     };
-    let response = handler.switch_organization(&claims.sub, request).await?;
+    let response = handler
+        .switch_organization(&claims.sub, claims.sid.as_deref(), request)
+        .await?;
 
     info_!(user_id = %claims.sub, org_id = %body.organization_id, "Organization switched");
     Ok(Json(response))
@@ -357,10 +359,11 @@ async fn switch_org_handler(
 fn create_org_handler_instance(state: &AppState) -> OrganizationHandler {
     use std::sync::Arc;
 
-    let service = Arc::new(OrganizationService::new(
-        state.org_store.clone(),
-        state.user_store.clone(),
-    ));
+    let service = Arc::new(
+        OrganizationService::new(state.org_store.clone(), state.user_store.clone())
+            .with_jwt_service(state.jwt_service.clone())
+            .with_workspace_store(state.workspace_store.clone()),
+    );
     OrganizationHandler::new(service)
 }
 

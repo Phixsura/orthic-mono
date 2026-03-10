@@ -5489,6 +5489,13 @@
               "type": "string"
             }
           },
+          "previous_response_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Previous response ID for building call chains."
+          },
           "prompt_content": {
             "type": [
               "string",
@@ -5512,6 +5519,13 @@
               "string",
               "null"
             ]
+          },
+          "response_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Response ID for chaining (Responses API)."
           },
           "retry_attempts": {
             "type": [

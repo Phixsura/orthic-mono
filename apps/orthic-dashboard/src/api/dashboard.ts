@@ -150,7 +150,8 @@ export interface RestoreVersionRequest {
  */
 export const dashboardProjectsApi = {
   /**
-   * List all dashboard projects
+   * List all dashboard projects.
+   * Note: This endpoint is unpaginated. Add pagination when the dataset grows.
    */
   list: async (): Promise<DashboardProject[]> => {
     const response = await consoleApi.get<DashboardProjectListResponse>('/dashboard-projects');
@@ -194,7 +195,8 @@ export const dashboardProjectsApi = {
  */
 export const dashboardsApi = {
   /**
-   * List dashboards
+   * List dashboards.
+   * Note: This endpoint is unpaginated. Add pagination when the dataset grows.
    */
   list: async (params?: ListDashboardsParams): Promise<DashboardSummary[]> => {
     const response = await consoleApi.get<DashboardListResponse>('/dashboards', { params });

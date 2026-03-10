@@ -68,6 +68,7 @@ impl InitContext {
     /// to enable SSO secret encryption.
     #[cfg(feature = "http")]
     pub fn into_app_state(self) -> AppState {
+        let env = self.config.env.clone();
         AppState::new(
             self.services.jwt_service,
             self.services.user_store,
@@ -80,6 +81,9 @@ impl InitContext {
             self.services.mfa_service,
             self.services.reset_service,
             None, // Encryption disabled by default
+            self.pool,
+            env,
+            Vec::new(),
         )
     }
 
@@ -89,6 +93,7 @@ impl InitContext {
         self,
         encryption: Arc<orthic_storage::EncryptionService>,
     ) -> AppState {
+        let env = self.config.env.clone();
         AppState::new(
             self.services.jwt_service,
             self.services.user_store,
@@ -101,6 +106,9 @@ impl InitContext {
             self.services.mfa_service,
             self.services.reset_service,
             Some(encryption),
+            self.pool,
+            env,
+            Vec::new(),
         )
     }
 
@@ -176,13 +184,18 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
 async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
     use orthic_telemetry::info_;
 
-    info_!(database_url = %config.database.url, "connecting to database");
+    info_!(database_url = %orthic_common::mask_db_password(&config.database.url), "connecting to database");
 
     let pool = PgPoolOptions::new()
         .max_connections(config.database.max_connections)
         .min_connections(config.database.min_connections)
         .connect(&config.database.url)
         .await?;
+
+    // Verify database connectivity
+    sqlx::query("SELECT 1").execute(&pool).await?;
+
+    info_!("database connection established");
 
     Ok(pool)
 }

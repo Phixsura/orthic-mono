@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation, Trans } from 'react-i18next';
 import { authApi } from '@/api/auth';
 import { Button, Input, Card } from '@/components/ui';
 import { AlertCircle, Check, ArrowLeft, Eye, EyeOff } from 'lucide-react';
@@ -7,6 +8,7 @@ import toast from 'react-hot-toast';
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const resetToken = searchParams.get('token');
 
@@ -39,9 +41,9 @@ export function ForgotPasswordPage() {
     try {
       await authApi.resetPassword({ email });
       setEmailSent(true);
-      toast.success('Reset instructions sent!');
+      toast.success(t('auth.resetInstructionsSent'));
     } catch {
-      setError('Failed to send reset email. Please check your email address.');
+      setError(t('auth.resetSendFailed'));
     } finally {
       setLoading(false);
     }
@@ -52,12 +54,12 @@ export function ForgotPasswordPage() {
     setError('');
 
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('auth.passwordsDoNotMatch'));
       return;
     }
 
     if (!isPasswordStrong) {
-      setError('Please create a stronger password');
+      setError(t('auth.createStrongerPassword'));
       return;
     }
 
@@ -69,9 +71,9 @@ export function ForgotPasswordPage() {
         new_password: newPassword,
       });
       setResetSuccess(true);
-      toast.success('Password reset successfully!');
+      toast.success(t('auth.passwordResetSuccess'));
     } catch {
-      setError('Failed to reset password. The link may have expired.');
+      setError(t('auth.resetFailed'));
     } finally {
       setLoading(false);
     }
@@ -88,13 +90,13 @@ export function ForgotPasswordPage() {
                 <Check className="h-6 w-6 text-success-600" />
               </div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Password Reset Complete
+                {t('auth.passwordResetComplete')}
               </h2>
               <p className="mt-2 text-gray-500 dark:text-gray-400">
-                Your password has been successfully reset. You can now sign in with your new password.
+                {t('auth.passwordResetCompleteDesc')}
               </p>
               <Button className="mt-6 w-full" onClick={() => navigate('/login')}>
-                Sign In
+                {t('auth.signInButton')}
               </Button>
             </div>
           </Card>
@@ -112,9 +114,9 @@ export function ForgotPasswordPage() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600">
               <span className="text-2xl font-bold text-white">O</span>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Set new password</h1>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{t('auth.setNewPassword')}</h1>
             <p className="mt-2 text-gray-500 dark:text-gray-400">
-              Create a strong password for your account
+              {t('auth.setNewPasswordSubtitle')}
             </p>
           </div>
 
@@ -129,9 +131,9 @@ export function ForgotPasswordPage() {
             <form onSubmit={handleResetPassword} className="space-y-4">
               <div>
                 <Input
-                  label="New Password"
+                  label={t('auth.newPassword')}
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter new password"
+                  placeholder={t('auth.enterNewPassword')}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
@@ -148,31 +150,31 @@ export function ForgotPasswordPage() {
                 />
                 {newPassword && (
                   <div className="mt-2 space-y-1">
-                    <PasswordCheck passed={passwordChecks.minLength} label="At least 8 characters" />
-                    <PasswordCheck passed={passwordChecks.hasUppercase} label="One uppercase letter" />
-                    <PasswordCheck passed={passwordChecks.hasLowercase} label="One lowercase letter" />
-                    <PasswordCheck passed={passwordChecks.hasNumber} label="One number" />
+                    <PasswordCheck passed={passwordChecks.minLength} label={t('auth.passwordMinLength')} />
+                    <PasswordCheck passed={passwordChecks.hasUppercase} label={t('auth.passwordUppercase')} />
+                    <PasswordCheck passed={passwordChecks.hasLowercase} label={t('auth.passwordLowercase')} />
+                    <PasswordCheck passed={passwordChecks.hasNumber} label={t('auth.passwordNumber')} />
                   </div>
                 )}
               </div>
 
               <Input
-                label="Confirm Password"
+                label={t('auth.confirmPassword')}
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Confirm new password"
+                placeholder={t('auth.confirmNewPassword')}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 autoComplete="new-password"
                 error={
                   confirmPassword && newPassword !== confirmPassword
-                    ? 'Passwords do not match'
+                    ? t('auth.passwordsDoNotMatch')
                     : undefined
                 }
               />
 
               <Button type="submit" className="w-full" loading={loading}>
-                Reset Password
+                {t('auth.resetPassword')}
               </Button>
             </form>
           </Card>
@@ -192,19 +194,18 @@ export function ForgotPasswordPage() {
                 <Check className="h-6 w-6 text-success-600" />
               </div>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Check your email
+                {t('auth.checkYourEmail')}
               </h2>
               <p className="mt-2 text-gray-500 dark:text-gray-400">
-                We've sent password reset instructions to <strong>{email}</strong>.
-                Please check your inbox.
+                <Trans i18nKey="auth.resetEmailSent" values={{ email }} />
               </p>
               <p className="mt-4 text-sm text-gray-400">
-                Didn't receive the email? Check your spam folder or{' '}
+                {t('auth.didntReceiveEmail')}{' '}
                 <button
                   onClick={() => setEmailSent(false)}
                   className="text-primary-600 hover:text-primary-700 dark:text-primary-400"
                 >
-                  try again
+                  {t('auth.tryAgain')}
                 </button>
               </p>
               <Button
@@ -212,7 +213,7 @@ export function ForgotPasswordPage() {
                 variant="secondary"
                 onClick={() => navigate('/login')}
               >
-                Back to Login
+                {t('auth.backToLogin')}
               </Button>
             </div>
           </Card>
@@ -229,9 +230,9 @@ export function ForgotPasswordPage() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600">
             <span className="text-2xl font-bold text-white">O</span>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Reset your password</h1>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{t('auth.resetYourPassword')}</h1>
           <p className="mt-2 text-gray-500 dark:text-gray-400">
-            Enter your email and we'll send you reset instructions
+            {t('auth.resetSubtitle')}
           </p>
         </div>
 
@@ -245,9 +246,9 @@ export function ForgotPasswordPage() {
 
           <form onSubmit={handleRequestReset} className="space-y-4">
             <Input
-              label="Email"
+              label={t('auth.email')}
               type="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -255,7 +256,7 @@ export function ForgotPasswordPage() {
             />
 
             <Button type="submit" className="w-full" loading={loading}>
-              Send Reset Instructions
+              {t('auth.sendResetInstructions')}
             </Button>
           </form>
 
@@ -264,7 +265,7 @@ export function ForgotPasswordPage() {
             className="mt-6 flex items-center justify-center gap-2 text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to login
+            {t('auth.backToLoginLink')}
           </Link>
         </Card>
       </div>

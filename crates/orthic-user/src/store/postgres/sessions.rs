@@ -269,13 +269,15 @@ impl SessionStore for PgSessionStore {
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?;
 
-        // SECURITY (MED-005 fix): Lock user's sessions with FOR UPDATE to prevent concurrent creates
-        // This ensures that concurrent requests serialize at this point
+        // SECURITY (MED-005 fix): Lock user's sessions with FOR UPDATE to prevent concurrent creates.
+        // Wrap FOR UPDATE in a subquery because PostgreSQL forbids aggregates with FOR UPDATE.
         let count_row = sqlx::query(
             r#"
-            SELECT COUNT(*) as count FROM user_sessions
-            WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
-            FOR UPDATE
+            SELECT COUNT(*) as count FROM (
+                SELECT 1 FROM user_sessions
+                WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+                FOR UPDATE
+            ) locked
             "#,
         )
         .bind(&session.user_id)

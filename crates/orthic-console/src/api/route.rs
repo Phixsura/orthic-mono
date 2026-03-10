@@ -32,6 +32,7 @@ use crate::dto::{
 use crate::error::ConsoleResult;
 use crate::middleware::{FallbackWorkspaceId, UserContext};
 use crate::state::AppState;
+use orthic_telemetry::info_;
 
 /// Create Route management routes.
 pub fn route_routes() -> Router<Arc<AppState>> {
@@ -87,6 +88,12 @@ async fn create_route(
     let params = request.into_params(workspace_id, organization_id, creator_id);
 
     let route_with_configs = service.create(params).await?;
+
+    info_!(
+        route_id = %route_with_configs.route.id,
+        workspace_id = %route_with_configs.route.workspace_id,
+        "route created"
+    );
 
     Ok((
         StatusCode::CREATED,
@@ -147,6 +154,12 @@ async fn update_route(
         .update(&workspace_id, &id, request.into_params())
         .await?;
 
+    info_!(
+        route_id = %id,
+        workspace_id = %workspace_id,
+        "route updated"
+    );
+
     Ok(Json(RouteResponse::from(route)))
 }
 
@@ -161,6 +174,12 @@ async fn delete_route(
     let service = state.route_service.clone();
 
     service.delete(&workspace_id, &id).await?;
+
+    info_!(
+        route_id = %id,
+        workspace_id = %workspace_id,
+        "route deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -189,15 +208,23 @@ async fn create_route_config(
         .create_config(&workspace_id, &route_id, params)
         .await?;
 
+    info_!(
+        config_id = %config.id,
+        route_id = %route_id,
+        workspace_id = %workspace_id,
+        "route config created"
+    );
+
     Ok((StatusCode::CREATED, Json(RouteConfigResponse::from(config))))
 }
 
 /// Path parameters for config operations.
 #[derive(serde::Deserialize)]
 struct ConfigPathParams {
-    /// Route ID (used for path hierarchy, not directly accessed).
-    #[allow(dead_code)]
-    id: String,
+    /// Route ID extracted from URL path but not used for lookup since
+    /// config_id is globally unique. Kept for URL structure consistency.
+    #[serde(rename = "id")]
+    _id: String,
     config_id: String,
 }
 
@@ -231,6 +258,12 @@ async fn update_route_config(
         .update_config(&workspace_id, &params.config_id, request.into())
         .await?;
 
+    info_!(
+        config_id = %params.config_id,
+        workspace_id = %workspace_id,
+        "route config updated"
+    );
+
     Ok(Json(RouteConfigResponse::from(config)))
 }
 
@@ -247,6 +280,12 @@ async fn delete_route_config(
     service
         .delete_config(&workspace_id, &params.config_id)
         .await?;
+
+    info_!(
+        config_id = %params.config_id,
+        workspace_id = %workspace_id,
+        "route config deleted"
+    );
 
     Ok(StatusCode::NO_CONTENT)
 }

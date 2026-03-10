@@ -1,36 +1,34 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
-import { authApi, MfaSetupResponse } from '@/api/auth';
+import { authApi } from '@/api/auth';
 import { Card, CardHeader, Button, Input, Modal, ModalFooter } from '@/components/ui';
-import { User, Shield, Palette, Building2, AlertCircle, Check } from 'lucide-react';
+import { User, Shield, Building2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-type SettingsTab = 'profile' | 'security' | 'organization' | 'appearance';
+type SettingsTab = 'profile' | 'security' | 'organization';
 
+// TODO: Add unsaved changes detection (e.g., beforeunload warning, dirty-form tracking)
+// to prevent users from accidentally navigating away with unsaved profile changes.
 export function SettingsPage() {
   const { t } = useTranslation();
   const { user, currentOrganization } = useAuthStore();
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
-  // Profile form state
+  // Profile form state - reset when user data changes (e.g., navigating away and back)
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [email] = useState(user?.email || '');
+
+  useEffect(() => {
+    setDisplayName(user?.display_name || '');
+  }, [user?.display_name]);
 
   // Password form state
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // MFA state
-  const [mfaModalOpen, setMfaModalOpen] = useState(false);
-  const [mfaCode, setMfaCode] = useState('');
-  const [mfaSecret, setMfaSecret] = useState<string | null>(null);
-
-  // Theme state
-  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('light');
 
   // Update profile mutation
   const updateProfileMutation = useMutation({
@@ -60,47 +58,6 @@ export function SettingsPage() {
     },
   });
 
-  // Enable MFA mutation
-  const enableMfaMutation = useMutation({
-    mutationFn: () => authApi.enableMfa(),
-    onSuccess: (data: MfaSetupResponse) => {
-      setMfaSecret(data.secret);
-      setMfaModalOpen(true);
-    },
-    onError: () => {
-      toast.error(t('settings.mfaDisableFailed'));
-    },
-  });
-
-  // Verify MFA mutation - using verifyMfa endpoint with a special token
-  const verifyMfaMutation = useMutation({
-    mutationFn: async (_code: string) => {
-      // For MFA setup verification, we'll just verify the code is correct by trying to disable/enable
-      // This is a placeholder - the actual API may differ
-      return Promise.resolve();
-    },
-    onSuccess: () => {
-      setMfaModalOpen(false);
-      setMfaCode('');
-      setMfaSecret(null);
-      toast.success(t('settings.mfaEnabledSuccess'));
-    },
-    onError: () => {
-      toast.error(t('settings.invalidVerificationCode'));
-    },
-  });
-
-  // Disable MFA mutation
-  const disableMfaMutation = useMutation({
-    mutationFn: (password: string) => authApi.disableMfa(password),
-    onSuccess: () => {
-      toast.success(t('settings.mfaDisabled'));
-    },
-    onError: () => {
-      toast.error(t('settings.mfaDisableFailed'));
-    },
-  });
-
   const handlePasswordChange = () => {
     if (newPassword !== confirmPassword) {
       toast.error(t('settings.passwordsDoNotMatch'));
@@ -120,16 +77,17 @@ export function SettingsPage() {
     { id: 'profile' as const, labelKey: 'settings.profile', icon: User },
     { id: 'security' as const, labelKey: 'settings.security', icon: Shield },
     { id: 'organization' as const, labelKey: 'settings.organization', icon: Building2 },
-    { id: 'appearance' as const, labelKey: 'settings.appearance', icon: Palette },
   ];
 
   return (
     <div className="mx-auto max-w-4xl">
       {/* Tabs */}
-      <div className="mb-6 flex border-b border-slate-200">
+      <div role="tablist" className="mb-6 flex border-b border-slate-200">
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
               activeTab === tab.id
@@ -145,7 +103,7 @@ export function SettingsPage() {
 
       {/* Profile Tab */}
       {activeTab === 'profile' && (
-        <Card>
+        <Card role="tabpanel">
           <CardHeader title={t('settings.profileSettings')} />
           <div className="mt-6 space-y-4">
             <Input
@@ -164,6 +122,7 @@ export function SettingsPage() {
               <Button
                 onClick={() => updateProfileMutation.mutate({ display_name: displayName })}
                 loading={updateProfileMutation.isPending}
+                disabled={displayName === (user?.display_name || '')}
               >
                 {t('common.save')}
               </Button>
@@ -174,7 +133,7 @@ export function SettingsPage() {
 
       {/* Security Tab */}
       {activeTab === 'security' && (
-        <div className="space-y-6">
+        <div role="tabpanel" className="space-y-6">
           <Card>
             <CardHeader title={t('settings.password')} description={t('settings.changeYourPassword')} />
             <div className="mt-6">
@@ -190,32 +149,9 @@ export function SettingsPage() {
               description={t('settings.addExtraSecurity')}
             />
             <div className="mt-6">
-              {user?.mfa_enabled ? (
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-emerald-600">
-                    <Check className="h-5 w-5" />
-                    <span>{t('settings.mfaEnabled')}</span>
-                  </div>
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      const password = prompt(t('settings.enterPasswordToDisable'));
-                      if (password) disableMfaMutation.mutate(password);
-                    }}
-                    loading={disableMfaMutation.isPending}
-                  >
-                    {t('settings.disableMfa')}
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  onClick={() => enableMfaMutation.mutate()}
-                  loading={enableMfaMutation.isPending}
-                  icon={<Shield className="h-4 w-4" />}
-                >
-                  {t('settings.enableMfa')}
-                </Button>
-              )}
+              <div className="p-4 bg-slate-50 rounded-lg text-slate-500 text-sm">
+                Multi-factor authentication will be available in a future release.
+              </div>
             </div>
           </Card>
 
@@ -230,7 +166,7 @@ export function SettingsPage() {
 
       {/* Organization Tab */}
       {activeTab === 'organization' && (
-        <Card>
+        <Card role="tabpanel">
           <CardHeader
             title={t('settings.organizationSettings')}
           />
@@ -264,47 +200,6 @@ export function SettingsPage() {
             ) : (
               <p className="text-sm text-slate-500">{t('settings.notPartOfOrg')}</p>
             )}
-          </div>
-        </Card>
-      )}
-
-      {/* Appearance Tab */}
-      {activeTab === 'appearance' && (
-        <Card>
-          <CardHeader title={t('settings.appearanceSettings')} description={t('settings.customizeDashboard')} />
-          <div className="mt-6">
-            <label className="text-sm font-medium text-slate-700">{t('settings.theme')}</label>
-            <div className="mt-2 grid grid-cols-3 gap-3">
-              {(['light', 'dark', 'system'] as const).map((themeOption) => (
-                <button
-                  key={themeOption}
-                  onClick={() => {
-                    setTheme(themeOption);
-                    // Apply theme logic here
-                    if (themeOption === 'dark') {
-                      document.documentElement.classList.add('dark');
-                    } else if (themeOption === 'light') {
-                      document.documentElement.classList.remove('dark');
-                    } else {
-                      // System preference
-                      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                        document.documentElement.classList.add('dark');
-                      } else {
-                        document.documentElement.classList.remove('dark');
-                      }
-                    }
-                    toast.success(`${t('settings.themeChanged')} ${t(`settings.${themeOption}`)}`);
-                  }}
-                  className={`rounded-lg border p-4 text-center transition-colors ${
-                    theme === themeOption
-                      ? 'border-indigo-500 bg-indigo-50'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="font-medium text-slate-900">{t(`settings.${themeOption}`)}</div>
-                </button>
-              ))}
-            </div>
           </div>
         </Card>
       )}
@@ -351,50 +246,6 @@ export function SettingsPage() {
         </div>
       </Modal>
 
-      {/* MFA Setup Modal */}
-      <Modal
-        isOpen={mfaModalOpen}
-        onClose={() => {
-          setMfaModalOpen(false);
-          setMfaSecret(null);
-          setMfaCode('');
-        }}
-        title={t('settings.setupMfa')}
-        size="sm"
-      >
-        <div className="space-y-4">
-          {mfaSecret && (
-            <>
-              <p className="text-sm text-slate-600">
-                {t('settings.scanQrCode')}
-              </p>
-              <div className="rounded-lg bg-slate-100 p-4 text-center">
-                <code className="break-all text-sm text-slate-700">{mfaSecret}</code>
-              </div>
-              <Input
-                label={t('settings.verificationCode')}
-                placeholder="000000"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                maxLength={6}
-                className="text-center text-xl tracking-widest"
-              />
-              <ModalFooter>
-                <Button variant="secondary" onClick={() => setMfaModalOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  onClick={() => verifyMfaMutation.mutate(mfaCode)}
-                  loading={verifyMfaMutation.isPending}
-                  disabled={mfaCode.length !== 6}
-                >
-                  {t('settings.verifyEnable')}
-                </Button>
-              </ModalFooter>
-            </>
-          )}
-        </div>
-      </Modal>
     </div>
   );
 }

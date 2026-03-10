@@ -64,6 +64,13 @@ impl ModelMetrics {
         }
     }
 
+    /// Take a point-in-time snapshot of this model's metrics.
+    ///
+    /// Note: Each field is loaded with a separate Relaxed atomic load, so the
+    /// snapshot may reflect values from slightly different points in time
+    /// (e.g., success_count from before an update and failure_count from after).
+    /// This approximation is acceptable for routing heuristics where exact
+    /// consistency is not required.
     fn snapshot(&self) -> MetricsSnapshot {
         let success = self.success_count.load(Ordering::Relaxed);
         let failure = self.failure_count.load(Ordering::Relaxed);
@@ -82,16 +89,31 @@ impl ModelMetrics {
         }
     }
 
-    /// Update EMA for a u64 atomic. Uses relaxed ordering (eventual consistency is fine).
+    /// Update EMA for a u64 atomic using a compare-and-swap loop.
+    ///
+    /// CAS loop prevents lost updates when multiple threads record metrics
+    /// concurrently (e.g., parallel requests completing at the same time).
+    /// Relaxed ordering is sufficient: EMA is a heuristic and brief
+    /// inconsistency is acceptable for routing decisions.
     fn update_ema(atomic: &AtomicU64, new_value: u64) {
-        let old = atomic.load(Ordering::Relaxed);
-        let updated = if old == 0 {
-            new_value
-        } else {
-            let ema = (1.0 - EMA_ALPHA) * (old as f64) + EMA_ALPHA * (new_value as f64);
-            ema as u64
-        };
-        atomic.store(updated, Ordering::Relaxed);
+        loop {
+            let current = atomic.load(Ordering::Relaxed);
+            let updated = if current == 0 {
+                new_value
+            } else {
+                let ema = (1.0 - EMA_ALPHA) * (current as f64) + EMA_ALPHA * (new_value as f64);
+                ema as u64
+            };
+            match atomic.compare_exchange_weak(
+                current,
+                updated,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(_) => continue,
+            }
+        }
     }
 }
 
@@ -123,13 +145,10 @@ impl ProviderMetrics {
 
         // Cost per 1K tokens: normalize total cost by actual token count.
         // If tokens <= 0 (unknown), fall back to raw cost as approximation.
-        // Uses checked_mul to prevent silent overflow on extreme values.
+        // Divides first to avoid overflow: (cost / tokens) * 1000.
         let abs_cost = cost_micro_cents.unsigned_abs();
         let cost_per_1k = if tokens > 0 {
-            abs_cost
-                .checked_mul(1000)
-                .map(|val| val / (tokens as u64))
-                .unwrap_or(abs_cost)
+            (abs_cost / (tokens as u64)).saturating_mul(1000)
         } else {
             abs_cost
         };
@@ -238,6 +257,9 @@ impl ProviderMetrics {
         }
 
         if let Some(max_cost) = constraints.max_cost_per_1k {
+            if !max_cost.is_finite() || max_cost < 0.0 {
+                return false;
+            }
             // max_cost is in USD, avg_cost_per_1k is in micro_cents
             // 1 USD = 100_000_000 micro_cents
             let max_micro_cents = (max_cost * 100_000_000.0) as u64;
@@ -562,11 +584,10 @@ mod tests {
     #[test]
     fn test_record_success_overflow_cost() {
         let pm = ProviderMetrics::new();
-        // i64::MAX as cost_micro_cents triggers checked_mul overflow:
-        // u64::MAX.checked_mul(1000) returns None, falls back to abs_cost
+        // i64::MAX as cost_micro_cents: divides first to avoid overflow
         pm.record_success("test", "model", 100, i64::MAX, 1000);
         let snap = pm.get_metrics("test", "model").unwrap();
-        // Should not panic; avg_cost_per_1k should be the raw abs_cost fallback
+        // Should not panic; cost_per_1k = (abs / tokens) * 1000
         assert!(snap.avg_cost_per_1k > 0);
     }
 
@@ -577,5 +598,108 @@ mod tests {
         pm.record_success("test", "model", 100, 5000, 0);
         let snap = pm.get_metrics("test", "model").unwrap();
         assert_eq!(snap.avg_cost_per_1k, 5000);
+    }
+
+    // ── Concurrent CAS tests ──
+
+    #[test]
+    fn test_ema_concurrent_no_lost_updates() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let pm = Arc::new(ProviderMetrics::new());
+        let num_threads = 8;
+        let samples_per_thread = 100;
+
+        // Spawn N threads, each recording samples concurrently
+        let handles: Vec<_> = (0..num_threads)
+            .map(|i| {
+                let pm = Arc::clone(&pm);
+                thread::spawn(move || {
+                    for j in 0..samples_per_thread {
+                        let latency = 100 + (i * 10 + j % 10) as u64;
+                        pm.record_success("concurrent", "model", latency, 1000, 100);
+                    }
+                })
+            })
+            .collect();
+
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let snap = pm.get_metrics("concurrent", "model").unwrap();
+        // Total requests must equal num_threads * samples_per_thread (no lost increments)
+        assert_eq!(
+            snap.total_requests,
+            (num_threads * samples_per_thread) as u64,
+            "lost request counts under concurrent access"
+        );
+        // EMA should be in a reasonable range (100-200ms range given our inputs)
+        assert!(snap.avg_latency_ms > 0, "EMA should be non-zero");
+        assert!(snap.avg_latency_ms < 300, "EMA should be in expected range");
+    }
+
+    #[test]
+    fn test_ema_concurrent_failures_counted() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let pm = Arc::new(ProviderMetrics::new());
+
+        // 4 threads recording successes, 4 threads recording failures
+        let mut handles = Vec::new();
+        for _ in 0..4 {
+            let pm = Arc::clone(&pm);
+            handles.push(thread::spawn(move || {
+                for _ in 0..50 {
+                    pm.record_success("mixed", "model", 200, 1000, 100);
+                }
+            }));
+        }
+        for _ in 0..4 {
+            let pm = Arc::clone(&pm);
+            handles.push(thread::spawn(move || {
+                for _ in 0..50 {
+                    pm.record_failure("mixed", "model", 5000);
+                }
+            }));
+        }
+
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let snap = pm.get_metrics("mixed", "model").unwrap();
+        assert_eq!(
+            snap.total_requests, 400,
+            "total = 200 success + 200 failure"
+        );
+        // Error rate should be ~50%
+        assert!(
+            (snap.error_rate_pct - 50.0).abs() < 1.0,
+            "error rate should be ~50%, got {}",
+            snap.error_rate_pct
+        );
+    }
+
+    #[test]
+    fn test_update_ema_deterministic() {
+        // Verify EMA formula: new = (1 - alpha) * current + alpha * sample
+        let pm = ProviderMetrics::new();
+
+        pm.record_success("det", "m", 1000, 0, 0);
+        let snap = pm.get_metrics("det", "m").unwrap();
+        assert_eq!(snap.avg_latency_ms, 1000, "first sample = raw value");
+
+        pm.record_success("det", "m", 500, 0, 0);
+        let snap = pm.get_metrics("det", "m").unwrap();
+        // EMA = 0.9 * 1000 + 0.1 * 500 = 950
+        assert_eq!(snap.avg_latency_ms, 950, "second sample should apply EMA");
+
+        pm.record_success("det", "m", 200, 0, 0);
+        let snap = pm.get_metrics("det", "m").unwrap();
+        // EMA = 0.9 * 950 + 0.1 * 200 = 875
+        assert_eq!(snap.avg_latency_ms, 875, "third sample EMA");
     }
 }

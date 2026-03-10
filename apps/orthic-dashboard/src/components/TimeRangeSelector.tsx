@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Calendar, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getDateLocale } from '@/i18n';
+import { getDateLocale, getTimezone } from '@/i18n';
 
 // Preset time ranges
 export type PresetRange = '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | 'custom';
@@ -110,7 +110,7 @@ function formatDateDisplay(date: Date, locale: string): string {
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'Asia/Shanghai',
+    timeZone: getTimezone(),
   });
 }
 

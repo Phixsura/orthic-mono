@@ -9,6 +9,7 @@
  */
 
 import { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, ChevronDown, ChevronRight } from 'lucide-react';
 import { useMetricsRegistry, CATEGORY_ICONS, CATEGORY_ORDER } from '@/hooks/useMetricsRegistry';
 import type { MetricInfo, MetricCategory } from '@/api/metrics';
@@ -27,6 +28,7 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 export function MetricSelector({ selectedMetric, onSelect, className = '' }: MetricSelectorProps) {
+  const { t } = useTranslation();
   const { data: registry, isLoading } = useMetricsRegistry();
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedCategories, setExpandedCategories] = useState<Set<MetricCategory>>(
@@ -88,7 +90,7 @@ export function MetricSelector({ selectedMetric, onSelect, className = '' }: Met
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search metrics..."
+            placeholder={t('dashboard.searchMetrics')}
             className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"
           />
         </div>

@@ -13,14 +13,14 @@ use bytes::Bytes;
 use futures::stream::StreamExt;
 use http::StatusCode;
 use http_body_util::{BodyExt, Full};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
-use orthic_telemetry::debug_;
+use orthic_telemetry::{debug_, warn_};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
-type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+use crate::HttpsConnector;
 type HttpClient = Client<HttpsConnector, Full<Bytes>>;
 
 /// Google Gemini native provider.
@@ -120,6 +120,22 @@ impl Gemini {
         Ok((status, body))
     }
 
+    fn is_retryable(status: StatusCode) -> bool {
+        status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS
+    }
+
+    fn retry_delay(&self, attempt: u32) -> Duration {
+        let delay = self.cfg.retry_base_ms * 2u64.pow(attempt);
+        let capped = delay.min(self.cfg.retry_cap_ms);
+        // Apply jitter (0.7x - 1.3x) to prevent thundering herd on retries.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .subsec_nanos();
+        let jitter = 0.7 + (nanos % 600) as f64 / 1000.0;
+        Duration::from_millis((capped as f64 * jitter) as u64)
+    }
+
     fn parse_response(
         status: StatusCode,
         body: Bytes,
@@ -174,8 +190,49 @@ impl Provider for Gemini {
             wire::to_gemini_request_body(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let uri = self.endpoint(&req.model);
-        let (status, resp_body) = self.do_request(&uri, body).await?;
-        Self::parse_response(status, resp_body, &req.model)
+        let mut last_err = ProviderError::Unavailable("no attempts made".into());
+
+        for attempt in 0..=self.cfg.max_retries {
+            if attempt > 0 {
+                let delay = self.retry_delay(attempt - 1);
+                debug_!(
+                    attempt,
+                    delay_ms = delay.as_millis(),
+                    "retrying gemini request"
+                );
+                tokio::time::sleep(delay).await;
+            }
+
+            match self.do_request(&uri, body.clone()).await {
+                Ok((status, resp_body)) => {
+                    if Self::is_retryable(status) && attempt < self.cfg.max_retries {
+                        warn_!(status = %status, attempt, "retryable gemini error");
+                        last_err = ProviderError::Request(format!(
+                            "status {}: {}",
+                            status,
+                            String::from_utf8_lossy(&resp_body)
+                        ));
+                        continue;
+                    }
+                    return Self::parse_response(status, resp_body, &req.model);
+                }
+                Err(ProviderError::Timeout) if attempt < self.cfg.max_retries => {
+                    warn_!(attempt, "gemini request timeout, retrying");
+                    last_err = ProviderError::Timeout;
+                    continue;
+                }
+                Err(e) => {
+                    if matches!(&e, ProviderError::Request(_)) && attempt < self.cfg.max_retries {
+                        warn_!(attempt, error = %e, "gemini connection error, retrying");
+                        last_err = e;
+                        continue;
+                    }
+                    return Err(e);
+                }
+            }
+        }
+
+        Err(last_err)
     }
 
     async fn chat_stream(
@@ -186,16 +243,56 @@ impl Provider for Gemini {
             wire::to_gemini_request_body(req).map_err(|e| ProviderError::Request(e.to_string()))?;
 
         let uri = self.stream_endpoint(&req.model);
-        let request = self.build_request(&uri, body)?;
-
-        let connect_timeout = Duration::from_secs(30);
+        let connect_timeout = Duration::from_millis(self.cfg.timeout_ms);
 
         debug_!(uri = %uri, "sending gemini stream request");
 
-        let resp = timeout(connect_timeout, self.client.request(request))
-            .await
-            .map_err(|_| ProviderError::Timeout)?
-            .map_err(|e| ProviderError::Request(e.to_string()))?;
+        // Retry connection phase only — once streaming starts, do not retry
+        let mut last_err = ProviderError::Unavailable("no attempts made".into());
+
+        let resp = 'retry: {
+            for attempt in 0..=self.cfg.max_retries {
+                if attempt > 0 {
+                    let delay = self.retry_delay(attempt - 1);
+                    debug_!(
+                        attempt,
+                        delay_ms = delay.as_millis(),
+                        "retrying gemini stream connection"
+                    );
+                    tokio::time::sleep(delay).await;
+                }
+
+                let request = match self.build_request(&uri, body.clone()) {
+                    Ok(r) => r,
+                    Err(e) => return Err(e),
+                };
+
+                match timeout(connect_timeout, self.client.request(request)).await {
+                    Ok(Ok(r)) => {
+                        let status = r.status();
+                        if Self::is_retryable(status) && attempt < self.cfg.max_retries {
+                            warn_!(status = %status, attempt, "retryable gemini stream error");
+                            last_err = ProviderError::Request(format!("status {}", status));
+                            continue;
+                        }
+                        break 'retry r;
+                    }
+                    Ok(Err(e)) if attempt < self.cfg.max_retries => {
+                        warn_!(attempt, error = %e, "gemini stream connection error, retrying");
+                        last_err = ProviderError::Request(e.to_string());
+                        continue;
+                    }
+                    Ok(Err(e)) => return Err(ProviderError::Request(e.to_string())),
+                    Err(_) if attempt < self.cfg.max_retries => {
+                        warn_!(attempt, "gemini stream connection timeout, retrying");
+                        last_err = ProviderError::Timeout;
+                        continue;
+                    }
+                    Err(_) => return Err(ProviderError::Timeout),
+                }
+            }
+            return Err(last_err);
+        };
 
         let status = resp.status();
 
@@ -219,14 +316,29 @@ impl Provider for Gemini {
             )));
         }
 
-        // Convert Gemini SSE → OpenAI SSE so StreamTracker works
+        // Convert Gemini SSE → OpenAI SSE so StreamTracker works.
+        // SseLineBuffer prevents data loss from TCP chunk splitting.
         let model = req.model.clone();
-        let stream = resp.into_body().into_data_stream().map(move |result| {
-            let model = model.clone();
-            result
-                .map(move |bytes| wire::stream::convert_gemini_sse_to_openai(&bytes, &model))
-                .map_err(|e| ProviderError::Request(e.to_string()))
-        });
+        let line_buf = std::sync::Mutex::new(wire::stream::SseLineBuffer::new());
+        let stream = resp
+            .into_body()
+            .into_data_stream()
+            .filter_map(move |result| {
+                let model = model.clone();
+                let out = match result {
+                    Ok(bytes) => line_buf
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .feed(&bytes)
+                        .map(|complete| {
+                            Ok(wire::stream::convert_gemini_sse_to_openai(
+                                &complete, &model,
+                            ))
+                        }),
+                    Err(e) => Some(Err(ProviderError::Request(e.to_string()))),
+                };
+                futures::future::ready(out)
+            });
 
         Ok(Box::pin(stream))
     }

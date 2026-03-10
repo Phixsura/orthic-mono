@@ -52,6 +52,10 @@ spec:
             - name: ORTHIC_DATABASE__URL
               {{- include "orthic.databaseUrl" . | nindent 14 }}
             {{- if .Values.redis.enabled }}
+            {{- if .Values.redis.auth.enabled }}
+            - name: REDIS_PASSWORD
+              {{- include "orthic.redisPassword" . | nindent 14 }}
+            {{- end }}
             - name: ORTHIC_REDIS__URL
               {{- include "orthic.redisUrl" . | nindent 14 }}
             {{- end }}

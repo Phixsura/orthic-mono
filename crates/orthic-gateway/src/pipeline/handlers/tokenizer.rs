@@ -30,6 +30,8 @@ impl Handler<PipelineContext> for TokenizerHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        debug_!(logid = %ctx.logid, "tokenizer handler started");
+
         let request = ctx
             .request()
             .ok_or_else(|| OrthicError::internal("request not set"))?;
@@ -64,5 +66,30 @@ impl Handler<PipelineContext> for TokenizerHandler {
     fn required(&self) -> bool {
         // Token counting failure shouldn't block the request
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_handler_name() {
+        let handler = TokenizerHandler;
+        assert_eq!(handler.name(), "tokenizer");
+    }
+
+    #[test]
+    fn test_handler_not_required() {
+        let handler = TokenizerHandler;
+        assert!(
+            !handler.required(),
+            "TokenizerHandler should be non-required"
+        );
+    }
+
+    #[test]
+    fn test_default_max_tokens() {
+        assert_eq!(DEFAULT_MAX_TOKENS, 1024);
     }
 }

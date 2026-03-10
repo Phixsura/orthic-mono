@@ -75,7 +75,7 @@ gateway:
 
   readinessProbe:
     httpGet:
-      path: /health
+      path: /ready
       port: 8080
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -134,7 +134,7 @@ user:
 
     readinessProbe:
       httpGet:
-        path: /health
+        path: /ready
         port: 3100
       initialDelaySeconds: 15
       periodSeconds: 10
@@ -212,7 +212,7 @@ console:
 
   readinessProbe:
     httpGet:
-      path: /health
+      path: /ready
       port: 3200
     initialDelaySeconds: 5
     periodSeconds: 10
@@ -283,6 +283,24 @@ syntheticWorker:
   tolerations: []
   affinity: {}
 
+# ---------------------------------------------------------------
+# Autoscaling (Gateway)
+# ---------------------------------------------------------------
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  # targetMemoryUtilizationPercentage: 80
+
+# ---------------------------------------------------------------
+# Pod Disruption Budget (Gateway)
+# ---------------------------------------------------------------
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+  # maxUnavailable: 1
+
 # -----------------------------------------------------------------------------
 # Secrets
 # -----------------------------------------------------------------------------
@@ -339,7 +357,7 @@ redis:
   enabled: true
   architecture: standalone
   auth:
-    enabled: false
+    enabled: true
   master:
     persistence:
       size: 1Gi

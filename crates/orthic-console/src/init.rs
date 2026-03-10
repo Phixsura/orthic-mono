@@ -6,12 +6,15 @@
 //! - JWT validator initialization
 //! - Router building
 
+use axum::extract::DefaultBodyLimit;
 use axum::{middleware, Router};
-use http::{header, Method};
+use http::header::{self, HeaderValue};
+use http::Method;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 #[cfg(feature = "openapi")]
 use crate::api::openapi_routes;
@@ -129,7 +132,7 @@ pub async fn initialize() -> anyhow::Result<InitContext> {
 async fn connect_database(config: &Config) -> anyhow::Result<PgPool> {
     use orthic_telemetry::info_;
 
-    info_!(database_url = %config.database.url, "connecting to database");
+    info_!(database_url = %orthic_common::mask_db_password(&config.database.url), "connecting to database");
 
     let pool = PgPoolOptions::new()
         .max_connections(config.database.max_connections)
@@ -181,26 +184,53 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         ));
 
     // CORS layer - expose X-Log-Id header for request tracing
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::PATCH,
-            Method::DELETE,
-            Method::OPTIONS,
-        ])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
-        .expose_headers([header::HeaderName::from_static("x-log-id")]);
+    // If specific origins are configured, use them; otherwise allow any origin (dev default)
+    let cors_origins = &state.config.cors.origins;
+    let cors = if cors_origins.is_empty() {
+        if state.config.env == "production" {
+            tracing::error!("CORS: no origins configured in production - refusing to start with allow_origin(Any)");
+            panic!("cors.origins must be configured in production");
+        }
+        if state.config.env != "development" {
+            tracing::warn!("CORS: no origins configured, allowing all origins. Set cors.origins in production!");
+        }
+        CorsLayer::new().allow_origin(Any)
+    } else {
+        let origins: Vec<HeaderValue> = cors_origins
+            .iter()
+            .filter_map(|o| o.parse().ok())
+            .collect();
+        CorsLayer::new().allow_origin(origins)
+    }
+    .allow_methods([
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::PATCH,
+        Method::DELETE,
+        Method::OPTIONS,
+    ])
+    .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
+    .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
     // Build main router with state
     let router = Router::new()
         .merge(health_routes())
         .merge(protected_routes)
         .with_state(state)
+        // Apply explicit 2MB request body size limit
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         // Apply CORS layer
         .layer(cors)
+        // Security headers
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("x-content-type-options"),
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::HeaderName::from_static("x-frame-options"),
+            HeaderValue::from_static("deny"),
+        ))
         // Apply request logging middleware to all routes (outermost layer)
         .layer(middleware::from_fn(request_logging_middleware));
 

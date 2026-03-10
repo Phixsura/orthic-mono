@@ -125,37 +125,49 @@ impl KeyRotationService {
         store.previous_keys.push(old_key);
     }
 
-    /// Start automatic key rotation background task.
+    /// Start automatic key rotation background task with shutdown support.
     ///
     /// This spawns a tokio task that:
     /// - Rotates keys at the configured interval
     /// - Cleans up expired keys
     /// - Logs rotation events
-    pub fn start_rotation_task(self: Arc<Self>) {
+    /// - Stops when the shutdown receiver signals
+    ///
+    /// Returns the JoinHandle for awaiting on shutdown.
+    pub fn start_rotation_task(
+        self: Arc<Self>,
+        mut shutdown: tokio::sync::watch::Receiver<bool>,
+    ) -> tokio::task::JoinHandle<()> {
         let interval_secs = self.config.rotation_interval.num_seconds() as u64;
         let rotation_days = self.config.rotation_interval.num_days();
         let grace_days = self.config.grace_period.num_days();
 
         let service = Arc::clone(&self);
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             let mut interval = time::interval(time::Duration::from_secs(interval_secs));
             interval.tick().await; // Skip first tick (immediate)
 
             loop {
-                interval.tick().await;
+                tokio::select! {
+                    _ = interval.tick() => {
+                        match service.rotate_keys().await {
+                            Ok(kid) => {
+                                info_!("Successfully rotated keys, new active key: {}", kid);
+                            }
+                            Err(e) => {
+                                error_!("Failed to rotate keys: {}", e);
+                            }
+                        }
 
-                match service.rotate_keys().await {
-                    Ok(kid) => {
-                        info_!("Successfully rotated keys, new active key: {}", kid);
+                        // Also clean up expired keys
+                        if let Err(e) = service.cleanup_expired_keys().await {
+                            error_!("Failed to cleanup expired keys: {}", e);
+                        }
                     }
-                    Err(e) => {
-                        error_!("Failed to rotate keys: {}", e);
+                    _ = shutdown.changed() => {
+                        info_!("Key rotation task shutting down");
+                        break;
                     }
-                }
-
-                // Also clean up expired keys
-                if let Err(e) = service.cleanup_expired_keys().await {
-                    error_!("Failed to cleanup expired keys: {}", e);
                 }
             }
         });
@@ -165,6 +177,8 @@ impl KeyRotationService {
             rotation_days,
             grace_days
         );
+
+        handle
     }
 
     /// Manually trigger key rotation.

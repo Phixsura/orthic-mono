@@ -35,6 +35,7 @@ import {
   GitCompare,
   Timer,
 } from 'lucide-react';
+import { getDateLocale } from '@/i18n';
 
 // --- Types ---
 
@@ -242,7 +243,7 @@ function formatAbsoluteTime(date: Date, timezone?: string): string {
     second: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 function formatShortAbsoluteTime(date: Date, timezone?: string, includeYear = true): string {
@@ -258,7 +259,7 @@ function formatShortAbsoluteTime(date: Date, timezone?: string, includeYear = tr
     minute: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 // Format with year always shown (for expression preview where year context matters)
@@ -271,7 +272,7 @@ function formatAbsoluteTimeWithYear(date: Date, timezone?: string): string {
     minute: '2-digit',
     timeZone: timezone === 'local' ? undefined : timezone,
   };
-  return date.toLocaleString('zh-CN', options);
+  return date.toLocaleString(getDateLocale(), options);
 }
 
 function parseRelativeToDate(expr: string): Date {
@@ -516,6 +517,11 @@ export function TimeRangePicker({
   const [dropdownPosition, setDropdownPosition] = useState<{ top: number; right: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => {
+    return () => clearTimeout(confirmTimerRef.current);
+  }, []);
 
   // Calculate dropdown position when opening
   useEffect(() => {
@@ -562,6 +568,7 @@ export function TimeRangePicker({
 
   // Initialize absolute inputs
   useEffect(() => {
+    let focusTimer: ReturnType<typeof setTimeout>;
     if (isOpen) {
       if (value.type === 'absolute') {
         setAbsoluteFrom(value.from);
@@ -573,8 +580,9 @@ export function TimeRangePicker({
         setAbsoluteTo(toDate.toISOString().slice(0, 16));
       }
       // Focus search input when opening
-      setTimeout(() => searchInputRef.current?.focus(), 100);
+      focusTimer = setTimeout(() => searchInputRef.current?.focus(), 100);
     }
+    return () => clearTimeout(focusTimer);
   }, [isOpen, value]);
 
   // Detect if a time expression is absolute (date format) or relative (now-based)
@@ -587,7 +595,8 @@ export function TimeRangePicker({
   const handleApplyExpression = useCallback(
     (parsed: { from: string; to: string; label?: string }) => {
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       // Detect type: only 'absolute' if BOTH from and to are absolute dates
       const fromIsAbsolute = isAbsoluteExpression(parsed.from);
@@ -647,7 +656,8 @@ export function TimeRangePicker({
     (range: QuickRange) => {
       // Show confirmation animation
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       // Save to recent
       saveRecentRange(range);
@@ -675,7 +685,8 @@ export function TimeRangePicker({
   const handleApplyAbsolute = () => {
     if (absoluteFrom && absoluteTo) {
       setSelectionConfirmed(true);
-      setTimeout(() => setSelectionConfirmed(false), 600);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setSelectionConfirmed(false), 600);
 
       onChange({
         type: 'absolute',
@@ -927,7 +938,7 @@ export function TimeRangePicker({
                         type="text"
                         value={expressionInput}
                         onChange={(e) => setExpressionInput(e.target.value)}
-                        placeholder="Type: 1h, 2h to 1h, yesterday..."
+                        placeholder={t('timeRange.inputPlaceholder', 'Type: 1h, 2h to 1h, yesterday...')}
                         aria-describedby={expressionInput ? 'expression-hint' : undefined}
                         className={`w-full pl-3 pr-20 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-700 dark:text-slate-200 font-mono placeholder-slate-400 dark:placeholder-slate-500 outline-none transition-all ${
                           expressionInput
@@ -949,7 +960,7 @@ export function TimeRangePicker({
                               if (parsed) handleApplyExpression(parsed);
                             }}
                             className="p-1.5 text-success-600 dark:text-success-400 hover:bg-success-50 dark:hover:bg-success-900/30 rounded transition-colors cursor-pointer"
-                            title="Apply (Enter)"
+                            title={t('timeRange.applyEnter', 'Apply (Enter)')}
                             aria-label={t('timeRange.apply', 'Apply time range')}
                           >
                             <Check className="w-4 h-4" />

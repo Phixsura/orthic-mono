@@ -1,3 +1,7 @@
+// TODO: Duplication - This standalone ConfirmDialog (portal-based, 179 lines) overlaps
+// with the simpler ConfirmDialog exported from @/components/ui/Modal.
+// Consider consolidating into a single implementation.
+
 /**
  * ConfirmDialog - A styled confirmation dialog to replace browser's native confirm()
  *
@@ -22,6 +26,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { X, AlertTriangle, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -49,6 +54,7 @@ export function ConfirmDialog({
   variant = 'danger',
   loading = false,
 }: ConfirmDialogProps) {
+  const { t } = useTranslation();
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
   // Focus confirm button when dialog opens
@@ -120,6 +126,7 @@ export function ConfirmDialog({
           onClick={onClose}
           disabled={loading}
           className="absolute top-3 right-3 p-1 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-100 transition-colors disabled:opacity-50"
+          title={t('common.close')}
         >
           <X className="w-4 h-4" />
         </button>
@@ -157,7 +164,7 @@ export function ConfirmDialog({
               {loading ? (
                 <span className="flex items-center gap-2">
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Processing...
+                  {t('common.processing')}
                 </span>
               ) : (
                 confirmText

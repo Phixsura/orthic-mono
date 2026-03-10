@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, memo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { routesApi, usageApi, Route, RouteUsage } from '@/api/console';
@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime, cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 
 type SortOrder = 'desc' | 'asc';
 
@@ -51,19 +52,19 @@ function getLast24Hours() {
 }
 
 // Strategy badge colors and labels
-const STRATEGY_CONFIG: Record<string, { color: string; label: string; description: string }> = {
-  single: { color: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', label: 'Single', description: '单一目标' },
-  fallback: { color: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', label: 'Fallback', description: '故障转移' },
-  weighted: { color: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Weighted', description: '权重分配' },
-  round_robin: { color: 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400', label: 'Round Robin', description: '轮询' },
-  semantic: { color: 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', label: 'Semantic', description: '语义路由' },
-  smart: { color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400', label: 'Smart', description: '智能路由' },
+const STRATEGY_CONFIG: Record<string, { color: string; labelKey: string; descriptionKey: string }> = {
+  single: { color: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', labelKey: 'routes.strategySingle', descriptionKey: 'routes.strategy.single' },
+  fallback: { color: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400', labelKey: 'routes.strategyFallback', descriptionKey: 'routes.strategy.failover' },
+  weighted: { color: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', labelKey: 'routes.strategyWeighted', descriptionKey: 'routes.strategy.weighted' },
+  round_robin: { color: 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400', labelKey: 'routes.strategyRoundRobin', descriptionKey: 'routes.strategy.roundRobin' },
+  semantic: { color: 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400', labelKey: 'routes.strategySemantic', descriptionKey: 'routes.strategy.semantic' },
+  smart: { color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400', labelKey: 'routes.strategySmart', descriptionKey: 'routes.strategy.intelligent' },
 };
 
 // Feature badges - parsed from backend or inferred from route data
 interface FeatureBadge {
   key: string;
-  label: string;
+  labelKey: string;
   icon: React.ReactNode;
   color: string;
 }
@@ -71,37 +72,37 @@ interface FeatureBadge {
 // Feature definitions for consistent styling
 const FEATURE_DEFINITIONS: Record<string, Omit<FeatureBadge, 'key'>> = {
   guardrails: {
-    label: 'Guardrails',
+    labelKey: 'routes.feature.guardrails',
     icon: <Shield className="h-3 w-3" />,
     color: 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
   },
   cache: {
-    label: 'Cache',
+    labelKey: 'routes.feature.cache',
     icon: <Database className="h-3 w-3" />,
     color: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400',
   },
   quota: {
-    label: 'Quota',
+    labelKey: 'routes.feature.quota',
     icon: <Clock className="h-3 w-3" />,
     color: 'bg-orange-50 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400',
   },
   prompt: {
-    label: 'Prompt',
+    labelKey: 'routes.feature.prompt',
     icon: <MessageSquare className="h-3 w-3" />,
     color: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
   },
   transform: {
-    label: 'Transform',
+    labelKey: 'routes.feature.transform',
     icon: <Repeat className="h-3 w-3" />,
     color: 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
   },
   logging: {
-    label: 'Logging',
+    labelKey: 'routes.feature.logging',
     icon: <ScrollText className="h-3 w-3" />,
     color: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
   },
   retry: {
-    label: 'Retry',
+    labelKey: 'routes.feature.retry',
     icon: <RefreshCw className="h-3 w-3" />,
     color: 'bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400',
   },
@@ -127,9 +128,175 @@ function getRouteFeatures(route: Route): FeatureBadge[] {
   return features;
 }
 
+interface RouteCardProps {
+  route: Route;
+  usage: RouteUsage | undefined;
+  onToggle: (id: string, enabled: boolean) => void;
+  onDelete: (route: Route) => void;
+  onNavigate: (route: Route) => void;
+}
+
+const RouteCard = memo(function RouteCard({ route, usage, onToggle, onDelete, onNavigate }: RouteCardProps) {
+  const { t } = useTranslation();
+  const features = getRouteFeatures(route);
+  const strategyConfig = route.strategy ? STRATEGY_CONFIG[route.strategy] : null;
+
+  return (
+    <div
+      onClick={() => onNavigate(route)}
+      className="group flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-slate-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
+    >
+      <div className="flex items-start gap-4 flex-1">
+        {/* Icon */}
+        <div className={cn(
+          'flex h-12 w-12 items-center justify-center rounded-xl',
+          route.enabled
+            ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
+            : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
+        )}>
+          <GitBranch className="h-6 w-6" />
+        </div>
+
+        {/* Main Info */}
+        <div className="min-w-0 flex-1">
+          {/* Row 1: Name + Status + Strategy */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-slate-900 dark:text-white">{route.name}</h3>
+            <span className={cn(
+              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+              route.enabled
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+            )}>
+              {route.enabled ? (
+                <>
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {t('common.active')}
+                </>
+              ) : (
+                t('common.disabled')
+              )}
+            </span>
+            {strategyConfig && (
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
+                  strategyConfig.color
+                )}
+                title={t(strategyConfig.descriptionKey)}
+              >
+                {t(strategyConfig.labelKey)}
+              </span>
+            )}
+          </div>
+
+          {/* Row 2: Model + Features + Created */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {route.primary_model && (
+              <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
+                <Zap className="h-3.5 w-3.5 text-purple-500" />
+                <code className="font-mono text-xs">{route.primary_model}</code>
+              </span>
+            )}
+            {/* Feature badges */}
+            {features.length > 0 && (
+              <div className="flex items-center gap-1">
+                {features.map((feature) => (
+                  <span
+                    key={feature.key}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
+                      feature.color
+                    )}
+                    title={t(feature.labelKey)}
+                  >
+                    {feature.icon}
+                    <span className="hidden sm:inline">{t(feature.labelKey)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="text-slate-400 dark:text-slate-500">
+              {formatRelativeTime(route.created_at)}
+            </span>
+          </div>
+
+          {/* Row 3: Tags */}
+          {route.tags && route.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Tag className="h-3 w-3 text-slate-400" />
+              {route.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Row 4: Usage Stats (24h) */}
+          {usage && usage.request_count > 0 && (
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-0.5 dark:bg-blue-900/30">
+                <Activity className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                  {formatNumber(usage.request_count)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-md bg-purple-50 px-2 py-0.5 dark:bg-purple-900/30">
+                <Zap className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+                <span className="text-xs font-medium text-purple-700 dark:text-purple-400">
+                  {formatNumber(usage.total_tokens)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-md bg-green-50 px-2 py-0.5 dark:bg-green-900/30">
+                <DollarSign className="h-3 w-3 text-green-600 dark:text-green-400" />
+                <span className="text-xs font-medium text-green-700 dark:text-green-400">
+                  {usage.total_cost_formatted}
+                </span>
+              </div>
+              {usage.avg_latency_ms && (
+                <div className="flex items-center gap-1.5 rounded-md bg-orange-50 px-2 py-0.5 dark:bg-orange-900/30">
+                  <Clock className="h-3 w-3 text-orange-600 dark:text-orange-400" />
+                  <span className="text-xs font-medium text-orange-700 dark:text-orange-400">
+                    {Math.round(usage.avg_latency_ms)}ms
+                  </span>
+                </div>
+              )}
+              <span className="text-xs text-slate-400">{t('time.24h')}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            onClick={() => onToggle(route.id, !route.enabled)}
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors dark:hover:bg-slate-800"
+            title={route.enabled ? t('common.disable') : t('common.enable')}
+          >
+            {route.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={() => onDelete(route)}
+            className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors dark:hover:bg-red-900/20"
+            title={t('common.delete')}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+          <ChevronRight className="h-5 w-5 text-slate-300 transition-colors group-hover:text-slate-500" />
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
@@ -141,7 +308,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
   const dateRange = useMemo(() => getLast24Hours(), []);
 
   // Fetch routes
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error: routesError } = useQuery({
     queryKey: ['routes'],
     queryFn: () => routesApi.list(),
   });
@@ -168,18 +335,33 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
       queryClient.invalidateQueries({ queryKey: ['routes'] });
       setDeleteConfirmOpen(false);
       setSelectedRoute(null);
-      toast.success('Route deleted');
+      toast.success(t('routes.routeDeleted'));
+    },
+    onError: (err: Error) => {
+      toast.error(t('routes.deleteFailed') + ': ' + err.message);
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => routesApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routes'] }),
+    onError: (err: Error) => {
+      toast.error(t('routes.toggleFailed') + ': ' + err.message);
+    },
   });
 
-  const handleNavigateToDetail = (route: Route) => {
+  const handleNavigateToDetail = useCallback((route: Route) => {
     navigate(`/gateway/routes/${route.id}`);
-  };
+  }, [navigate]);
+
+  const handleToggle = useCallback((id: string, enabled: boolean) => {
+    toggleMutation.mutate({ id, enabled });
+  }, [toggleMutation]);
+
+  const handleDeleteRequest = useCallback((route: Route) => {
+    setSelectedRoute(route);
+    setDeleteConfirmOpen(true);
+  }, []);
 
   // Collect all unique tags and strategies from routes
   const { allTags, allStrategies } = useMemo(() => {
@@ -255,7 +437,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search routes..."
+              placeholder={t('routes.searchRoutes')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-10 w-64 rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
@@ -266,11 +448,11 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <ArrowUpDown className="h-4 w-4" />
-            <span>{sortOrder === 'desc' ? 'Newest' : 'Oldest'}</span>
+            <span>{sortOrder === 'desc' ? t('gateway.newest') : t('gateway.oldest')}</span>
           </button>
         </div>
         <Button onClick={onNavigateToCreate} icon={<Plus className="h-4 w-4" />}>
-          Create Route
+          {t('routes.createRoute')}
         </Button>
       </div>
 
@@ -280,7 +462,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
           {/* Strategy Filter */}
           {allStrategies.length > 0 && (
             <div className="flex items-center gap-1">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">Strategy:</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">{t('routes.routeStrategy')}:</span>
               {allStrategies.map((strategy) => {
                 const config = STRATEGY_CONFIG[strategy];
                 const isSelected = selectedStrategy === strategy;
@@ -295,7 +477,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700'
                     )}
                   >
-                    {config?.label || strategy}
+                    {config ? t(config.labelKey) : strategy}
                   </button>
                 );
               })}
@@ -329,7 +511,7 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
                 );
               })}
               {allTags.length > 8 && (
-                <span className="text-xs text-slate-400">+{allTags.length - 8} more</span>
+                <span className="text-xs text-slate-400">+{allTags.length - 8} {t('costs.more')}</span>
               )}
             </div>
           )}
@@ -340,16 +522,22 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
               onClick={clearFilters}
               className="ml-2 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
             >
-              Clear filters
+              {t('metrics.clearFilters')}
             </button>
           )}
+        </div>
+      )}
+
+      {routesError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {t('routes.loadFailed')}
         </div>
       )}
 
       {/* Results count when filtered */}
       {hasActiveFilters && (
         <div className="text-sm text-slate-500 dark:text-slate-400">
-          Showing {filteredRoutes.length} of {data?.data?.length || 0} routes
+          {t('routes.showingRoutes', { shown: filteredRoutes.length, total: data?.data?.length || 0 })}
         </div>
       )}
 
@@ -368,176 +556,26 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
         </div>
       ) : filteredRoutes.length > 0 ? (
         <div className="space-y-3">
-          {filteredRoutes.map((route) => {
-            const usage = usageByRouteId.get(route.id);
-            const features = getRouteFeatures(route);
-            const strategyConfig = route.strategy ? STRATEGY_CONFIG[route.strategy] : null;
-
-            return (
-              <div
-                key={route.id}
-                onClick={() => handleNavigateToDetail(route)}
-                className="group flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-slate-300 hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
-              >
-                <div className="flex items-start gap-4 flex-1">
-                  {/* Icon */}
-                  <div className={cn(
-                    'flex h-12 w-12 items-center justify-center rounded-xl',
-                    route.enabled
-                      ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400'
-                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
-                  )}>
-                    <GitBranch className="h-6 w-6" />
-                  </div>
-
-                  {/* Main Info */}
-                  <div className="min-w-0 flex-1">
-                    {/* Row 1: Name + Status + Strategy */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-slate-900 dark:text-white">{route.name}</h3>
-                      <span className={cn(
-                        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-                        route.enabled
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                      )}>
-                        {route.enabled ? (
-                          <>
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Active
-                          </>
-                        ) : (
-                          'Disabled'
-                        )}
-                      </span>
-                      {strategyConfig && (
-                        <span
-                          className={cn(
-                            'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
-                            strategyConfig.color
-                          )}
-                          title={strategyConfig.description}
-                        >
-                          {strategyConfig.label}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Row 2: Model + Features + Created */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      {route.primary_model && (
-                        <span className="flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                          <Zap className="h-3.5 w-3.5 text-purple-500" />
-                          <code className="font-mono text-xs">{route.primary_model}</code>
-                        </span>
-                      )}
-                      {/* Feature badges */}
-                      {features.length > 0 && (
-                        <div className="flex items-center gap-1">
-                          {features.map((feature) => (
-                            <span
-                              key={feature.key}
-                              className={cn(
-                                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium',
-                                feature.color
-                              )}
-                              title={feature.label}
-                            >
-                              {feature.icon}
-                              <span className="hidden sm:inline">{feature.label}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <span className="text-slate-400 dark:text-slate-500">
-                        {formatRelativeTime(route.created_at)}
-                      </span>
-                    </div>
-
-                    {/* Row 3: Tags */}
-                    {route.tags && route.tags.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <Tag className="h-3 w-3 text-slate-400" />
-                        {route.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Row 4: Usage Stats (24h) */}
-                    {usage && usage.request_count > 0 && (
-                      <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5 rounded-md bg-blue-50 px-2 py-0.5 dark:bg-blue-900/30">
-                          <Activity className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                          <span className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                            {formatNumber(usage.request_count)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md bg-purple-50 px-2 py-0.5 dark:bg-purple-900/30">
-                          <Zap className="h-3 w-3 text-purple-600 dark:text-purple-400" />
-                          <span className="text-xs font-medium text-purple-700 dark:text-purple-400">
-                            {formatNumber(usage.total_tokens)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 rounded-md bg-green-50 px-2 py-0.5 dark:bg-green-900/30">
-                          <DollarSign className="h-3 w-3 text-green-600 dark:text-green-400" />
-                          <span className="text-xs font-medium text-green-700 dark:text-green-400">
-                            {usage.total_cost_formatted}
-                          </span>
-                        </div>
-                        {usage.avg_latency_ms && (
-                          <div className="flex items-center gap-1.5 rounded-md bg-orange-50 px-2 py-0.5 dark:bg-orange-900/30">
-                            <Clock className="h-3 w-3 text-orange-600 dark:text-orange-400" />
-                            <span className="text-xs font-medium text-orange-700 dark:text-orange-400">
-                              {Math.round(usage.avg_latency_ms)}ms
-                            </span>
-                          </div>
-                        )}
-                        <span className="text-xs text-slate-400">24h</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => toggleMutation.mutate({ id: route.id, enabled: !route.enabled })}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors dark:hover:bg-slate-800"
-                      title={route.enabled ? 'Disable' : 'Enable'}
-                    >
-                      {route.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedRoute(route);
-                        setDeleteConfirmOpen(true);
-                      }}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors dark:hover:bg-red-900/20"
-                      title="Delete"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                    <ChevronRight className="h-5 w-5 text-slate-300 transition-colors group-hover:text-slate-500" />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredRoutes.map((route) => (
+            <RouteCard
+              key={route.id}
+              route={route}
+              usage={usageByRouteId.get(route.id)}
+              onToggle={handleToggle}
+              onDelete={handleDeleteRequest}
+              onNavigate={handleNavigateToDetail}
+            />
+          ))}
         </div>
       ) : (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/50 py-16">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
             <GitBranch className="h-8 w-8 text-slate-400" />
           </div>
-          <h3 className="mt-4 text-base font-semibold text-slate-900">No routes</h3>
-          <p className="mt-1 text-sm text-slate-500">Create a route to direct requests to providers</p>
+          <h3 className="mt-4 text-base font-semibold text-slate-900">{t('routes.noRoutes')}</h3>
+          <p className="mt-1 text-sm text-slate-500">{t('routes.noRoutesDesc')}</p>
           <Button className="mt-6" onClick={onNavigateToCreate} icon={<Plus className="h-4 w-4" />}>
-            Create Route
+            {t('routes.createRoute')}
           </Button>
         </div>
       )}
@@ -547,9 +585,9 @@ export function RoutesContent({ onNavigateToCreate }: RoutesContentProps) {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedRoute && deleteMutation.mutate(selectedRoute.id)}
-        title="Delete Route"
-        description={`Are you sure you want to delete "${selectedRoute?.name}"? All configurations will also be deleted. This action cannot be undone.`}
-        confirmText="Delete"
+        title={t('routes.deleteRoute')}
+        description={t('routes.deleteRouteConfirm', { name: selectedRoute?.name || '' })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />

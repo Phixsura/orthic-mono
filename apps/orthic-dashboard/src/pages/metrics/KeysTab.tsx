@@ -25,10 +25,14 @@ import {
 import { apiKeysApi, usageApi } from '@/api/console';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import {
+  type TimeRange,
+  getDateRange,
+  formatCompactNumber, microCentsToDollars, formatDollars, formatPercent,
+  PIE_COLORS, tooltipStyle,
+} from './costs/utils';
 
 // --- Types ---
-
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 
 interface KeysTabProps {
   timeRange: TimeRange;
@@ -51,62 +55,8 @@ interface KeyMetrics {
   total_cost_micro_cents: number;
   avg_latency_ms: number;
   trend: number[];
-  change_pct: number;
+  change_pct: number | null;
 }
-
-// --- Utility Functions ---
-
-function getDateRange(timeRange: TimeRange, customStart?: Date, customEnd?: Date): { start_date: string; end_date: string } {
-  if (timeRange === 'custom' && customStart && customEnd) {
-    return { start_date: customStart.toISOString(), end_date: customEnd.toISOString() };
-  }
-  const end = new Date();
-  const start = new Date();
-  switch (timeRange) {
-    case '15m': start.setMinutes(start.getMinutes() - 15); break;
-    case '1h': start.setHours(start.getHours() - 1); break;
-    case '6h': start.setHours(start.getHours() - 6); break;
-    case '24h': start.setHours(start.getHours() - 24); break;
-    case '7d': start.setDate(start.getDate() - 7); break;
-    case '30d': start.setDate(start.getDate() - 30); break;
-  }
-  return { start_date: start.toISOString(), end_date: end.toISOString() };
-}
-
-function formatCompactNumber(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
-}
-
-function microCentsToDollars(microCents: number): number {
-  return microCents / 100_000_000;
-}
-
-function formatDollars(dollars: number): string {
-  if (dollars >= 1000) return `$${(dollars / 1000).toFixed(2)}K`;
-  if (dollars >= 1) return `$${dollars.toFixed(2)}`;
-  if (dollars >= 0.01) return `$${dollars.toFixed(4)}`;
-  return `$${dollars.toFixed(6)}`;
-}
-
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
-// --- Constants ---
-
-const PIE_COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#64748B'];
-
-const tooltipStyle = {
-  backgroundColor: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-  fontSize: '12px',
-  padding: '8px 12px',
-};
 
 // --- Sub Components ---
 
@@ -246,9 +196,6 @@ export function KeysTab({
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Suppress unused variable warning
-  void _demoData;
-
   // Date range
   const dateRange = useMemo(
     () => getDateRange(timeRange, customStartDate, customEndDate),
@@ -308,14 +255,12 @@ export function KeysTab({
       }
     });
 
-    // Calculate success rates and trends
+    // Calculate success rates
     metricsMap.forEach((metric) => {
       if (metric.request_count > 0) {
         metric.success_rate = ((metric.request_count - metric.error_count) / metric.request_count) * 100;
       }
-      // Generate mock trend data (in production, this would come from timeseries)
-      metric.trend = Array(7).fill(0).map(() => Math.floor(Math.random() * metric.request_count / 7));
-      metric.change_pct = (Math.random() - 0.5) * 20;
+      // Trend and change_pct not available from API
     });
 
     return Array.from(metricsMap.values()).sort((a, b) => b.request_count - a.request_count);
@@ -421,7 +366,7 @@ export function KeysTab({
         <MetricCard
           title={t('metrics.activeKeys', 'Active Keys')}
           value={summary.activeKeys}
-          subtitle={`of ${summary.totalKeys} total`}
+          subtitle={t('metrics.keys.ofTotal', 'of {{total}} total', { total: summary.totalKeys })}
           icon={Key}
           loading={loading}
         />
@@ -466,25 +411,31 @@ export function KeysTab({
             title={t('metrics.requestsByKey', 'Requests by Key (Top 5)')}
             loading={chartLoading}
           >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                {filteredKeys.slice(0, 5).map((k, idx) => (
-                  <Line
-                    key={k.api_key_id}
-                    type="monotone"
-                    dataKey={k.api_key_name}
-                    stroke={PIE_COLORS[idx]}
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
+            {filteredKeys.some((k) => k.trend.length > 0) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trendData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
+                  <RechartsTooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  {filteredKeys.slice(0, 5).map((k, idx) => (
+                    <Line
+                      key={k.api_key_id}
+                      type="monotone"
+                      dataKey={k.api_key_name}
+                      stroke={PIE_COLORS[idx]}
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">
+                {t('metrics.keys.noTrendData', 'Trend data not available')}
+              </div>
+            )}
           </ChartCard>
 
           <ChartCard
@@ -551,10 +502,10 @@ export function KeysTab({
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Key</th>
-                    <th className="px-4 py-2 text-right font-medium">Requests</th>
-                    <th className="px-4 py-2 text-right font-medium">Tokens</th>
-                    <th className="px-4 py-2 text-right font-medium">Success</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('metrics.keys.keyColumn', 'Key')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.requestsColumn', 'Requests')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.tokensColumn', 'Tokens')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('metrics.keys.successColumn', 'Success')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -586,7 +537,7 @@ export function KeysTab({
                   {filteredKeys.length === 0 && (
                     <tr>
                       <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                        {searchQuery ? 'No matching keys found' : 'No API keys data available'}
+                        {searchQuery ? t('metrics.keys.noMatchingKeys', 'No matching keys found') : t('metrics.keys.noData', 'No API keys data available')}
                       </td>
                     </tr>
                   )}

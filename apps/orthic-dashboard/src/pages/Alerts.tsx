@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { consoleApi } from '@/api/client';
-import { Card, Button, StatusBadge, Modal, ModalFooter, Input } from '@/components/ui';
+import { Card, Button, StatusBadge, Modal, ModalFooter, Input, ConfirmDialog } from '@/components/ui';
 import {
   Bell,
   Plus,
@@ -72,12 +72,12 @@ interface AlertHistoryListResponse {
 
 // Metric options for alert configuration
 const ALERT_METRICS = [
-  { value: 'cost.daily', label: 'Daily Cost' },
-  { value: 'cost.monthly', label: 'Monthly Cost' },
-  { value: 'requests.rate', label: 'Request Rate' },
-  { value: 'errors.rate', label: 'Error Rate' },
-  { value: 'latency.p95', label: 'P95 Latency' },
-  { value: 'tokens.daily', label: 'Daily Tokens' },
+  { value: 'cost.daily', labelKey: 'alerts.metricDailyCost' },
+  { value: 'cost.monthly', labelKey: 'alerts.metricMonthlyCost' },
+  { value: 'requests.rate', labelKey: 'alerts.metricRequestRate' },
+  { value: 'errors.rate', labelKey: 'alerts.metricErrorRate' },
+  { value: 'latency.p95', labelKey: 'alerts.metricP95Latency' },
+  { value: 'tokens.daily', labelKey: 'alerts.metricDailyTokens' },
 ];
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -95,6 +95,7 @@ export function AlertsPage() {
   const [activeTab, setActiveTab] = useState<'configuration' | 'history'>('configuration');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AlertRule | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   // Form state
   const [formName, setFormName] = useState('');
@@ -110,7 +111,8 @@ export function AlertsPage() {
       try {
         const response = await consoleApi.get<BudgetStatus>('/billing/budget');
         return response.data;
-      } catch {
+      } catch (err) {
+        console.warn('Failed to fetch budget status, using defaults', err);
         return {
           daily_limit: 100_000_000,
           daily_used: 0,
@@ -122,28 +124,20 @@ export function AlertsPage() {
   });
 
   // Fetch alert rules
-  const { data: rulesData, isLoading: rulesLoading, refetch: refetchRules } = useQuery({
+  const { data: rulesData, isLoading: rulesLoading, error: rulesError, refetch: refetchRules } = useQuery({
     queryKey: ['alert-rules'],
     queryFn: async () => {
-      try {
-        const response = await consoleApi.get<AlertRuleListResponse>('/alerts/rules');
-        return response.data.items;
-      } catch {
-        return [] as AlertRule[];
-      }
+      const response = await consoleApi.get<AlertRuleListResponse>('/alerts/rules');
+      return response.data.items;
     },
   });
 
   // Fetch alert history
-  const { data: historyData, isLoading: historyLoading } = useQuery({
+  const { data: historyData, isLoading: historyLoading, error: historyError } = useQuery({
     queryKey: ['alert-history'],
     queryFn: async () => {
-      try {
-        const response = await consoleApi.get<AlertHistoryListResponse>('/alerts/history');
-        return response.data.items;
-      } catch {
-        return [] as AlertHistory[];
-      }
+      const response = await consoleApi.get<AlertHistoryListResponse>('/alerts/history');
+      return response.data.items;
     },
     enabled: activeTab === 'history',
   });
@@ -180,6 +174,9 @@ export function AlertsPage() {
       queryClient.invalidateQueries({ queryKey: ['alert-rules'] });
       toast.success(t('alerts.ruleDeleted'));
     },
+    onError: () => {
+      toast.error(t('alerts.deleteFailed'));
+    },
   });
 
   // Toggle mutation
@@ -188,6 +185,9 @@ export function AlertsPage() {
       consoleApi.patch(`/alerts/rules/${id}`, { enabled }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['alert-rules'] });
+    },
+    onError: () => {
+      toast.error(t('alerts.toggleFailed'));
     },
   });
 
@@ -214,6 +214,11 @@ export function AlertsPage() {
   const closeModal = () => {
     setModalOpen(false);
     setEditingRule(null);
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    handleSubmit();
   };
 
   const handleSubmit = () => {
@@ -376,6 +381,12 @@ export function AlertsPage() {
         )}
       </div>
 
+      {(rulesError || historyError) && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {t('alerts.loadFailed')}
+        </div>
+      )}
+
       {/* Configuration Tab */}
       {activeTab === 'configuration' && (
         <div className="space-y-4">
@@ -415,7 +426,7 @@ export function AlertsPage() {
                         </StatusBadge>
                       </div>
                       <p className="mt-0.5 text-sm text-slate-500">
-                        {ALERT_METRICS.find((m) => m.value === rule.metric)?.label || rule.metric}{' '}
+                        {(() => { const m = ALERT_METRICS.find((m) => m.value === rule.metric); return m ? t(m.labelKey) : rule.metric; })()}{' '}
                         {CONDITION_LABELS[rule.condition]} {rule.threshold}
                         {rule.webhook_url && (
                           <span className="ml-2 text-indigo-500">{t('alerts.webhookConfigured')}</span>
@@ -454,7 +465,7 @@ export function AlertsPage() {
                       <Edit3 className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => deleteMutation.mutate(rule.id)}
+                      onClick={() => setDeleteConfirmId(rule.id)}
                       className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                       title={t('common.delete')}
                     >
@@ -556,7 +567,7 @@ export function AlertsPage() {
                                 : 'pending'
                           }
                         >
-                          {entry.status}
+                          {t(`alerts.status_${entry.status}`, entry.status)}
                         </StatusBadge>
                       </td>
                     </tr>
@@ -582,6 +593,25 @@ export function AlertsPage() {
         </Card>
       )}
 
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!deleteConfirmId}
+        onClose={() => setDeleteConfirmId(null)}
+        onConfirm={() => {
+          if (deleteConfirmId) {
+            deleteMutation.mutate(deleteConfirmId, {
+              onSuccess: () => setDeleteConfirmId(null),
+            });
+          }
+        }}
+        title={t('alerts.deleteRuleTitle', 'Delete Alert Rule')}
+        description={t('alerts.deleteRuleConfirm', 'Are you sure you want to delete this alert rule? This action cannot be undone.')}
+        confirmText={t('common.delete', 'Delete')}
+        cancelText={t('common.cancel', 'Cancel')}
+        variant="danger"
+        loading={deleteMutation.isPending}
+      />
+
       {/* Create/Edit Alert Rule Modal */}
       <Modal
         isOpen={modalOpen}
@@ -589,7 +619,7 @@ export function AlertsPage() {
         title={editingRule ? t('alerts.editRule') : t('alerts.createRule')}
         size="md"
       >
-        <div className="space-y-4">
+        <form onSubmit={handleFormSubmit} className="space-y-4">
           <Input
             label={t('alerts.ruleName')}
             placeholder={t('alerts.ruleNamePlaceholder')}
@@ -609,7 +639,7 @@ export function AlertsPage() {
             >
               {ALERT_METRICS.map((m) => (
                 <option key={m.value} value={m.value}>
-                  {m.label}
+                  {t(m.labelKey)}
                 </option>
               ))}
             </select>
@@ -649,14 +679,14 @@ export function AlertsPage() {
           />
 
           <ModalFooter>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button type="button" variant="secondary" onClick={closeModal}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleSubmit} loading={saveMutation.isPending}>
+            <Button type="submit" loading={saveMutation.isPending}>
               {editingRule ? t('common.save') : t('common.create')}
             </Button>
           </ModalFooter>
-        </div>
+        </form>
       </Modal>
     </div>
   );

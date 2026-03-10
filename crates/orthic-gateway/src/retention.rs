@@ -65,18 +65,29 @@ impl ChatLogRetention {
         Ok(total_deleted)
     }
 
-    /// Start background cleanup task.
+    /// Start background cleanup task with shutdown support.
     ///
-    /// Runs cleanup at the specified interval.
-    pub fn spawn(self, interval: StdDuration) -> tokio::task::JoinHandle<()> {
+    /// Runs cleanup at the specified interval. Stops when the shutdown
+    /// receiver signals. Returns the JoinHandle for awaiting on shutdown.
+    pub fn spawn(
+        self,
+        interval: StdDuration,
+        mut shutdown: tokio::sync::watch::Receiver<bool>,
+    ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut timer = tokio::time::interval(interval);
 
             loop {
-                timer.tick().await;
-
-                if let Err(e) = self.cleanup().await {
-                    error_!(error = %e, "chat logs cleanup failed");
+                tokio::select! {
+                    _ = timer.tick() => {
+                        if let Err(e) = self.cleanup().await {
+                            error_!(error = %e, "chat logs cleanup failed");
+                        }
+                    }
+                    _ = shutdown.changed() => {
+                        info_!("retention cleanup task shutting down");
+                        break;
+                    }
                 }
             }
         })

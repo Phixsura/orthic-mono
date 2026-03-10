@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { providersApi, Provider, CreateProviderRequest, UpdateProviderRequest, ModelInfo, TestConnectionResponse } from '@/api/console';
 import { useAuthStore } from '@/stores/auth';
@@ -25,6 +26,7 @@ const getProviderInfo = (type: string) => {
 };
 
 export function ProvidersContent() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
@@ -46,7 +48,7 @@ export function ProvidersContent() {
     base_url: '',
   });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['providers'],
     queryFn: () => providersApi.list(),
     enabled: isAuthenticated,
@@ -60,7 +62,10 @@ export function ProvidersContent() {
       setEditModalOpen(false);
       setSelectedProvider(null);
       resetForm();
-      toast.success('Provider updated');
+      toast.success(t('gateway.providerUpdated'));
+    },
+    onError: () => {
+      toast.error(t('gateway.providerUpdateFailed'));
     },
   });
 
@@ -70,7 +75,10 @@ export function ProvidersContent() {
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setDeleteConfirmOpen(false);
       setSelectedProvider(null);
-      toast.success('Provider deleted');
+      toast.success(t('gateway.providerDeleted'));
+    },
+    onError: () => {
+      toast.error(t('gateway.providerDeleteFailed'));
     },
   });
 
@@ -78,6 +86,9 @@ export function ProvidersContent() {
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       providersApi.update(id, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['providers'] }),
+    onError: () => {
+      toast.error(t('gateway.providerStatusFailed'));
+    },
   });
 
   const resetForm = () => {
@@ -98,13 +109,13 @@ export function ProvidersContent() {
       setProviderModels(result.models || []);
       setModelsModalOpen(true);
     } catch {
-      toast.error('Failed to load models');
+      toast.error(t('gateway.modelsLoadFailed'));
     }
   };
 
   const handleTestConnection = async () => {
     if (!formData.api_key) {
-      toast.error('API key is required');
+      toast.error(t('gateway.apiKeyRequired'));
       return;
     }
     setTesting(true);
@@ -116,12 +127,12 @@ export function ProvidersContent() {
       });
       setTestResult(result);
       if (result.success) {
-        toast.success(`Connected! Found ${result.models?.length || 0} models`);
+        toast.success(t('gateway.connectedFoundModels', { num: result.models?.length || 0 }));
       } else {
-        toast.error(result.error || 'Connection failed');
+        toast.error(result.error || t('gateway.connectionFailed'));
       }
     } catch {
-      toast.error('Connection test failed');
+      toast.error(t('gateway.connectionTestFailed'));
     } finally {
       setTesting(false);
     }
@@ -153,7 +164,7 @@ export function ProvidersContent() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search providers..."
+              placeholder={t('gateway.searchProviders')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-10 w-72 rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -164,13 +175,19 @@ export function ProvidersContent() {
             className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <ArrowUpDown className="h-4 w-4" />
-            <span>{sortOrder === 'desc' ? 'Newest' : 'Oldest'}</span>
+            <span>{sortOrder === 'desc' ? t('gateway.newest') : t('gateway.oldest')}</span>
           </button>
         </div>
         <Button onClick={() => navigate('/gateway/providers/create')} icon={<Plus className="h-4 w-4" />}>
-          Add Provider
+          {t('gateway.addProvider')}
         </Button>
       </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {t('gateway.providersLoadFailed')}
+        </div>
+      )}
 
       {/* Content */}
       {isLoading ? (
@@ -214,10 +231,10 @@ export function ProvidersContent() {
                       {provider.enabled ? (
                         <>
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Active
+                          {t('common.active')}
                         </>
                       ) : (
-                        'Disabled'
+                        t('common.disabled')
                       )}
                     </span>
                     <span className={cn(
@@ -237,11 +254,11 @@ export function ProvidersContent() {
                     {provider.has_api_key && (
                       <span className="flex items-center gap-1 text-slate-500">
                         <Zap className="h-3.5 w-3.5 text-amber-500" />
-                        API Key configured
+                        {t('gateway.apiKeyConfigured')}
                       </span>
                     )}
                     <span className="text-slate-400">
-                      Created {formatRelativeTime(provider.created_at)}
+                      {t('gateway.createdTime', { time: formatRelativeTime(provider.created_at) })}
                     </span>
                   </div>
                 </div>
@@ -252,7 +269,7 @@ export function ProvidersContent() {
                     <button
                       onClick={() => handleViewModels(provider)}
                       className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                      title="View models"
+                      title={t('gateway.viewModels')}
                     >
                       <List className="h-4 w-4" />
                     </button>
@@ -260,14 +277,14 @@ export function ProvidersContent() {
                   <button
                     onClick={() => toggleMutation.mutate({ id: provider.id, enabled: !provider.enabled })}
                     className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                    title={provider.enabled ? 'Disable' : 'Enable'}
+                    title={provider.enabled ? t('common.disable') : t('common.enable')}
                   >
                     {provider.enabled ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                   <button
                     onClick={() => handleEdit(provider)}
                     className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                    title="Edit"
+                    title={t('common.edit')}
                   >
                     <Edit2 className="h-4 w-4" />
                   </button>
@@ -277,7 +294,7 @@ export function ProvidersContent() {
                       setDeleteConfirmOpen(true);
                     }}
                     className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                    title="Delete"
+                    title={t('common.delete')}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -291,10 +308,10 @@ export function ProvidersContent() {
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
             <Cpu className="h-8 w-8 text-slate-400" />
           </div>
-          <h3 className="mt-4 text-base font-semibold text-slate-900">No providers</h3>
-          <p className="mt-1 text-sm text-slate-500">Add an LLM provider to get started</p>
+          <h3 className="mt-4 text-base font-semibold text-slate-900">{t('gateway.noProvidersEmpty')}</h3>
+          <p className="mt-1 text-sm text-slate-500">{t('gateway.addProviderToStart')}</p>
           <Button className="mt-6" onClick={() => navigate('/gateway/providers/create')} icon={<Plus className="h-4 w-4" />}>
-            Add Provider
+            {t('gateway.addProvider')}
           </Button>
         </div>
       )}
@@ -307,19 +324,19 @@ export function ProvidersContent() {
           setSelectedProvider(null);
           resetForm();
         }}
-        title="Edit Provider"
+        title={t('gateway.editProvider')}
         size="md"
       >
         <div className="space-y-4">
           <Input
-            label="Name"
-            placeholder="My OpenAI Provider"
+            label={t('gateway.providerName')}
+            placeholder={t('gateway.providerNamePlaceholder')}
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           />
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-700">Provider Type</label>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">{t('gateway.providerType')}</label>
             <select
               value={formData.provider_type}
               onChange={(e) => setFormData({ ...formData, provider_type: e.target.value })}
@@ -336,7 +353,7 @@ export function ProvidersContent() {
 
           <div>
             <label className="mb-1.5 block text-sm font-medium text-slate-700">
-              API Key <span className="text-slate-400">(leave empty to keep current)</span>
+              {t('gateway.apiKey')} <span className="text-slate-400">({t('gateway.apiKeyLeaveEmpty')})</span>
             </label>
             <div className="relative">
               <input
@@ -358,7 +375,7 @@ export function ProvidersContent() {
 
           {(formData.provider_type === 'custom' || formData.provider_type === 'azure_openai') && (
             <Input
-              label="Base URL"
+              label={t('gateway.baseUrl')}
               placeholder="https://api.example.com/v1"
               value={formData.base_url}
               onChange={(e) => setFormData({ ...formData, base_url: e.target.value })}
@@ -375,7 +392,7 @@ export function ProvidersContent() {
                 disabled={!formData.api_key}
                 size="sm"
               >
-                Test Connection
+                {t('gateway.testConnection')}
               </Button>
               {testResult && (
                 <div className={cn(
@@ -385,12 +402,12 @@ export function ProvidersContent() {
                   {testResult.success ? (
                     <>
                       <CheckCircle className="h-4 w-4" />
-                      <span>Connected ({testResult.models?.length} models)</span>
+                      <span>{t('gateway.connectedModels', { num: testResult.models?.length })}</span>
                     </>
                   ) : (
                     <>
                       <XCircle className="h-4 w-4" />
-                      <span>{testResult.error || 'Failed'}</span>
+                      <span>{testResult.error || t('gateway.connectionFailed')}</span>
                     </>
                   )}
                 </div>
@@ -406,7 +423,7 @@ export function ProvidersContent() {
                 resetForm();
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               onClick={() => {
@@ -422,7 +439,7 @@ export function ProvidersContent() {
               }}
               loading={updateMutation.isPending}
             >
-              Save
+              {t('common.save')}
             </Button>
           </ModalFooter>
         </div>
@@ -436,7 +453,7 @@ export function ProvidersContent() {
           setSelectedProvider(null);
           setProviderModels([]);
         }}
-        title={`Models - ${selectedProvider?.name}`}
+        title={t('gateway.modelsForProvider', { name: selectedProvider?.name })}
         size="md"
       >
         <div className="max-h-96 space-y-2 overflow-y-auto">
@@ -453,7 +470,7 @@ export function ProvidersContent() {
               </div>
             ))
           ) : (
-            <p className="text-sm text-slate-500 text-center py-8">No models available</p>
+            <p className="text-sm text-slate-500 text-center py-8">{t('gateway.noModelsAvailable')}</p>
           )}
         </div>
       </Modal>
@@ -463,9 +480,9 @@ export function ProvidersContent() {
         isOpen={deleteConfirmOpen}
         onClose={() => setDeleteConfirmOpen(false)}
         onConfirm={() => selectedProvider && deleteMutation.mutate(selectedProvider.id)}
-        title="Delete Provider"
-        description={`Are you sure you want to delete "${selectedProvider?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
+        title={t('gateway.deleteProvider')}
+        description={t('gateway.deleteProviderConfirmName', { name: selectedProvider?.name })}
+        confirmText={t('common.delete')}
         variant="danger"
         loading={deleteMutation.isPending}
       />

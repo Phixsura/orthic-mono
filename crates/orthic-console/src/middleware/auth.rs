@@ -310,6 +310,10 @@ pub async fn require_auth_middleware(
 
     match validator.verify(token) {
         Ok(claims) => {
+            // TODO(security): Wire in ClaimsValidator (claims_version staleness)
+            // and BlacklistChecker (JTI revocation) once Redis is available in
+            // console middleware. Currently relies on short-lived access tokens
+            // (default 5min) as the primary mitigation.
             let user_context = UserContext::from(claims.clone());
             request.extensions_mut().insert(claims);
             request.extensions_mut().insert(user_context);
@@ -352,9 +356,10 @@ pub async fn require_org_middleware(mut request: Request<Body>, next: Next) -> R
     // - Short JWT expiry times (configurable via JWT_EXPIRY)
     // - Token blacklist for logout (via jti claim and Redis)
     //
-    // TODO: For stricter security, implement gRPC call to orthic-user to verify
-    // current membership. This adds latency (~5-10ms) but ensures real-time
-    // membership verification. Enable via config: STRICT_ORG_MEMBERSHIP_CHECK=true
+    // Design decision: We use JWT-embedded org_id for membership verification (~0ms)
+    // rather than a gRPC call to orthic-user (~5-10ms per request). This trades
+    // real-time membership revocation for lower latency. If stricter security is
+    // needed, implement gRPC verification behind STRICT_ORG_MEMBERSHIP_CHECK=true.
     if let Some(ref token_org_id) = user_ctx.org_id {
         if token_org_id != &org_id {
             warn_!(

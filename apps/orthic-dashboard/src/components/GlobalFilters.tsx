@@ -57,8 +57,9 @@ function MultiSelectDropdown({
   selectedValues,
   onChange,
   loading = false,
-  placeholder = 'All',
+  placeholder,
 }: MultiSelectDropdownProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -93,12 +94,13 @@ function MultiSelectDropdown({
     onChange([]);
   };
 
+  const resolvedPlaceholder = placeholder || t('common.all');
   const displayText =
     selectedValues.length === 0
-      ? placeholder
+      ? resolvedPlaceholder
       : selectedValues.length === 1
         ? options.find((o) => o.value === selectedValues[0])?.label || selectedValues[0]
-        : `${selectedValues.length} selected`;
+        : t('filters.numSelected', { num: selectedValues.length });
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -116,11 +118,11 @@ function MultiSelectDropdown({
         )}
       >
         <span className="text-gray-600 dark:text-gray-400" aria-hidden="true">{icon}</span>
-        <span className="flex-1 text-left truncate text-gray-700 dark:text-gray-200">{loading ? 'Loading...' : displayText}</span>
+        <span className="flex-1 text-left truncate text-gray-700 dark:text-gray-200">{loading ? t('common.loading') : displayText}</span>
         {selectedValues.length > 0 ? (
           <button
             onClick={handleClear}
-            aria-label={`Clear ${label} filter`}
+            aria-label={t('filters.clearFilter', { label })}
             className="p-1.5 -mr-1 rounded hover:bg-gray-200 dark:hover:bg-gray-600 cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
           >
             <X className="w-4 h-4 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300" aria-hidden="true" />
@@ -133,22 +135,22 @@ function MultiSelectDropdown({
       {isOpen && (
         <div className="absolute z-50 top-full left-0 mt-1 min-w-[200px] max-w-[min(90vw,300px)] bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-600">
           <div className="p-2 border-b border-gray-100 dark:border-gray-600">
-            <label className="sr-only" htmlFor={`search-${label}`}>Search {label}</label>
+            <label className="sr-only" htmlFor={`search-${label}`}>{t('filters.searchLabel', { label })}</label>
             <input
               id={`search-${label}`}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Search ${label}...`}
+              placeholder={t('filters.searchPlaceholder', { label })}
               className="w-full px-2 py-1.5 text-sm bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded focus:outline-none focus:ring-2 focus:ring-primary-500/50"
               autoFocus
             />
           </div>
-          <div className="max-h-[240px] overflow-y-auto p-1" role="listbox" aria-label={`${label} options`}>
+          <div className="max-h-[240px] overflow-y-auto p-1" role="listbox" aria-label={t('filters.labelOptions', { label })}>
             {loading ? (
-              <div className="py-4 text-center text-sm text-gray-600 dark:text-gray-400">Loading...</div>
+              <div className="py-4 text-center text-sm text-gray-600 dark:text-gray-400">{t('common.loading')}</div>
             ) : filteredOptions.length === 0 ? (
-              <div className="py-4 text-center text-sm text-gray-600 dark:text-gray-400">No options found</div>
+              <div className="py-4 text-center text-sm text-gray-600 dark:text-gray-400">{t('filters.noOptionsFound')}</div>
             ) : (
               filteredOptions.map((option) => (
                 <button
@@ -362,13 +364,16 @@ function timeRangeValueToPreset(value: TimeRangeValue): {
 
 // ==================== Refresh Dropdown ====================
 
-const REFRESH_OPTIONS = [
-  { value: 0, label: 'Off' },
-  { value: 10, label: '10s' },
-  { value: 30, label: '30s' },
-  { value: 60, label: '1m' },
-  { value: 300, label: '5m' },
-];
+function useRefreshOptions() {
+  const { t } = useTranslation();
+  return useMemo(() => [
+    { value: 0, label: t('filters.refreshOff') },
+    { value: 10, label: '10s' },
+    { value: 30, label: '30s' },
+    { value: 60, label: '1m' },
+    { value: 300, label: '5m' },
+  ], [t]);
+}
 
 interface RefreshDropdownProps {
   value: number;
@@ -377,6 +382,8 @@ interface RefreshDropdownProps {
 }
 
 function RefreshDropdown({ value, onChange, onRefresh }: RefreshDropdownProps) {
+  const { t } = useTranslation();
+  const REFRESH_OPTIONS = useRefreshOptions();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -417,14 +424,14 @@ function RefreshDropdown({ value, onChange, onRefresh }: RefreshDropdownProps) {
           'bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50'
         )}
-        title="Refresh now"
-        aria-label="Refresh now"
+        title={t('filters.refreshNow')}
+        aria-label={t('filters.refreshNow')}
       >
         <RefreshCw className="w-4 h-4 text-gray-600 dark:text-gray-400" aria-hidden="true" />
       </button>
 
       {isOpen && (
-        <div className="absolute z-50 top-full right-0 mt-1 min-w-[100px] bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-600 py-1" role="listbox" aria-label="Refresh interval options">
+        <div className="absolute z-50 top-full right-0 mt-1 min-w-[100px] bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-600 py-1" role="listbox" aria-label={t('filters.refreshIntervalOptions')}>
           {REFRESH_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -452,14 +459,18 @@ function RefreshDropdown({ value, onChange, onRefresh }: RefreshDropdownProps) {
 
 // ==================== Main GlobalFilters Component ====================
 
-const STATUS_OPTIONS: FilterOption[] = [
-  { value: 'all', label: 'All Status' },
-  { value: 'success', label: 'Success' },
-  { value: 'error', label: 'Error' },
-];
+function useStatusOptions(): FilterOption[] {
+  const { t } = useTranslation();
+  return useMemo(() => [
+    { value: 'all', label: t('filters.allStatus') },
+    { value: 'success', label: t('common.success') },
+    { value: 'error', label: t('common.error') },
+  ], [t]);
+}
 
 export function GlobalFilters() {
   const { t } = useTranslation();
+  const STATUS_OPTIONS = useStatusOptions();
   const { filters, setFilter, setFilters, resetFilters, triggerRefresh, timeRange } = useDashboardFilters();
 
   // Convert context filter to TimeRangePicker format
@@ -515,12 +526,7 @@ export function GlobalFilters() {
   // Fetch filter options from backend
   const fetchLabelValues = useCallback(
     async (labelName: string): Promise<string[]> => {
-      try {
-        return await metricsApi.listLabelValues(labelName, timeRange);
-      } catch (error) {
-        console.error(`Failed to fetch ${labelName} values:`, error);
-        return [];
-      }
+      return await metricsApi.listLabelValues(labelName, timeRange);
     },
     [timeRange]
   );
@@ -559,7 +565,7 @@ export function GlobalFilters() {
     <div
       className="flex items-center gap-3 px-4 h-10 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700/50 overflow-x-auto relative z-20"
       role="toolbar"
-      aria-label="Dashboard filters"
+      aria-label={t('filters.dashboardFilters')}
     >
       {/* Filter Icon - pl-4 aligns with tab content */}
       <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 mr-2 pl-4 flex-shrink-0">
@@ -570,59 +576,59 @@ export function GlobalFilters() {
       {/* Route Filter */}
       <div className="flex-shrink-0">
         <MultiSelectDropdown
-          label="Route"
+          label={t('filters.route')}
           icon={<Network className="w-4 h-4" />}
           options={routeOptions}
           selectedValues={filters.routeIds}
           onChange={(values) => setFilter('routeIds', values)}
           loading={loading.routes}
-          placeholder="All Routes"
+          placeholder={t('filters.allRoutes')}
         />
       </div>
 
       {/* API Key Filter */}
       <div className="flex-shrink-0">
         <MultiSelectDropdown
-          label="API Key"
+          label={t('filters.apiKey')}
           icon={<Key className="w-4 h-4" />}
           options={apiKeyOptions}
           selectedValues={filters.apiKeyIds}
           onChange={(values) => setFilter('apiKeyIds', values)}
           loading={loading.apiKeys}
-          placeholder="All Keys"
+          placeholder={t('filters.allKeys')}
         />
       </div>
 
       {/* Provider Filter */}
       <div className="flex-shrink-0">
         <MultiSelectDropdown
-          label="Provider"
+          label={t('filters.provider')}
           icon={<Server className="w-4 h-4" />}
           options={providerOptions}
           selectedValues={filters.providers}
           onChange={(values) => setFilter('providers', values)}
           loading={loading.providers}
-          placeholder="All Providers"
+          placeholder={t('filters.allProviders')}
         />
       </div>
 
       {/* Model Filter */}
       <div className="flex-shrink-0">
         <MultiSelectDropdown
-          label="Model"
+          label={t('filters.model')}
           icon={<Bot className="w-4 h-4" />}
           options={modelOptions}
           selectedValues={filters.models}
           onChange={(values) => setFilter('models', values)}
           loading={loading.models}
-          placeholder="All Models"
+          placeholder={t('filters.allModels')}
         />
       </div>
 
       {/* Status Filter */}
       <div className="flex-shrink-0">
         <SingleSelectDropdown
-          label="Status"
+          label={t('filters.status')}
           icon={<CheckCircle className="w-4 h-4" />}
           options={STATUS_OPTIONS}
           value={filters.status}
@@ -638,8 +644,8 @@ export function GlobalFilters() {
         <button
           onClick={resetFilters}
           className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 min-h-[32px] cursor-pointer flex-shrink-0"
-          title="Reset all filters"
-          aria-label="Reset all filters"
+          title={t('filters.resetAll')}
+          aria-label={t('filters.resetAll')}
         >
           <RotateCcw className="w-4 h-4" aria-hidden="true" />
           <span className="hidden sm:inline">{t('metrics.reset', 'Reset')}</span>

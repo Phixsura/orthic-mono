@@ -14,26 +14,18 @@ pub use region::RegionConfig;
 /// Result type using OrthicError.
 pub type Result<T> = std::result::Result<T, OrthicError>;
 
-/// Request context passed through the pipeline.
-#[derive(Debug, Clone)]
-pub struct Context {
-    pub logid: Id,
-    pub tenant_id: Option<String>,
-    pub user_id: Option<String>,
-}
-
-impl Context {
-    pub fn new() -> Self {
-        Self {
-            logid: Id::new(),
-            tenant_id: None,
-            user_id: None,
+/// Mask the password portion of a database URL for safe logging.
+///
+/// Replaces the password between the last `:` before `@` and the `@` with `****`.
+/// Returns the original string unchanged if it doesn't match the expected pattern.
+pub fn mask_db_password(url: &str) -> String {
+    if let Some(at_pos) = url.find('@') {
+        if let Some(colon_pos) = url[..at_pos].rfind(':') {
+            let scheme_end = url.find("://").map(|p| p + 3).unwrap_or(0);
+            if colon_pos > scheme_end {
+                return format!("{}:****{}", &url[..colon_pos], &url[at_pos..]);
+            }
         }
     }
-}
-
-impl Default for Context {
-    fn default() -> Self {
-        Self::new()
-    }
+    url.to_string()
 }

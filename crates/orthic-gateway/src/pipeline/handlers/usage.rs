@@ -40,9 +40,14 @@ impl Handler<PipelineContext> for UsageHandler {
     }
 
     async fn handle(&self, ctx: &PipelineContext) -> Result<(), OrthicError> {
+        debug_!(logid = %ctx.logid, "usage handler started");
+
         let auth = match ctx.auth() {
             Some(a) => a,
-            None => return Ok(()), // No auth context, skip recording
+            None => {
+                debug_!(logid = %ctx.logid, "no auth context, skipping usage recording");
+                return Ok(());
+            }
         };
 
         let route_id = ctx
@@ -125,7 +130,7 @@ impl Handler<PipelineContext> for UsageHandler {
                     None
                 })
                 .total_cost(if provider_cost > 0 || service_fee > 0 {
-                    Some(provider_cost + service_fee)
+                    Some(provider_cost.saturating_add(service_fee))
                 } else {
                     None
                 });

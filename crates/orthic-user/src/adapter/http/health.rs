@@ -4,8 +4,10 @@
 //! - `/health` - Liveness probe (service is running)
 //! - `/ready` - Readiness probe (service can accept traffic)
 
-use axum::{http::StatusCode, response::IntoResponse, routing::get, Json, Router};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
 use serde::Serialize;
+
+use super::AppState;
 
 /// Health status response.
 #[derive(Debug, Clone, Serialize)]
@@ -107,17 +109,17 @@ async fn health_handler() -> impl IntoResponse {
 ///
 /// Returns 200 OK if the service can accept traffic.
 /// Returns 503 Service Unavailable if any critical dependency is down.
-///
-/// Note: This is a simplified implementation that always returns ready.
-/// In production, you should inject database and redis pools to perform
-/// actual health checks.
-async fn ready_handler() -> impl IntoResponse {
-    // Simplified implementation - always ready
-    // In production, inject database pool via state and check connectivity
+async fn ready_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let db_check = match sqlx::query("SELECT 1").execute(&state.pool).await {
+        Ok(_) => CheckStatus::ok(),
+        Err(e) => CheckStatus::failed(e.to_string()),
+    };
+
+    let ready = db_check.ok;
     let status = ReadyStatus {
-        ready: true,
+        ready,
         checks: ReadyChecks {
-            database: CheckStatus::ok(),
+            database: db_check,
             redis: None,
         },
     };
@@ -133,11 +135,12 @@ async fn ready_handler() -> impl IntoResponse {
 ///
 /// Returns a router with:
 /// - `GET /health` - Liveness probe
-/// - `GET /ready` - Readiness probe
-pub fn health_routes() -> Router {
+/// - `GET /ready` - Readiness probe (checks database connectivity)
+pub fn health_routes(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/ready", get(ready_handler))
+        .with_state(state)
 }
 
 #[cfg(test)]

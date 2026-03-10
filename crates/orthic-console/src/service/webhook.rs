@@ -393,34 +393,14 @@ impl WebhookService {
         self.get_webhook(workspace_id, webhook_id).await?;
 
         let (page, per_page) = normalize_pagination(query.page, query.per_page);
+        let offset = (page.saturating_sub(1)) * per_page;
 
-        let all_deliveries = self
+        let (rows, total) = self
             .webhook_store
-            .list_deliveries(webhook_id, Some(1000))
+            .list_deliveries_filtered(webhook_id, query.status.as_deref(), per_page, offset)
             .await?;
 
-        // Apply filters
-        let filtered: Vec<DeliveryInfo> = all_deliveries
-            .into_iter()
-            .filter(|d| {
-                if let Some(ref status) = query.status {
-                    if &d.status != status {
-                        return false;
-                    }
-                }
-                true
-            })
-            .map(DeliveryInfo::from)
-            .collect();
-
-        let total = filtered.len() as i64;
-
-        let start = ((page - 1) * per_page) as usize;
-        let items: Vec<DeliveryInfo> = filtered
-            .into_iter()
-            .skip(start)
-            .take(per_page as usize)
-            .collect();
+        let items: Vec<DeliveryInfo> = rows.into_iter().map(DeliveryInfo::from).collect();
 
         Ok(Paginated::new(items, total, page, per_page))
     }
@@ -488,8 +468,10 @@ async fn send_webhook_request(
     secret: Option<&str>,
     timeout_seconds: i32,
 ) -> Result<(i32, String), String> {
+    // Clamp to minimum 1 second to prevent zero/negative timeout
+    let timeout_secs = timeout_seconds.max(1) as u64;
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_seconds as u64))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
         .build()
         .map_err(|e| e.to_string())?;
 

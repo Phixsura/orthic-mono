@@ -778,10 +778,13 @@ impl LoginService {
             "organization_id": organization.as_ref().map(|o| &o.id),
         });
 
-        let _ = self
+        if let Err(e) = self
             .audit_service
             .log_login_success(user_id, &ctx, details)
-            .await;
+            .await
+        {
+            warn_!(user_id = %user_id, error = %e, "failed to write login success audit log");
+        }
     }
 
     /// Log a failed login event (best effort).
@@ -803,10 +806,13 @@ impl LoginService {
             "reason": reason,
         });
 
-        let _ = self
+        if let Err(e) = self
             .audit_service
             .log_login_failed(user_id, &ctx, details)
-            .await;
+            .await
+        {
+            warn_!(email = %email, error = %e, "failed to write login failed audit log");
+        }
     }
 
     /// Log account locked event (best effort).
@@ -820,10 +826,13 @@ impl LoginService {
             .with_ip_str(ip_address.as_deref())
             .with_user_agent(user_agent.clone());
 
-        let _ = self
+        if let Err(e) = self
             .audit_service
             .log_user_locked(user_id, &ctx, "max_failed_attempts", None)
-            .await;
+            .await
+        {
+            warn_!(user_id = %user_id, error = %e, "failed to write account locked audit log");
+        }
     }
 }
 

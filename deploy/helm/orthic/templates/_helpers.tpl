@@ -107,6 +107,20 @@ Redis URL
 */}}
 {{- define "orthic.redisUrl" -}}
 {{- if .Values.redis.enabled }}
+{{- if .Values.redis.auth.enabled -}}
+value: "redis://:$(REDIS_PASSWORD)@{{ include "orthic.fullname" . }}-redis-master:6379"
+{{- else -}}
 value: "redis://{{ include "orthic.fullname" . }}-redis-master:6379"
 {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Redis password from Bitnami Redis secret
+*/}}
+{{- define "orthic.redisPassword" -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "orthic.fullname" . }}-redis
+    key: redis-password
 {{- end }}

@@ -82,25 +82,13 @@ export function UsersPage() {
   const [editRole, setEditRole] = useState<UserRole>('viewer');
 
   // Fetch users
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isFetching, error } = useQuery({
     queryKey: ['users', page, pageSize, debouncedSearch],
-    queryFn: async () => {
-      try {
-        return await usersApi.list({
-          page,
-          per_page: pageSize,
-          search: debouncedSearch || undefined,
-        });
-      } catch {
-        return {
-          data: [],
-          total: 0,
-          page: 1,
-          per_page: pageSize,
-          total_pages: 0,
-        };
-      }
-    },
+    queryFn: () => usersApi.list({
+      page,
+      per_page: pageSize,
+      search: debouncedSearch || undefined,
+    }),
   });
 
   // Invite mutation
@@ -219,6 +207,7 @@ export function UsersPage() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              aria-label={t('common.search')}
               placeholder={t('users.search')}
               value={search}
               onChange={handleSearchChange}
@@ -240,6 +229,21 @@ export function UsersPage() {
           </Button>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" />
+          <span>{t('users.loadFailed')}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            className="ml-auto"
+          >
+            {t('common.tryAgain')}
+          </Button>
+        </div>
+      )}
 
       {/* Users Table */}
       <Card padding="none">

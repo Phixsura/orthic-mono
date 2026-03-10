@@ -42,8 +42,8 @@ pub use audit::{
     AuditAction, AuditActorType, AuditLogQuery, AuditResourceType, AuditStatus, AuditStore,
 };
 pub use billing::{
-    BillingMode, BillingStore, EndpointUsage, NewCreditAccount, NewUsageCost, TransactionType,
-    UsageSummary,
+    BillingMode, BillingStore, EndpointUsage, MonthlyUsageSummary, NewCreditAccount, NewUsageCost,
+    TransactionType, UsageSummary,
 };
 pub use cached::{CacheConfig, CacheMetrics, GatewayCache};
 pub use chat_log::{ChatLogQuery, ChatLogStats, ChatLogStore, SessionSummary, StatsGroupBy};

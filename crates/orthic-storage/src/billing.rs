@@ -505,6 +505,60 @@ impl BillingStore {
         .map_err(Into::into)
     }
 
+    /// Get transaction history with SQL-level filtering, pagination, and total count.
+    pub async fn get_transactions_filtered(
+        &self,
+        workspace_id: &str,
+        txn_type: Option<&str>,
+        start_date: Option<DateTime<Utc>>,
+        end_date: Option<DateTime<Utc>>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<(Vec<CreditTransaction>, i64), StorageError> {
+        let account = self.get_or_create_account(workspace_id).await?;
+
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)
+            FROM credit_transactions
+            WHERE account_id = $1
+              AND ($2::text IS NULL OR type = $2)
+              AND ($3::timestamptz IS NULL OR created_at >= $3)
+              AND ($4::timestamptz IS NULL OR created_at <= $4)
+            "#,
+        )
+        .bind(&account.id)
+        .bind(txn_type)
+        .bind(start_date)
+        .bind(end_date)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let rows = sqlx::query_as::<_, CreditTransaction>(
+            r#"
+            SELECT id, account_id, type, amount, balance_after, reference_id,
+                   description, metadata, created_at
+            FROM credit_transactions
+            WHERE account_id = $1
+              AND ($2::text IS NULL OR type = $2)
+              AND ($3::timestamptz IS NULL OR created_at >= $3)
+              AND ($4::timestamptz IS NULL OR created_at <= $4)
+            ORDER BY created_at DESC
+            LIMIT $5 OFFSET $6
+            "#,
+        )
+        .bind(&account.id)
+        .bind(txn_type)
+        .bind(start_date)
+        .bind(end_date)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((rows, count))
+    }
+
     // --------------------------------------------------------
     // Usage Cost
     // --------------------------------------------------------
@@ -688,6 +742,39 @@ impl BillingStore {
         .map_err(Into::into)
     }
 
+    /// Get monthly usage summaries for a year, grouped by month.
+    /// Returns one row per month that has usage data.
+    pub async fn get_monthly_usage_summaries(
+        &self,
+        workspace_id: &str,
+        year_start: DateTime<Utc>,
+        year_end: DateTime<Utc>,
+    ) -> Result<Vec<MonthlyUsageSummary>, StorageError> {
+        sqlx::query_as::<_, MonthlyUsageSummary>(
+            r#"
+            SELECT
+                date_trunc('month', created_at) as month_start,
+                COALESCE(SUM(input_tokens)::BIGINT, 0) as total_input_tokens,
+                COALESCE(SUM(output_tokens)::BIGINT, 0) as total_output_tokens,
+                COALESCE(SUM(total_cost)::BIGINT, 0) as total_cost,
+                COALESCE(SUM(service_fee)::BIGINT, 0) as total_service_fee,
+                COUNT(*) as request_count
+            FROM usage_costs
+            WHERE workspace_id = $1
+              AND created_at >= $2
+              AND created_at < $3
+            GROUP BY date_trunc('month', created_at)
+            ORDER BY month_start
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(year_start)
+        .bind(year_end)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
     // --------------------------------------------------------
     // Transactional Operations
     // --------------------------------------------------------
@@ -702,17 +789,53 @@ impl BillingStore {
         description: Option<&str>,
         usage: crate::models::UsageRecordChangeset,
     ) -> Result<(CreditTransaction, i64), StorageError> {
-        let account = self.get_or_create_account(workspace_id).await?;
+        // SECURITY: Use transaction with row locking to prevent TOCTOU race
+        let mut tx = self.pool.begin().await?;
 
-        // Check balance with credit limit
+        // Lock the account row and get current balance atomically
+        let account: Option<CreditAccount> = sqlx::query_as(
+            r#"
+            SELECT id, workspace_id, balance, currency, credit_limit, status,
+                   metadata, created_at, updated_at
+            FROM credit_accounts
+            WHERE workspace_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        let account = match account {
+            Some(a) => a,
+            None => {
+                // Create account within transaction if not exists
+                let id = gen_id(IdPrefix::Provider);
+                let id = format!("acct_{}", &id[5..]);
+                sqlx::query_as::<_, CreditAccount>(
+                    r#"
+                    INSERT INTO credit_accounts (id, workspace_id, currency)
+                    VALUES ($1, $2, 'USD')
+                    ON CONFLICT (workspace_id) DO UPDATE SET updated_at = NOW()
+                    RETURNING id, workspace_id, balance, currency, credit_limit, status,
+                              metadata, created_at, updated_at
+                    "#,
+                )
+                .bind(&id)
+                .bind(workspace_id)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+
+        // Check balance with credit limit (row is now locked)
         let available = account.balance + account.credit_limit.unwrap_or(0);
         if available < amount {
+            tx.rollback().await?;
             return Err(StorageError::Invalid("insufficient balance".to_string()));
         }
 
-        let mut tx = self.pool.begin().await?;
-
-        // 1. Deduct balance
+        // 1. Deduct balance - safe, row is locked
         let new_balance: i64 = sqlx::query_scalar(
             "UPDATE credit_accounts SET balance = balance - $1, updated_at = NOW() WHERE id = $2 RETURNING balance",
         )
@@ -856,5 +979,16 @@ pub struct EndpointUsage {
     pub input_tokens: i32,
     pub output_tokens: i32,
     pub total_cost: i64,
+    pub request_count: i64,
+}
+
+/// Monthly usage summary row from GROUP BY query.
+#[derive(Debug, Clone, FromRow)]
+pub struct MonthlyUsageSummary {
+    pub month_start: DateTime<Utc>,
+    pub total_input_tokens: i64,
+    pub total_output_tokens: i64,
+    pub total_cost: i64,
+    pub total_service_fee: i64,
     pub request_count: i64,
 }

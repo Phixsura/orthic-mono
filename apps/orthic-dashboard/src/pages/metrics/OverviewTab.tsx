@@ -14,10 +14,15 @@ import { usageApi } from '@/api/console';
 import { useRealtimeMetricsOverview } from '@/hooks/useRealtimeMetrics';
 import { cn } from '@/lib/utils';
 import { DemoMetrics } from '@/hooks/useDemoMetrics';
+import { getTimezone, getDateLocale } from '@/i18n';
+import {
+  type TimeRange,
+  getDateRange, getBucketSize,
+  formatCompactNumber, microCentsToDollars, formatDollars, formatLatency, formatXAxisTime,
+  COLORS, tooltipStyle,
+} from './costs/utils';
 
 // --- Types ---
-
-type TimeRange = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | 'custom';
 
 interface OverviewTabProps {
   timeRange: TimeRange;
@@ -26,97 +31,12 @@ interface OverviewTabProps {
   customEndDate?: Date;
   isDemo?: boolean;
   demoData?: DemoMetrics;
-  openAlert?: (metric: string) => void;
 }
 
-// --- Utility Functions ---
-
-function getDateRange(timeRange: TimeRange, customStart?: Date, customEnd?: Date): { start_date: string; end_date: string } {
-  if (timeRange === 'custom' && customStart && customEnd) {
-    return { start_date: customStart.toISOString(), end_date: customEnd.toISOString() };
-  }
-  const end = new Date();
-  const start = new Date();
-  switch (timeRange) {
-    case '15m': start.setMinutes(start.getMinutes() - 15); break;
-    case '1h': start.setHours(start.getHours() - 1); break;
-    case '6h': start.setHours(start.getHours() - 6); break;
-    case '24h': start.setHours(start.getHours() - 24); break;
-    case '7d': start.setDate(start.getDate() - 7); break;
-    case '30d': start.setDate(start.getDate() - 30); break;
-  }
-  return { start_date: start.toISOString(), end_date: end.toISOString() };
-}
-
-function getBucketSize(timeRange: TimeRange): 'hour' | 'day' | 'week' {
-  switch (timeRange) {
-    case '15m': case '1h': case '6h': case '24h': return 'hour';
-    case '7d': return 'day';
-    case '30d': return 'week';
-    default: return 'day';
-  }
-}
-
-function formatCompactNumber(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toFixed(0);
-}
-
-function microCentsToDollars(microCents: number): number {
-  return microCents / 100_000_000;
-}
-
-function formatDollars(dollars: number): string {
-  if (dollars >= 1000) return `$${(dollars / 1000).toFixed(2)}K`;
-  if (dollars >= 1) return `$${dollars.toFixed(2)}`;
-  if (dollars >= 0.01) return `$${dollars.toFixed(4)}`;
-  return `$${dollars.toFixed(6)}`;
-}
-
-function formatLatency(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—';
-  if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
-  return `${Math.round(ms)}ms`;
-}
-
+// OverviewTab uses 2 decimal places for percent display
 function formatPercent(value: number): string {
   return `${value.toFixed(2)}%`;
 }
-
-// Format time for X-axis
-function formatXAxisTime(value: string, timeRange: TimeRange): string {
-  const date = new Date(value);
-  if (isNaN(date.getTime())) return '';
-  if (['15m', '1h', '6h', '24h'].includes(timeRange)) {
-    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' });
-  }
-  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Shanghai' });
-}
-
-// --- Constants ---
-
-const COLORS = {
-  primary: '#6366F1',
-  success: '#10B981',
-  error: '#EF4444',
-  warning: '#F59E0B',
-  info: '#3B82F6',
-  purple: '#8B5CF6',
-  pink: '#EC4899',
-  cyan: '#06B6D4',
-  slate: '#64748B',
-};
-
-const tooltipStyle = {
-  backgroundColor: '#fff',
-  border: '1px solid #e2e8f0',
-  borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-  fontSize: '12px',
-  padding: '8px 12px',
-};
 
 // --- Sub Components ---
 
@@ -251,6 +171,18 @@ function ChartCard({
   );
 }
 
+// Stable dot renderer for anomaly highlighting on charts
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function renderAnomalyDot(props: any) {
+  const { cx, cy, payload, index } = props;
+  if (payload.isAnomaly) {
+    return (
+      <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
+    );
+  }
+  return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
+}
+
 // --- Main Component ---
 
 export function OverviewTab({
@@ -268,7 +200,7 @@ export function OverviewTab({
     () => getDateRange(timeRange, customStartDate, customEndDate),
     [timeRange, customStartDate, customEndDate]
   );
-  const bucketSize = getBucketSize(timeRange);
+  const bucketSize = useMemo(() => getBucketSize(timeRange), [timeRange]);
   const queryParams = { include_synthetic: includeSynthetic, ...dateRange };
 
   // --- Data Fetching ---
@@ -365,6 +297,12 @@ export function OverviewTab({
   // Find anomalies in cost rate
   const costAnomalies = costRateData.filter(d => d.isAnomaly);
 
+  // Pre-compute success rate data to avoid inline .map() in JSX
+  const successRateChartData = useMemo(
+    () => requestTrendData.map(d => ({ ...d, successRate: d.total > 0 ? (d.success / d.total) * 100 : 100 })),
+    [requestTrendData]
+  );
+
   const loading = overviewLoading && !isDemo;
   const chartLoading = timeseriesLoading && !isDemo;
 
@@ -372,41 +310,41 @@ export function OverviewTab({
     <div className="space-y-6 animate-in fade-in duration-300">
 
       {/* ===== 请求指标 (Request Metrics) ===== */}
-      <CollapsibleSection title={t('metrics.requestMetrics', '请求指标')} icon={Activity} defaultOpen={true}>
+      <CollapsibleSection title={t('metrics.requestMetrics', 'Request Metrics')} icon={Activity} defaultOpen={true}>
         {/* 汇总卡片 */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
-          <MetricCard title="总请求数" value={formatCompactNumber(totalRequests)} icon={Activity} loading={loading} />
-          <MetricCard title="成功请求" value={formatCompactNumber(successfulRequests)} icon={CheckCircle} variant="success" loading={loading} />
-          <MetricCard title="失败请求" value={formatCompactNumber(failedRequests)} icon={XCircle} variant={failedRequests > 0 ? 'error' : 'default'} loading={loading} />
-          <MetricCard title="成功率" value={formatPercent(successRate)} icon={CheckCircle} variant={successRate >= 99 ? 'success' : successRate >= 95 ? 'warning' : 'error'} loading={loading} />
-          <MetricCard title="服务 SLA" value={formatPercent(sla)} icon={CheckCircle} variant={sla >= 99.9 ? 'success' : sla >= 99 ? 'warning' : 'error'} loading={loading} />
-          <MetricCard title="P99 延迟" value={formatLatency(p99)} icon={Clock} variant={p99 && p99 > 5000 ? 'warning' : 'default'} loading={loading} />
+          <MetricCard title={t('overview.totalRequests')} value={formatCompactNumber(totalRequests)} icon={Activity} loading={loading} />
+          <MetricCard title={t('overview.successfulRequests')} value={formatCompactNumber(successfulRequests)} icon={CheckCircle} variant="success" loading={loading} />
+          <MetricCard title={t('overview.failedRequests')} value={formatCompactNumber(failedRequests)} icon={XCircle} variant={failedRequests > 0 ? 'error' : 'default'} loading={loading} />
+          <MetricCard title={t('overview.successRate')} value={formatPercent(successRate)} icon={CheckCircle} variant={successRate >= 99 ? 'success' : successRate >= 95 ? 'warning' : 'error'} loading={loading} />
+          <MetricCard title={t('overview.serviceSla')} value={formatPercent(sla)} icon={CheckCircle} variant={sla >= 99.9 ? 'success' : sla >= 99 ? 'warning' : 'error'} loading={loading} />
+          <MetricCard title={t('overview.p99Latency')} value={formatLatency(p99)} icon={Clock} variant={p99 && p99 > 5000 ? 'warning' : 'default'} loading={loading} />
         </div>
 
         {/* 请求量折线图 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           {/* 总请求数趋势 */}
-          <ChartCard title="总请求数" subtitle={`当前: ${formatCompactNumber(totalRequests)}`} loading={chartLoading}>
+          <ChartCard title={t('overview.totalRequests')} subtitle={`${t('overview.current')}: ${formatCompactNumber(totalRequests)}`} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatCompactNumber(value), '请求数']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatCompactNumber(value), t('overview.requestCount')]} />
                 <Line type="monotone" dataKey="total" stroke={COLORS.primary} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </ChartCard>
 
           {/* 成功/失败请求趋势 */}
-          <ChartCard title="成功 vs 失败请求" subtitle={`成功: ${formatCompactNumber(successfulRequests)} / 失败: ${formatCompactNumber(failedRequests)}`} loading={chartLoading}>
+          <ChartCard title={t('overview.successVsFailed')} subtitle={`${t('overview.success')}: ${formatCompactNumber(successfulRequests)} / ${t('overview.failed')}: ${formatCompactNumber(failedRequests)}`} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? '成功' : '失败']} />
-                <Legend formatter={(value) => value === 'success' ? '成功请求' : '失败请求'} wrapperStyle={{ fontSize: '12px' }} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? t('overview.success') : t('overview.failed')]} />
+                <Legend formatter={(value) => value === 'success' ? t('overview.successRequestsLegend') : t('overview.failedRequestsLegend')} wrapperStyle={{ fontSize: '12px' }} />
                 <Line type="monotone" dataKey="success" stroke={COLORS.success} strokeWidth={2} dot={false} />
                 <Line type="monotone" dataKey="failed" stroke={COLORS.error} strokeWidth={2} dot={false} />
               </LineChart>
@@ -416,133 +354,85 @@ export function OverviewTab({
 
         {/* 成功率 折线图 */}
         <div className="grid grid-cols-1 gap-6 mb-6">
-          <ChartCard title="成功率 / SLA" subtitle={`当前: ${formatPercent(successRate)}`} loading={chartLoading}>
+          <ChartCard title={t('overview.successRateSla')} subtitle={`${t('overview.current')}: ${formatPercent(successRate)}`} loading={chartLoading}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={requestTrendData.map(d => ({ ...d, successRate: d.total > 0 ? (d.success / d.total) * 100 : 100 }))} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <LineChart data={successRateChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
                 <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} domain={[90, 100]} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [`${value.toFixed(2)}%`, '成功率']} />
+                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [`${value.toFixed(2)}%`, t('overview.successRate')]} />
                 <Line type="monotone" dataKey="successRate" stroke={COLORS.success} strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </ChartCard>
         </div>
 
-        {/* 延迟指标折线图 - 拆分为4个独立图表 */}
+        {/* Latency percentile charts - P50/P90/P95 require histogram metrics collection */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* P50 延迟 */}
-          <ChartCard title="P50 延迟" subtitle={`当前: ${formatLatency(p50)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 0.7 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P50']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.info} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* P50 placeholder */}
+          <ChartCard title={t('overview.p50Latency')} subtitle={`${t('overview.current')}: ${formatLatency(p50)}`} loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
-          {/* P90 延迟 */}
-          <ChartCard title="P90 延迟" subtitle={`当前: ${formatLatency((overview?.avg_latency_ms ?? 100) * 1.3)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 1.3 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P90']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.cyan} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* P90 placeholder */}
+          <ChartCard title={t('overview.p90Latency')} subtitle="" loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
-          {/* P95 延迟 */}
-          <ChartCard title="P95 延迟" subtitle={`当前: ${formatLatency((overview?.avg_latency_ms ?? 100) * 1.6)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 1.6 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P95']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.purple} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          {/* P95 placeholder */}
+          <ChartCard title={t('overview.p95Latency')} subtitle="" loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
 
           {/* P99 延迟 */}
-          <ChartCard title="P99 延迟" subtitle={`当前: ${formatLatency(p99)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeseries.map(t => {
-                  const avg = t.request_count > 0 ? (overview?.avg_latency_ms ?? 100) : 100;
-                  return { time_bucket: t.time_bucket, value: avg * 2.2 };
-                })}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${Math.round(v)}ms`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={55} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })} formatter={(value: number) => [formatLatency(value), 'P99']} />
-                <Line type="monotone" dataKey="value" stroke={COLORS.warning} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          <ChartCard title={t('overview.p99Latency')} subtitle={`${t('overview.current')}: ${formatLatency(p99)}`} loading={chartLoading}>
+            <div className="flex items-center justify-center h-full text-sm text-slate-400">
+              Percentile latency requires histogram metrics collection
+            </div>
           </ChartCard>
         </div>
       </CollapsibleSection>
 
       {/* ===== 费用指标 (Cost Metrics) ===== */}
-      <CollapsibleSection title={t('metrics.costMetrics', '费用指标')} icon={DollarSign} defaultOpen={true}>
+      <CollapsibleSection title={t('metrics.costMetrics', 'Cost Metrics')} icon={DollarSign} defaultOpen={true}>
         {/* Token & Cost Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
           <MetricCard
-            title="Input Tokens"
+            title={t('metrics.inputTokens')}
             value={formatCompactNumber(inputTokens)}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
-            title="Output Tokens"
+            title={t('metrics.outputTokens')}
             value={formatCompactNumber(outputTokens)}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
-            title="Total Tokens"
+            title={t('metrics.totalTokens')}
             value={formatCompactNumber(totalTokens)}
             subtitle={`In: ${formatCompactNumber(inputTokens)} / Out: ${formatCompactNumber(outputTokens)}`}
             icon={Zap}
             loading={loading}
           />
           <MetricCard
-            title="时段累计费用"
+            title={t('overview.periodCumulativeCost')}
             value={formatDollars(totalCostDollars)}
-            subtitle={`${timeRange} 累计`}
+            subtitle={t('overview.periodCumulative', { timeRange })}
             icon={DollarSign}
             loading={loading}
           />
           <MetricCard
-            title="异常警告"
+            title={t('overview.anomalyWarning')}
             value={costAnomalies.length}
-            subtitle={costAnomalies.length > 0 ? '检测到异常' : '无异常'}
+            subtitle={costAnomalies.length > 0 ? t('overview.anomalyDetected') : t('overview.noAnomaly')}
             icon={AlertTriangle}
             variant={costAnomalies.length > 0 ? 'warning' : 'success'}
             loading={chartLoading}
@@ -553,8 +443,8 @@ export function OverviewTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           {/* Token 使用趋势 - 折线图 */}
           <ChartCard
-            title="Token 使用趋势"
-            subtitle="Input / Output Tokens"
+            title={t('overview.tokenUsageTrend')}
+            subtitle={`${t('metrics.inputTokens')} / ${t('metrics.outputTokens')}`}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -576,14 +466,14 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   formatter={(value: number, name: string) => [
                     formatCompactNumber(value),
-                    name === 'input' ? 'Input Tokens' : 'Output Tokens'
+                    name === 'input' ? t('metrics.inputTokens') : t('metrics.outputTokens')
                   ]}
                 />
                 <Legend
-                  formatter={(value) => value === 'input' ? 'Input Tokens' : 'Output Tokens'}
+                  formatter={(value) => value === 'input' ? t('metrics.inputTokens') : t('metrics.outputTokens')}
                   wrapperStyle={{ fontSize: '12px' }}
                 />
                 <Line type="monotone" dataKey="input" stroke={COLORS.info} strokeWidth={2} dot={false} />
@@ -594,8 +484,8 @@ export function OverviewTab({
 
           {/* 费用变化趋势 - 折线图 */}
           <ChartCard
-            title="费用变化趋势"
-            subtitle="每时段费用（红点=异常）"
+            title={t('overview.costChangeTrend')}
+            subtitle={t('overview.costPerPeriodRedAnomaly')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -617,24 +507,16 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                  formatter={(value: number) => [formatDollars(value), '费用']}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
+                  formatter={(value: number) => [formatDollars(value), t('overview.cost')]}
                 />
-                <Legend formatter={() => '费用'} wrapperStyle={{ fontSize: '12px' }} />
+                <Legend formatter={() => t('overview.cost')} wrapperStyle={{ fontSize: '12px' }} />
                 <Line
                   type="monotone"
                   dataKey="cost"
                   stroke={COLORS.success}
                   strokeWidth={2}
-                  dot={(props) => {
-                    const { cx, cy, payload, index } = props;
-                    if (payload.isAnomaly) {
-                      return (
-                        <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
-                      );
-                    }
-                    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
-                  }}
+                  dot={renderAnomalyDot}
                   activeDot={{ r: 4, fill: COLORS.success, stroke: '#fff', strokeWidth: 2 }}
                 />
               </LineChart>
@@ -646,8 +528,8 @@ export function OverviewTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* 费用变化速率 - 折线图 */}
           <ChartCard
-            title="费用变化速率"
-            subtitle="相对上一时段变化百分比"
+            title={t('overview.costChangeRate')}
+            subtitle={t('overview.changeRateSubtitle')}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -669,24 +551,16 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                  formatter={(value: number) => [`${value.toFixed(1)}%`, '变化率']}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
+                  formatter={(value: number) => [`${value.toFixed(1)}%`, t('overview.changeRate')]}
                 />
-                <Legend formatter={() => '变化率'} wrapperStyle={{ fontSize: '12px' }} />
+                <Legend formatter={() => t('overview.changeRate')} wrapperStyle={{ fontSize: '12px' }} />
                 <Line
                   type="monotone"
                   dataKey="changeRate"
                   stroke={COLORS.warning}
                   strokeWidth={2}
-                  dot={(props) => {
-                    const { cx, cy, payload, index } = props;
-                    if (payload.isAnomaly) {
-                      return (
-                        <circle key={`anomaly-${index}`} cx={cx} cy={cy} r={6} fill={COLORS.error} stroke="#fff" strokeWidth={2} />
-                      );
-                    }
-                    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={0} />;
-                  }}
+                  dot={renderAnomalyDot}
                   activeDot={{ r: 4, fill: COLORS.warning, stroke: '#fff', strokeWidth: 2 }}
                 />
               </LineChart>
@@ -695,8 +569,8 @@ export function OverviewTab({
 
           {/* 累计费用 - 折线图 */}
           <ChartCard
-            title="累计费用"
-            subtitle={`${timeRange} 时段累计`}
+            title={t('overview.cumulativeCost')}
+            subtitle={t('overview.periodCumulativeSubtitle', { timeRange })}
             loading={chartLoading}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -718,10 +592,10 @@ export function OverviewTab({
                 />
                 <RechartsTooltip
                   contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
-                  formatter={(value: number) => [formatDollars(value), '累计费用']}
+                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
+                  formatter={(value: number) => [formatDollars(value), t('overview.cumulativeCost')]}
                 />
-                <Legend formatter={() => '累计费用'} wrapperStyle={{ fontSize: '12px' }} />
+                <Legend formatter={() => t('overview.cumulativeCost')} wrapperStyle={{ fontSize: '12px' }} />
                 <Line
                   type="monotone"
                   dataKey="cumulative"
@@ -740,17 +614,17 @@ export function OverviewTab({
           <div className="mt-6 bg-amber-50 border border-amber-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
               <AlertTriangle className="w-5 h-5 text-amber-600" />
-              <h4 className="font-semibold text-amber-800">费用异常警告</h4>
+              <h4 className="font-semibold text-amber-800">{t('overview.costAnomalyWarning')}</h4>
             </div>
             <div className="space-y-2">
-              {costAnomalies.slice(0, 5).map((anomaly, idx) => (
-                <div key={idx} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-amber-200">
+              {costAnomalies.slice(0, 5).map((anomaly) => (
+                <div key={anomaly.time_bucket} className="flex items-center justify-between bg-white rounded-lg px-3 py-2 border border-amber-200">
                   <span className="text-sm text-slate-700">
-                    {new Date(anomaly.time_bucket).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+                    {new Date(anomaly.time_bucket).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
                   </span>
                   <div className="flex items-center gap-4">
                     <span className="text-sm text-slate-600">
-                      费用: {formatDollars(anomaly.cost)}
+                      {t('overview.anomalyCost')}: {formatDollars(anomaly.cost)}
                     </span>
                     <span className={cn(
                       "text-sm font-medium",
@@ -763,7 +637,7 @@ export function OverviewTab({
               ))}
               {costAnomalies.length > 5 && (
                 <div className="text-sm text-amber-700 text-center pt-2">
-                  还有 {costAnomalies.length - 5} 个异常...
+                  {t('overview.moreAnomalies', { count: costAnomalies.length - 5 })}
                 </div>
               )}
             </div>

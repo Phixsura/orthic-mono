@@ -630,6 +630,7 @@ impl GatewayServer {
 
                         if let Err(e) = http1::Builder::new()
                             .keep_alive(true)
+                            .timer(hyper_util::rt::TokioTimer::new())
                             .header_read_timeout(std::time::Duration::from_secs(30))
                             .serve_connection(io, svc)
                             .await

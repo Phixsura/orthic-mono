@@ -134,6 +134,7 @@ fn bench_org_token_issuance() {
                 "org_123",
                 Some("ws_123"),
                 Some("admin"),
+                Some("sess_bench"),
             )
             .expect("Failed to issue org token");
     }
