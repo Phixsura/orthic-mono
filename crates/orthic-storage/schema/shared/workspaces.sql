@@ -88,11 +88,13 @@ CREATE TABLE workspace_invitations (
     responded_at TIMESTAMPTZ,                     -- When the invitee responded
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT chk_invitation_status CHECK (status IN ('pending', 'accepted', 'rejected', 'expired', 'cancelled')),
-    -- Prevent duplicate pending invitations
-    CONSTRAINT uq_pending_invitation UNIQUE (workspace_id, invitee_email)
-        WHERE (status = 'pending')
+    CONSTRAINT chk_invitation_status CHECK (status IN ('pending', 'accepted', 'rejected', 'expired', 'cancelled'))
 );
+
+-- Prevent duplicate pending invitations (filtered unique index, not constraint)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_invitation
+    ON workspace_invitations(workspace_id, invitee_email)
+    WHERE status = 'pending';
 
 CREATE INDEX idx_workspace_invitations_workspace ON workspace_invitations(workspace_id);
 CREATE INDEX idx_workspace_invitations_invitee_email ON workspace_invitations(invitee_email);

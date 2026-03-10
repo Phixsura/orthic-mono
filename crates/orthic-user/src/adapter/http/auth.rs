@@ -484,6 +484,13 @@ async fn register_handler(
         ));
     }
 
+    // Validate password strength
+    let policy = crate::auth::password::PasswordPolicy::default();
+    policy.validate(&request.password).map_err(|e| {
+        warn_!(email = %request.email, "Registration failed: weak password");
+        ApiError::new(ErrorCode::INVALID_PARAM, e.to_string())
+    })?;
+
     // Hash password
     let hasher = PasswordHasher::new();
     let password_hash = hasher.hash(&request.password).map_err(|e| {
@@ -576,7 +583,7 @@ async fn register_handler(
             let member_changeset = WorkspaceMemberChangeset::new()
                 .workspace_id(&workspace.id)
                 .user_id(&user.id)
-                .role_id("role_owner");
+                .role_id("role_ws_owner");
 
             if let Err(e) = state
                 .workspace_store

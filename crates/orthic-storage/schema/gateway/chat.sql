@@ -57,6 +57,18 @@ CREATE TABLE chat_logs (
     -- Custom metadata (X-Orthic-Meta-* headers)
     metadata        JSONB,        -- {"key": "value", "_user": "user123"}
 
+    -- Trace context
+    trace_id        VARCHAR(64),
+    span_id         VARCHAR(64),
+    parent_span_id  VARCHAR(64),
+    session_id      VARCHAR(64),
+    response_id     VARCHAR(128),
+    previous_response_id VARCHAR(128),
+
+    -- Chain hash for tamper-evident audit trail
+    chain_hash      VARCHAR(128),
+    previous_hash   VARCHAR(128),
+
     -- Timestamps
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -310,6 +310,10 @@ pub async fn require_auth_middleware(
 
     match validator.verify(token) {
         Ok(claims) => {
+            // TODO(security): Wire in ClaimsValidator (claims_version staleness)
+            // and BlacklistChecker (JTI revocation) once Redis is available in
+            // console middleware. Currently relies on short-lived access tokens
+            // (default 5min) as the primary mitigation.
             let user_context = UserContext::from(claims.clone());
             request.extensions_mut().insert(claims);
             request.extensions_mut().insert(user_context);

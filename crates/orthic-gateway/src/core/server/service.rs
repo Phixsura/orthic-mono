@@ -941,6 +941,13 @@ impl<H: Hooks> ProxyService<H> {
             }
         };
 
+        // Reject oversized session request bodies (1 MB limit)
+        const MAX_SESSION_BODY: usize = 1024 * 1024;
+        if body.len() > MAX_SESSION_BODY {
+            warn_!(size = body.len(), limit = MAX_SESSION_BODY, "session request body too large");
+            return handler::error(StatusCode::PAYLOAD_TOO_LARGE, "request body exceeds 1MB limit");
+        }
+
         match self.hooks.session_create(&api_key, &body).await {
             Ok(json) => match serde_json::to_vec(&json) {
                 Ok(data) => Response::builder()

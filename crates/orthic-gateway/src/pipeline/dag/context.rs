@@ -834,4 +834,129 @@ mod tests {
         assert_eq!(ctx.get::<bool>("bool_val"), Some(true));
         assert_eq!(ctx.get::<f64>("float_val"), Some(std::f64::consts::PI));
     }
+
+    // ── Concurrent access tests ──
+
+    #[test]
+    fn test_concurrent_extension_access() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let ctx = Arc::new(PipelineContext::new("concurrent-test"));
+        let mut handles = Vec::new();
+
+        // 4 writer threads
+        for i in 0..4u32 {
+            let ctx = Arc::clone(&ctx);
+            handles.push(thread::spawn(move || {
+                for j in 0..100u32 {
+                    let key: &'static str = match (i * 100 + j) % 4 {
+                        0 => "slot_a",
+                        1 => "slot_b",
+                        2 => "slot_c",
+                        _ => "slot_d",
+                    };
+                    ctx.insert(key, i * 1000 + j);
+                }
+            }));
+        }
+
+        // 4 reader threads
+        for _ in 0..4 {
+            let ctx = Arc::clone(&ctx);
+            handles.push(thread::spawn(move || {
+                for _ in 0..100 {
+                    let _ = ctx.get::<u32>("slot_a");
+                    let _ = ctx.get::<u32>("slot_b");
+                    let _ = ctx.contains("slot_c");
+                }
+            }));
+        }
+
+        for h in handles {
+            h.join().expect("thread panicked during concurrent access");
+        }
+
+        // All slots should have a value (last writer wins)
+        assert!(ctx.contains("slot_a"));
+        assert!(ctx.contains("slot_b"));
+        assert!(ctx.contains("slot_c"));
+        assert!(ctx.contains("slot_d"));
+    }
+
+    #[test]
+    fn test_set_auth_sets_byok_flag() {
+        use crate::pipeline::handlers::test_helpers;
+
+        let ctx = PipelineContext::new("auth-byok-test");
+        let mut auth = test_helpers::test_auth_context();
+
+        // Default provider source is "platform" → not byok
+        assert!(ctx.set_auth(auth));
+        assert!(!ctx.is_byok());
+    }
+
+    #[test]
+    fn test_set_auth_byok_provider() {
+        use crate::pipeline::handlers::test_helpers;
+
+        let ctx = PipelineContext::new("auth-byok-true");
+        let mut auth = test_helpers::test_auth_context();
+        auth.provider.source = "byok".to_string();
+
+        assert!(ctx.set_auth(auth));
+        assert!(ctx.is_byok());
+    }
+
+    #[test]
+    fn test_clone_for_fallback_resets_counters() {
+        use crate::pipeline::handlers::test_helpers;
+
+        let ctx = PipelineContext::new("fallback-test");
+        let auth = test_helpers::test_auth_context();
+        ctx.set_auth(auth);
+        ctx.set_api_key("sk-air-test".to_string());
+        ctx.set_stream(true);
+        ctx.set_tokens(100, 200);
+        ctx.set_cost(5000, 250);
+        ctx.insert("client_ip", "10.0.0.1".to_string());
+        ctx.insert("error_code", "TIMEOUT".to_string());
+
+        let new_auth = test_helpers::test_auth_context();
+        let fallback = ctx.clone_for_fallback(new_auth, "rt_test_001");
+
+        // Preserved
+        assert_eq!(fallback.api_key(), Some(&"sk-air-test".to_string()));
+        assert!(fallback.is_stream());
+        assert_eq!(fallback.get::<String>("client_ip"), Some("10.0.0.1".to_string()));
+
+        // Reset
+        assert_eq!(fallback.input_tokens(), 0, "tokens should reset for fallback");
+        assert_eq!(fallback.output_tokens(), 0);
+        assert_eq!(fallback.provider_cost(), 0, "cost should reset for fallback");
+        assert_eq!(fallback.service_fee(), 0);
+
+        // Error state NOT copied
+        assert!(fallback.get::<String>("error_code").is_none(),
+            "error_code should not transfer to fallback");
+
+        // Original route tracked
+        assert_eq!(fallback.original_route_id(), Some(&"rt_test_001".to_string()));
+    }
+
+    #[test]
+    fn test_set_tokens_saturating_behavior() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_tokens(i32::MAX, i32::MAX);
+        assert_eq!(ctx.input_tokens(), i32::MAX);
+        assert_eq!(ctx.output_tokens(), i32::MAX);
+    }
+
+    #[test]
+    fn test_set_cost_saturating_behavior() {
+        let ctx = PipelineContext::new("test");
+        ctx.set_cost(i64::MAX, i64::MAX);
+        assert_eq!(ctx.provider_cost(), i64::MAX);
+        assert_eq!(ctx.service_fee(), i64::MAX);
+    }
 }

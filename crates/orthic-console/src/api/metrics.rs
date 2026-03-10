@@ -534,6 +534,15 @@ async fn list_label_values(
         .url()
         .ok_or_else(vm_not_configured)?;
 
+    // Validate label name against Prometheus naming convention to prevent URL injection
+    if !label_name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':')
+        || label_name.is_empty()
+    {
+        return Err(ConsoleError::validation_error("invalid label name"));
+    }
+
     let client = Client::new();
     let mut url = format!("{}/api/v1/label/{}/values", vm_url, label_name);
 

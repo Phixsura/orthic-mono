@@ -37,8 +37,8 @@ use crate::dto::{
     ListVersionsParams, RestoreVersionRequest, UpdateDashboardProjectRequest,
     UpdateDashboardRequest,
 };
-use crate::error::ConsoleResult;
-use crate::middleware::{FallbackWorkspaceId, UserContext};
+use crate::error::{ConsoleError, ConsoleResult};
+use crate::middleware::{FallbackWorkspaceId, StrictWorkspaceId, UserContext};
 use crate::service::{
     CreateDashboardParams, CreateDashboardProjectParams, ListDashboardsQuery,
     UpdateDashboardParams, UpdateDashboardProjectParams,
@@ -246,13 +246,16 @@ async fn list_dashboards(
 ///
 /// GET /dashboards/:id
 async fn get_dashboard(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
 
     let dashboard = service.get_dashboard(&id).await?;
+    if dashboard.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     Ok(Json(DashboardResponse::from(dashboard)))
 }
@@ -261,12 +264,19 @@ async fn get_dashboard(
 ///
 /// PATCH /dashboards/:id
 async fn update_dashboard(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<UpdateDashboardRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    // Verify workspace ownership
+    let existing = service.get_dashboard(&id).await?;
+    if existing.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let params = UpdateDashboardParams {
         project_id: request.project_id,
@@ -287,11 +297,17 @@ async fn update_dashboard(
 ///
 /// DELETE /dashboards/:id
 async fn delete_dashboard(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    // Verify workspace ownership
+    let existing = service.get_dashboard(&id).await?;
+    if existing.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     service.delete_dashboard(&id).await?;
 
@@ -302,12 +318,19 @@ async fn delete_dashboard(
 ///
 /// POST /dashboards/:id/duplicate
 async fn duplicate_dashboard(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<DuplicateDashboardRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    // Verify workspace ownership
+    let existing = service.get_dashboard(&id).await?;
+    if existing.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let dashboard = service
         .duplicate_dashboard(&id, &request.new_title, &user.user_id, request.project_id)
@@ -353,11 +376,16 @@ async fn import_grafana(
 ///
 /// GET /dashboards/:id/export
 async fn export_grafana(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
     Path(id): Path<String>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    let dashboard = service.get_dashboard(&id).await?;
+    if dashboard.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let grafana_json = service.export_grafana(&id).await?;
 
@@ -372,12 +400,17 @@ async fn export_grafana(
 ///
 /// GET /dashboards/:id/versions
 async fn list_versions(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
     Path(id): Path<String>,
     Query(params): Query<ListVersionsParams>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    let dashboard = service.get_dashboard(&id).await?;
+    if dashboard.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let versions = service.list_versions(&id, params.limit).await?;
 
@@ -390,12 +423,18 @@ async fn list_versions(
 ///
 /// POST /dashboards/:id/versions
 async fn create_version(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<CreateVersionRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    let dashboard = service.get_dashboard(&id).await?;
+    if dashboard.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let version = service
         .create_version(&id, request.message, &user.user_id)
@@ -411,11 +450,16 @@ async fn create_version(
 ///
 /// GET /dashboards/:id/versions/:version
 async fn get_version(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
     Path((id, version)): Path<(String, i32)>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    let dashboard = service.get_dashboard(&id).await?;
+    if dashboard.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let v = service.get_version(&id, version).await?;
 
@@ -426,12 +470,18 @@ async fn get_version(
 ///
 /// POST /dashboards/:id/restore
 async fn restore_version(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
     Extension(user): Extension<UserContext>,
     Path(id): Path<String>,
     Json(request): Json<RestoreVersionRequest>,
 ) -> ConsoleResult<impl IntoResponse> {
     let service = state.dashboard_service.clone();
+
+    let existing = service.get_dashboard(&id).await?;
+    if existing.workspace_id != workspace_id {
+        return Err(ConsoleError::not_found("dashboard"));
+    }
 
     let dashboard = service
         .restore_version(&id, request.version, &user.user_id)

@@ -227,7 +227,13 @@ impl SseLineBuffer {
     pub fn feed(&mut self, chunk: &[u8]) -> Option<Vec<u8>> {
         let text = match std::str::from_utf8(chunk) {
             Ok(t) => t,
-            Err(_) => return Some(chunk.to_vec()),
+            Err(_) => {
+                // Flush any buffered partial line along with the raw chunk
+                // to avoid leaving stale state that corrupts subsequent feeds.
+                let mut flushed = std::mem::take(&mut self.buf).into_bytes();
+                flushed.extend_from_slice(chunk);
+                return Some(flushed);
+            }
         };
         self.buf.push_str(text);
 
@@ -2297,5 +2303,164 @@ mod tests {
 
         assert!(text.contains("\"stop_reason\":\"error\""));
         assert!(text.contains("event: message_stop"));
+    }
+
+    // ── SseLineBuffer tests ──
+
+    #[test]
+    fn test_sse_line_buffer_complete_line() {
+        let mut buf = SseLineBuffer::new();
+        let result = buf.feed(b"data: hello\n");
+        assert_eq!(result, Some(b"data: hello\n".to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_incomplete_line_buffered() {
+        let mut buf = SseLineBuffer::new();
+        let result = buf.feed(b"data: hel");
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_sse_line_buffer_split_across_chunks() {
+        let mut buf = SseLineBuffer::new();
+
+        // First chunk: partial SSE event
+        let r1 = buf.feed(b"data: {\"id\":\"123");
+        assert_eq!(r1, None);
+
+        // Second chunk: completes the line
+        let r2 = buf.feed(b"\"}\n\n");
+        let expected = b"data: {\"id\":\"123\"}\n\n";
+        assert_eq!(r2, Some(expected.to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_multiple_complete_lines() {
+        let mut buf = SseLineBuffer::new();
+        let input = b"event: message\ndata: hello\n\n";
+        let result = buf.feed(input);
+        assert_eq!(result, Some(input.to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_trailing_partial_preserved() {
+        let mut buf = SseLineBuffer::new();
+
+        // Feed chunk with one complete line and one partial
+        let result = buf.feed(b"data: first\ndata: sec");
+        assert_eq!(result, Some(b"data: first\n".to_vec()));
+
+        // Complete the partial line
+        let result = buf.feed(b"ond\n");
+        assert_eq!(result, Some(b"data: second\n".to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_empty_input() {
+        let mut buf = SseLineBuffer::new();
+        let result = buf.feed(b"");
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_sse_line_buffer_only_newlines() {
+        let mut buf = SseLineBuffer::new();
+        let result = buf.feed(b"\n\n");
+        assert_eq!(result, Some(b"\n\n".to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_invalid_utf8_passthrough() {
+        let mut buf = SseLineBuffer::new();
+        let invalid = &[0xFF, 0xFE, 0xFD];
+        let result = buf.feed(invalid);
+        assert_eq!(result, Some(invalid.to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_safety_valve_flushes_at_4mb() {
+        let mut buf = SseLineBuffer::new();
+
+        // Feed 5 MB of data without any newlines
+        let chunk = vec![b'x'; 5 * 1024 * 1024];
+        let result = buf.feed(&chunk);
+
+        // Safety valve should flush the entire buffer
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().len(), 5 * 1024 * 1024);
+    }
+
+    #[test]
+    fn test_sse_line_buffer_realistic_sse_stream() {
+        let mut buf = SseLineBuffer::new();
+
+        // Chunk 1: complete event + start of next (partial)
+        let r1 = buf.feed(b"event: response.created\ndata: {\"id\":\"resp_1\"}\n\nevent: response.output_text.del");
+        let out1 = r1.unwrap();
+        // rfind('\n') returns the last \n in the second blank line,
+        // so "event: response.output_text.del" is buffered as remainder
+        assert_eq!(
+            std::str::from_utf8(&out1).unwrap(),
+            "event: response.created\ndata: {\"id\":\"resp_1\"}\n\n"
+        );
+
+        // Chunk 2: completes the partial line
+        let r2 = buf.feed(b"ta\ndata: {\"text\":\"Hi\"}\n\n");
+        let out2 = r2.unwrap();
+        assert_eq!(
+            std::str::from_utf8(&out2).unwrap(),
+            "event: response.output_text.delta\ndata: {\"text\":\"Hi\"}\n\n"
+        );
+    }
+
+    #[test]
+    fn test_sse_line_buffer_realistic_tcp_splitting() {
+        let mut buf = SseLineBuffer::new();
+
+        // TCP chunk 1: ends mid-event
+        let r1 = buf.feed(b"data: {\"text\":\"hel");
+        assert_eq!(r1, None, "partial line should be buffered");
+
+        // TCP chunk 2: completes first event, starts second
+        let r2 = buf.feed(b"lo\"}\n\ndata: {\"text\":\"wor");
+        let out2 = r2.unwrap();
+        assert_eq!(
+            std::str::from_utf8(&out2).unwrap(),
+            "data: {\"text\":\"hello\"}\n\n"
+        );
+
+        // TCP chunk 3: completes second event
+        let r3 = buf.feed(b"ld\"}\n\n");
+        let out3 = r3.unwrap();
+        assert_eq!(
+            std::str::from_utf8(&out3).unwrap(),
+            "data: {\"text\":\"world\"}\n\n"
+        );
+    }
+
+    #[test]
+    fn test_sse_line_buffer_consecutive_feeds_accumulate() {
+        let mut buf = SseLineBuffer::new();
+
+        // Three partial feeds before a complete line
+        assert_eq!(buf.feed(b"da"), None);
+        assert_eq!(buf.feed(b"ta: "), None);
+        assert_eq!(buf.feed(b"ok"), None);
+
+        let result = buf.feed(b"\n");
+        assert_eq!(result, Some(b"data: ok\n".to_vec()));
+    }
+
+    #[test]
+    fn test_sse_line_buffer_buffer_cleared_after_complete() {
+        let mut buf = SseLineBuffer::new();
+
+        // Complete line should clear buffer
+        buf.feed(b"line1\n");
+
+        // Next feed starts fresh
+        let r = buf.feed(b"line2\n");
+        assert_eq!(r, Some(b"line2\n".to_vec()));
     }
 }

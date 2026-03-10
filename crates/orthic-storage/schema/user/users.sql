@@ -50,7 +50,7 @@ CREATE TABLE user_sessions (
     token_hash VARCHAR(128) NOT NULL,               -- SHA-256 of refresh token
     token_family VARCHAR(64) NOT NULL,              -- For rotation detection
     auth_method VARCHAR(32) NOT NULL,               -- password, sso, phone, social
-    organization_id VARCHAR(32),                    -- Current org context (optional)
+    organization_id VARCHAR(64),                    -- Current org context (optional)
     ip_address VARCHAR(45),
     user_agent TEXT,
     expires_at TIMESTAMPTZ NOT NULL,
