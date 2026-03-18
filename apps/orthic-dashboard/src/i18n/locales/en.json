@@ -67,6 +67,8 @@
     "allProviders": "All Providers",
     "model": "Model",
     "allModels": "All Models",
+    "endUser": "End User",
+    "allEndUsers": "All Users",
     "status": "Status",
     "allStatus": "All Status",
     "resetAll": "Reset all filters",
@@ -91,6 +93,9 @@
     "auditLog": "Audit Log",
     "alerts": "Alerts",
     "users": "Users",
+    "modelCatalog": "Model Catalog",
+    "budget": "Budget",
+    "prompts": "Prompts",
     "systemOperational": "System Operational"
   },
   "auth": {
@@ -203,6 +208,8 @@
     "performance": "Performance",
     "security": "Security",
     "reliability": "Reliability",
+    "endUsers": "End Users",
+    "endUsersDescription": "Per-user request volume, token usage, cost, and latency analytics",
     "routes": "Routes",
     "apiKeys": "API Keys",
     "providers": "Providers",
@@ -616,7 +623,9 @@
       "routeColumn": "Route",
       "errorsColumn": "Errors",
       "errorRateColumn": "Error Rate",
-      "noRouteErrorData": "No route error data available"
+      "noRouteErrorData": "No route error data available",
+      "noCategoryData": "No error category data available",
+      "noDistributionData": "No error distribution data"
     },
     "keys": {
       "ofTotal": "of {{total}} total",
@@ -663,7 +672,8 @@
     "periodCumulativeSubtitle": "{{timeRange}} period cumulative",
     "costAnomalyWarning": "Cost Anomaly Warning",
     "anomalyCost": "Cost",
-    "moreAnomalies": "{{count}} more anomalies..."
+    "moreAnomalies": "{{count}} more anomalies...",
+    "percentileLatencyPlaceholder": "Percentile latency requires histogram metrics collection"
   },
   "header": {
     "searchPlaceholder": "Search routes, logs...",
@@ -982,6 +992,7 @@
     "connectedModels": "Connected ({{num}} models)",
     "connectionTestFailed": "Connection test failed",
     "connectedFoundModels": "Connected! Found {{num}} models",
+    "connectedNoModelList": "Connection successful. Models will be configured in route settings.",
     "modelsForProvider": "Models - {{name}}",
     "noModelsAvailable": "No models available",
     "deleteProviderConfirmName": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
@@ -1109,7 +1120,13 @@
     "traceComparison": "Trace Comparison",
     "close": "Close",
     "fetchError": "Failed to load logs. Check that the console API is running.",
-    "pipelineTiming": "Pipeline Timing"
+    "pipelineTiming": "Pipeline Timing",
+    "cost": "Cost",
+    "promptRequest": "Prompt / Request",
+    "responseOutput": "Response / Output",
+    "noPromptContent": "No prompt content captured",
+    "noResponseContent": "No response content captured",
+    "traceSession": "Trace & Session"
   },
   "sessions": {
     "title": "Sessions",
@@ -1200,9 +1217,17 @@
     "exportConversation": "Export conversation",
     "systemPromptDefault": "You are a helpful assistant...",
     "streaming": "Streaming",
-    "startConversation": "Start a conversation",
-    "startConversationHint": "Select a route and API key, then type a message",
-    "typeMessagePlaceholder": "Type your message... (Shift+Enter for new line)",
+    "startConversation": "What would you like to explore?",
+    "startConversationHint": "Select a route above and start chatting with your AI gateway",
+    "typeMessagePlaceholder": "Message your AI...",
+    "stopGenerating": "Stop generating",
+    "retry": "Retry",
+    "regenerate": "Regenerate",
+    "suggestExplainApi": "Explain the chat completions API",
+    "suggestWriteCode": "Write a Python HTTP client",
+    "suggestCompareModels": "Compare GPT-4 vs Claude performance",
+    "suggestSummarize": "Summarize a long document",
+    "thinking": "Thinking...",
     "sessionStats": "Session Stats",
     "messages": "Messages",
     "avgLatency": "Avg Latency",
@@ -1212,6 +1237,9 @@
     "lastResponse": "Last Response",
     "model": "Model",
     "tokensUnit": "tokens",
+    "roleYou": "You",
+    "roleAssistant": "Assistant",
+    "inputHint": "Enter to send, Shift+Enter for new line",
     "msUnit": "ms",
     "syntheticTraffic": "Synthetic Traffic",
     "syntheticTrafficDesc": "Generate mock traffic to validate metrics and test your gateway",
@@ -1249,7 +1277,9 @@
     "tokensLabel": "Tokens",
     "tokensIn": "in",
     "tokensOut": "out",
-    "metricsRecorded": "Metrics recorded"
+    "metricsRecorded": "Metrics recorded",
+    "featureTest": "Feature Test",
+    "featureTestDesc": "Visually test all gateway features: auth, PII, injection, caching, quota, and more"
   },
   "settings": {
     "title": "Settings",
@@ -1781,6 +1811,7 @@
     "previousPeriod": "Previous Period",
     "change": " Change",
     "noData": "No data available",
+    "newLabel": "New",
     "noMatch": "No matching results",
     "noOptions": "No available options",
     "crossFilter": "Cross Filter",
@@ -1897,6 +1928,7 @@
     }
   },
   "providerCreate": {
+    "useCodingPlan": "Use Coding Plan endpoint",
     "openai": {
       "description": "GPT series, o-series reasoning models"
     },
@@ -1958,7 +1990,7 @@
       "label": "Doubao",
       "description": "ByteDance large language model"
     },
-    "qwen": {
+    "dashscope": {
       "label": "Qwen",
       "description": "Alibaba Cloud multimodal LLM"
     },
@@ -2021,10 +2053,10 @@
       "label": "SiliconFlow",
       "description": "Cost-effective model inference platform"
     },
-    "together": {
+    "together_ai": {
       "description": "Open-source model inference platform"
     },
-    "fireworks": {
+    "fireworks_ai": {
       "description": "High-performance open-source model inference"
     },
     "perplexity": {
@@ -2338,5 +2370,82 @@
     "forbidden": "You do not have permission to perform this action",
     "tooManyRequests": "Too many requests. Please try again later.",
     "serverError": "Server error. Please try again later."
+  },
+  "pagination": {
+    "showing": "Showing {{from}}-{{to}} of {{total}}"
+  },
+  "modelCatalog": {
+    "title": "Model Catalog",
+    "description": "{{count}} models from {{providers}} providers",
+    "searchPlaceholder": "Search models...",
+    "allProviders": "All Providers",
+    "allModes": "All Modes",
+    "vision": "Vision",
+    "functionCalling": "Tools",
+    "noResults": "No models found",
+    "noResultsDesc": "Try adjusting your search or filters",
+    "exchangeRate": "Exchange rate: 1 USD ≈ {{rate}} CNY, updated {{date}}, source: {{source}}",
+    "col": {
+      "model": "Model",
+      "provider": "Provider",
+      "mode": "Mode",
+      "inputCost": "Input $/1M",
+      "outputCost": "Output $/1M",
+      "maxInput": "Max Input",
+      "maxOutput": "Max Output",
+      "capabilities": "Capabilities"
+    }
+  },
+  "budget": {
+    "title": "Budget & Quotas",
+    "description": "Monitor spend, quotas, and credit balance",
+    "dailySpend": "Daily Spend",
+    "monthlySpend": "Monthly Spend",
+    "creditBalance": "Credit Balance",
+    "apiKeyQuotas": "API Key Quotas",
+    "withLimits": "with limits",
+    "keyName": "Name",
+    "status": "Status",
+    "routes": "Routes",
+    "withBudgets": "with budgets",
+    "routeName": "Route",
+    "dailyBudget": "Daily Budget",
+    "monthlyBudget": "Monthly Budget",
+    "action": "Action",
+    "noApiKeys": "No API keys configured",
+    "noRoutes": "No routes configured",
+    "loadError": "Failed to load budget data"
+  },
+  "prompts": {
+    "title": "Prompt Templates",
+    "create": "New template",
+    "editTemplate": "Edit Template",
+    "newTemplate": "New Template",
+    "name": "Name",
+    "namePlaceholder": "e.g., Customer Support Agent",
+    "description": "Description",
+    "descriptionPlaceholder": "Brief description of what this template does",
+    "mode": "Mode",
+    "template": "Template",
+    "templateHint": "Use {{variable_name}} for dynamic variables",
+    "templatePlaceholder": "You are a helpful {{role}} assistant...",
+    "tags": "Tags",
+    "addTag": "Add tag...",
+    "testTemplate": "Test Template",
+    "testVariables": "Variables (JSON)",
+    "runTest": "Run Test",
+    "testOutput": "Output",
+    "emptyTitle": "Select a template or create a new one",
+    "deleteConfirm": "Delete this template?",
+    "modes": {
+      "prepend": "Prepend",
+      "prependDesc": "Add before user message",
+      "append": "Append",
+      "appendDesc": "Add after user message",
+      "replace": "Replace",
+      "replaceDesc": "Replace entire message",
+      "system": "System",
+      "systemDesc": "Set as system prompt"
+    }
   }
 }

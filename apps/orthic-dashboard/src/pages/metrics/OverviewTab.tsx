@@ -325,30 +325,38 @@ export function OverviewTab({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           {/* 总请求数趋势 */}
           <ChartCard title={t('overview.totalRequests')} subtitle={`${t('overview.current')}: ${formatCompactNumber(totalRequests)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatCompactNumber(value), t('overview.requestCount')]} />
-                <Line type="monotone" dataKey="total" stroke={COLORS.primary} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+            {requestTrendData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
+                  <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [formatCompactNumber(value), t('overview.requestCount')]} />
+                  <Line type="monotone" dataKey="total" stroke={COLORS.primary} strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">{t('common.noData')}</div>
+            )}
           </ChartCard>
 
           {/* 成功/失败请求趋势 */}
           <ChartCard title={t('overview.successVsFailed')} subtitle={`${t('overview.success')}: ${formatCompactNumber(successfulRequests)} / ${t('overview.failed')}: ${formatCompactNumber(failedRequests)}`} loading={chartLoading}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
-                <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? t('overview.success') : t('overview.failed')]} />
-                <Legend formatter={(value) => value === 'success' ? t('overview.successRequestsLegend') : t('overview.failedRequestsLegend')} wrapperStyle={{ fontSize: '12px' }} />
-                <Line type="monotone" dataKey="success" stroke={COLORS.success} strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="failed" stroke={COLORS.error} strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+            {requestTrendData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={requestTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactNumber} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} />
+                  <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number, name: string) => [formatCompactNumber(value), name === 'success' ? t('overview.success') : t('overview.failed')]} />
+                  <Legend formatter={(value) => value === 'success' ? t('overview.successRequestsLegend') : t('overview.failedRequestsLegend')} wrapperStyle={{ fontSize: '12px' }} />
+                  <Line type="monotone" dataKey="success" stroke={COLORS.success} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="failed" stroke={COLORS.error} strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">{t('common.noData')}</div>
+            )}
           </ChartCard>
         </div>
 
@@ -359,7 +367,7 @@ export function OverviewTab({
               <LineChart data={successRateChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                 <XAxis dataKey="time_bucket" tickFormatter={(v) => formatXAxisTime(v, timeRange)} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={{ stroke: '#e2e8f0' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} domain={[90, 100]} />
+                <YAxis tickFormatter={(v) => `${v}%`} tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} width={50} domain={[(dataMin: number) => Math.max(0, Math.floor(Math.min(dataMin, 90))), 100]} />
                 <RechartsTooltip contentStyle={tooltipStyle} labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })} formatter={(value: number) => [`${value.toFixed(2)}%`, t('overview.successRate')]} />
                 <Line type="monotone" dataKey="successRate" stroke={COLORS.success} strokeWidth={2} dot={false} />
               </LineChart>
@@ -372,28 +380,28 @@ export function OverviewTab({
           {/* P50 placeholder */}
           <ChartCard title={t('overview.p50Latency')} subtitle={`${t('overview.current')}: ${formatLatency(p50)}`} loading={chartLoading}>
             <div className="flex items-center justify-center h-full text-sm text-slate-400">
-              Percentile latency requires histogram metrics collection
+              {t('overview.percentileLatencyPlaceholder', 'Percentile latency requires histogram metrics collection')}
             </div>
           </ChartCard>
 
           {/* P90 placeholder */}
           <ChartCard title={t('overview.p90Latency')} subtitle="" loading={chartLoading}>
             <div className="flex items-center justify-center h-full text-sm text-slate-400">
-              Percentile latency requires histogram metrics collection
+              {t('overview.percentileLatencyPlaceholder', 'Percentile latency requires histogram metrics collection')}
             </div>
           </ChartCard>
 
           {/* P95 placeholder */}
           <ChartCard title={t('overview.p95Latency')} subtitle="" loading={chartLoading}>
             <div className="flex items-center justify-center h-full text-sm text-slate-400">
-              Percentile latency requires histogram metrics collection
+              {t('overview.percentileLatencyPlaceholder', 'Percentile latency requires histogram metrics collection')}
             </div>
           </ChartCard>
 
           {/* P99 延迟 */}
           <ChartCard title={t('overview.p99Latency')} subtitle={`${t('overview.current')}: ${formatLatency(p99)}`} loading={chartLoading}>
             <div className="flex items-center justify-center h-full text-sm text-slate-400">
-              Percentile latency requires histogram metrics collection
+              {t('overview.percentileLatencyPlaceholder', 'Percentile latency requires histogram metrics collection')}
             </div>
           </ChartCard>
         </div>

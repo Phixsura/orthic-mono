@@ -15,8 +15,9 @@ export function ComparisonCard({
   loading?: boolean;
 }) {
   const { t } = useTranslation();
+  const hasGrowthFromZero = previous === 0 && current > 0;
   const change = previous > 0 ? ((current - previous) / previous) * 100 : 0;
-  const isUp = change > 0;
+  const isUp = change > 0 || hasGrowthFromZero;
   const isDown = change < 0;
 
   return (
@@ -34,7 +35,7 @@ export function ComparisonCard({
               isUp ? 'text-rose-600' : isDown ? 'text-emerald-600' : 'text-slate-500'
             )}>
               {isUp ? <ArrowUpRight className="w-3 h-3" /> : isDown ? <ArrowDownRight className="w-3 h-3" /> : null}
-              {Math.abs(change).toFixed(1)}%
+              {hasGrowthFromZero ? t('costs.newLabel', 'New') : `${Math.abs(change).toFixed(1)}%`}
             </span>
           </div>
         </>

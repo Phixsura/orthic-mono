@@ -19,8 +19,9 @@ export function Sparkline({
   const min = Math.min(...data);
   const range = max - min || 1;
   const width = 60;
+  const divisor = data.length > 1 ? data.length - 1 : 1;
   const points = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * width;
+    const x = (i / divisor) * width;
     const y = height - ((v - min) / range) * (height - 4) - 2;
     return `${x},${y}`;
   }).join(' ');

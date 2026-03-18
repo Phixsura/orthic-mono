@@ -5,7 +5,8 @@
 
 use orthic_storage::{EncryptionService, Store};
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 
 use crate::config::Config;
 use crate::middleware::JwtValidator;
@@ -52,6 +53,11 @@ pub struct AppState {
     pub user_mgmt_service: UserMgmtService,
     pub alert_service: AlertService,
     pub session_service: SessionService,
+
+    /// Cached playground API key secrets: workspace_id → plaintext secret.
+    pub playground_keys: Arc<RwLock<HashMap<String, String>>>,
+    /// Shared HTTP client for playground proxy.
+    pub http_client: reqwest::Client,
 }
 
 impl AppState {
@@ -103,6 +109,8 @@ impl AppState {
             user_mgmt_service,
             alert_service,
             session_service,
+            playground_keys: Arc::new(RwLock::new(HashMap::new())),
+            http_client: reqwest::Client::new(),
         }
     }
 }

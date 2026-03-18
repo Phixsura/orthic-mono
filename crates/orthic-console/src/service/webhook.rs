@@ -247,6 +247,13 @@ impl WebhookService {
             ));
         }
 
+        // Block private/internal network URLs to prevent SSRF
+        if is_private_url(&params.url) {
+            return Err(ConsoleError::validation_error(
+                "Webhook URL must not point to private or internal network addresses",
+            ));
+        }
+
         // Validate events
         if params.events.is_empty() {
             return Err(ConsoleError::validation_error(
@@ -442,6 +449,83 @@ impl WebhookService {
 ///
 /// SECURITY (LOW-001 fix): Uses CSPRNG (OsRng) for security-sensitive random values.
 /// Required for SOC2, GDPR, and 等保 compliance.
+/// Check if a URL points to a private/internal network address (SSRF prevention).
+///
+/// Blocks loopback, private RFC1918, link-local, CGNAT, cloud metadata endpoints,
+/// internal hostnames, and IPv6 ULA/link-local addresses.
+fn is_private_url(url: &str) -> bool {
+    // Only allow http/https schemes
+    let after_scheme = if let Some(rest) = url.strip_prefix("https://") {
+        rest
+    } else if let Some(rest) = url.strip_prefix("http://") {
+        rest
+    } else {
+        return true; // block non-http schemes (file://, gopher://, etc.)
+    };
+
+    // Strip userinfo (user:pass@host)
+    let after_userinfo = after_scheme
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .rsplit('@')
+        .next()
+        .unwrap_or("");
+
+    // Strip port, handling bracketed IPv6 like [::1]:8080
+    let host = if after_userinfo.starts_with('[') {
+        after_userinfo
+            .strip_prefix('[')
+            .and_then(|s| s.split(']').next())
+            .unwrap_or(after_userinfo)
+    } else {
+        after_userinfo.split(':').next().unwrap_or("")
+    };
+
+    let host_lower = host.to_lowercase();
+
+    // Block known internal hostnames
+    if host_lower == "localhost"
+        || host_lower.ends_with(".localhost")
+        || host_lower.ends_with(".local")
+        || host_lower.ends_with(".internal")
+        || host_lower.ends_with(".localdomain")
+        || host_lower == "metadata.google.internal"
+    {
+        return true;
+    }
+
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    // CGNAT range 100.64.0.0/10
+                    || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xC0) == 64)
+                    // Cloud metadata endpoint
+                    || v4 == std::net::Ipv4Addr::new(169, 254, 169, 254)
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    // ULA fc00::/7
+                    || (v6.segments()[0] & 0xFE00) == 0xFC00
+                    // Link-local fe80::/10
+                    || (v6.segments()[0] & 0xFFC0) == 0xFE80
+                    // IPv4-mapped ::ffff:127.0.0.1 etc.
+                    || matches!(v6.to_ipv4_mapped(), Some(v4) if
+                        v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
+                        || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xC0) == 64)
+                        || v4 == std::net::Ipv4Addr::new(169, 254, 169, 254))
+            }
+        };
+    }
+
+    false
+}
+
 fn generate_secret() -> String {
     use rand::rngs::OsRng;
     use rand::Rng;

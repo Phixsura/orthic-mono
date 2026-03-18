@@ -754,13 +754,16 @@ export function UPlotChart({
     const rect = containerRef.current.getBoundingClientRect();
     updateSize(rect.width, rect.height);
 
-    // Also try again after a short delay in case the container wasn't laid out yet
-    const timeoutId = setTimeout(() => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        updateSize(rect.width, rect.height);
-      }
-    }, 50);
+    // Retry with increasing delays in case the container wasn't laid out yet
+    const timeoutIds: ReturnType<typeof setTimeout>[] = [];
+    for (const delay of [50, 150, 400]) {
+      timeoutIds.push(setTimeout(() => {
+        if (containerRef.current) {
+          const rect = containerRef.current.getBoundingClientRect();
+          updateSize(rect.width, rect.height);
+        }
+      }, delay));
+    }
 
     const observer = new ResizeObserver((entries) => {
       const { width, height: h } = entries[0].contentRect;
@@ -769,7 +772,7 @@ export function UPlotChart({
 
     observer.observe(containerRef.current);
     return () => {
-      clearTimeout(timeoutId);
+      timeoutIds.forEach(clearTimeout);
       observer.disconnect();
     };
   }, [height]);

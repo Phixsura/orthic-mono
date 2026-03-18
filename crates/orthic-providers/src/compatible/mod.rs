@@ -111,7 +111,7 @@ mod moonshot {
     define_compatible_provider!(cloud Moonshot, "moonshot", "https://api.moonshot.cn/v1");
 }
 mod qwen {
-    define_compatible_provider!(cloud Qwen, "qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1");
+    define_compatible_provider!(cloud Qwen, "dashscope", "https://dashscope.aliyuncs.com/compatible-mode/v1");
 }
 mod zhipu {
     define_compatible_provider!(cloud Zhipu, "zhipu", "https://open.bigmodel.cn/api/paas/v4");

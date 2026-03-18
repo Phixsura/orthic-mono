@@ -10,10 +10,14 @@ pub mod alerts;
 mod api_key;
 pub mod audit_log;
 mod billing;
+pub mod budget;
 pub mod chat_log;
 mod dashboard;
 pub mod feedback;
+pub mod model_catalog;
 pub mod pii_rule;
+pub mod playground_session;
+pub mod prompt_template;
 mod provider;
 mod provider_key;
 mod route;
@@ -26,6 +30,7 @@ pub use api_key::{
     ApiKeyListResponse, ApiKeyResponse, ApiKeyWithSecretResponse, CreateApiKeyRequest,
     ListApiKeysParams, UpdateApiKeyRequest,
 };
+pub use budget::{ApiKeyQuotaSummary, BudgetOverviewResponse, RouteBudgetSummary};
 pub use billing::{
     CreditAccountResponse, InvoiceListResponse, InvoiceQueryParams, InvoiceResponse, TopupRequest,
     TopupResponse, TransactionListResponse, TransactionQueryParams, TransactionResponse,
@@ -59,6 +64,16 @@ pub use webhook::{
     CreateWebhookRequest, DeliveryListResponse, DeliveryResponse, ListDeliveriesParams,
     ListWebhooksParams, TestWebhookResponse, UpdateWebhookRequest, WebhookListResponse,
     WebhookResponse, WebhookWithSecretResponse,
+};
+pub use playground_session::{
+    CreatePlaygroundSessionRequest, ListPlaygroundSessionsParams, PlaygroundSessionListResponse,
+    PlaygroundSessionResponse, PlaygroundSessionSummaryResponse, UpdatePlaygroundSessionRequest,
+};
+pub use prompt_template::{
+    CreatePromptTemplateRequest, ListPromptTemplatesParams, PromptTemplateListResponse,
+    PromptTemplateResponse, PromptTemplateSummaryResponse, PromptTemplateTagsResponse,
+    PromptTemplateVersionListResponse, TestPromptTemplateRequest, TestPromptTemplateResponse,
+    UpdatePromptTemplateRequest,
 };
 
 // ============================================================

@@ -108,6 +108,20 @@ impl Handler<PipelineContext> for AuditHandler {
             event.latency_ms = Some(latency as u64);
         }
 
+        // Capture prompt content from request (messages → JSON string)
+        if let Some(request) = ctx.request() {
+            if !request.messages.is_empty() {
+                if let Ok(json) = serde_json::to_string(&request.messages) {
+                    event.set_prompt(json);
+                }
+            }
+        }
+
+        // Capture response content from context extensions
+        if let Some(response_blocks) = ctx.get::<String>("response_content_blocks") {
+            event.set_response(response_blocks);
+        }
+
         // Check for error
         if let Some(error_code) = ctx.get::<String>("error_code") {
             event.error = Some(error_code);

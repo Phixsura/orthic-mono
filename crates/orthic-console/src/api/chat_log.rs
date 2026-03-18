@@ -44,10 +44,12 @@ pub fn chat_log_routes() -> Router<Arc<AppState>> {
 async fn list_chat_logs(
     StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Query(params): Query<ListChatLogsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
+    // Service expects organization_id for org-level scoping
+    let org_id = user.org_id.unwrap_or_default();
 
     let query = ListChatLogsQuery {
         logid: params.logid,
@@ -69,7 +71,7 @@ async fn list_chat_logs(
         session_id: params.session_id,
     };
 
-    match service.list_chat_logs(&workspace_id, query).await {
+    match service.list_chat_logs(&org_id, query).await {
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListChatLogsResponse {
@@ -93,12 +95,13 @@ async fn list_chat_logs(
 
 /// GET /api/chat-logs/stats - Get aggregated statistics.
 async fn get_chat_logs_stats(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
+    StrictWorkspaceId(_workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Query(params): Query<crate::dto::chat_log::ChatLogStatsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
+    let org_id = user.org_id.unwrap_or_default();
 
     let now = Utc::now();
     let start_time = params
@@ -112,7 +115,7 @@ async fn get_chat_logs_stats(
         group_by: params.group_by,
     };
 
-    match service.get_stats(&workspace_id, query).await {
+    match service.get_stats(&org_id, query).await {
         Ok(items) => {
             let response = ChatLogsStatsResponse {
                 data: items.into_iter().map(ChatLogStatsEntry::from).collect(),
@@ -129,14 +132,15 @@ async fn get_chat_logs_stats(
 
 /// GET /api/chat-logs/:logid - Get single chat log.
 async fn get_chat_log(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
+    StrictWorkspaceId(_workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Path(logid): Path<String>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
+    let org_id = user.org_id.unwrap_or_default();
 
-    match service.get_chat_log(&workspace_id, &logid).await {
+    match service.get_chat_log(&org_id, &logid).await {
         Ok(log) => Json(ChatLogResponse::from(log)).into_response(),
         Err(e) => e.into_response(),
     }
@@ -144,14 +148,15 @@ async fn get_chat_log(
 
 /// GET /api/chat-logs/sessions - List sessions with pagination.
 async fn list_sessions(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
+    StrictWorkspaceId(_workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Query(params): Query<ListSessionsParams>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
+    let org_id = user.org_id.unwrap_or_default();
     match service
-        .list_sessions(&workspace_id, params.limit, params.offset)
+        .list_sessions(&org_id, params.limit, params.offset)
         .await
     {
         Ok(result) => {
@@ -177,14 +182,15 @@ async fn list_sessions(
 
 /// GET /api/chat-logs/sessions/:session_id - Get session detail with all requests.
 async fn get_session(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
+    StrictWorkspaceId(_workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Path(session_id): Path<String>,
 ) -> impl IntoResponse {
     let service = state.chat_log_service.clone();
+    let org_id = user.org_id.unwrap_or_default();
 
-    match service.get_session(&workspace_id, &session_id).await {
+    match service.get_session(&org_id, &session_id).await {
         Ok(detail) => Json(SessionDetailResponse::from(detail)).into_response(),
         Err(e) => e.into_response(),
     }

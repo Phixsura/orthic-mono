@@ -1165,7 +1165,8 @@ impl DynamicForwarder {
         let mut builder = hyper::Request::builder()
             .method("POST")
             .uri(endpoint)
-            .header("content-type", "application/json");
+            .header("content-type", "application/json")
+            .header("user-agent", "Orthic-Gateway/1.0");
 
         // Use decrypted key if provided, otherwise resolve from provider
         let api_key = decrypted_key
@@ -1174,6 +1175,7 @@ impl DynamicForwarder {
         if let Some(key) = api_key {
             builder = builder.header("authorization", format!("Bearer {}", key));
         }
+
 
         builder
             .body(Full::new(Bytes::from(body)))

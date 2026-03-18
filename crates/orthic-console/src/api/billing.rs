@@ -19,7 +19,7 @@ use crate::dto::{
     TopupResponse, TransactionListResponse, TransactionQueryParams,
 };
 use crate::error::ConsoleResult;
-use crate::middleware::UserContext;
+use crate::middleware::{StrictWorkspaceId, UserContext};
 use crate::service::{InvoiceQuery, TopupParams, TransactionQuery};
 use crate::state::AppState;
 
@@ -39,11 +39,12 @@ pub fn billing_routes() -> Router<Arc<AppState>> {
 ///
 /// Get credit account information.
 async fn get_credits(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
 ) -> ConsoleResult<Json<CreditAccountResponse>> {
     let service = state.billing_service.clone();
-    let account = service.get_account(&user.user_id).await?;
+    let account = service.get_account(&workspace_id).await?;
     Ok(Json(CreditAccountResponse::from(account)))
 }
 
@@ -51,8 +52,9 @@ async fn get_credits(
 ///
 /// Add credits to the account.
 async fn topup_credits(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Json(req): Json<TopupRequest>,
 ) -> ConsoleResult<Json<TopupResponse>> {
     let service = state.billing_service.clone();
@@ -63,7 +65,7 @@ async fn topup_credits(
         description: req.description,
     };
 
-    let txn = service.topup(&user.user_id, params).await?;
+    let txn = service.topup(&workspace_id, params).await?;
     Ok(Json(TopupResponse::from(txn)))
 }
 
@@ -71,8 +73,9 @@ async fn topup_credits(
 ///
 /// Get transaction history.
 async fn get_transactions(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<TransactionQueryParams>,
 ) -> ConsoleResult<Json<TransactionListResponse>> {
     let service = state.billing_service.clone();
@@ -85,7 +88,7 @@ async fn get_transactions(
         per_page: params.per_page,
     };
 
-    let result = service.get_transactions(&user.user_id, query).await?;
+    let result = service.get_transactions(&workspace_id, query).await?;
     Ok(Json(TransactionListResponse::from(result)))
 }
 
@@ -93,8 +96,9 @@ async fn get_transactions(
 ///
 /// Get invoice list.
 async fn list_invoices(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Query(params): Query<InvoiceQueryParams>,
 ) -> ConsoleResult<Json<InvoiceListResponse>> {
     let service = state.billing_service.clone();
@@ -106,7 +110,7 @@ async fn list_invoices(
         per_page: params.per_page,
     };
 
-    let result = service.get_invoices(&user.user_id, query).await?;
+    let result = service.get_invoices(&workspace_id, query).await?;
     Ok(Json(InvoiceListResponse::from(result)))
 }
 
@@ -114,11 +118,12 @@ async fn list_invoices(
 ///
 /// Get a specific invoice by ID.
 async fn get_invoice(
+    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(user): Extension<UserContext>,
+    Extension(_user): Extension<UserContext>,
     Path(invoice_id): Path<String>,
 ) -> ConsoleResult<Json<InvoiceResponse>> {
     let service = state.billing_service.clone();
-    let invoice = service.get_invoice(&user.user_id, &invoice_id).await?;
+    let invoice = service.get_invoice(&workspace_id, &invoice_id).await?;
     Ok(Json(InvoiceResponse::from(invoice)))
 }

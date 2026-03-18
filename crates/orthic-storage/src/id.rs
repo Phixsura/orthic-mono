@@ -46,6 +46,8 @@ pub enum IdPrefix {
     DashboardProject,
     Dashboard,
     DashboardVersion,
+    PlaygroundSession,
+    PromptTemplate,
 }
 
 impl IdPrefix {
@@ -72,6 +74,8 @@ impl IdPrefix {
             Self::DashboardProject => "dp_",
             Self::Dashboard => "db_",
             Self::DashboardVersion => "dv_",
+            Self::PlaygroundSession => "pgs_",
+            Self::PromptTemplate => "pt_",
         }
     }
 }

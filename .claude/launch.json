@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "/opt/homebrew/bin/npx",
+      "runtimeArgs": ["vite", "--host"],
+      "port": 3300,
+      "autoPort": true,
+      "cwd": "apps/orthic-dashboard",
+      "env": {
+        "ORTHIC_USER_URL": "http://localhost:3200",
+        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+      }
+    }
+  ]
+}

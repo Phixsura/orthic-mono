@@ -266,6 +266,7 @@ export const LABELS = {
   ERROR_TYPE: 'error_type',
   TOKEN_TYPE: 'token_type',
   IS_SYNTHETIC: 'is_synthetic',
+  END_USER: 'end_user',
 } as const;
 
 // ==================== Legacy Types (for backward compatibility) ====================

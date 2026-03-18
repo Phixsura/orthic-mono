@@ -525,6 +525,7 @@ interface ProviderType {
   bgColor: string;
   description: string;
   baseUrl: string;
+  codingBaseUrl?: string;
   requiresBaseUrl?: boolean;
   category: ProviderCategory[];
 }
@@ -563,7 +564,7 @@ function getProviderConfigs(t: (key: string) => string): Record<string, ConfigFi
         hint: t('providerCreate.config.organizationIdHint'),
       },
     ],
-    azure_openai: [
+    azure: [
       {
         name: 'auth_mode',
         label: t('providerCreate.config.authMode'),
@@ -600,7 +601,7 @@ function getProviderConfigs(t: (key: string) => string): Record<string, ConfigFi
         hint: t('providerCreate.config.apiVersionHint'),
       },
     ],
-    aws_bedrock: [
+    bedrock: [
       {
         name: 'access_key_id',
         label: t('providerCreate.config.accessKeyId'),
@@ -757,7 +758,7 @@ const PROVIDER_TYPES: ProviderType[] = [
   },
   // ===== Enterprise =====
   {
-    value: 'azure_openai',
+    value: 'azure',
     label: 'Azure OpenAI',
     logo: AzureLogo,
     color: 'text-[#0089D6]',
@@ -768,7 +769,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     category: ['enterprise'],
   },
   {
-    value: 'aws_bedrock',
+    value: 'bedrock',
     label: 'AWS Bedrock',
     logo: AWSLogo,
     color: 'text-[#FF9900]',
@@ -885,13 +886,14 @@ const PROVIDER_TYPES: ProviderType[] = [
     category: ['china', 'openai-compatible'],
   },
   {
-    value: 'qwen',
+    value: 'dashscope',
     label: 'providerCreate.qwen.label',
     logo: QwenLogo,
     color: 'text-[#6336E7]',
     bgColor: 'bg-[#6336E7]/10',
     description: 'providerCreate.qwen.description',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    codingBaseUrl: 'https://coding.dashscope.aliyuncs.com/v1',
     category: ['china', 'openai-compatible'],
   },
   {
@@ -1046,7 +1048,7 @@ const PROVIDER_TYPES: ProviderType[] = [
   },
   // ===== Open Source / Inference =====
   {
-    value: 'together',
+    value: 'together_ai',
     label: 'Together AI',
     logo: TogetherLogo,
     color: 'text-[#6366F1]',
@@ -1056,7 +1058,7 @@ const PROVIDER_TYPES: ProviderType[] = [
     category: ['openai-compatible', 'open-source'],
   },
   {
-    value: 'fireworks',
+    value: 'fireworks_ai',
     label: 'Fireworks AI',
     logo: FireworksLogo,
     color: 'text-[#FF6B35]',
@@ -1391,6 +1393,7 @@ export function ProviderCreatePage() {
   // Advanced configuration
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [useCustomBaseUrl, setUseCustomBaseUrl] = useState(false);
+  const [useCodingPlan, setUseCodingPlan] = useState(false);
   const [customHeaders, setCustomHeaders] = useState<CustomHeader[]>([]);
 
   // Provider-specific configuration
@@ -1455,7 +1458,7 @@ export function ProviderCreatePage() {
       return;
     }
 
-    const effectiveBaseUrl = baseUrl || selectedProvider.baseUrl;
+    const effectiveBaseUrl = baseUrl || (useCodingPlan && selectedProvider.codingBaseUrl ? selectedProvider.codingBaseUrl : selectedProvider.baseUrl);
     if (selectedProvider.requiresBaseUrl && !effectiveBaseUrl) {
       toast.error(t('gateway.baseUrlRequired'));
       return;
@@ -1472,13 +1475,16 @@ export function ProviderCreatePage() {
         base_url: effectiveBaseUrl || undefined,
       });
       setTestResult(result);
-      if (result.success && result.models) {
+      if (result.success && result.models && result.models.length > 0) {
         setDiscoveredModels(result.models);
         // By default, enable all discovered models
         setEnabledModels(new Set(result.models.map(m => m.id)));
         setSelectAllModels(true);
         toast.success(t('gateway.connectedFoundModels', { num: result.models.length }));
-      } else if (!result.success) {
+      } else if (result.success) {
+        // Connected but no model listing (e.g. coding endpoints)
+        toast.success(t('gateway.connectedNoModelList', 'Connection successful. Models will be configured in route settings.'));
+      } else {
         toast.error(result.error || t('gateway.connectionFailed'));
       }
     } catch {
@@ -1556,7 +1562,7 @@ export function ProviderCreatePage() {
     }
 
     // Provider-specific auth validation
-    const isCloudProvider = ['azure_openai', 'aws_bedrock', 'vertex_ai'].includes(providerType);
+    const isCloudProvider = ['azure', 'bedrock', 'vertex_ai'].includes(providerType);
     if (!isCloudProvider) {
       // For non-cloud providers, require API key or custom headers
       const hasAuth = apiKey || customHeaders.some(h => h.name && h.value);
@@ -1567,11 +1573,11 @@ export function ProviderCreatePage() {
     }
 
     // Build base_url for cloud providers
-    let effectiveBaseUrl = useCustomBaseUrl && baseUrl ? baseUrl : (baseUrl || selectedProvider.baseUrl);
+    let effectiveBaseUrl = useCustomBaseUrl && baseUrl ? baseUrl : (useCodingPlan && selectedProvider.codingBaseUrl ? selectedProvider.codingBaseUrl : (baseUrl || selectedProvider.baseUrl));
 
-    if (providerType === 'azure_openai' && providerConfig.resource_name) {
+    if (providerType === 'azure' && providerConfig.resource_name) {
       effectiveBaseUrl = `https://${providerConfig.resource_name}.openai.azure.com/openai/deployments/${providerConfig.deployment_name || ''}`;
-    } else if (providerType === 'aws_bedrock' && providerConfig.region) {
+    } else if (providerType === 'bedrock' && providerConfig.region) {
       effectiveBaseUrl = `https://bedrock-runtime.${providerConfig.region}.amazonaws.com`;
     } else if (providerType === 'vertex_ai' && providerConfig.region && providerConfig.project_id) {
       effectiveBaseUrl = `https://${providerConfig.region}-aiplatform.googleapis.com/v1/projects/${providerConfig.project_id}`;
@@ -1696,6 +1702,7 @@ export function ProviderCreatePage() {
                     setTestResult(null);
                     setDiscoveredModels([]);
                     setProviderConfig({}); // Reset provider-specific config
+                    setUseCodingPlan(false);
                     if (!provider.requiresBaseUrl) {
                       setBaseUrl('');
                     }
@@ -1803,11 +1810,11 @@ export function ProviderCreatePage() {
               )}
 
               {/* API Key - Show for non-cloud providers or Azure with api_key auth */}
-              {(!['aws_bedrock', 'vertex_ai'].includes(providerType) &&
-                !(providerType === 'azure_openai' && providerConfig.auth_mode && providerConfig.auth_mode !== 'api_key')) && (
+              {(!['bedrock', 'vertex_ai'].includes(providerType) &&
+                !(providerType === 'azure' && providerConfig.auth_mode && providerConfig.auth_mode !== 'api_key')) && (
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    {t('gateway.apiKey')} {!['azure_openai'].includes(providerType) && <span className="text-red-500">*</span>}
+                    {t('gateway.apiKey')} {!['azure'].includes(providerType) && <span className="text-red-500">*</span>}
                   </label>
                   <div className="relative">
                     <input
@@ -1833,7 +1840,7 @@ export function ProviderCreatePage() {
 
               {/* Base URL - Hide for cloud providers that auto-generate it */}
               {(selectedProvider.requiresBaseUrl || providerType === 'custom') &&
-               !['azure_openai', 'aws_bedrock', 'vertex_ai'].includes(providerType) && (
+               !['azure', 'bedrock', 'vertex_ai'].includes(providerType) && (
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     {t('gateway.baseUrl')} <span className="text-red-500">*</span>
@@ -1860,7 +1867,26 @@ export function ProviderCreatePage() {
               {!selectedProvider.requiresBaseUrl && selectedProvider.baseUrl && !useCustomBaseUrl && (
                 <div className="flex items-center gap-2 text-sm text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
                   <ExternalLink className="h-4 w-4" />
-                  <span>{t('gateway.defaultEndpoint')}: <code className="text-slate-700">{selectedProvider.baseUrl}</code></span>
+                  <span>{t('gateway.defaultEndpoint')}: <code className="text-slate-700">{useCodingPlan && selectedProvider.codingBaseUrl ? selectedProvider.codingBaseUrl : selectedProvider.baseUrl}</code></span>
+                </div>
+              )}
+
+              {/* Coding Plan toggle for providers that support it */}
+              {selectedProvider.codingBaseUrl && !useCustomBaseUrl && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="useCodingPlan"
+                    checked={useCodingPlan}
+                    onChange={(e) => setUseCodingPlan(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <label htmlFor="useCodingPlan" className="text-sm font-medium text-slate-700">
+                    {t('providerCreate.useCodingPlan', 'Use Coding Plan endpoint')}
+                  </label>
+                  <span className="text-xs text-slate-400">
+                    ({selectedProvider.codingBaseUrl})
+                  </span>
                 </div>
               )}
 
@@ -2152,7 +2178,7 @@ export function ProviderCreatePage() {
           <Button
             type="submit"
             loading={createMutation.isPending}
-            disabled={!name || !providerType || (!apiKey && !['aws_bedrock', 'vertex_ai'].includes(providerType) && !(providerType === 'azure_openai' && providerConfig.auth_mode !== 'api_key'))}
+            disabled={!name || !providerType || (!apiKey && !['bedrock', 'vertex_ai'].includes(providerType) && !(providerType === 'azure' && providerConfig.auth_mode !== 'api_key'))}
           >
             {t('gateway.createProvider') || 'Create Provider'}
           </Button>

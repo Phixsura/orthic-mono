@@ -106,8 +106,7 @@ impl Modify for SecurityAddon {
         (name = "provider-keys", description = "Provider key management"),
         (name = "dashboards", description = "Custom dashboard management"),
         (name = "metrics", description = "Metrics query and registry"),
-        (name = "feedback", description = "User feedback on LLM responses"),
-        (name = "synthetic", description = "Synthetic traffic management")
+        (name = "feedback", description = "User feedback on LLM responses")
     ),
     paths(
         // Health routes
@@ -206,13 +205,6 @@ impl Modify for SecurityAddon {
         get_feedback_stats,
         get_feedback,
         delete_feedback,
-        // Synthetic routes
-        get_synthetic_status,
-        list_scenarios,
-        start_synthetic,
-        stop_synthetic,
-        update_synthetic_config,
-        test_synthetic,
     ),
     components(
         schemas(
@@ -340,14 +332,6 @@ impl Modify for SecurityAddon {
             crate::dto::feedback::FeedbackListResponse,
             crate::dto::feedback::FeedbackStatsItemResponse,
             crate::dto::feedback::FeedbackSummaryResponse,
-            // Synthetic
-            crate::dto::synthetic::ScenarioConfigDto,
-            crate::dto::synthetic::ScenarioOverridesDto,
-            crate::dto::synthetic::StartSyntheticRequest,
-            crate::dto::synthetic::SyntheticConfigResponse,
-            crate::dto::synthetic::SyntheticStatsDto,
-            crate::dto::synthetic::SyntheticStatusResponse,
-            crate::dto::synthetic::SyntheticActionResponse,
         )
     ),
     modifiers(&SecurityAddon)
@@ -1651,90 +1635,6 @@ async fn get_feedback() {}
     )
 )]
 async fn delete_feedback() {}
-
-// ============================================================
-// Synthetic Traffic Path Operations
-// ============================================================
-
-/// Get synthetic traffic status
-#[utoipa::path(
-    get,
-    path = "/synthetic/status",
-    tag = "synthetic",
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "Synthetic traffic status", body = crate::dto::synthetic::SyntheticStatusResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn get_synthetic_status() {}
-
-/// List synthetic scenarios
-#[utoipa::path(
-    get,
-    path = "/synthetic/scenarios",
-    tag = "synthetic",
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "List of scenarios"),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn list_scenarios() {}
-
-/// Start synthetic traffic
-#[utoipa::path(
-    post,
-    path = "/synthetic/start",
-    tag = "synthetic",
-    request_body = crate::dto::synthetic::StartSyntheticRequest,
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "Synthetic traffic started", body = crate::dto::synthetic::SyntheticActionResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn start_synthetic() {}
-
-/// Stop synthetic traffic
-#[utoipa::path(
-    post,
-    path = "/synthetic/stop",
-    tag = "synthetic",
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "Synthetic traffic stopped", body = crate::dto::synthetic::SyntheticActionResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn stop_synthetic() {}
-
-/// Update synthetic config
-#[utoipa::path(
-    put,
-    path = "/synthetic/config",
-    tag = "synthetic",
-    request_body = crate::dto::synthetic::SyntheticConfigResponse,
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "Config updated", body = crate::dto::synthetic::SyntheticConfigResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn update_synthetic_config() {}
-
-/// Test synthetic request
-#[utoipa::path(
-    post,
-    path = "/synthetic/test",
-    tag = "synthetic",
-    security(("bearer_auth" = [])),
-    responses(
-        (status = 200, description = "Test result"),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
-    )
-)]
-async fn test_synthetic() {}
 
 // ============================================================
 // Router

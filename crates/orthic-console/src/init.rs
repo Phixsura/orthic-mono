@@ -19,13 +19,15 @@ use tower_http::set_header::SetResponseHeaderLayer;
 #[cfg(feature = "openapi")]
 use crate::api::openapi_routes;
 use crate::api::{
-    alerts_routes, api_key_routes, audit_log_routes, billing_routes, chat_log_routes,
-    dashboard_routes, feedback_routes, health_routes, metrics_routes, pii_rule_routes,
-    provider_key_routes, provider_routes, route_routes, session_routes, synthetic_routes,
-    user_mgmt_routes, webhook_routes,
+    alerts_routes, api_key_routes, audit_log_routes, billing_routes, budget_routes,
+    chat_log_routes,
+    dashboard_routes, feedback_routes, health_routes, metrics_routes, model_catalog_routes,
+    pii_rule_routes, playground_routes, prompt_template_routes, provider_key_routes,
+    provider_routes, route_routes, session_routes, standalone_auth_routes, user_mgmt_routes,
+    webhook_routes,
 };
 use crate::config::{self, Config};
-use crate::middleware::{request_logging_middleware, require_auth_middleware, JwtValidator};
+use crate::middleware::{audit_middleware, request_logging_middleware, require_auth_middleware, JwtValidator};
 use crate::service::CacheInvalidator;
 use crate::state::AppState;
 
@@ -163,6 +165,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .nest("/api/admin", {
             api_key_routes()
                 .merge(billing_routes())
+                .merge(budget_routes())
                 .merge(alerts_routes())
                 .merge(user_mgmt_routes())
                 .merge(route_routes())
@@ -170,14 +173,20 @@ pub fn build_router(state: Arc<AppState>) -> Router {
                 .merge(provider_key_routes())
                 .merge(webhook_routes())
                 .merge(metrics_routes())
+                .merge(model_catalog_routes())
                 .merge(dashboard_routes())
                 .nest("/audit-logs", audit_log_routes())
                 .nest("/chat-logs", chat_log_routes())
                 .nest("/feedback", feedback_routes())
                 .nest("/pii-rules", pii_rule_routes())
-                .nest("/synthetic", synthetic_routes())
+                .nest("/playground", playground_routes())
+                .nest("/prompt-templates", prompt_template_routes())
                 .nest("/sessions", session_routes())
         })
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            audit_middleware,
+        ))
         .layer(middleware::from_fn_with_state(
             state.jwt_validator.clone(),
             require_auth_middleware,
@@ -213,10 +222,26 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
     .expose_headers([header::HeaderName::from_static("x-log-id")]);
 
+    // Standalone auth bridge (serves /api/iam when orthic-user is not available)
+    let standalone_routes = if state.config.standalone_auth.enabled {
+        Some(
+            Router::new()
+                .nest("/api/iam", standalone_auth_routes(state.clone())),
+        )
+    } else {
+        None
+    };
+
     // Build main router with state
-    let router = Router::new()
+    let mut router = Router::new()
         .merge(health_routes())
-        .merge(protected_routes)
+        .merge(protected_routes);
+
+    if let Some(sa_routes) = standalone_routes {
+        router = router.merge(sa_routes);
+    }
+
+    let router = router
         .with_state(state)
         // Apply explicit 2MB request body size limit
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))

@@ -153,6 +153,7 @@ pub fn execute_synthetic_test(request: &SyntheticTestRequest) -> SyntheticTestRe
             status: "success",
             error_type: "none",
             streaming: false,
+            end_user: "",
         };
         record_request(&labels);
         record_request_duration(&labels, latency_secs);
@@ -171,6 +172,7 @@ pub fn execute_synthetic_test(request: &SyntheticTestRequest) -> SyntheticTestRe
             status: "error",
             error_type: "provider_error",
             streaming: false,
+            end_user: "",
         };
         record_request(&labels);
         record_request_duration(&labels, latency_secs);

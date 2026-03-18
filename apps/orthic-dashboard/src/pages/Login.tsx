@@ -11,7 +11,7 @@ import toast from 'react-hot-toast';
 const demoAccounts = [
   {
     email: 'admin@orthic.local',
-    password: 'AdminPass123',
+    password: 'changeme123',
     nameKey: 'auth.admin',
     titleKey: 'auth.systemAdmin',
     role: 'admin' as const,
@@ -280,7 +280,7 @@ export function LoginPage() {
                   <div className="w-full border-t border-ink-200" />
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-white text-ink-500">{t('auth.quickLogin')}</span>
+                  <span className="px-4 bg-[#f8fafc] text-ink-500">{t('auth.quickLogin')}</span>
                 </div>
               </div>
 

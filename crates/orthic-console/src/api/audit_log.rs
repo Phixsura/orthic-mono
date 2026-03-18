@@ -7,7 +7,7 @@
 use crate::dto::audit_log::{
     AuditLogPaginationResponse, AuditLogResponse, ListAuditLogsParams, ListAuditLogsResponse,
 };
-use crate::middleware::{StrictWorkspaceId, UserContext};
+use crate::middleware::UserContext;
 use crate::service::ListAuditLogsQuery;
 use crate::AppState;
 use axum::{
@@ -27,11 +27,14 @@ pub fn audit_log_routes() -> Router<Arc<AppState>> {
 
 /// GET /api/admin/audit-logs - List audit logs with filtering and pagination.
 async fn list_audit_logs(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Query(params): Query<ListAuditLogsParams>,
 ) -> impl IntoResponse {
+    let org_id = match user.org_id.as_deref() {
+        Some(id) => id.to_string(),
+        None => return crate::error::ConsoleError::org_context_missing().into_response(),
+    };
     let service = state.audit_log_service.clone();
 
     let query = ListAuditLogsQuery {
@@ -46,7 +49,7 @@ async fn list_audit_logs(
         offset: params.offset,
     };
 
-    match service.list_audit_logs(&workspace_id, query).await {
+    match service.list_audit_logs(&org_id, query).await {
         Ok(result) => {
             let has_more = result.offset + result.limit < result.total;
             let response = ListAuditLogsResponse {
@@ -70,14 +73,17 @@ async fn list_audit_logs(
 
 /// GET /api/admin/audit-logs/:id - Get single audit log.
 async fn get_audit_log(
-    StrictWorkspaceId(workspace_id): StrictWorkspaceId,
     State(state): State<Arc<AppState>>,
-    Extension(_user): Extension<UserContext>,
+    Extension(user): Extension<UserContext>,
     Path(id): Path<i64>,
 ) -> impl IntoResponse {
+    let org_id = match user.org_id.as_deref() {
+        Some(id) => id.to_string(),
+        None => return crate::error::ConsoleError::org_context_missing().into_response(),
+    };
     let service = state.audit_log_service.clone();
 
-    match service.get_audit_log(&workspace_id, id).await {
+    match service.get_audit_log(&org_id, id).await {
         Ok(log) => Json(AuditLogResponse::from(log)).into_response(),
         Err(e) => e.into_response(),
     }

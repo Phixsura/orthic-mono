@@ -26,7 +26,7 @@ impl CompatibleAdapter {
     pub fn new(cfg: ProviderConfig) -> Self {
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
-            .expect("native roots")
+            .expect("failed to load TLS root certificates - ensure ca-certificates is installed")
             .https_or_http()
             .enable_http1()
             .enable_http2()
@@ -55,6 +55,10 @@ impl CompatibleAdapter {
 
         if let Some(ref key) = self.cfg.api_key {
             builder = builder.header("authorization", format!("Bearer {}", key));
+        }
+
+        for (name, value) in &self.cfg.extra_headers {
+            builder = builder.header(name.as_str(), value.as_str());
         }
 
         builder

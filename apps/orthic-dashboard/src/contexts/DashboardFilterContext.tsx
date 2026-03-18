@@ -51,6 +51,8 @@ export interface GlobalFilters {
   providers: string[];
   /** Selected models (multi-select) */
   models: string[];
+  /** Selected end users (multi-select) */
+  endUsers: string[];
   /** Status filter (single-select) */
   status: StatusFilter;
   /** Time range preset (e.g., '1h', '24h', 'expression') */
@@ -77,7 +79,7 @@ export interface DrilldownAction {
   /** Filters to apply (merged with existing) */
   filters?: Partial<GlobalFilters>;
   /** Target tab to navigate to */
-  targetTab?: 'overview' | 'traffic' | 'performance' | 'costs' | 'security';
+  targetTab?: 'overview' | 'traffic' | 'performance' | 'costs' | 'security' | 'end-users';
 }
 
 export interface DashboardFilterContextValue {
@@ -114,6 +116,7 @@ const DEFAULT_FILTERS: GlobalFilters = {
   apiKeyIds: [],
   providers: [],
   models: [],
+  endUsers: [],
   status: 'all',
   timeRangePreset: '1h',
   refreshInterval: 30,
@@ -300,6 +303,9 @@ function serializeFilters(filters: GlobalFilters): URLSearchParams {
   if (filters.models.length > 0) {
     params.set('model', filters.models.join(','));
   }
+  if (filters.endUsers.length > 0) {
+    params.set('end_user', filters.endUsers.join(','));
+  }
   if (filters.status !== 'all') {
     params.set('status', filters.status);
   }
@@ -327,6 +333,9 @@ function deserializeFilters(params: URLSearchParams): Partial<GlobalFilters> {
 
   const model = params.get('model');
   if (model) filters.models = model.split(',').filter(Boolean);
+
+  const endUser = params.get('end_user');
+  if (endUser) filters.endUsers = endUser.split(',').filter(Boolean);
 
   const status = params.get('status');
   if (status === 'success' || status === 'error') filters.status = status;
@@ -447,6 +456,9 @@ export function DashboardFilterProvider({
     }
     if (filters.models.length > 0) {
       result.model = filters.models;
+    }
+    if (filters.endUsers.length > 0) {
+      result.end_user = filters.endUsers;
     }
     if (filters.status !== 'all') {
       result.status = filters.status;

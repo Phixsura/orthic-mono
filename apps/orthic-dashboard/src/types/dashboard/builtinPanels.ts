@@ -20,7 +20,7 @@ import { METRICS, LABELS } from '@/api/metrics';
 
 // ==================== Types ====================
 
-export type BuiltInDashboardId = 'overview' | 'traffic' | 'performance' | 'costs' | 'security' | 'reliability';
+export type BuiltInDashboardId = 'overview' | 'traffic' | 'performance' | 'costs' | 'security' | 'reliability' | 'end-users';
 
 export interface BuiltInDashboardConfig {
   id: BuiltInDashboardId;
@@ -1853,6 +1853,142 @@ function createReliabilityPanels(): Panel[] {
   return panels;
 }
 
+// ==================== End Users Dashboard ====================
+
+function createEndUsersPanels(): Panel[] {
+  resetCounters();
+  const panels: Panel[] = [];
+
+  // Row 1: Top Users by Request Count (table, full width)
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'Top Users by Requests',
+    type: 'table',
+    gridPos: gridPos(0, 0, 12, 10),
+    queries: [
+      createQuery(METRICS.REQUESTS_TOTAL, 'sum', {
+        groupBy: [LABELS.END_USER],
+        legend: 'Requests',
+      }),
+    ],
+    options: { type: 'table', options: { showLegend: false } },
+  });
+
+  // Row 2: Top Users by Token Usage
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'Top Users by Token Usage',
+    type: 'table',
+    gridPos: gridPos(0, 10, 6, 10),
+    queries: [
+      createQuery(METRICS.TOKENS_TOTAL, 'sum', {
+        groupBy: [LABELS.END_USER],
+        legend: 'Tokens',
+      }),
+    ],
+    options: { type: 'table', options: { showLegend: false } },
+  });
+
+  // Top Users by Cost
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'Top Users by Cost',
+    type: 'table',
+    gridPos: gridPos(6, 10, 6, 10),
+    queries: [
+      createQuery(METRICS.COST_MICRO_CENTS_TOTAL, 'sum', {
+        groupBy: [LABELS.END_USER],
+        legend: 'Cost (micro-cents)',
+      }),
+    ],
+    options: { type: 'table', options: { showLegend: false } },
+  });
+
+  // Row 3: Requests Over Time by User (time series)
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'Requests Over Time by User',
+    type: 'timeseries',
+    gridPos: gridPos(0, 20, 12, 10),
+    queries: [
+      createQuery(METRICS.REQUESTS_TOTAL, 'rate', {
+        groupBy: [LABELS.END_USER],
+        legend: '{{end_user}}',
+      }),
+    ],
+    options: {
+      type: 'timeseries',
+      options: {
+        style: 'line',
+        showLegend: true,
+        legendPosition: 'bottom',
+        stacked: false,
+        fill: 0.1,
+        lineWidth: 2,
+        pointSize: 0,
+        yAxisLabel: 'Requests/s',
+      },
+    },
+  });
+
+  // Row 4: Latency by User
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'P95 Latency by User',
+    type: 'timeseries',
+    gridPos: gridPos(0, 30, 6, 10),
+    queries: [
+      createQuery(METRICS.REQUEST_DURATION_SECONDS, 'p95', {
+        groupBy: [LABELS.END_USER],
+        legend: '{{end_user}}',
+      }),
+    ],
+    options: {
+      type: 'timeseries',
+      options: {
+        style: 'line',
+        showLegend: true,
+        legendPosition: 'bottom',
+        stacked: false,
+        fill: 0,
+        lineWidth: 2,
+        pointSize: 0,
+        yAxisLabel: 'Latency (s)',
+        yAxisUnit: 's',
+      },
+    },
+  });
+
+  // Tokens Over Time by User
+  panels.push({
+    id: createPanelId('endusers'),
+    title: 'Token Usage Over Time by User',
+    type: 'timeseries',
+    gridPos: gridPos(6, 30, 6, 10),
+    queries: [
+      createQuery(METRICS.TOKENS_TOTAL, 'rate', {
+        groupBy: [LABELS.END_USER],
+        legend: '{{end_user}}',
+      }),
+    ],
+    options: {
+      type: 'timeseries',
+      options: {
+        style: 'area',
+        showLegend: true,
+        legendPosition: 'bottom',
+        stacked: false,
+        fill: 0.2,
+        lineWidth: 2,
+        pointSize: 0,
+        yAxisLabel: 'Tokens/s',
+      },
+    },
+  });
+
+  return panels;
+}
+
 // ==================== Dashboard Configuration ====================
 
 /**
@@ -1894,6 +2030,12 @@ export const BUILTIN_DASHBOARDS: Record<BuiltInDashboardId, BuiltInDashboardConf
     titleKey: 'metrics.reliability',
     descriptionKey: 'metrics.reliabilityDescription',
     panels: createReliabilityPanels(),
+  },
+  'end-users': {
+    id: 'end-users',
+    titleKey: 'metrics.endUsers',
+    descriptionKey: 'metrics.endUsersDescription',
+    panels: createEndUsersPanels(),
   },
 };
 

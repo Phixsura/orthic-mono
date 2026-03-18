@@ -59,9 +59,7 @@ const LogsPage = lazy(() =>
 const SessionsPage = lazy(() =>
   import('@/pages/Sessions').then((m) => ({ default: m.SessionsPage }))
 );
-const SessionDetailPage = lazy(() =>
-  import('@/pages/SessionDetail').then((m) => ({ default: m.SessionDetailPage }))
-);
+// SessionDetailPage no longer needed – detail is shown inline in Sessions page
 const SettingsPage = lazy(() =>
   import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
 );
@@ -79,6 +77,15 @@ const AlertsPage = lazy(() =>
 );
 const UsersPage = lazy(() =>
   import('@/pages/Users').then((m) => ({ default: m.UsersPage }))
+);
+const ModelCatalogPage = lazy(() =>
+  import('@/pages/ModelCatalog').then((m) => ({ default: m.ModelCatalogPage }))
+);
+const BudgetPage = lazy(() =>
+  import('@/pages/Budget').then((m) => ({ default: m.BudgetPage }))
+);
+const PromptTemplatesPage = lazy(() =>
+  import('@/pages/PromptTemplates').then((m) => ({ default: m.PromptTemplatesPage }))
 );
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage }))
@@ -357,14 +364,8 @@ function App() {
             </Suspense>
           }
         />
-        <Route
-          path="sessions/:id"
-          element={
-            <Suspense fallback={<PageLoader />}>
-              <SessionDetailPage />
-            </Suspense>
-          }
-        />
+        {/* Legacy: session detail is now inline in the sessions list page */}
+        <Route path="sessions/:id" element={<Navigate to="/sessions" replace />} />
         <Route
           path="settings"
           element={
@@ -417,8 +418,32 @@ function App() {
             </RoleProtectedRoute>
           }
         />
-        {/* Legacy route - redirect to playground */}
-        <Route path="synthetic" element={<Navigate to="/playground?tab=synthetic" replace />} />
+        <Route
+          path="model-catalog"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ModelCatalogPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="budget"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <BudgetPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="prompts"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <PromptTemplatesPage />
+            </Suspense>
+          }
+        />
+        {/* Legacy route */}
+        <Route path="synthetic" element={<Navigate to="/playground" replace />} />
       </Route>
 
       {/* 404 catch-all */}

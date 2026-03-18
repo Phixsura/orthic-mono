@@ -652,6 +652,12 @@ pub struct UniversalRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<ThinkingConfig>,
 
+    // ── End-user tracking ──
+    /// End-user identifier for per-user analytics.
+    /// Maps from OpenAI `user` field or `X-Orthic-User` header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+
     // ── Provider pass-through ──
     /// Arbitrary provider-specific parameters forwarded as-is.
     #[serde(default, skip_serializing_if = "Option::is_none")]

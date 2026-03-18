@@ -29,8 +29,9 @@ RUN apt-get update && apt-get install -y \
 COPY --from=builder /app/target/release/orthic-console /usr/local/bin/
 COPY --from=builder /app/target/release/synthetic-worker /usr/local/bin/
 
-# Copy default config
+# Copy config files
 COPY --from=builder /app/crates/orthic-console/config/console.release.yaml /etc/orthic/console.yaml
+COPY --from=builder /app/crates/orthic-console/config/console.development.yaml /etc/orthic/console.development.yaml
 
 # Create non-root user
 RUN useradd -r -s /bin/false orthic

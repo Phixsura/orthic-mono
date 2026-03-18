@@ -315,7 +315,7 @@ impl BillingStore {
     pub async fn get_daily_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
-            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)::BIGINT
             FROM credit_transactions ct
             JOIN credit_accounts ca ON ct.account_id = ca.id
             WHERE ca.workspace_id = $1
@@ -335,7 +335,7 @@ impl BillingStore {
     pub async fn get_monthly_spend(&self, workspace_id: &str) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
-            SELECT COALESCE(SUM(ABS(ct.amount)), 0)
+            SELECT COALESCE(SUM(ABS(ct.amount)), 0)::BIGINT
             FROM credit_transactions ct
             JOIN credit_accounts ca ON ct.account_id = ca.id
             WHERE ca.workspace_id = $1

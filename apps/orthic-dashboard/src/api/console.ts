@@ -823,3 +823,230 @@ export const auditLogsApi = {
   },
 };
 
+// ==================== Playground Sessions ====================
+
+export interface PlaygroundSessionSummary {
+  id: string;
+  name: string;
+  route_name: string | null;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlaygroundSession {
+  id: string;
+  workspace_id: string;
+  name: string;
+  route_name: string | null;
+  messages: unknown[];
+  settings?: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PlaygroundSessionListResponse {
+  data: PlaygroundSessionSummary[];
+  total: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
+}
+
+export const playgroundSessionsApi = {
+  list: async (params?: PaginationParams): Promise<PaginatedResponse<PlaygroundSessionSummary>> => {
+    const { page = 1, per_page = 50 } = params || {};
+    const response = await consoleApi.get<PlaygroundSessionListResponse>('/playground/sessions', {
+      params: { page, per_page },
+    });
+    const { data, total, total_pages } = response.data;
+    return { data, total, page, per_page, total_pages };
+  },
+
+  get: async (id: string): Promise<PlaygroundSession> => {
+    const response = await consoleApi.get<PlaygroundSession>(`/playground/sessions/${id}`);
+    return response.data;
+  },
+
+  create: async (data: { name: string; route_name?: string; settings?: Record<string, unknown> }): Promise<PlaygroundSession> => {
+    const response = await consoleApi.post<PlaygroundSession>('/playground/sessions', data);
+    return response.data;
+  },
+
+  update: async (id: string, data: { name?: string; route_name?: string; messages?: unknown[]; settings?: Record<string, unknown> }): Promise<PlaygroundSession> => {
+    const response = await consoleApi.patch<PlaygroundSession>(`/playground/sessions/${id}`, data);
+    return response.data;
+  },
+
+  delete: async (id: string): Promise<void> => {
+    await consoleApi.delete(`/playground/sessions/${id}`);
+  },
+};
+
+// ==================== Model Catalog ====================
+export interface ModelCatalogEntry {
+  provider_type: string;
+  model_id: string;
+  mode: string;
+  input_cost_per_million_tokens: number;
+  output_cost_per_million_tokens: number;
+  max_input_tokens: number;
+  max_output_tokens: number;
+  supports_vision: boolean;
+  supports_function_calling: boolean;
+  supports_streaming: boolean;
+  source: string;
+}
+
+interface ModelCatalogListResponse {
+  models: ModelCatalogEntry[];
+  total: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
+}
+
+export interface CatalogFilters {
+  provider_types: string[];
+  modes: string[];
+  total_models: number;
+}
+
+export interface ModelCatalogParams extends PaginationParams {
+  provider_type?: string;
+  mode?: string;
+  search?: string;
+  supports_vision?: boolean;
+  supports_function_calling?: boolean;
+}
+
+export const modelCatalogApi = {
+  list: async (params?: ModelCatalogParams): Promise<PaginatedResponse<ModelCatalogEntry>> => {
+    const response = await consoleApi.get<ModelCatalogListResponse>('/model-catalog', { params });
+    const { models, ...pagination } = response.data;
+    return { data: models, ...pagination };
+  },
+
+  getFilters: async (): Promise<CatalogFilters> => {
+    const response = await consoleApi.get<CatalogFilters>('/model-catalog/filters');
+    return response.data;
+  },
+
+  getExchangeRates: async (): Promise<ExchangeRates> => {
+    const response = await consoleApi.get<ExchangeRates>('/model-catalog/exchange-rates');
+    return response.data;
+  },
+};
+
+export interface ExchangeRates {
+  usd_cny: number;
+  updated_at: string;
+  source: string;
+}
+
+// ==================== Prompt Templates ====================
+
+export interface PromptTemplate {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description?: string;
+  template: string;
+  mode: string;
+  variables_schema?: Record<string, unknown>;
+  tags: string[];
+  is_published: boolean;
+  version: number;
+  creator_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromptTemplateSummary {
+  id: string;
+  name: string;
+  description?: string;
+  mode: string;
+  tags: string[];
+  is_published: boolean;
+  version: number;
+  creator_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface PromptTemplateListResponse {
+  data: PromptTemplateSummary[];
+  total: number;
+  page: number;
+  per_page: number;
+  total_pages: number;
+}
+
+export interface PromptTemplateListParams extends PaginationParams {
+  search?: string;
+  tag?: string;
+}
+
+export const promptTemplatesApi = {
+  list: async (params?: PromptTemplateListParams): Promise<PaginatedResponse<PromptTemplateSummary>> => {
+    const response = await consoleApi.get<PromptTemplateListResponse>('/prompt-templates', { params });
+    const { data, total, page, per_page, total_pages } = response.data;
+    return { data, total, page, per_page, total_pages };
+  },
+
+  get: async (id: string): Promise<PromptTemplate> => {
+    const response = await consoleApi.get<PromptTemplate>(`/prompt-templates/${id}`);
+    return response.data;
+  },
+
+  create: async (data: {
+    name: string;
+    template: string;
+    description?: string;
+    mode?: string;
+    variables_schema?: Record<string, unknown>;
+    tags?: string[];
+  }): Promise<PromptTemplate> => {
+    const response = await consoleApi.post<PromptTemplate>('/prompt-templates', data);
+    return response.data;
+  },
+
+  update: async (id: string, data: {
+    name?: string;
+    template?: string;
+    description?: string;
+    mode?: string;
+    variables_schema?: Record<string, unknown>;
+    tags?: string[];
+    is_published?: boolean;
+  }): Promise<PromptTemplate> => {
+    const response = await consoleApi.patch<PromptTemplate>(`/prompt-templates/${id}`, data);
+    return response.data;
+  },
+
+  delete: async (id: string): Promise<void> => {
+    await consoleApi.delete(`/prompt-templates/${id}`);
+  },
+
+  listVersions: async (id: string): Promise<PromptTemplateSummary[]> => {
+    const response = await consoleApi.get<{ versions: PromptTemplateSummary[] }>(`/prompt-templates/${id}/versions`);
+    return response.data.versions;
+  },
+
+  publish: async (id: string): Promise<PromptTemplate> => {
+    const response = await consoleApi.post<PromptTemplate>(`/prompt-templates/${id}/publish`);
+    return response.data;
+  },
+
+  test: async (id: string, variables: Record<string, unknown>): Promise<string> => {
+    const response = await consoleApi.post<{ rendered: string }>(`/prompt-templates/${id}/test`, { variables });
+    return response.data.rendered;
+  },
+
+  listTags: async (): Promise<string[]> => {
+    const response = await consoleApi.get<{ tags: string[] }>('/prompt-templates/tags');
+    return response.data.tags;
+  },
+};
+

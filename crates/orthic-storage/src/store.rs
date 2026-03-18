@@ -18,6 +18,8 @@ use crate::models::{
     RouteConfig, RouteConfigChangeset, RouteWithDefaultConfig, SyntheticScenario,
     SyntheticTrafficConfig, SyntheticTrafficConfigChangeset, UsageRecordChangeset,
     WorkspaceInvitation, WorkspaceMemberWithUser,
+    PlaygroundSession, PlaygroundSessionChangeset, PlaygroundSessionSummary,
+    PromptTemplate, PromptTemplateChangeset, PromptTemplateSummary,
 };
 use crate::{DbPool, StorageError};
 use chrono::{DateTime, Utc};
@@ -2749,5 +2751,346 @@ impl Store {
         .await?;
 
         Ok((entries, total))
+    }
+
+    // ========================================================
+    // Playground Session operations
+    // ========================================================
+
+    /// Create a new playground session.
+    pub async fn create_playground_session(
+        &self,
+        id: &str,
+        cs: PlaygroundSessionChangeset,
+    ) -> Result<PlaygroundSession, StorageError> {
+        sqlx::query_as::<_, PlaygroundSession>(
+            r#"
+            INSERT INTO playground_sessions
+                (id, workspace_id, organization_id, name, route_name, messages, settings)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING *
+            "#,
+        )
+        .bind(id)
+        .bind(cs.workspace_id)
+        .bind(cs.organization_id)
+        .bind(cs.name)
+        .bind(cs.route_name.flatten())
+        .bind(cs.messages.unwrap_or(serde_json::json!([])))
+        .bind(cs.settings.flatten())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List playground sessions for a workspace (without messages for performance).
+    pub async fn list_playground_sessions(
+        &self,
+        workspace_id: &str,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<PlaygroundSessionSummary>, i64), StorageError> {
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM playground_sessions WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let items = sqlx::query_as::<_, PlaygroundSessionSummary>(
+            r#"
+            SELECT id, workspace_id, organization_id, name, route_name,
+                   CAST(jsonb_array_length(messages) AS BIGINT) AS message_count,
+                   settings, created_at, updated_at
+            FROM playground_sessions
+            WHERE workspace_id = $1
+            ORDER BY updated_at DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(per_page.min(500))
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((items, total))
+    }
+
+    /// Get a single playground session with messages.
+    pub async fn get_playground_session(
+        &self,
+        id: &str,
+        workspace_id: &str,
+    ) -> Result<PlaygroundSession, StorageError> {
+        sqlx::query_as::<_, PlaygroundSession>(
+            "SELECT * FROM playground_sessions WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("playground_session: {id}")))
+    }
+
+    /// Update a playground session.
+    pub async fn update_playground_session(
+        &self,
+        id: &str,
+        workspace_id: &str,
+        cs: PlaygroundSessionChangeset,
+    ) -> Result<PlaygroundSession, StorageError> {
+        sqlx::query_as::<_, PlaygroundSession>(
+            r#"
+            UPDATE playground_sessions
+            SET name = COALESCE($3, name),
+                route_name = COALESCE($4, route_name),
+                messages = COALESCE($5, messages),
+                settings = COALESCE($6, settings),
+                updated_at = NOW()
+            WHERE id = $1 AND workspace_id = $2
+            RETURNING *
+            "#,
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .bind(cs.name)
+        .bind(cs.route_name.flatten())
+        .bind(cs.messages)
+        .bind(cs.settings.flatten())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("playground_session: {id}")))
+    }
+
+    /// Delete a playground session.
+    pub async fn delete_playground_session(
+        &self,
+        id: &str,
+        workspace_id: &str,
+    ) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            "DELETE FROM playground_sessions WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    // ============================================================
+    // Prompt Templates
+    // ============================================================
+
+    /// Create a prompt template.
+    pub async fn create_prompt_template(
+        &self,
+        id: &str,
+        cs: PromptTemplateChangeset,
+    ) -> Result<PromptTemplate, StorageError> {
+        sqlx::query_as::<_, PromptTemplate>(
+            r#"
+            INSERT INTO prompt_templates
+                (id, workspace_id, organization_id, name, description, template,
+                 mode, variables_schema, tags, is_published, version, creator_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            RETURNING *
+            "#,
+        )
+        .bind(id)
+        .bind(cs.workspace_id)
+        .bind(cs.organization_id)
+        .bind(cs.name)
+        .bind(cs.description.flatten())
+        .bind(cs.template)
+        .bind(cs.mode.unwrap_or_else(|| "prepend".to_string()))
+        .bind(cs.variables_schema.flatten())
+        .bind(cs.tags.unwrap_or_default())
+        .bind(cs.is_published.unwrap_or(false))
+        .bind(cs.version.unwrap_or(1))
+        .bind(cs.creator_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// List prompt templates for a workspace with optional search and tag filter.
+    pub async fn list_prompt_templates(
+        &self,
+        workspace_id: &str,
+        search: Option<&str>,
+        tag: Option<&str>,
+        page: i64,
+        per_page: i64,
+    ) -> Result<(Vec<PromptTemplateSummary>, i64), StorageError> {
+        let offset = (page.saturating_sub(1)) * per_page;
+
+        let total: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*) FROM prompt_templates
+            WHERE workspace_id = $1
+              AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%' OR description ILIKE '%' || $2 || '%')
+              AND ($3::text IS NULL OR $3 = ANY(tags))
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(search.map(|s| escape_like_pattern(s)))
+        .bind(tag)
+        .fetch_one(&self.pool)
+        .await?;
+
+        let items = sqlx::query_as::<_, PromptTemplateSummary>(
+            r#"
+            SELECT id, workspace_id, name, description, mode, tags,
+                   is_published, version, creator_id, created_at, updated_at
+            FROM prompt_templates
+            WHERE workspace_id = $1
+              AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%' OR description ILIKE '%' || $2 || '%')
+              AND ($3::text IS NULL OR $3 = ANY(tags))
+            ORDER BY updated_at DESC
+            LIMIT $4 OFFSET $5
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(search.map(|s| escape_like_pattern(s)))
+        .bind(tag)
+        .bind(per_page.min(500))
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok((items, total))
+    }
+
+    /// Get a single prompt template.
+    pub async fn get_prompt_template(
+        &self,
+        id: &str,
+        workspace_id: &str,
+    ) -> Result<PromptTemplate, StorageError> {
+        sqlx::query_as::<_, PromptTemplate>(
+            "SELECT * FROM prompt_templates WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("prompt_template: {id}")))
+    }
+
+    /// Update a prompt template.
+    pub async fn update_prompt_template(
+        &self,
+        id: &str,
+        workspace_id: &str,
+        cs: PromptTemplateChangeset,
+    ) -> Result<PromptTemplate, StorageError> {
+        sqlx::query_as::<_, PromptTemplate>(
+            r#"
+            UPDATE prompt_templates
+            SET name = COALESCE($3, name),
+                description = COALESCE($4, description),
+                template = COALESCE($5, template),
+                mode = COALESCE($6, mode),
+                variables_schema = COALESCE($7, variables_schema),
+                tags = COALESCE($8, tags),
+                is_published = COALESCE($9, is_published),
+                updated_at = NOW()
+            WHERE id = $1 AND workspace_id = $2
+            RETURNING *
+            "#,
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .bind(cs.name)
+        .bind(cs.description.flatten())
+        .bind(cs.template)
+        .bind(cs.mode)
+        .bind(cs.variables_schema.flatten())
+        .bind(cs.tags)
+        .bind(cs.is_published)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| StorageError::NotFound(format!("prompt_template: {id}")))
+    }
+
+    /// Delete a prompt template.
+    pub async fn delete_prompt_template(
+        &self,
+        id: &str,
+        workspace_id: &str,
+    ) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            "DELETE FROM prompt_templates WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(id)
+        .bind(workspace_id)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// List all versions of a prompt template by name.
+    pub async fn list_prompt_template_versions(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> Result<Vec<PromptTemplateSummary>, StorageError> {
+        sqlx::query_as::<_, PromptTemplateSummary>(
+            r#"
+            SELECT id, workspace_id, name, description, mode, tags,
+                   is_published, version, creator_id, created_at, updated_at
+            FROM prompt_templates
+            WHERE workspace_id = $1 AND name = $2
+            ORDER BY version DESC
+            "#,
+        )
+        .bind(workspace_id)
+        .bind(name)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
+    /// Get the highest version number for a template name in a workspace.
+    pub async fn get_prompt_template_max_version(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> Result<i32, StorageError> {
+        let max: Option<i32> = sqlx::query_scalar(
+            "SELECT MAX(version) FROM prompt_templates WHERE workspace_id = $1 AND name = $2",
+        )
+        .bind(workspace_id)
+        .bind(name)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(max.unwrap_or(0))
+    }
+
+    /// List distinct tags used by prompt templates in a workspace.
+    pub async fn list_prompt_template_tags(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<String>, StorageError> {
+        let tags: Vec<String> = sqlx::query_scalar(
+            r#"
+            SELECT DISTINCT unnest(tags)
+            FROM prompt_templates
+            WHERE workspace_id = $1
+            ORDER BY 1
+            "#,
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(tags)
     }
 }

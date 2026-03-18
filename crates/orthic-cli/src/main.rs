@@ -30,11 +30,19 @@ enum Commands {
     Stats(commands::stats::StatsArgs),
     /// Query chat logs.
     Logs(commands::logs::LogsArgs),
+    /// Bootstrap platform (create org, workspace, API key, JWT token).
+    Bootstrap(commands::bootstrap::BootstrapArgs),
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+
+    // Bootstrap doesn't need the API client
+    if let Commands::Bootstrap(args) = cli.command {
+        return commands::bootstrap::run(args).await;
+    }
+
     let client = client::ApiClient::new(&cli.api_url, cli.api_key.as_deref());
 
     match cli.command {
@@ -42,5 +50,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::Health(args) => commands::health::run(&client, args).await,
         Commands::Stats(args) => commands::stats::run(&client, args).await,
         Commands::Logs(args) => commands::logs::run(&client, args).await,
+        Commands::Bootstrap(_) => unreachable!(),
     }
 }

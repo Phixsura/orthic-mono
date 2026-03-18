@@ -742,10 +742,11 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
       performance: 'Performance',
       security: 'Security',
       reliability: 'Reliability',
+      'end-users': 'End Users',
     };
 
     // Check if this is one of the new built-in dashboard types with panel definitions
-    const newBuiltInTypes: BuiltInDashboardId[] = ['overview', 'traffic', 'performance', 'costs', 'security', 'reliability'];
+    const newBuiltInTypes: BuiltInDashboardId[] = ['overview', 'traffic', 'performance', 'costs', 'security', 'reliability', 'end-users'];
     const isNewBuiltInType = newBuiltInTypes.includes(builtInType as BuiltInDashboardId);
 
     // Clone panels from built-in dashboard if available

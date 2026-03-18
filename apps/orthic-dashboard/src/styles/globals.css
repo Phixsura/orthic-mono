@@ -334,3 +334,71 @@
 .animate-count-up {
   animation: count-up 0.3s ease-out;
 }
+
+/* Streaming cursor blink animation */
+@keyframes cursor-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-cursor-blink {
+  animation: cursor-blink 0.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Skeleton shimmer for chat loading */
+@keyframes skeleton-wave {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: calc(200px + 100%) 0;
+  }
+}
+
+.animate-skeleton-wave {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200px 100%;
+  animation: skeleton-wave 1.5s ease-in-out infinite;
+}
+
+/* Markdown code block overrides for highlight.js inside .markdown-body */
+.markdown-body pre {
+  margin: 0;
+  background: transparent;
+}
+
+.markdown-body pre code.hljs {
+  padding: 0;
+  background: transparent;
+}
+
+/* Ensure markdown content doesn't overflow its container */
+.markdown-body {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Code block container must respect parent width */
+.markdown-body .group\/code {
+  max-width: 100%;
+}
+
+/* Message entrance animation */
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-message-in {
+  animation: message-in 0.3s ease-out;
+}

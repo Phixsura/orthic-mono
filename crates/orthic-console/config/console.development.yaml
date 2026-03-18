@@ -29,7 +29,13 @@ cors:
   origins:
     - "http://localhost:3100"
     - "http://localhost:3200"
-    - "http://localhost:3200"
+    - "http://localhost:3300"
+
+# Standalone auth bridge (no orthic-user needed)
+standalone_auth:
+  enabled: true
+  admin_email: "admin@orthic.local"
+  admin_password: "changeme123"
 
 # Provider API key encryption
 # For development only - DO NOT use this key in production!

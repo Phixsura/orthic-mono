@@ -10,7 +10,7 @@ use http_body_util::BodyExt;
 use hyper::body::Frame;
 use orthic_common::{LogId, OrthicError};
 use orthic_providers::{ProviderError, ProviderRegistry, UniversalRequest};
-use orthic_telemetry::{debug_, info_span_, warn_};
+use orthic_telemetry::{debug_, error_, info_span_, warn_};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::convert::Infallible;
@@ -426,6 +426,17 @@ impl<H: Hooks> ProxyService<H> {
             }
         }
 
+        // Resolve end_user: body `user` field takes priority, then X-Orthic-User header
+        if let Some(ref user) = chat_req.user {
+            ctx.extensions.insert("end_user", user.clone());
+        } else if let Some(metadata_json) = ctx.extensions.get("metadata") {
+            if let Ok(meta) = serde_json::from_str::<std::collections::HashMap<String, String>>(&metadata_json) {
+                if let Some(user) = meta.get("_user") {
+                    ctx.extensions.insert("end_user", user.clone());
+                }
+            }
+        }
+
         debug_!(model = %chat_req.model, stream = chat_req.stream, format = response_format_str, "chat request");
 
         // Hook: on_request (authentication, validation)
@@ -527,8 +538,7 @@ impl<H: Hooks> ProxyService<H> {
 
                 // Hook: after_response (billing, logging)
                 if let Err(e) = self.hooks.after_response(&mut ctx, &usage).await {
-                    warn_!(error = %e, "after_response hook failed");
-                    // Don't fail the response, just log
+                    error_!(error = %e, "after_response hook failed - billing/audit may be lost");
                 }
 
                 // Inject cost breakdown from billing layer into response
@@ -773,7 +783,7 @@ impl<H: Hooks> ProxyService<H> {
                         .after_response(&mut ctx_for_completion, &usage)
                         .await
                     {
-                        warn_!(error = %e, "stream after_response hook failed");
+                        error_!(error = %e, "stream after_response hook failed - billing/audit may be lost");
                     }
                 });
 

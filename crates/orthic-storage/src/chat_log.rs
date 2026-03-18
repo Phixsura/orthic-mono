@@ -90,7 +90,12 @@ impl ChatLogStore {
         Self { pool }
     }
 
-    /// Insert a new chat log entry.
+    /// Insert or update a chat log entry.
+    ///
+    /// Uses UPSERT: the pre-request audit handler creates the initial row,
+    /// then the post-response audit handler updates it with tokens, cost,
+    /// latency, content, and final status. COALESCE prefers new non-NULL
+    /// values over existing ones.
     pub async fn insert(&self, entry: ChatLogChangeset) -> Result<i64, StorageError> {
         let row: (i64,) = sqlx::query_as(
             r#"
@@ -107,6 +112,39 @@ impl ChatLogStore {
                  response_id, previous_response_id,
                  chain_hash, previous_hash)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+            ON CONFLICT (logid) DO UPDATE SET
+                api_key_id = COALESCE(EXCLUDED.api_key_id, chat_logs.api_key_id),
+                workspace_id = COALESCE(EXCLUDED.workspace_id, chat_logs.workspace_id),
+                organization_id = COALESCE(EXCLUDED.organization_id, chat_logs.organization_id),
+                model = COALESCE(EXCLUDED.model, chat_logs.model),
+                provider = COALESCE(EXCLUDED.provider, chat_logs.provider),
+                provider_id = COALESCE(EXCLUDED.provider_id, chat_logs.provider_id),
+                route_id = COALESCE(EXCLUDED.route_id, chat_logs.route_id),
+                is_streaming = COALESCE(EXCLUDED.is_streaming, chat_logs.is_streaming),
+                prompt_content = COALESCE(EXCLUDED.prompt_content, chat_logs.prompt_content),
+                response_content = COALESCE(EXCLUDED.response_content, chat_logs.response_content),
+                tools_used = COALESCE(EXCLUDED.tools_used, chat_logs.tools_used),
+                fallback_used = COALESCE(EXCLUDED.fallback_used, chat_logs.fallback_used),
+                fallback_from_route_id = COALESCE(EXCLUDED.fallback_from_route_id, chat_logs.fallback_from_route_id),
+                tokens_in = COALESCE(EXCLUDED.tokens_in, chat_logs.tokens_in),
+                tokens_out = COALESCE(EXCLUDED.tokens_out, chat_logs.tokens_out),
+                cost_microcents = COALESCE(EXCLUDED.cost_microcents, chat_logs.cost_microcents),
+                latency_ms = COALESCE(EXCLUDED.latency_ms, chat_logs.latency_ms),
+                ttft_ms = COALESCE(EXCLUDED.ttft_ms, chat_logs.ttft_ms),
+                status = COALESCE(EXCLUDED.status, chat_logs.status),
+                status_code = COALESCE(EXCLUDED.status_code, chat_logs.status_code),
+                error_message = COALESCE(EXCLUDED.error_message, chat_logs.error_message),
+                risk_level = COALESCE(EXCLUDED.risk_level, chat_logs.risk_level),
+                risk_types = COALESCE(EXCLUDED.risk_types, chat_logs.risk_types),
+                metadata = COALESCE(EXCLUDED.metadata, chat_logs.metadata),
+                trace_id = COALESCE(EXCLUDED.trace_id, chat_logs.trace_id),
+                span_id = COALESCE(EXCLUDED.span_id, chat_logs.span_id),
+                parent_span_id = COALESCE(EXCLUDED.parent_span_id, chat_logs.parent_span_id),
+                session_id = COALESCE(EXCLUDED.session_id, chat_logs.session_id),
+                response_id = COALESCE(EXCLUDED.response_id, chat_logs.response_id),
+                previous_response_id = COALESCE(EXCLUDED.previous_response_id, chat_logs.previous_response_id),
+                chain_hash = COALESCE(EXCLUDED.chain_hash, chat_logs.chain_hash),
+                previous_hash = COALESCE(EXCLUDED.previous_hash, chat_logs.previous_hash)
             RETURNING id
             "#,
         )
