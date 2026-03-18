@@ -192,7 +192,8 @@ export type BuiltInDashboardType =
   | 'traffic'     // new
   | 'performance' // new
   | 'security'    // new
-  | 'reliability'; // new - Provider Health, Fallback, Retry, Concurrency
+  | 'reliability' // new - Provider Health, Fallback, Retry, Concurrency
+  | 'end-users';  // new - Per-user analytics
 
 /**
  * Built-in dashboard metadata

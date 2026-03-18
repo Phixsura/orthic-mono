@@ -1078,6 +1078,15 @@ impl Hooks for EnterpriseHooks {
                 .insert("session_status", "active".to_string());
         }
 
+        // Copy response content from HookContext into PipelineContext for audit
+        let response_content: Option<String> = ctx
+            .extensions
+            .get("response_content_blocks")
+            .map(|s| s.to_string());
+        if let Some(content) = response_content {
+            pipeline_ctx.insert("response_content_blocks", content);
+        }
+
         let post_t0 = std::time::Instant::now();
         if let Err(e) = self.processor.finalize(&pipeline_ctx, "success").await {
             warn_!(error = %e, "billing finalization failed");
@@ -1141,6 +1150,7 @@ impl Hooks for EnterpriseHooks {
                 usage.input_tokens + usage.output_tokens,
             );
 
+            let end_user = ctx.extensions.get("end_user").unwrap_or_default();
             metrics::record_success(
                 &auth.api_key.organization_id,
                 &auth.api_key.workspace_id,
@@ -1153,6 +1163,7 @@ impl Hooks for EnterpriseHooks {
                 usage.input_tokens as u32,
                 usage.output_tokens as u32,
                 cost_micro_cents,
+                &end_user,
             );
 
             // MEDIUM-006 fix: Only decrement active_requests if we actually forwarded to provider
@@ -1273,6 +1284,7 @@ impl Hooks for EnterpriseHooks {
                     pipeline_ctx.elapsed_ms() as u64,
                 );
 
+                let end_user = ctx.extensions.get("end_user").unwrap_or_default();
                 metrics::record_error(
                     &auth.api_key.organization_id,
                     &auth.api_key.workspace_id,
@@ -1284,6 +1296,7 @@ impl Hooks for EnterpriseHooks {
                     duration_seconds,
                     error_type,
                     status_code,
+                    &end_user,
                 );
 
                 // MEDIUM-006 fix: Only decrement active_requests if we actually forwarded to provider

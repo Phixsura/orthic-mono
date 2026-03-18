@@ -19,6 +19,7 @@ import {
   DollarSign,
   Shield,
   Server,
+  Users,
   Copy,
   Maximize2,
   X,
@@ -81,6 +82,12 @@ const tabs: TabConfig[] = [
     icon: Server,
     color: 'text-cyan-500',
   },
+  {
+    id: 'end-users',
+    labelKey: 'metrics.endUsers',
+    icon: Users,
+    color: 'text-indigo-500',
+  },
 ];
 
 // ==================== Main Component ====================
@@ -141,7 +148,7 @@ function BuiltInDashboardsContent() {
   // Register tab change handler for drilldown
   useEffect(() => {
     const handler = (tab: string) => {
-      const validTabs: BuiltInDashboardId[] = ['overview', 'traffic', 'performance', 'costs', 'security', 'reliability'];
+      const validTabs: BuiltInDashboardId[] = ['overview', 'traffic', 'performance', 'costs', 'security', 'reliability', 'end-users'];
       if (validTabs.includes(tab as BuiltInDashboardId)) {
         setActiveTab(tab as BuiltInDashboardId);
       }

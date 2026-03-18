@@ -1,0 +1,220 @@
+# =============================================================================
+# Orthic Platform - Standalone Mode (no orthic-user)
+# =============================================================================
+#
+# Console serves both /api/admin and /api/iam endpoints.
+# Bootstrap seeds the database on first run.
+#
+# Usage:
+#   cp deploy/docker/.env.standalone .env
+#   docker compose -f docker-compose.standalone.yml up -d
+#
+#   # View logs
+#   docker compose -f docker-compose.standalone.yml logs -f bootstrap
+#   docker compose -f docker-compose.standalone.yml logs -f console
+#
+#   # Open dashboard
+#   open http://localhost:3300
+#
+#   # Stop
+#   docker compose -f docker-compose.standalone.yml down
+#
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Infrastructure
+  # ---------------------------------------------------------------------------
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: orthic-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orthic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orthic123}
+      POSTGRES_DB: ${POSTGRES_DB:-orthic}
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orthic} -d ${POSTGRES_DB:-orthic}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: orthic-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Database Migration (runs once, then exits)
+  # ---------------------------------------------------------------------------
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.migrate
+    container_name: orthic-migrate
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Bootstrap (seeds org, workspace, API key — runs once, then exits)
+  # ---------------------------------------------------------------------------
+
+  bootstrap:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.cli
+    container_name: orthic-bootstrap
+    command:
+      - "bootstrap"
+      - "--database-url"
+      - "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      - "--jwt-secret"
+      - "${JWT_SECRET:-orthic-standalone-jwt-secret-change-in-production-32!}"
+      - "--admin-email"
+      - "${ADMIN_EMAIL:-admin@orthic.local}"
+      - "--org-name"
+      - "${ORG_NAME:-Orthic}"
+      - "--initial-credit"
+      - "${INITIAL_CREDIT:-1000000000}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Gateway — LLM API Proxy
+  # ---------------------------------------------------------------------------
+
+  gateway:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.gateway
+    container_name: orthic-gateway
+    ports:
+      - "8080:8080"
+      - "9091:9091"
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      # Override release defaults for local testing
+      ORTHIC_ENV: "development"
+      ORTHIC_DATABASE__URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      ORTHIC_REDIS__URL: "redis://redis:6379"
+      ORTHIC_SERVER__HOST: "0.0.0.0"
+      ORTHIC_SERVER__PORT: "8080"
+      ORTHIC_ENCRYPTION__ENABLED: "true"
+      ORTHIC_ENCRYPTION__DEK_STRATEGY: "single"
+      ORTHIC_ENCRYPTION__MASTER_KEY_SOURCE: "config"
+      ORTHIC_ENCRYPTION__MASTER_KEY: "${ENCRYPTION_KEY:-bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=}"
+      ORTHIC_METRICS__ENABLED: "true"
+      ORTHIC_METRICS__PORT: "9091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Console — Admin API + Standalone Auth Bridge
+  # ---------------------------------------------------------------------------
+
+  console:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.console
+    container_name: orthic-console
+    ports:
+      - "3200:3200"
+    environment:
+      RUST_LOG: ${LOG_LEVEL:-info}
+      # Override release defaults for local testing
+      CONSOLE_ENV: "development"
+      # Database
+      DATABASE_URL: "postgres://${POSTGRES_USER:-orthic}:${POSTGRES_PASSWORD:-orthic123}@postgres:5432/${POSTGRES_DB:-orthic}"
+      # Redis
+      REDIS_URL: "redis://redis:6379"
+      # JWT (same secret as bootstrap)
+      CONSOLE_JWT__SECRET: "${JWT_SECRET:-orthic-standalone-jwt-secret-change-in-production-32!}"
+      CONSOLE_JWT__ISSUER: "orthic-user"
+      CONSOLE_JWT__AUDIENCE: "orthic"
+      CONSOLE_JWT__ALGORITHM: "hs256"
+      # CORS (origins array handled via dev config defaults)
+      CONSOLE_CORS__ENABLED: "true"
+      # Encryption (same key as gateway)
+      CONSOLE_ENCRYPTION__ENABLED: "true"
+      CONSOLE_ENCRYPTION__DEK_STRATEGY: "single"
+      CONSOLE_ENCRYPTION__MASTER_KEY_SOURCE: "config"
+      CONSOLE_ENCRYPTION__MASTER_KEY: "${ENCRYPTION_KEY:-bG9jYWxkZXZlbG9wbWVudG9ubHlrZXkxMjM0NTY3ODk=}"
+      # Playground proxy (gateway URL for internal forwarding)
+      CONSOLE_PLAYGROUND__GATEWAY_URL: "http://gateway:8080"
+      # Standalone auth (replaces orthic-user)
+      CONSOLE_STANDALONE_AUTH__ENABLED: "true"
+      CONSOLE_STANDALONE_AUTH__ADMIN_EMAIL: "${ADMIN_EMAIL:-admin@orthic.local}"
+      CONSOLE_STANDALONE_AUTH__ADMIN_PASSWORD: "${ADMIN_PASSWORD:-changeme123}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3200/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Dashboard — React Admin UI
+  # ---------------------------------------------------------------------------
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.dashboard-standalone
+    container_name: orthic-dashboard
+    ports:
+      - "3300:3300"
+    depends_on:
+      console:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3300/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

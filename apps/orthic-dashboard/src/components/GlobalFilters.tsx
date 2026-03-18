@@ -17,6 +17,7 @@ import {
   Key,
   Server,
   Bot,
+  User,
   CheckCircle,
   RefreshCw,
   ChevronDown,
@@ -514,6 +515,7 @@ export function GlobalFilters() {
   const [apiKeyOptions, setApiKeyOptions] = useState<FilterOption[]>([]);
   const [providerOptions, setProviderOptions] = useState<FilterOption[]>([]);
   const [modelOptions, setModelOptions] = useState<FilterOption[]>([]);
+  const [endUserOptions, setEndUserOptions] = useState<FilterOption[]>([]);
 
   // Loading states
   const [loading, setLoading] = useState({
@@ -521,6 +523,7 @@ export function GlobalFilters() {
     apiKeys: false,
     providers: false,
     models: false,
+    endUsers: false,
   });
 
   // Fetch filter options from backend
@@ -534,21 +537,23 @@ export function GlobalFilters() {
   // Load all filter options on mount and when time range changes
   useEffect(() => {
     const loadOptions = async () => {
-      setLoading({ routes: true, apiKeys: true, providers: true, models: true });
+      setLoading({ routes: true, apiKeys: true, providers: true, models: true, endUsers: true });
 
-      const [routes, apiKeys, providers, models] = await Promise.all([
+      const [routes, apiKeys, providers, models, endUsers] = await Promise.all([
         fetchLabelValues('route_id'),
         fetchLabelValues('api_key_id'),
         fetchLabelValues('provider'),
         fetchLabelValues('model'),
+        fetchLabelValues('end_user'),
       ]);
 
       setRouteOptions(routes.map((v) => ({ value: v, label: v })));
       setApiKeyOptions(apiKeys.map((v) => ({ value: v, label: v })));
       setProviderOptions(providers.map((v) => ({ value: v, label: v })));
       setModelOptions(models.map((v) => ({ value: v, label: v })));
+      setEndUserOptions(endUsers.map((v) => ({ value: v, label: v })));
 
-      setLoading({ routes: false, apiKeys: false, providers: false, models: false });
+      setLoading({ routes: false, apiKeys: false, providers: false, models: false, endUsers: false });
     };
 
     loadOptions();
@@ -559,6 +564,7 @@ export function GlobalFilters() {
     filters.apiKeyIds.length > 0 ||
     filters.providers.length > 0 ||
     filters.models.length > 0 ||
+    filters.endUsers.length > 0 ||
     filters.status !== 'all';
 
   return (
@@ -624,6 +630,21 @@ export function GlobalFilters() {
           placeholder={t('filters.allModels')}
         />
       </div>
+
+      {/* End User Filter */}
+      {endUserOptions.length > 0 && (
+        <div className="flex-shrink-0">
+          <MultiSelectDropdown
+            label={t('filters.endUser', 'End User')}
+            icon={<User className="w-4 h-4" />}
+            options={endUserOptions}
+            selectedValues={filters.endUsers}
+            onChange={(values) => setFilter('endUsers', values)}
+            loading={loading.endUsers}
+            placeholder={t('filters.allEndUsers', 'All Users')}
+          />
+        </div>
+      )}
 
       {/* Status Filter */}
       <div className="flex-shrink-0">

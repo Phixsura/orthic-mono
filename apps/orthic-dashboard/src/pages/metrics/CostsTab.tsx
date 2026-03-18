@@ -251,7 +251,8 @@ export function CostsTab({
         trend: undefined as number[] | undefined,
         prev_trend: undefined as number[] | undefined,
         is_anomaly: undefined as boolean | undefined,
-      }));
+      }))
+    .sort((a, b) => (b.total_cost ?? 0) - (a.total_cost ?? 0));
 
   const byRoute = isDemo
     ? (demoData?.byRoute ?? []).map(r => ({
@@ -282,7 +283,8 @@ export function CostsTab({
         prev_trend: undefined as number[] | undefined,
         is_anomaly: undefined as boolean | undefined,
         model_breakdown: undefined as { model: string; share: number; cost: number; requests: number }[] | undefined,
-      }));
+      }))
+    .sort((a, b) => (b.total_cost_micro_cents ?? 0) - (a.total_cost_micro_cents ?? 0));
 
   const byApiKey = isDemo
     ? (demoData?.byApiKey ?? []).map(k => ({
@@ -313,7 +315,8 @@ export function CostsTab({
         prev_trend: undefined as number[] | undefined,
         is_anomaly: undefined as boolean | undefined,
         route_breakdown: undefined as { route_id: string; route_name: string; share: number; cost: number; requests: number }[] | undefined,
-      }));
+      }))
+    .sort((a, b) => (b.total_cost ?? 0) - (a.total_cost ?? 0));
 
   const routes = routesData?.data ?? [];
   const apiKeys = apiKeysData?.data ?? [];
@@ -1171,7 +1174,7 @@ export function CostsTab({
             </div>
             <div className="max-h-[400px] overflow-y-auto">
               {byApiKey.map((k, idx) => {
-                const cost = k.total_cost ? microCentsToDollars(k.total_cost) : allApiKeys[idx]?.cost ?? 0;
+                const cost = k.total_cost ? microCentsToDollars(k.total_cost) : (allApiKeys.find(a => a.id === k.api_key_id)?.cost ?? 0);
                 const percentage = totalCost > 0 ? (cost / totalCost) * 100 : 0;
                 const hasRouteBreakdown = isDemo && k.route_breakdown && k.route_breakdown.length > 0;
                 const keyName = apiKeyNameMap[k.api_key_id] || k.api_key_name || k.api_key_id.slice(0, 8) + '...';

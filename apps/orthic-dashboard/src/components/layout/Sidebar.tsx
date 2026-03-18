@@ -18,6 +18,9 @@ import {
   Bell,
   Users,
   MessageSquare,
+  Database,
+  Wallet,
+  FileCode,
 } from 'lucide-react';
 
 interface NavItem {
@@ -31,6 +34,9 @@ const navItems: NavItem[] = [
   { nameKey: 'nav.gateway', path: '/gateway', icon: Layers },
   { nameKey: 'nav.logs', path: '/logs', icon: FileText },
   { nameKey: 'nav.sessions', path: '/sessions', icon: MessageSquare },
+  { nameKey: 'nav.modelCatalog', path: '/model-catalog', icon: Database },
+  { nameKey: 'nav.budget', path: '/budget', icon: Wallet },
+  { nameKey: 'nav.prompts', path: '/prompts', icon: FileCode },
   { nameKey: 'nav.playground', path: '/playground', icon: Activity },
   { nameKey: 'nav.settings', path: '/settings', icon: Settings },
   { nameKey: 'nav.webhooks', path: '/webhooks', icon: Link2 },
@@ -120,7 +126,7 @@ export function Sidebar() {
             {t('sidebar.proFeatureDesc')}
           </p>
           <NavLink
-            to="/playground?tab=synthetic"
+            to="/playground"
             className="w-full block text-center py-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-medium transition-colors"
           >
             {t('common.configure')}

@@ -194,15 +194,15 @@ async fn test_provider_connection(
     Extension(_user): Extension<UserContext>,
     Json(request): Json<TestConnectionRequest>,
 ) -> impl IntoResponse {
-    debug_!(mode = %request.mode, "Test provider connection request");
+    debug_!(provider_type = %request.provider_type, "Test provider connection request");
 
     let service = state.provider_service.clone();
     let base_url = request.resolved_base_url();
     let response = service
-        .test_connection(&request.mode, &base_url, &request.api_key)
+        .test_connection(&request.provider_type, &base_url, &request.api_key)
         .await;
 
-    debug_!(mode = %request.mode, success = response.success, "Provider connection test completed");
+    debug_!(provider_type = %request.provider_type, success = response.success, "Provider connection test completed");
     Json(response)
 }
 

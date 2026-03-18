@@ -44,6 +44,12 @@ pub struct Config {
     /// Encryption configuration for Provider API keys.
     #[serde(default)]
     pub encryption: EncryptionConfig,
+    /// Standalone auth bridge (no orthic-user needed).
+    #[serde(default)]
+    pub standalone_auth: StandaloneAuthConfig,
+    /// Playground proxy configuration.
+    #[serde(default)]
+    pub playground: PlaygroundConfig,
 }
 
 fn default_env() -> String {
@@ -67,6 +73,8 @@ impl Default for Config {
             worker: WorkerConfig::default(),
             victoriametrics: VictoriaMetricsConfig::default(),
             encryption: EncryptionConfig::default(),
+            standalone_auth: StandaloneAuthConfig::default(),
+            playground: PlaygroundConfig::default(),
         })
     }
 }
@@ -405,6 +413,65 @@ impl VictoriaMetricsConfig {
     }
 }
 
+/// Standalone auth bridge configuration.
+///
+/// When enabled, console serves `/api/iam` endpoints (login, refresh, user info)
+/// so the dashboard works without orthic-user. For enterprise/POC deployments.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct StandaloneAuthConfig {
+    /// Enable standalone auth bridge.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Admin email for login.
+    #[serde(default)]
+    pub admin_email: Option<String>,
+    /// Admin password for login.
+    #[serde(default)]
+    pub admin_password: Option<String>,
+}
+
+impl StandaloneAuthConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.enabled {
+            return Ok(());
+        }
+        if self.admin_email.as_ref().is_none_or(|e| e.is_empty()) {
+            return Err("standalone_auth.admin_email is required when enabled".into());
+        }
+        if let Some(ref pw) = self.admin_password {
+            if pw.len() < 8 {
+                return Err("standalone_auth.admin_password must be at least 8 characters".into());
+            }
+        } else {
+            return Err("standalone_auth.admin_password is required when enabled".into());
+        }
+        Ok(())
+    }
+}
+
+/// Playground proxy configuration.
+///
+/// When configured, console can proxy chat requests to the gateway
+/// on behalf of dashboard users, eliminating the need for manual API key entry.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PlaygroundConfig {
+    /// Gateway URL for proxying chat requests.
+    #[serde(default = "default_gateway_url")]
+    pub gateway_url: String,
+}
+
+fn default_gateway_url() -> String {
+    "http://gateway:8080".into()
+}
+
+impl Default for PlaygroundConfig {
+    fn default() -> Self {
+        Self {
+            gateway_url: default_gateway_url(),
+        }
+    }
+}
+
 /// Check if running inside Kubernetes by looking for service account.
 pub fn is_running_in_kubernetes() -> bool {
     std::env::var("KUBERNETES_SERVICE_HOST").is_ok()
@@ -450,6 +517,10 @@ impl Config {
 
         if let Err(e) = self.encryption.is_valid() {
             errors.push(format!("encryption: {}", e));
+        }
+
+        if let Err(e) = self.standalone_auth.validate() {
+            errors.push(format!("standalone_auth: {}", e));
         }
 
         // Environment-specific validations
@@ -532,6 +603,13 @@ pub fn load(config_path: Option<&str>) -> Result<Config, ConfigError> {
     if let Ok(url) = std::env::var("VICTORIAMETRICS_URL") {
         figment = figment.merge(figment::providers::Serialized::defaults(
             serde_json::json!({ "victoriametrics": { "url": url } }),
+        ));
+    }
+
+    // Also support GATEWAY_URL for compatibility
+    if let Ok(url) = std::env::var("GATEWAY_URL") {
+        figment = figment.merge(figment::providers::Serialized::defaults(
+            serde_json::json!({ "playground": { "gateway_url": url } }),
         ));
     }
 

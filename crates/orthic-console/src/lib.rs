@@ -63,4 +63,3 @@ pub use middleware::{
 };
 pub use pagination::{Paginated, PaginationQuery};
 pub use state::AppState;
-pub use worker::SyntheticTrafficWorker;

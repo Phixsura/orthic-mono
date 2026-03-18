@@ -369,6 +369,7 @@ impl SyntheticTrafficWorker {
                 status: "error",
                 error_type: &error_type,
                 streaming: false,
+                end_user: "",
             };
             orthic_telemetry::metrics::record_request(&labels);
             orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);
@@ -418,6 +419,7 @@ impl SyntheticTrafficWorker {
             status: "success",
             error_type: "none",
             streaming: false,
+            end_user: "",
         };
         orthic_telemetry::metrics::record_request(&labels);
         orthic_telemetry::metrics::record_request_duration(&labels, elapsed_ms as f64 / 1000.0);

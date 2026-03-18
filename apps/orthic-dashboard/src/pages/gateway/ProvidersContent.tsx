@@ -15,7 +15,7 @@ type SortOrder = 'desc' | 'asc';
 const PROVIDER_TYPES = [
   { value: 'openai', label: 'OpenAI', icon: '🟢', color: 'bg-green-50 text-green-700' },
   { value: 'anthropic', label: 'Anthropic', icon: '🟣', color: 'bg-purple-50 text-purple-700' },
-  { value: 'azure_openai', label: 'Azure OpenAI', icon: '🔵', color: 'bg-blue-50 text-blue-700' },
+  { value: 'azure', label: 'Azure OpenAI', icon: '🔵', color: 'bg-blue-50 text-blue-700' },
   { value: 'openrouter', label: 'OpenRouter', icon: '🌐', color: 'bg-cyan-50 text-cyan-700' },
   { value: 'deepseek', label: 'DeepSeek', icon: '🔷', color: 'bg-indigo-50 text-indigo-700' },
   { value: 'custom', label: 'Custom', icon: '⚡', color: 'bg-amber-50 text-amber-700' },
@@ -373,7 +373,7 @@ export function ProvidersContent() {
             </div>
           </div>
 
-          {(formData.provider_type === 'custom' || formData.provider_type === 'azure_openai') && (
+          {(formData.provider_type === 'custom' || formData.provider_type === 'azure') && (
             <Input
               label={t('gateway.baseUrl')}
               placeholder="https://api.example.com/v1"

@@ -37,6 +37,8 @@ pub struct ProviderConfig {
     pub retry_base_ms: u64,
     /// Maximum delay for retry backoff in milliseconds.
     pub retry_cap_ms: u64,
+    /// Extra HTTP headers to include in every provider request.
+    pub extra_headers: Vec<(String, String)>,
 }
 
 impl Default for ProviderConfig {
@@ -49,6 +51,7 @@ impl Default for ProviderConfig {
             max_retries: 3,
             retry_base_ms: 1000,
             retry_cap_ms: 30000,
+            extra_headers: Vec::new(),
         }
     }
 }

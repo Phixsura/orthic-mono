@@ -412,7 +412,7 @@ pub fn apply_stored_request_transforms(
         if let Some(obj) = body.as_object_mut() {
             // Only override if not set or exceeds limit
             let current = obj.get("max_tokens").and_then(|v| v.as_u64());
-            if current.is_none() || current.unwrap() > limit as u64 {
+            if current.map_or(true, |v| v > limit as u64) {
                 obj.insert("max_tokens".to_string(), serde_json::json!(limit));
                 modified = true;
             }

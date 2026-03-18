@@ -213,7 +213,7 @@ function generateByModel(totalRequests: number, seed: number = 42) {
     { name: 'claude-3-5-haiku-20241022', provider: 'anthropic', share: 0.13 },
     { name: 'deepseek-chat', provider: 'deepseek', share: 0.09 },
     { name: 'gemini-2.0-flash', provider: 'google', share: 0.06 },
-    { name: 'qwen-max', provider: 'qwen', share: 0.04 },
+    { name: 'qwen-max', provider: 'dashscope', share: 0.04 },
     { name: 'doubao-pro-32k', provider: 'doubao', share: 0.02 },
   ];
 
@@ -602,9 +602,9 @@ function generateProviders(totalRequests: number, seed: number = 42) {
     { id: 'pv_anthropic', name: 'Anthropic', type: 'anthropic', share: 0.26 },
     { id: 'pv_google', name: 'Google AI', type: 'google', share: 0.14 },
     { id: 'pv_deepseek', name: 'DeepSeek', type: 'deepseek', share: 0.11 },
-    { id: 'pv_qwen', name: 'Qwen', type: 'qwen', share: 0.08 },
+    { id: 'pv_qwen', name: 'Qwen', type: 'dashscope', share: 0.08 },
     { id: 'pv_doubao', name: 'Doubao', type: 'doubao', share: 0.05 },
-    { id: 'pv_azure', name: 'Azure OpenAI', type: 'azure_openai', share: 0.02, enabled: false },
+    { id: 'pv_azure', name: 'Azure OpenAI', type: 'azure', share: 0.02, enabled: false },
   ];
 
   return providers.map((p, idx) => {
@@ -703,7 +703,7 @@ function generateCostBreakdown(totalCostMicroCents: number, seed: number = 42) {
       { provider: 'anthropic', cost: totalCostDollars * 0.28 },
       { provider: 'google', cost: totalCostDollars * 0.13 },
       { provider: 'deepseek', cost: totalCostDollars * 0.09 },
-      { provider: 'qwen', cost: totalCostDollars * 0.06 },
+      { provider: 'dashscope', cost: totalCostDollars * 0.06 },
       { provider: 'doubao', cost: totalCostDollars * 0.04 },
     ],
   };

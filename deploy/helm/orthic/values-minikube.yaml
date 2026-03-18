@@ -1,0 +1,89 @@
+# =============================================================================
+# Orthic - Minikube Deployment
+# =============================================================================
+# Usage:
+#   helm upgrade --install orthic ./deploy/helm/orthic \
+#     --namespace orthic --create-namespace \
+#     -f deploy/helm/orthic/values-minikube.yaml
+#
+# After deploy:
+#   minikube addons enable ingress
+#   echo "$(minikube ip) orthic.local" | sudo tee -a /etc/hosts
+# =============================================================================
+
+gateway:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: IfNotPresent
+  sidecar:
+    enabled: true
+    image:
+      pullPolicy: IfNotPresent
+
+user:
+  enabled: true
+  http:
+    enabled: true
+    replicaCount: 1
+    image:
+      pullPolicy: IfNotPresent
+  grpc:
+    enabled: true
+    replicaCount: 1
+    image:
+      pullPolicy: IfNotPresent
+
+console:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: IfNotPresent
+
+dashboard:
+  enabled: true
+  replicaCount: 1
+  image:
+    pullPolicy: IfNotPresent
+  env:
+    API_BASE_URL: ""
+    USER_API_URL: ""
+    CONSOLE_API_URL: ""
+    GATEWAY_API_URL: ""
+
+migration:
+  image:
+    pullPolicy: IfNotPresent
+
+syntheticWorker:
+  enabled: false
+
+ingress:
+  enabled: true
+  className: nginx
+  host: orthic.local
+  hostless: true
+
+postgresql:
+  enabled: true
+  image:
+    tag: latest
+  auth:
+    postgresPassword: postgres123
+    username: orthic
+    password: orthic123
+    database: orthic
+
+redis:
+  enabled: true
+  image:
+    tag: latest
+
+secrets:
+  jwt:
+    value: "orthic-dev-jwt-secret-change-in-production-32!"
+  encryption:
+    masterKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+
+observability:
+  enabled: false

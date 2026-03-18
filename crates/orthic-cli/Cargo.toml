@@ -23,6 +23,14 @@ serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 # Config validation
 orthic-route-protocol = { workspace = true }
+# Storage (for bootstrap command)
+orthic-storage = { workspace = true }
+sqlx = { workspace = true }
+orthic-telemetry = { workspace = true }
+# JWT (for bootstrap token generation)
+jsonwebtoken = "9"
+chrono = { workspace = true }
+uuid = { workspace = true }
 # Async
 tokio = { workspace = true }
 # Output

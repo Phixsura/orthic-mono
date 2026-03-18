@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["crates/orthic-user"]
 
 [workspace.package]
 version = "0.1.0"
@@ -88,7 +89,6 @@ insta = { version = "1", features = ["json", "redactions"] }
 orthic-common = { path = "crates/orthic-common" }
 orthic-telemetry = { path = "crates/orthic-telemetry" }
 orthic-storage = { path = "crates/orthic-storage" }
-orthic-user = { path = "crates/orthic-user" }
 orthic-route-protocol = { path = "crates/orthic-route-protocol" }
 
 # Internal - Gateway

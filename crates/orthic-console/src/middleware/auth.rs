@@ -232,6 +232,16 @@ impl JwtValidator {
     }
 }
 
+/// Encode a JWT token with HS256.
+pub fn encode_token(secret: &str, claims: &Claims) -> Result<String, String> {
+    jsonwebtoken::encode(
+        &jsonwebtoken::Header::default(),
+        claims,
+        &jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .map_err(|e| format!("JWT encode error: {e}"))
+}
+
 /// JWT validation errors.
 #[derive(Debug)]
 pub enum JwtError {
@@ -507,7 +517,7 @@ fn is_health_check(path: &str) -> bool {
 }
 
 /// Extract client IP from request headers.
-fn extract_client_ip(headers: &axum::http::HeaderMap) -> String {
+pub(crate) fn extract_client_ip(headers: &axum::http::HeaderMap) -> String {
     // Try X-Forwarded-For first (may contain multiple IPs, take the first)
     if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
         if let Some(first_ip) = xff.split(',').next() {
@@ -637,6 +647,30 @@ pub async fn request_logging_middleware(request: Request<Body>, next: Next) -> R
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
+
+    // For SSE/streaming responses, skip body collection to preserve streaming
+    let is_streaming = response_content_type.contains("text/event-stream")
+        || response_content_type.contains("application/octet-stream");
+
+    if is_streaming {
+        if !is_health {
+            info_!(
+                logid = %logid,
+                method = %method,
+                path = %path,
+                status = status,
+                duration_ms = duration_ms,
+                client_ip = %client_ip,
+                response_body = "[streaming]",
+                "request completed (streaming)"
+            );
+        }
+        let mut response = Response::from_parts(parts, body);
+        if let Ok(v) = HeaderValue::from_str(logid.as_str()) {
+            response.headers_mut().insert("X-Log-Id", v);
+        }
+        return response;
+    }
 
     let body_bytes = body
         .collect()

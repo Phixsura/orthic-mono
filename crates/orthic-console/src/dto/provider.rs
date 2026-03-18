@@ -90,9 +90,12 @@ fn default_base_url(provider_type: &str) -> String {
         "groq" => "https://api.groq.com/openai/v1".to_string(),
         "mistral" => "https://api.mistral.ai/v1".to_string(),
         "cohere" => "https://api.cohere.ai/v1".to_string(),
-        "together" => "https://api.together.xyz/v1".to_string(),
-        "fireworks" => "https://api.fireworks.ai/inference/v1".to_string(),
+        "together_ai" => "https://api.together.xyz/v1".to_string(),
+        "fireworks_ai" => "https://api.fireworks.ai/inference/v1".to_string(),
         "openrouter" => "https://openrouter.ai/api/v1".to_string(),
+        "dashscope" => "https://dashscope.aliyuncs.com/compatible-mode/v1".to_string(),
+        "zhipu" => "https://open.bigmodel.cn/api/paas/v4".to_string(),
+        "moonshot" => "https://api.moonshot.cn/v1".to_string(),
         _ => String::new(), // Unknown provider type - require explicit base_url
     }
 }

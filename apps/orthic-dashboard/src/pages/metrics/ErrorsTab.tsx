@@ -454,13 +454,17 @@ export function ErrorsTab({
   // Error trend data for line chart
   // Per-bucket error counts are not available from API; use total error rate to estimate
   const errorTrendData = useMemo(() => {
-    const baseErrorRate = (100 - (overview?.success_rate ?? 100)) / 100;
+    const successRate = overview?.success_rate;
+    const baseErrorRate = (successRate != null && !isNaN(successRate))
+      ? (100 - successRate) / 100
+      : 0;
     return timeseries.map((t: { time_bucket: string; request_count?: number }) => {
-      const errors = Math.round((t.request_count ?? 0) * baseErrorRate);
+      const requests = t.request_count ?? 0;
+      const errors = Math.round(requests * baseErrorRate);
       return {
         time_bucket: t.time_bucket,
         errors,
-        requests: t.request_count ?? 0,
+        requests,
       };
     });
   }, [timeseries, overview]);
@@ -550,9 +554,15 @@ export function ErrorsTab({
         badge={summary.totalErrors}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {errorCategories.map((category) => (
-            <ErrorCategoryCard key={category.id} category={category} loading={loading} />
-          ))}
+          {errorCategories.filter(c => c.count > 0).length > 0
+            ? errorCategories.filter(c => c.count > 0).map((category) => (
+                <ErrorCategoryCard key={category.id} category={category} loading={loading} />
+              ))
+            : (
+              <div className="col-span-full text-center text-slate-400 py-8">
+                {t('metrics.errors.noCategoryData', 'No error category data available')}
+              </div>
+            )}
         </div>
       </CollapsibleSection>
 
@@ -564,38 +574,44 @@ export function ErrorsTab({
             subtitle={t('metrics.errors.errorCountPerBucket', 'Error count per time bucket')}
             loading={chartLoading}
           >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={errorTrendData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis
-                  dataKey="time_bucket"
-                  tickFormatter={(v) => formatXAxisTime(v, timeRange)}
-                  tick={{ fontSize: 10, fill: '#94a3b8' }}
-                  axisLine={{ stroke: '#e2e8f0' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tickFormatter={formatCompactNumber}
-                  tick={{ fontSize: 10, fill: '#94a3b8' }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={50}
-                />
-                <RechartsTooltip
-                  contentStyle={tooltipStyle}
-                  labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Line
-                  type="monotone"
-                  dataKey="errors"
-                  name={t('metrics.errors.errorsLabel', 'Errors')}
-                  stroke={COLORS.error}
-                  strokeWidth={2}
-                  dot={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+            {errorTrendData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={errorTrendData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                  <XAxis
+                    dataKey="time_bucket"
+                    tickFormatter={(v) => formatXAxisTime(v, timeRange)}
+                    tick={{ fontSize: 10, fill: '#94a3b8' }}
+                    axisLine={{ stroke: '#e2e8f0' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tickFormatter={formatCompactNumber}
+                    tick={{ fontSize: 10, fill: '#94a3b8' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={50}
+                  />
+                  <RechartsTooltip
+                    contentStyle={tooltipStyle}
+                    labelFormatter={(label) => new Date(label).toLocaleString(getDateLocale(), { timeZone: getTimezone() })}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Line
+                    type="monotone"
+                    dataKey="errors"
+                    name={t('metrics.errors.errorsLabel', 'Errors')}
+                    stroke={COLORS.error}
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">
+                {t('common.noData')}
+              </div>
+            )}
           </ChartCard>
 
           <ChartCard
@@ -603,25 +619,31 @@ export function ErrorsTab({
             subtitle={t('metrics.errors.breakdownByCategory', 'Breakdown by category')}
             loading={chartLoading}
           >
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={errorPieData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                  labelLine={false}
-                >
-                  {errorPieData.map((entry, idx) => (
-                    <Cell key={`cell-${idx}`} fill={entry.color || ERROR_COLORS[idx % ERROR_COLORS.length]} />
-                  ))}
-                </Pie>
-                <RechartsTooltip contentStyle={tooltipStyle} />
-              </PieChart>
-            </ResponsiveContainer>
+            {errorPieData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={errorPieData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={100}
+                    label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                    labelLine={false}
+                  >
+                    {errorPieData.map((entry, idx) => (
+                      <Cell key={`cell-${idx}`} fill={entry.color || ERROR_COLORS[idx % ERROR_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip contentStyle={tooltipStyle} />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full text-sm text-slate-400">
+                {t('metrics.errors.noDistributionData', 'No error distribution data')}
+              </div>
+            )}
           </ChartCard>
         </div>
       </CollapsibleSection>

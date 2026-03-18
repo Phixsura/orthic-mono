@@ -344,11 +344,11 @@ impl ProviderService {
     /// This is used to validate provider credentials before saving.
     pub async fn test_connection(
         &self,
-        _mode: &str,
+        provider_type: &str,
         base_url: &str,
         api_key: &str,
     ) -> TestConnectionResponse {
-        debug_!(base_url = %base_url, "Testing provider connection");
+        debug_!(base_url = %base_url, provider_type = %provider_type, "Testing provider connection");
 
         let client = match Client::builder().timeout(Duration::from_secs(10)).build() {
             Ok(c) => c,
@@ -363,7 +363,7 @@ impl ProviderService {
         };
 
         let response = self
-            .test_openai_connection(&client, base_url, api_key)
+            .test_openai_connection(&client, base_url, api_key, provider_type)
             .await;
 
         if response.success {
@@ -376,13 +376,19 @@ impl ProviderService {
     }
 
     /// Test connection to an OpenAI-compatible provider.
+    ///
+    /// First tries GET /models. If the endpoint returns 404/405 (some providers
+    /// like DashScope coding don't support it), falls back to a minimal
+    /// chat completion request to verify credentials.
     async fn test_openai_connection(
         &self,
         client: &Client,
         base_url: &str,
         api_key: &str,
+        provider_type: &str,
     ) -> TestConnectionResponse {
-        let url = format!("{}/models", base_url.trim_end_matches('/'));
+        let base = base_url.trim_end_matches('/');
+        let url = format!("{}/models", base);
 
         let result = client
             .get(&url)
@@ -392,7 +398,8 @@ impl ProviderService {
 
         match result {
             Ok(response) => {
-                if response.status().is_success() {
+                let status = response.status();
+                if status.is_success() {
                     match response.json::<OpenAIModelsResponse>().await {
                         Ok(data) => TestConnectionResponse {
                             success: true,
@@ -414,8 +421,15 @@ impl ProviderService {
                             models: None,
                         },
                     }
+                } else if status.as_u16() == 404 || status.as_u16() == 405 {
+                    // /models not supported — probe credentials, then return catalog models
+                    debug_!(base_url = %base, "GET /models returned {}; probing credentials", status);
+                    let mut probe = self.test_chat_completion_probe(client, base, api_key).await;
+                    if probe.success {
+                        probe.models = self.catalog_models(provider_type).await;
+                    }
+                    probe
                 } else {
-                    let status = response.status();
                     let body = response.text().await.unwrap_or_default();
                     TestConnectionResponse {
                         success: false,
@@ -430,6 +444,81 @@ impl ProviderService {
                 models: None,
             },
         }
+    }
+
+    /// Lightweight probe: send a minimal chat completion request to verify credentials.
+    async fn test_chat_completion_probe(
+        &self,
+        client: &Client,
+        base_url: &str,
+        api_key: &str,
+    ) -> TestConnectionResponse {
+        let url = format!("{}/chat/completions", base_url);
+        let body = serde_json::json!({
+            "model": "no-op",
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 1,
+        });
+
+        let result = client
+            .post(&url)
+            .header("Authorization", format!("Bearer {}", api_key))
+            .header("Content-Type", "application/json")
+            .json(&body)
+            .send()
+            .await;
+
+        match result {
+            Ok(resp) => {
+                let status = resp.status();
+                // 401/403 = bad credentials; anything else means the endpoint is reachable
+                if status.as_u16() == 401 || status.as_u16() == 403 {
+                    let body = resp.text().await.unwrap_or_default();
+                    TestConnectionResponse {
+                        success: false,
+                        error: Some(format!("Authentication failed ({}): {}", status, body)),
+                        models: None,
+                    }
+                } else {
+                    // 200 or even 400/404 (wrong model name) proves credentials are valid
+                    TestConnectionResponse {
+                        success: true,
+                        error: None,
+                        models: None,
+                    }
+                }
+            }
+            Err(e) => TestConnectionResponse {
+                success: false,
+                error: Some(format!("Failed to connect to provider: {}", e)),
+                models: None,
+            },
+        }
+    }
+
+    /// Query model_catalog for known models of a provider type.
+    async fn catalog_models(&self, provider_type: &str) -> Option<Vec<ModelInfo>> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT model_id FROM model_catalog WHERE provider_type = $1 AND mode = 'chat' ORDER BY model_id",
+        )
+        .bind(provider_type)
+        .fetch_all(self.store.pool())
+        .await
+        .ok()?;
+
+        if rows.is_empty() {
+            return None;
+        }
+
+        Some(
+            rows.into_iter()
+                .map(|(id,)| ModelInfo {
+                    id,
+                    name: None,
+                    owned_by: Some(provider_type.to_string()),
+                })
+                .collect(),
+        )
     }
 
     /// List models from an existing provider.
@@ -460,7 +549,7 @@ impl ProviderService {
         .await?;
 
         let response = self
-            .test_connection(&provider.mode, &provider.base_url, &api_key)
+            .test_connection(&provider.provider_type, &provider.base_url, &api_key)
             .await;
 
         if response.success {

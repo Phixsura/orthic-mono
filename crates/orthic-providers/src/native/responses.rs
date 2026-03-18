@@ -32,7 +32,7 @@ impl ResponsesApi {
     pub fn new(cfg: ProviderConfig) -> Self {
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_native_roots()
-            .expect("native roots")
+            .expect("failed to load TLS root certificates - ensure ca-certificates is installed")
             .https_only()
             .enable_http1()
             .enable_http2()

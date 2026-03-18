@@ -67,6 +67,8 @@
     "allProviders": "所有提供商",
     "model": "模型",
     "allModels": "所有模型",
+    "endUser": "终端用户",
+    "allEndUsers": "所有用户",
     "status": "状态",
     "allStatus": "所有状态",
     "resetAll": "重置所有筛选",
@@ -91,6 +93,9 @@
     "auditLog": "审计日志",
     "alerts": "告警",
     "users": "用户管理",
+    "modelCatalog": "模型目录",
+    "budget": "预算管理",
+    "prompts": "提示词模板",
     "systemOperational": "系统运行正常"
   },
   "auth": {
@@ -203,6 +208,8 @@
     "performance": "性能",
     "security": "安全",
     "reliability": "可靠性",
+    "endUsers": "终端用户",
+    "endUsersDescription": "按用户维度分析请求量、Token用量、成本和延迟",
     "routes": "路由",
     "apiKeys": "API Keys",
     "providers": "提供商",
@@ -616,7 +623,9 @@
       "routeColumn": "路由",
       "errorsColumn": "错误",
       "errorRateColumn": "错误率",
-      "noRouteErrorData": "暂无路由错误数据"
+      "noRouteErrorData": "暂无路由错误数据",
+      "noCategoryData": "暂无错误分类数据",
+      "noDistributionData": "暂无错误分布数据"
     },
     "keys": {
       "ofTotal": "共 {{total}} 个",
@@ -663,7 +672,8 @@
     "periodCumulativeSubtitle": "{{timeRange}} 时段累计",
     "costAnomalyWarning": "费用异常警告",
     "anomalyCost": "费用",
-    "moreAnomalies": "还有 {{count}} 个异常..."
+    "moreAnomalies": "还有 {{count}} 个异常...",
+    "percentileLatencyPlaceholder": "百分位延迟需要直方图指标采集"
   },
   "gateway": {
     "title": "网关",
@@ -791,6 +801,7 @@
     "connectedModels": "已连接（{{num}} 个模型）",
     "connectionTestFailed": "连接测试失败",
     "connectedFoundModels": "连接成功！发现 {{num}} 个模型",
+    "connectedNoModelList": "连接成功！模型将在路由设置中配置。",
     "modelsForProvider": "模型 - {{name}}",
     "noModelsAvailable": "暂无可用模型",
     "deleteProviderConfirmName": "确定要删除 \"{{name}}\" 吗？此操作无法撤销。",
@@ -918,7 +929,13 @@
     "traceComparison": "追踪对比",
     "close": "关闭",
     "fetchError": "加载日志失败。请检查控制台 API 是否运行。",
-    "pipelineTiming": "管道计时"
+    "pipelineTiming": "管道计时",
+    "cost": "费用",
+    "promptRequest": "提示 / 请求",
+    "responseOutput": "响应 / 输出",
+    "noPromptContent": "未捕获提示内容",
+    "noResponseContent": "未捕获响应内容",
+    "traceSession": "追踪与会话"
   },
   "sessions": {
     "title": "会话",
@@ -1009,9 +1026,17 @@
     "exportConversation": "导出对话",
     "systemPromptDefault": "你是一个有用的助手...",
     "streaming": "流式传输",
-    "startConversation": "开始对话",
-    "startConversationHint": "选择路由和 API 密钥，然后输入消息",
-    "typeMessagePlaceholder": "输入消息...（Shift+Enter 换行）",
+    "startConversation": "想探索什么？",
+    "startConversationHint": "选择上方的路由，开始与 AI 网关对话",
+    "typeMessagePlaceholder": "输入消息...",
+    "stopGenerating": "停止生成",
+    "retry": "重试",
+    "regenerate": "重新生成",
+    "suggestExplainApi": "解释 Chat Completions API",
+    "suggestWriteCode": "编写一个 Python HTTP 客户端",
+    "suggestCompareModels": "对比 GPT-4 和 Claude 的性能",
+    "suggestSummarize": "总结一篇长文档",
+    "thinking": "思考中...",
     "sessionStats": "会话统计",
     "messages": "消息",
     "avgLatency": "平均延迟",
@@ -1021,6 +1046,9 @@
     "lastResponse": "最近响应",
     "model": "模型",
     "tokensUnit": "tokens",
+    "roleYou": "你",
+    "roleAssistant": "助手",
+    "inputHint": "按 Enter 发送，Shift+Enter 换行",
     "msUnit": "ms",
     "syntheticTraffic": "合成流量",
     "syntheticTrafficDesc": "生成模拟流量以验证指标并测试您的网关",
@@ -1058,7 +1086,9 @@
     "tokensLabel": "Token",
     "tokensIn": "输入",
     "tokensOut": "输出",
-    "metricsRecorded": "已记录的指标"
+    "metricsRecorded": "已记录的指标",
+    "featureTest": "功能测试",
+    "featureTestDesc": "可视化测试所有网关功能：认证、PII检测、注入防护、缓存、配额等"
   },
   "settings": {
     "title": "设置",
@@ -1779,6 +1809,7 @@
     "previousPeriod": "上期",
     "change": "变化",
     "noData": "暂无数据",
+    "newLabel": "新增",
     "noMatch": "无匹配结果",
     "noOptions": "无可选项",
     "crossFilter": "交叉筛选",
@@ -1895,6 +1926,7 @@
     }
   },
   "providerCreate": {
+    "useCodingPlan": "使用 Coding Plan 端点",
     "openai": {
       "description": "GPT 系列, o 系列推理模型"
     },
@@ -1956,7 +1988,7 @@
       "label": "豆包",
       "description": "字节跳动大模型"
     },
-    "qwen": {
+    "dashscope": {
       "label": "通义千问",
       "description": "阿里云多模态大模型"
     },
@@ -2019,10 +2051,10 @@
       "label": "硅基流动",
       "description": "高性价比模型推理平台"
     },
-    "together": {
+    "together_ai": {
       "description": "开源模型推理平台"
     },
-    "fireworks": {
+    "fireworks_ai": {
       "description": "高性能开源模型推理"
     },
     "perplexity": {
@@ -2334,5 +2366,82 @@
     "forbidden": "您没有权限执行此操作",
     "tooManyRequests": "请求过多，请稍后再试。",
     "serverError": "服务器错误，请稍后再试。"
+  },
+  "pagination": {
+    "showing": "显示 {{from}}-{{to}}，共 {{total}} 条"
+  },
+  "modelCatalog": {
+    "title": "模型目录",
+    "description": "来自 {{providers}} 个厂商的 {{count}} 个模型",
+    "searchPlaceholder": "搜索模型...",
+    "allProviders": "所有厂商",
+    "allModes": "所有模式",
+    "vision": "视觉",
+    "functionCalling": "工具调用",
+    "noResults": "未找到模型",
+    "noResultsDesc": "尝试调整搜索条件或筛选器",
+    "exchangeRate": "汇率: 1 USD ≈ {{rate}} CNY，更新于 {{date}}，来源: {{source}}",
+    "col": {
+      "model": "模型",
+      "provider": "厂商",
+      "mode": "模式",
+      "inputCost": "输入 $/1M",
+      "outputCost": "输出 $/1M",
+      "maxInput": "最大输入",
+      "maxOutput": "最大输出",
+      "capabilities": "能力"
+    }
+  },
+  "budget": {
+    "title": "预算与配额",
+    "description": "监控消费、配额和信用余额",
+    "dailySpend": "每日消费",
+    "monthlySpend": "每月消费",
+    "creditBalance": "信用余额",
+    "apiKeyQuotas": "API Key 配额",
+    "withLimits": "有限制",
+    "keyName": "名称",
+    "status": "状态",
+    "routes": "路由",
+    "withBudgets": "有预算",
+    "routeName": "路由",
+    "dailyBudget": "每日预算",
+    "monthlyBudget": "每月预算",
+    "action": "动作",
+    "noApiKeys": "未配置 API Key",
+    "noRoutes": "未配置路由",
+    "loadError": "加载预算数据失败"
+  },
+  "prompts": {
+    "title": "提示词模板",
+    "create": "新建模板",
+    "editTemplate": "编辑模板",
+    "newTemplate": "新建模板",
+    "name": "名称",
+    "namePlaceholder": "例如：客户支持助手",
+    "description": "描述",
+    "descriptionPlaceholder": "简要描述此模板的用途",
+    "mode": "模式",
+    "template": "模板内容",
+    "templateHint": "使用 {{variable_name}} 插入动态变量",
+    "templatePlaceholder": "你是一个有帮助的 {{role}} 助手...",
+    "tags": "标签",
+    "addTag": "添加标签...",
+    "testTemplate": "测试模板",
+    "testVariables": "变量 (JSON)",
+    "runTest": "运行测试",
+    "testOutput": "输出",
+    "emptyTitle": "选择一个模板或创建新模板",
+    "deleteConfirm": "确认删除此模板？",
+    "modes": {
+      "prepend": "前置",
+      "prependDesc": "添加在用户消息之前",
+      "append": "追加",
+      "appendDesc": "添加在用户消息之后",
+      "replace": "替换",
+      "replaceDesc": "替换整个消息",
+      "system": "系统指令",
+      "systemDesc": "设置为系统提示词"
+    }
   }
 }

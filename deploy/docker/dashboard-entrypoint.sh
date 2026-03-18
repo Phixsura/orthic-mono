@@ -4,16 +4,22 @@
 
 set -e
 
-# Default values - use the unified ingress paths
-API_BASE_URL="${API_BASE_URL:-}"
+# Default values — browser-accessible URLs (not Docker-internal)
+USER_API_URL="${USER_API_URL:-http://localhost:3200/api/iam}"
+CONSOLE_API_URL="${CONSOLE_API_URL:-http://localhost:3200/api/admin}"
+GATEWAY_API_URL="${GATEWAY_API_URL:-http://localhost:8080/v1}"
 
 # Generate runtime config.js
 cat > /usr/share/nginx/html/config.js << EOF
 // Runtime configuration - generated at container startup
 window.__CONFIG__ = {
-  API_BASE_URL: '${API_BASE_URL}',
+  USER_API_URL: '${USER_API_URL}',
+  CONSOLE_API_URL: '${CONSOLE_API_URL}',
+  GATEWAY_API_URL: '${GATEWAY_API_URL}',
 };
 EOF
 
 echo "Generated config.js with:"
-echo "  API_BASE_URL: ${API_BASE_URL}"
+echo "  USER_API_URL: ${USER_API_URL}"
+echo "  CONSOLE_API_URL: ${CONSOLE_API_URL}"
+echo "  GATEWAY_API_URL: ${GATEWAY_API_URL}"

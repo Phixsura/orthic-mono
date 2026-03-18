@@ -1,0 +1,373 @@
+# LLM 网关竞品调研：从聚合方案中学习
+
+> 调研对象：LiteLLM、Portkey、TensorZero、LangChain、Eino
+> 目标：学习各方案的 Provider 聚合策略，提升 Orthic Native Provider 的生产可用性和功能完备度
+
+---
+
+## 一、竞品全景对比
+
+| 维度 | LiteLLM | Portkey | TensorZero | LangChain | Eino |
+|------|---------|---------|------------|-----------|------|
+| **语言** | Python | TypeScript (122KB) | Rust | Python | Go |
+| **定位** | SDK + Proxy 网关 | 企业级 AI Gateway | 工业级 LLM 基础设施 | 应用开发框架 | 应用开发框架 |
+| **Provider 数量** | 100+ | 200+ (1600+ 模型) | ~15 原生 | 50+ 集成包 | OpenAI/Claude/Gemini/Ark/Ollama |
+| **统一格式** | OpenAI Chat Completions | OpenAI 兼容 | 自有 Inference API | BaseChatModel 抽象类 | ChatModel interface |
+| **延迟开销** | 8ms P95 @ 1k QPS | <1ms | <1ms P99 @ 10k QPS | N/A (SDK) | N/A (SDK) |
+| **开源** | Apache 2.0 | 网关开源，平台商业 | Apache 2.0 (100%) | MIT | Apache 2.0 |
+| **GitHub Stars** | ~18k | ~7k | ~10k | ~100k+ | ~2k |
+| **融资** | YC 孵化 | Series A $15M | Seed $7.3M | Series A $25M | 字节内部项目 |
+
+---
+
+## 二、各竞品深度分析
+
+### 2.1 LiteLLM — 最全面的 Provider 聚合
+
+**架构核心：OpenAI 格式进，OpenAI 格式出，中间做 Adapter 转换**
+
+```
+用户请求 (OpenAI 格式)
+    → LiteLLM Router (Python)
+        → Provider Adapter (转换为 Provider 原生格式)
+            → Provider API
+        ← 响应转回 OpenAI 格式
+    ← 返回给用户
+```
+
+**Provider 集成方式：**
+- 每个 Provider 是一个 Python 模块，实现 `completion()` 接口
+- OpenAI 兼容的 Provider 只需编辑一个 JSON 文件即可添加
+- 非兼容 Provider 需要写 Adapter（transform request/response）
+- 使用 `model_name` 前缀路由：`anthropic/claude-3-opus`、`bedrock/anthropic.claude-3`
+
+**原生能力支持情况：**
+- ✅ Anthropic `cache_control`：支持透传，不丢失
+- ✅ Anthropic `thinking` blocks：支持，返回 `thinking_blocks` + `reasoning_content`
+- ✅ Anthropic `thinking` signature：支持多轮回传
+- ✅ OpenAI Responses API (`/v1/responses`)：已支持
+- ✅ Anthropic Messages API (`/v1/messages`)：已支持（可用 Anthropic 格式调任何 Provider）
+- ✅ 自动注入 `cache_control`：可在 config 中配置自动缓存策略
+- ⚠️ 核心问题：Python 实现，高并发场景延迟高（LiteLLM @ 100 QPS 比 TensorZero @ 10,000 QPS 延迟高 25-100x）
+
+**Orthic 可学习的点：**
+1. **多格式端点支持**：LiteLLM 同时提供 `/chat/completions`、`/v1/responses`、`/v1/messages` 三个端点 → 验证了 Orthic 多协议入口的设计方向
+2. **Provider 特有参数透传**：`cache_control`、`thinking` 等不丢失，而是放在 `provider_specific_fields` 中返回
+3. **自动 cache_control 注入**：可配置规则自动为 Anthropic 请求添加缓存标记 → Orthic 可以做得更智能
+4. **模型前缀路由**：`anthropic/model-name` 格式简洁直观
+5. **OpenAI 兼容 Provider 零代码接入**：只需 JSON 配置
+
+---
+
+### 2.2 Portkey — 最成熟的企业级网关
+
+**架构核心：极轻量网关 (122KB) + 强大的控制平面**
+
+```
+用户请求
+    → Portkey Gateway (TypeScript, <1ms)
+        → Config 驱动路由 (load balance / fallback / conditional)
+            → Virtual Key 认证
+                → Provider API
+    ← 标准化响应 + 日志/metrics
+```
+
+**核心差异化：**
+- **Config 驱动一切**：路由策略、fallback、负载均衡全部通过 JSON config 配置
+- **Virtual Key**：用户不直接用 Provider Key，而是 Portkey 生成虚拟 Key，底层映射真实 Key
+- **Guardrails 内置**：40+ 预置防护规则（PII 检测、越狱防护、内容安全）
+- **MCP Gateway**：集中管理 MCP Server 的认证、访问控制、可观测性
+
+**企业级能力矩阵：**
+| 能力 | 实现方式 |
+|------|---------|
+| 多租户 | Workspace + RBAC + SSO/SCIM |
+| 成本管控 | 按项目/团队/用户的 token 用量追踪和预算限制 |
+| 安全 | Virtual Key 隔离 + 数据驻留 + 审计日志 |
+| 可观测性 | 实时日志、延迟指标、token 和成本分析 |
+| A/B 测试 | Config 中配置流量权重分配 |
+| 语义缓存 | 内置缓存层 |
+
+**Portkey Config 示例（50:50 负载均衡）：**
+```json
+{
+  "strategy": { "mode": "loadbalance" },
+  "targets": [
+    { "virtual_key": "openai-key", "override_params": {"model": "gpt-4o"}, "weight": 0.5 },
+    { "virtual_key": "anthropic-key", "override_params": {"model": "claude-3-opus"}, "weight": 0.5 }
+  ]
+}
+```
+
+**Orthic 可学习的点：**
+1. **Virtual Key 机制**：解耦用户和 Provider Key，Orthic 的 BYOK 和统一账户模式都需要这个
+2. **Config 驱动路由**：声明式配置比代码更适合企业用户管理
+3. **Guardrails 作为一等公民**：中国市场合规需求更强，内置防护是必要功能
+4. **MCP Gateway**：MCP 工具管理是 Agent 场景的刚需
+5. **极轻量部署**：122KB 的网关证明核心路由逻辑可以非常精简
+
+---
+
+### 2.3 TensorZero — 最接近 Orthic 技术理念的竞品
+
+**架构核心：Rust 网关 + ClickHouse 存储 + 数据飞轮**
+
+```
+用户请求
+    → TensorZero Gateway (Rust, <1ms P99)
+        → 模板渲染 (MiniJinja)
+            → Provider Adapter
+                → Provider API
+        ← 结构化存储到 ClickHouse
+    ← 响应 + 推理 trace
+```
+
+**核心差异化：**
+- **Rust 实现**：<1ms P99 延迟 @ 10,000 QPS，内存安全
+- **结构化推理**：强制 input/output schema，保证类型安全
+- **数据飞轮**：推理 → 存储 → 反馈 → 优化 → 更好的推理
+- **Episode 追踪**：多步 LLM 工作流关联到同一个 episode
+- **GitOps 编排**：所有配置（prompt、模型、参数、实验）都是代码化管理
+- **A/B 测试内置**：variant 级别的流量分配和实验
+
+**TensorZero 不做什么（Orthic 的机会）：**
+- ❌ 没有超集协议 — 用的是自有格式，不兼容 OpenAI/Anthropic
+- ❌ 没有多协议入口 — 只有一个 `/inference` 端点
+- ❌ 不关注 Provider 原生语义保留 — 统一到自己的 schema
+- ❌ 不做中国市场 — 没有中国 Provider 支持
+- ❌ 不做供应商聚合/转售
+
+**Orthic 可学习的点：**
+1. **Rust + 极致性能**：TensorZero 证明了 Rust 网关的性能优势是真实的（比 LiteLLM 快 25-100x）→ Orthic 已选 Rust，方向正确
+2. **结构化推理 + Schema 强制**：保证可靠性，也为后续优化提供数据基础
+3. **Episode/Session 追踪**：多步工作流需要关联到同一个 session → 对应 Orthic 超集的 `session_id`
+4. **数据飞轮思维**：不只是路由，还能基于历史数据优化 — 这是长期壁垒
+5. **DICL（动态上下文学习）**：自动从历史推理中挑选相关 example 注入 prompt — Orthic 可以在超集基础上做类似的
+
+---
+
+### 2.4 LangChain — SDK 层聚合的教训
+
+**架构核心：Python 进程内的 Provider 抽象层**
+
+```
+用户代码
+    → BaseChatModel.invoke()
+        → langchain-openai / langchain-anthropic / langchain-google-genai
+            → Provider SDK
+        ← 标准化为 AIMessage / ToolMessage 等
+    ← 返回给用户代码
+```
+
+**分层架构：**
+- `langchain-core`：BaseChatModel、Runnable 等基础抽象（<10MB）
+- `langchain`：Chains、Agents、RAG 等高级功能
+- `langchain-openai` / `langchain-anthropic`：独立版本管理的集成包
+- `langgraph`：图编排 + Agent 运行时
+
+**核心问题：**
+- **每个 Provider 是独立的类**：`ChatOpenAI`、`ChatAnthropic`、`ChatGoogleGenerativeAI` — 三个类，三套参数
+- **最低公约数统一**：Provider 特有能力（cache_control、thinking signature）在标准接口中丢失
+- **进程内绑定**：不是网络协议，换语言换框架就得重写
+- **Python only**：Go/Rust/Java 用户无法使用
+
+**LangChain 证明了什么：**
+1. SDK 层统一**必然走向每个 Provider 单独封装** — 因为语义差异在协议层，应用层抹不平
+2. 用户真正需要的是**跨 Provider 切换不改代码** — LangChain 的 Runnable 接口验证了这个需求
+3. 高层编排（Chain/Graph/Agent）有真实价值 — 但应该建立在协议统一之上
+4. **生态 > 技术**：LangChain 技术不是最好的，但 100k+ star 证明了先发优势和生态的重要性
+
+---
+
+### 2.5 Eino — 字节内部实战框架
+
+**架构核心：Go 语言的 LLM 应用开发框架，LangChain 的 Go 版本**
+
+```
+用户代码 (Go)
+    → ChatModel interface
+        → OpenAI / Claude / Gemini / Ark / Ollama 实现
+    → Graph/Chain/Workflow 编排
+        → 流式处理 + 回调 + 并发管理
+    ← 类型安全的结果
+```
+
+**核心特点：**
+- **Go 类型安全**：编译期检查，对比 Python 动态类型的 LangChain 在生产环境更可靠
+- **字节内部验证**：在抖音、豆包等大规模场景实战检验
+- **组件 + 编排分离**：组件（ChatModel、Tool、Retriever）独立于编排（Chain、Graph、Workflow）
+- **流式原生**：StreamReader 机制，支持实时处理、复制、合并、拼接
+- **ADK（Agent Development Kit）**：多 Agent 编排、人机交互中断/恢复
+- **内部包含 llmgateway 组件**：暂未开源
+
+**ChatModel 接口定义（值得参考）：**
+```go
+type ChatModel interface {
+    Generate(ctx context.Context, input []*schema.Message, opts ...Option) (*schema.Message, error)
+    Stream(ctx context.Context, input []*schema.Message, opts ...Option) (*schema.StreamReader[*schema.Message], error)
+    BindTools(tools []*schema.ToolInfo) error
+}
+```
+
+**Eino 的局限：**
+- **不是网关**：是 SDK 框架，不解决网络层协议问题
+- **Provider 支持有限**：主要围绕字节 Ark 生态
+- **社区早期**：~2k stars，生态待建设
+
+**Orthic 可学习的点：**
+1. **Go 的 ChatModel interface 设计简洁优雅** — Orthic 的 Rust trait 可以参考
+2. **Graph/Chain/Workflow 三种编排模式** — 不同复杂度的任务用不同编排
+3. **流式处理机制** — StreamReader 的设计对 Orthic 流式超集响应有参考价值
+4. **字节内部 llmgateway 模块** — 虽然未开源，说明字节也在做网关层，Orthic 要提供比内部方案更好的外部选择
+
+---
+
+## 三、关键发现：没有人在做「原生语义保留」
+
+| 竞品 | 统一方式 | 原生语义保留？ |
+|------|---------|--------------|
+| LiteLLM | 转为 OpenAI 格式 + `provider_specific_fields` 透传 | **部分** — cache_control/thinking 保留，但放在非标准字段里 |
+| Portkey | 全部转为 OpenAI 兼容格式 | **否** — 统一到 OpenAI 格式 |
+| TensorZero | 转为自有 Inference schema | **否** — 统一到自有格式 |
+| LangChain | BaseChatModel 标准化 | **否** — 每个 Provider 各自封装，特有能力丢失 |
+| Eino | ChatModel interface 标准化 | **否** — 统一到 schema.Message |
+
+**结论：所有竞品都在做「降级统一」—— 把所有 Provider 压扁成一个格式。Orthic 的超集协议是唯一的「升级统一」方案。**
+
+LiteLLM 是最接近的 — 它在 `provider_specific_fields` 中保留了部分原生信息。但这是**事后补丁**，不是**设计之初就考虑的超集**。客户要用 Anthropic 的 cache_control，仍然需要知道这个字段在 `provider_specific_fields` 里面。
+
+---
+
+## 四、Orthic 应从竞品中吸收的具体能力
+
+### 4.1 Provider 接入层（学 LiteLLM）
+
+| 能力 | LiteLLM 实现 | Orthic 目标 |
+|------|-------------|-----------|
+| OpenAI 兼容 Provider 零代码接入 | JSON 配置文件 | TOML/YAML 配置 + Rust 编译期检查 |
+| 模型前缀路由 | `anthropic/claude-3-opus` | `anthropic::claude-3-opus` |
+| 多端点支持 | `/chat/completions` + `/responses` + `/messages` | `/v1/universal` + 三个兼容端点 |
+| 自动 cache_control 注入 | 配置规则 | 智能注入（基于消息长度/角色自动判断） |
+| 模型能力检测 | `supports_reasoning`/`supports_prompt_caching` 标记 | Provider 能力矩阵，编译期类型安全 |
+
+### 4.2 企业级能力（学 Portkey）
+
+| 能力 | Portkey 实现 | Orthic 目标 |
+|------|-------------|-----------|
+| Virtual Key | 生成虚拟 Key 映射真实 Key | 支持 BYOK + 托管两种模式 |
+| Config 驱动路由 | JSON config | TOML config + API |
+| Guardrails | 40+ 预置规则 | 基于中国合规要求的防护规则集 |
+| 多租户 | Workspace + RBAC | Organization → Team → Project 三级 |
+| 成本追踪 | 按 project/user/model 统计 | 加上按 Provider 的原生计费详情 |
+
+### 4.3 性能与数据（学 TensorZero）
+
+| 能力 | TensorZero 实现 | Orthic 目标 |
+|------|----------------|-----------|
+| Rust 极致性能 | <1ms P99 @ 10k QPS | 同级别或更优（<1ms P99） |
+| 结构化存储 | ClickHouse | ClickHouse / StarRocks |
+| Episode 追踪 | episode_id 关联多步推理 | session_id 在超集协议中原生支持 |
+| A/B 测试 | variant 级流量分配 | Config 驱动的实验系统 |
+| 数据飞轮 | 推理 → 反馈 → 优化 | 超集数据更丰富，飞轮更有效 |
+
+### 4.4 编排能力（学 Eino / LangChain）
+
+| 能力 | 来源 | Orthic 目标 |
+|------|------|-----------|
+| ChatModel trait 设计 | Eino | Rust trait：`Generate` + `Stream` + `BindTools` |
+| 流式处理原语 | Eino StreamReader | Rust async Stream + 超集 SSE events |
+| Graph 编排 | Eino/LangGraph | Orthic Nexus（工作流运行时） |
+| Agent 模式 | Eino ADK | Orthic Helix（agent 框架） |
+
+---
+
+## 五、Orthic 的独特定位
+
+```
+                    Provider 数量
+                         ↑
+           LiteLLM ●     |     ● Portkey
+          (100+)         |       (200+)
+                         |
+                         |
+              Eino ●     |
+              (~5)       |
+                         |
+     TensorZero ●        |         ● Orthic (目标)
+       (~15)             |          (20+)
+                         |
+         LangChain ●     |
+           (50+)         |
+                         +──────────────────→ 原生语义保留深度
+                    降级统一              超集统一
+```
+
+**Orthic 的差异化公式：**
+
+> **TensorZero 的性能（Rust <1ms）**
+> × **LiteLLM 的 Provider 覆盖 + 原生能力支持**
+> × **Portkey 的企业级治理**
+> × **独有的超集协议（原生语义无损）**
+> × **中国市场适配（合规 + 国产模型 + 双主体）**
+
+这个组合目前市场上没有任何竞品能提供。
+
+---
+
+## 六、P0 实现建议：Native Provider 生产可用清单
+
+基于调研，Orthic 首批 Provider Adapter 应保证以下能力完备：
+
+### OpenAI Adapter
+- [ ] Chat Completions（基础）
+- [ ] Responses API（stateful、previous_response_id）
+- [ ] Streaming（SSE）
+- [ ] Function/Tool calling
+- [ ] Structured outputs（JSON mode / response_format）
+- [ ] Vision / Audio / File 多模态
+- [ ] Batch API
+- [ ] Reasoning（o-series reasoning_effort）
+
+### Anthropic Adapter
+- [ ] Messages API（基础）
+- [ ] `cache_control` 透传（prompt caching）
+- [ ] `thinking` block（extended thinking + signature 多轮回传）
+- [ ] `output_config.effort`（Opus 4.5）
+- [ ] Tool use（tool_use / tool_result ContentBlock）
+- [ ] Streaming（SSE）
+- [ ] Vision / PDF 文档
+- [ ] System message 处理
+
+### DeepSeek / 国产模型 Adapter（Chat Completions 兼容）
+- [ ] 标准 Chat Completions
+- [ ] `reasoning_content` 字段（DeepSeek R1）
+- [ ] Streaming
+- [ ] Function calling
+- [ ] FIM（Fill-in-Middle，代码补全场景）
+
+### 豆包/Ark Adapter
+- [ ] Chat Completions 兼容
+- [ ] Ark 特有参数（endpoint_id）
+- [ ] Bot 调用模式
+- [ ] Streaming
+
+### Gemini Adapter
+- [ ] GenerateContent API
+- [ ] System instruction 提取
+- [ ] Parts 模型（多模态原生）
+- [ ] Function calling（inline function response）
+- [ ] `thought` 标记
+- [ ] Streaming
+
+---
+
+## 七、总结
+
+**一句话**：竞品都在把所有 Provider 压扁成一个格式（降级统一），Orthic 是唯一把所有格式提升到一个超集（升级统一）的方案。这不仅仅是技术选择，更是产品定位 —— **用正确的格式调模型，效果更好，成本更低，这是客户能直接感受到的价值。**
+
+调研中最关键的验证：
+1. **LiteLLM 已经在做多端点（/chat/completions + /responses + /messages）** → 市场需要多协议支持
+2. **LiteLLM 的 provider_specific_fields 是补丁式保留** → 说明需求真实存在，但现有方案不够优雅
+3. **TensorZero 证明 Rust 网关的性能优势是压倒性的** → Orthic 选 Rust 正确
+4. **所有竞品都没做中国市场** → Orthic 的蓝海
+5. **没有人定义超集协议** → Orthic 的唯一性

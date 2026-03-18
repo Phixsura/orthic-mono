@@ -134,11 +134,12 @@ pub struct RequestLabels<'a> {
     pub status: &'a str,     // "success" or "error"
     pub error_type: &'a str, // "none", "rate_limit", "timeout", etc.
     pub streaming: bool,     // true = streaming, false = non-streaming
+    pub end_user: &'a str,   // end-user identifier (empty if not set)
 }
 
 impl<'a> RequestLabels<'a> {
     /// Convert to label array for metrics.
-    fn to_labels(&self) -> [(&'static str, String); 8] {
+    fn to_labels(&self) -> [(&'static str, String); 9] {
         [
             ("org_id", self.org_id.to_string()),
             ("workspace_id", self.workspace_id.to_string()),
@@ -148,11 +149,12 @@ impl<'a> RequestLabels<'a> {
             ("status", self.status.to_string()),
             ("error_type", self.error_type.to_string()),
             ("streaming", self.streaming.to_string()),
+            ("end_user", self.end_user.to_string()),
         ]
     }
 
     /// Labels for duration histogram (excludes status/error_type).
-    fn duration_labels(&self) -> [(&'static str, String); 6] {
+    fn duration_labels(&self) -> [(&'static str, String); 7] {
         [
             ("org_id", self.org_id.to_string()),
             ("workspace_id", self.workspace_id.to_string()),
@@ -160,6 +162,7 @@ impl<'a> RequestLabels<'a> {
             ("provider", self.provider.to_string()),
             ("model", self.model.to_string()),
             ("streaming", self.streaming.to_string()),
+            ("end_user", self.end_user.to_string()),
         ]
     }
 }
@@ -1118,6 +1121,7 @@ pub fn record_success(
     input_tokens: u32,
     output_tokens: u32,
     cost_micro_cents: u64,
+    end_user: &str,
 ) {
     let request_labels = RequestLabels {
         org_id,
@@ -1128,6 +1132,7 @@ pub fn record_success(
         status: "success",
         error_type: "none",
         streaming,
+        end_user,
     };
 
     let api_key_labels = ApiKeyLabels {
@@ -1168,6 +1173,7 @@ pub fn record_error(
     duration_seconds: f64,
     error_type: &str,
     status_code: u16,
+    end_user: &str,
 ) {
     let request_labels = RequestLabels {
         org_id,
@@ -1178,6 +1184,7 @@ pub fn record_error(
         status: "error",
         error_type,
         streaming,
+        end_user,
     };
 
     let api_key_labels = ApiKeyLabels {
@@ -1215,14 +1222,16 @@ mod tests {
             status: "success",
             error_type: "none",
             streaming: false,
+            end_user: "user_42",
         };
 
         let arr = labels.to_labels();
-        assert_eq!(arr.len(), 8);
+        assert_eq!(arr.len(), 9);
         assert_eq!(arr[0], ("org_id", "org_456".to_string()));
         assert_eq!(arr[1], ("workspace_id", "ws_123".to_string()));
         assert_eq!(arr[5], ("status", "success".to_string()));
         assert_eq!(arr[7], ("streaming", "false".to_string()));
+        assert_eq!(arr[8], ("end_user", "user_42".to_string()));
     }
 
     #[test]
@@ -1236,11 +1245,13 @@ mod tests {
             status: "success",
             error_type: "none",
             streaming: true,
+            end_user: "",
         };
 
         let arr = labels.duration_labels();
-        assert_eq!(arr.len(), 6);
+        assert_eq!(arr.len(), 7);
         assert_eq!(arr[5], ("streaming", "true".to_string()));
+        assert_eq!(arr[6], ("end_user", "".to_string()));
     }
 
     #[test]
