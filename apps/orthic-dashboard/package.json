@@ -22,7 +22,7 @@
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "@tanstack/react-query": "^5.8.0",
-    "axios": "^1.6.2",
+    "axios": "^1.16.0",
     "clsx": "^2.1.1",
     "date-fns": "^2.30.0",
     "highlight.js": "^11.11.1",
